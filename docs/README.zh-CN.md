@@ -7,7 +7,7 @@
 面向 NVIDIA RTX 40 (Ada)、RTX 30 (Ampere) 与 RTX 20 (Turing) 显卡的 UEFI 预引导 Tensor Core 解锁工具。
 
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Release Version](https://img.shields.io/badge/Release-v2.1.1-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.1.1)
+[![Release Version](https://img.shields.io/badge/Release-v2.1.2-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.1.2)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
 [![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#安全模式与反作弊)
@@ -23,11 +23,11 @@
 
 ---
 
-我是一名 PC 玩家，同时也在同一台主力机上跑本地 AI 任务。NVIDIA 在消费级 GeForce 固件中限制了 FP16/BF16 Tensor Core 矩阵计算速率。早期已有各种 UEFI 预引导解锁方案，而我在 `v2.0.0` 中重点解决了让我无法把它留在主力游戏机上日常使用的几个痛点：免 U 盘冷启动自动解锁（`[I]`）、Windows ACPI S3 睡眠唤醒保持（`[P]` / `[I]`）、以及在不刷写 VBIOS 的前提下兼容 Secure Boot 与 Riot Vanguard（零永久写入、游戏性能 `0%` 变化）。
+我是一名 PC 玩家，同时也在同一台主力机上跑本地 AI 任务。NVIDIA 在消费级 GeForce 固件中限制了 **`FP16/BF16 -> FP32`** Tensor Core 矩阵累加速率（`FMLA32`，而纯 **`FP16 -> FP16`** / `FMLA16` 累加在原厂状态下本就未限速）。早期已有各种 UEFI 预引导解锁方案，而我在 `v2.0.0` 中重点解决了让我无法把它留在主力游戏机上日常使用的几个痛点：免 U 盘冷启动自动解锁（`[I]`）、Windows ACPI S3 睡眠唤醒保持（`[P]` / `[I]`）、以及在不刷写 VBIOS 的前提下兼容 Secure Boot 与 Riot Vanguard（零永久写入、游戏性能 `0%` 变化）。
 
 ## 快速开始
 
-1. **制作启动环境（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.1.1.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入一个 FAT32 格式的 U 盘，然后运行 `Setup.bat`：
+1. **制作启动环境（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.1.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入一个 FAT32 格式的 U 盘，然后运行 `Setup.bat`：
    - `[1]` **全新制作启动 U 盘** *（自动检查 BitLocker / Secure Boot / 现代待机 S0ix / BIOS CSM 与 ReBAR）*
    - `[2]` **更新现有启动 U 盘** *（更新程序并在末尾检测 BIOS CSM 与 ReBAR 状态）*
    - `[3]` **创建隐藏的 `512 MB` `GPU_UNLOCK` 分区** *（可选——当 Windows 默认 ESP 只有 `100 MB` 时，用于实现免 U 盘启动）*
@@ -42,7 +42,7 @@
    <details>
    <summary><b>预览：放大版 UEFI 启动菜单（支持 <code>[L]</code> 中/英/德切换与 CSM 实时检测）</b></summary>
    <br>
-   <img src="images/uefi-boot-menu-zh.png" alt="Universal GPU Unlock v2.1.1 中文 UEFI 预引导菜单预览（含 CSM 状态与语言切换）" width="760" />
+   <img src="images/uefi-boot-menu-zh.png" alt="Universal GPU Unlock v2.1.2 中文 UEFI 预引导菜单预览（含 CSM 状态与语言切换）" width="760" />
    </details>
 3. **在 Windows 中验证与调优：** 运行 **`Launch-Dashboard.bat`**（支持右上角 `EN` / `简体中文` / `DE` 切换的图形控制面板：实时 `S3 ARMED` 指示、1 W 步进功耗上限滑块、`-lgc` 核心锁频控制与 S3 唤醒重设、基准对比）或 **`Check-GPU-Unlock.bat`**（命令行跑分与 `FMLA32/16` 检测）。
 
@@ -78,14 +78,15 @@
 | 世代 | 架构 | 支持显卡型号 | PCI 设备 ID |
 | :--- | :--- | :--- | :--- |
 | **RTX 40 系列** | **Ada Lovelace** | RTX 4090 / 4090D、RTX 4080 / SUPER、RTX 4070 Ti SUPER / Ti / SUPER / 4070、RTX 4060 Ti (8GB/16GB) / 4060、RTX 4090 / 4080 / 4070 / 4060 笔记本电脑 GPU | `0x2684`, `0x2685`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2820`, `0x2860`, `0x2882`, `0x28a0`, `0x28e0` |
-| **RTX 30 系列** | **Ampere** | RTX 3090、RTX 3090 Ti、RTX 3080 Ti、RTX 3080 (10/12GB)、RTX 3070 Ti、RTX 3070、RTX 3060 Ti、RTX 3060、RTX 3050 (8GB/Laptop)、RTX 2050 Mobile、CMP 90HX | `0x2204`, `0x2208`, `0x2206`, `0x220a`, `0x2216`, `0x2207`, `0x2482`, `0x2484`, `0x2487`, `0x2488`, `0x2489`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2520`, `0x2560`, `0x2582`, `0x25ec`, `0x25ed` |
-| **RTX 20 系列** | **Turing** (`TU102` / `TU104` / `TU106`，见 [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER、CMP 50HX、CMP 40HX、Quadro RTX | `0x1E04`, `0x1E07`, `0x1E02`, `0x1E81`, `0x1E82`, `0x1E87`, `0x1E84`, `0x1E89`, `0x1F02`, `0x1F07`, `0x1F06`, `0x1F0B`, `0x1F47`, `0x1F03`, `0x1F08`, `0x1F12`, `0x1E09`, `0x1EB0`, `0x1EB1`, `0x1E30`, `0x1E35` |
+| **RTX 30 系列** | **Ampere** | RTX 3090、RTX 3090 Ti、RTX 3080 Ti、RTX 3080 (10/12GB)、RTX 3070 Ti、RTX 3070、RTX 3060 Ti、RTX 3060、RTX 3050 (8GB/Laptop)、RTX 2050 Mobile、CMP 90HX | `0x2204`, `0x2208`, `0x2206`, `0x220a`, `0x2216`, `0x2207`, `0x2482`, `0x2484`, `0x2487`, `0x2488`, `0x2489`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2544`, `0x2520`, `0x2560`, `0x2582`, `0x25ec`, `0x25ed` |
+| **RTX 20 系列** | **Turing** (`TU102` / `TU104` / `TU106`，见 [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile & Max-Q、CMP 50HX、CMP 40HX、Quadro RTX | `0x1E04`, `0x1E07`, `0x1E02`, `0x1E81`, `0x1E82`, `0x1E87`, `0x1E84`, `0x1E89`, `0x1F02`, `0x1F07`, `0x1F06`, `0x1F0B`, `0x1F47`, `0x1F03`, `0x1F08`, `0x1F12`, `0x1F15`, `0x1F36`, `0x1E09`, `0x1EB0`, `0x1EB1`, `0x1E30`, `0x1E35` |
 
 - **平台与多卡支持：** 适配 Founders Edition 与各 AIC 非公卡、Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`) 平台、多硬盘 / VeraCrypt UEFI 系统，以及**无头计算与多 GPU 混插**（集显输出画面，独显纯计算）。
-- **明确边界与硬件限制（GTX 16xx / USB4 显卡坞 / 笔记本）：**
+- **明确边界与硬件限制（RTX 50 Blackwell / GTX 16xx / USB4 显卡坞 / 笔记本）：**
+  - **不支持 RTX 50 系列（Blackwell，如 `GB202` / `GB206` `0x2d04`）：** Blackwell 虽然同样带有 `FUSE_SS_FMLA32` 限速逻辑（`FEAT_OVR_PLM = 0xfffffb8f`，仅限 PL3 写入），但已不存在已知的 SEC2 Falcon 访问路径（`0xbadf5720`），因此目前没有任何解锁方法。
   - **刻意排除 GTX 16 系列（`TU116` / `TU117`）：** 该系列没有 Tensor Core，且即便 UEFI 预引导阶段全部写入成功，Windows `nvlddmkm` 驱动仍会在 `RmInitAdapter` 时报错 **Code 43**。
-  - **USB4 / 雷电外置显卡坞（如 `ASM2464PD`）：** 本工具面向直连主板 PCIe 插槽的显卡。经过隧道的 USB4/雷电显卡坞不在保证范围内（属于实验性质），存在 `ExitBootServices` 前因平台 ACPI 电源链路（`_PR0`/D3Cold）卡死的风险，以及系统连接管理器（Windows `Usb4DeviceRouter` / Linux `thunderbolt`）重建隧道时重置寄存器的情况。
-  - **笔记本混合输出（Optimus）与独显直连（dGPU-Direct）：** 在笔记本 GPU（`RTX 4090`–`4060` Laptop）上，BIOS 开启**独显直连（MUX）**最为稳定；在混合模式下，Windows 空闲运行时 D3（`D3cold`）可能重新下电复位显卡，建议运行 `tools\Setup-FastResume.bat` 启用 `RMDisableRtd3` 与关闭 ASPM 防护。
+  - **USB4 / 雷电外置显卡坞（如 `ASM2464PD`）：** 本工具面向直连主板 PCIe 插槽的显卡。经过隧道的 USB4/雷电显卡坞不在保证范围内（属于实验性质），存在 `ExitBootServices` 前 `ConnectController` / 平台 ACPI 电源链路（`_PR0`/D3Cold）卡死的风险，以及系统连接管理器（Windows `Usb4DeviceRouter` / Linux `thunderbolt`）重建隧道时重置寄存器的情况。
+  - **笔记本：独显直连（`dGPU-Direct` / MUX）与混合输出（Hybrid / MSHybrid）：** 近期在 `RTX 4060 Laptop`（`0x28e0`）上的反馈再次确认：在 Hybrid / MSHybrid（Optimus）模式下，Windows 空闲时的 `RTD3`（`D3cold`）下电会频繁将解锁重置；**独显直连（MUX 开关）**则能稳定保持解锁。建议有 MUX 的笔记本优先切到独显直连，无 MUX 时务必运行 `tools\Setup-FastResume.bat` 或点击面板 **Idle Guard** 开启空闲防重锁保护。
 - **免 U 盘 `[I]` 的 ESP 空间需求：** **Turing** 仅需约 28 MB（可直接放入 `100 MB` 默认 ESP）；**Ada 与 Ampere** 需要约 85 MB，可运行 `Setup.bat [3]` 分出隐藏 `512 MB` `GPU_UNLOCK` 分区、保留 U 盘仅作固件存放（仍从内置 `bootmgfw.efi` 启动 Windows），或使用 `[P]` S3 睡眠模式。
 - **Turing GSP 模式（`RTX 20` / `CMP 40HX`）：** 预引导解锁后，请在 Windows 中以管理员身份运行一次 `tools\Toggle-Turing-GSP.bat` 以开启驱动 GSP 模式并释放算力（见 [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)）。
 - **防无限重启保护（Boot-Loop Safeguard）：** 写入硬件寄存器前会生成临时 `ATTEMPT.FLG`；若上次解锁在启动途中异常中断，下次开机会自动跳过解锁并原厂引导进入 Windows。
@@ -126,19 +127,19 @@
 
 ## 性能实测参考（RTX 4090）
 
-本次解锁解除的是固件对 **Tensor Core 矩阵运算（GEMM）** 的发射速率限制；标准 FP32 CUDA 着色器与显存带宽保持原厂状态：
+本次解锁解除的是固件对 **`FP16/BF16 -> FP32` Tensor Core 矩阵累加（`FMLA32`）** 的发射速率限制；纯 **`FP16 -> FP16`（`FMLA16`）** 累加、标准 FP32 CUDA 着色器与显存带宽均保持原厂未限速状态：
 
 | 工作负载 / 测试项 | 原厂状态 | UEFI 解锁后 | 实测变化 |
 | :--- | :--- | :--- | :--- |
 | **FLUX.1-dev 生图采样** | 1.20 it/s (25.0s) | **1.97 it/s (15.2s)** | **提速 +64.2%** |
 | **MiniMax-H3 视频 DiT** | 15.20 s/it (304s) | **11.15 s/it (223s)** | **提速 +36.3%** |
-| **FP16 Tensor GEMM ($4096^2$)** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1%** *（L2 缓存受限区）* |
-| **BF16 Tensor GEMM ($8192^2$)** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12.1%** |
+| **FP16 Tensor GEMM ($4096^2$, `FMLA16` / cuBLAS)** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1%** *（L2 受限区；`FMLA32` 放开完整 `FP16->FP32`）* |
+| **BF16 -> FP32 Tensor GEMM ($8192^2$)** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12.1%** |
 | **FP32 CUDA 浮点算力** | 51.3 TFLOPS | **48.7 TFLOPS** | **原厂持平** *（不影响游戏）* |
 | **VRAM 显存拷贝带宽** | 733.4 GB/s | **707.2 GB/s** | **原厂持平** |
 
 > [!NOTE]
-> **`cuBLASLt` 算法启发式选择：** NVIDIA 官方 `cuBLASLt` 库会根据消费卡原厂半速模型来挑算子策略。在 PyTorch 代码中加入 `torch.backends.cudnn.benchmark = True`（或在 ComfyUI 中开启 autotune），可在稠密 GEMM、SDXL 与 LLM Prefill 上再释放 **+15% 至 +35%** 性能。
+> **累加精度与 `cuBLASLt` 说明：** `FUSE_SS_FMLA32` 专门限制 **`FP16/BF16 -> FP32`** 累加（`FMLA32`），纯 **`FP16 -> FP16`**（`FMLA16`）在原厂下本就未降速（`Check-GPU-Unlock.bat` 会通过 `FMLA32/FMLA16` 比值直接验证）。在 PyTorch 代码中加入 `torch.backends.cudnn.benchmark = True`（或在 ComfyUI 中开启 autotune），可通过跳过消费卡 `cuBLASLt` 启发式规则，在稠密 GEMM、SDXL 与 LLM Prefill 上再释放 **+15% 至 +35%** 性能。
 
 ### Ada 能效甜点区：核心锁频（`-lgc`）优于限功耗墙（`-pl`）
 

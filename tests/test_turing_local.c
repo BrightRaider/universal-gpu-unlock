@@ -77,6 +77,7 @@ int main(void) {
   CHECK(GuIsTuringDeviceId(0x1f02U), "RTX 2070 (1f02) must match Turing");
   CHECK(GuIsTuringDeviceId(0x1f06U), "RTX 2060 SUPER (1f06) must match Turing");
   CHECK(GuIsTuringDeviceId(0x1f08U), "RTX 2060 (1f08) must match Turing");
+  CHECK(GuIsTuringDeviceId(0x1f15U), "RTX 2060 Mobile / Max-Q (1f15) must match Turing");
   CHECK(GuIsTuringDeviceId(0x1f0bU), "CMP 40HX (1f0b) must match Turing");
 
   /* Non-Turing negative tests */
@@ -84,7 +85,8 @@ int main(void) {
   CHECK(!GuIsTuringDeviceId(0x2206U), "RTX 3080 must NOT match Turing");
   CHECK(!GuIsTuringDeviceId(0x1234U), "Unknown device must NOT match Turing");
 
-  /* New mobile Ampere device ID tests */
+  /* New desktop & mobile Ampere device ID tests */
+  CHECK(GuIsAmpereDeviceId(0x2544U), "RTX 3060 Desktop GA106 (2544) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25ecU), "RTX 3050 6GB Laptop (25ec) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25edU), "RTX 2050 Mobile (25ed) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x2560U), "RTX 3060 FrankenCard (2560) must match Ampere");
@@ -99,14 +101,16 @@ int main(void) {
   CHECK(GuIsAdaDeviceId(0x28a0U), "RTX 4060 Laptop (28a0) must match Ada");
   CHECK(GuIsAdaDeviceId(0x28e0U), "RTX 4060 Laptop (28e0) must match Ada");
 
-  /* GTX 16xx (TU116/TU117) must stay excluded */
+  /* GTX 16xx (TU116/TU117) and RTX 50xx Blackwell must stay excluded */
   CHECK(!GuIsTuringDeviceId(0x21c4U) && !GuIsSupportedDeviceId(0x21c4U), "GTX 1660 SUPER TU116 (21c4) must stay excluded");
   CHECK(!GuIsTuringDeviceId(0x1f82U) && !GuIsSupportedDeviceId(0x1f82U), "GTX 1650 TU117 (1f82) must stay excluded");
   CHECK(!GuIsTuringDeviceId(0x1f83U) && !GuIsSupportedDeviceId(0x1f83U), "GTX 1630 TU117 (1f83) must stay excluded");
+  CHECK(!GuIsAdaDeviceId(0x2d04U) && !GuIsSupportedDeviceId(0x2d04U) && !GuIsSupportedPciId(0x2d0410deU), "RTX 50 Blackwell GB206 (2d04) must stay excluded");
 
   /* Full PCI ID matching */
   CHECK(GuIsSupportedPciId(0x1e0410deU), "RTX 2080 Ti 0x1e0410de must be supported");
   CHECK(GuIsSupportedPciId(0x1e8910deU), "RTX 2060 TU104 0x1e8910de must be supported");
+  CHECK(GuIsSupportedPciId(0x1f1510deU), "RTX 2060 Mobile / Max-Q 0x1f1510de must be supported");
   CHECK(GuIsSupportedPciId(0x1f0b10deU), "CMP 40HX 0x1f0b10de must be supported");
   CHECK(GuIsSupportedPciId(0x268410deU), "RTX 4090 0x268410de must be supported");
   CHECK(GuIsSupportedPciId(0x271710deU), "RTX 4090 Laptop 0x271710de must be supported");
@@ -119,6 +123,7 @@ int main(void) {
   CHECK(GuIsSupportedPciId(0x280510deU), "RTX 4060 Ti 16GB 0x280510de must be supported");
   CHECK(GuIsSupportedPciId(0x288210deU), "RTX 4060 Desktop 0x288210de must be supported");
   CHECK(GuIsSupportedPciId(0x220610deU), "RTX 3080 0x220610de must be supported");
+  CHECK(GuIsSupportedPciId(0x254410deU), "RTX 3060 Desktop GA106 0x254410de must be supported");
   CHECK(GuIsSupportedPciId(0x25ec10deU), "RTX 3050 Laptop 0x25ec10de must be supported");
   CHECK(GuIsSupportedPciId(0x25ed10deU), "RTX 2050 Mobile 0x25ed10de must be supported");
   CHECK(GuIsSupportedPciId(0x256010deU), "RTX 3060 FrankenCard 0x256010de must be supported");

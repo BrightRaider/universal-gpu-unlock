@@ -7,6 +7,13 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.1.2] - 2026-11-28
+### Added
+- **Additional Verified PCI Device IDs (`src/gpu_device_ids.h`, `tests/test_turing_local.c`):** Added `0x2544U` (NVIDIA GeForce RTX 3060 Desktop, `GA106`) to `GU_AMPERE_DEVICE_IDS` and `0x1f15U` (NVIDIA GeForce RTX 2060 Mobile / Max-Q, `TU106M`) to `GU_TURING_DEVICE_IDS`, with matching positive unit assertions and negative Blackwell `0x2d04U` exclusion coverage in `tests/test_turing_local.c`.
+- **Ecosystem FAQ, Hardware Limits & Precision Clarity (`README.md`, `docs/README.zh-CN.md`, `docs/README.de.md`, `DOCUMENTATION.md`):** Documented why RTX 50 Series (Blackwell, `GB202`/`GB206` `0x2d04`) has no known SEC2 unlock path (`FEAT_OVR_PLM = 0xfffffb8f`, `0xbadf5720`), sharpened Gaming Laptop `dGPU-Direct (MUX)` vs. `Hybrid/MSHybrid` RTD3 guidance (`0x28e0`, `Setup-FastResume.bat` / Dashboard `Idle Guard`), clarified `FP16/BF16 -> FP32` (`FMLA32`, throttled) vs. `FP16 -> FP16` (`FMLA16`, unthrottled) across tables and overview sections, and recorded the read-only UEFI audit (`GuDmaFree`, `GuLog` flush behavior, `Config()`/`Snapshot()`, and targeted `ConnectController` behavior vs. USB4 `ASM2464PD` eGPUs) in `DOCUMENTATION.md`.
+
+---
+
 ## [v2.1.1] - 2026-11-28
 ### Added
 - **USB Setup & Updater Color-Coded BIOS CSM & Optional Resizable BAR Pre-Flight (`tools/Deploy-UsbCommon.ps1`, `tools/Setup-AdaUnlock.ps1`, `tools/Update-USB.bat`):** Added shared `Show-GuCsmAndRebarPreFlight` helper displaying BIOS CSM status (`[OK]` green vs. `[!] BLOCKER` red) alongside per-GPU Resizable BAR status (`[OK]` green, `N/A` cyan for `GTX 16xx`, or `[TIP]` yellow when disabled with an explicit cyan clarification that disabled ReBAR is optional performance tuning and never interrupts or blocks the unlock, unlike BIOS CSM). Wired directly into `Setup.bat [1]` (`Pre-Flight Safety Checks` + step-3 BIOS summary) and `Setup.bat [2]` / `tools/Update-USB.bat`.
