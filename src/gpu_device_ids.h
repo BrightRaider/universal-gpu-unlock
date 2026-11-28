@@ -40,7 +40,7 @@
   X(0x2486U) /* RTX 3060 Ti (GA104) */ \
   X(0x2487U) X(0x2488U) X(0x2489U) /* RTX 3060 Ti (GA104) */ \
   X(0x2501U) /* RTX 3050 OEM (GA106) */ \
-  X(0x2503U) X(0x2504U) X(0x2507U) X(0x2508U) /* RTX 3060 (GA106) */ \
+  X(0x2503U) X(0x2504U) X(0x2507U) X(0x2508U) X(0x2544U) /* RTX 3060 (GA106) */ \
   X(0x2582U) /* RTX 3050 8GB (GA106) */ \
   X(0x2520U) /* RTX 3060 Mobile (GA106) */ \
   X(0x2560U) /* RTX 3060 Mobile / Desktop-FrankenCard (GA106) */ \
@@ -55,4 +55,4 @@
   X(0x1e84U) X(0x1e89U) X(0x1eb0U) X(0x1eb1U) /* RTX 2070 SUPER, RTX 2060 (TU104), Quadro RTX 5000/4000 */ \
   X(0x1f02U) X(0x1f07U) X(0x1f06U) /* RTX 2070, 2060 SUPER (TU106) */ \
   X(0x1f0bU)                       /* CMP 40HX (TU106) */ \
-  X(0x1f47U) X(0x1f03U) X(0x1f08U) X(0x1f12U) X(0x1f36U)
+  X(0x1f47U) X(0x1f03U) X(0x1f08U) X(0x1f12U) X(0x1f15U) X(0x1f36U) /* RTX 2060 / Mobile / Max-Q (TU106) */

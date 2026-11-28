@@ -7,7 +7,7 @@
 Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RTX 20 (Turing) GPUs.
 
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Release Version](https://img.shields.io/badge/Release-v2.1.1-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.1.1)
+[![Release Version](https://img.shields.io/badge/Release-v2.1.2-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.1.2)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
 [![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#sicherheit--anti-cheat)
@@ -23,11 +23,11 @@ Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & R
 
 ---
 
-Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrechner auch lokale KI-Workloads ausführt. NVIDIA drosselt den FP16/BF16-Matrixdurchsatz der Tensor Cores in der Firmware regulärer GeForce-Karten. Mein Ziel ab `v2.0.0` war es, die typischen Alltags-Hürden zu lösen, wegen denen ich frühere Unlocker nie dauerhaft aktiviert gelassen habe: stickloser Kaltstart (`[I]`), Überleben von Windows ACPI S3 Sleep (`[P]` / `[I]`) sowie Secure Boot und Riot Vanguard ohne VBIOS-Flash (`0` permanente Schreibzugriffe, `0 %` Unterschied beim Gaming).
+Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrechner auch lokale KI-Workloads ausführt. NVIDIA drosselt den **`FP16/BF16 -> FP32`**-Matrix-Akkumulationsdurchsatz (`FMLA32`) der Tensor Cores in der Firmware regulärer GeForce-Karten *(während reines **`FP16 -> FP16`** / `FMLA16` ab Werk ungedrosselt läuft)*. Mein Ziel ab `v2.0.0` war es, die typischen Alltags-Hürden zu lösen, wegen denen ich frühere Unlocker nie dauerhaft aktiviert gelassen habe: stickloser Kaltstart (`[I]`), Überleben von Windows ACPI S3 Sleep (`[P]` / `[I]`) sowie Secure Boot und Riot Vanguard ohne VBIOS-Flash (`0` permanente Schreibzugriffe, `0 %` Unterschied beim Gaming).
 
 ## Schnellstart
 
-1. **Vorbereiten (`Setup.bat`):** **[Universal_GPU_Unlock_v2.1.1.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, einen FAT32-USB-Stick einstecken und `Setup.bat` starten:
+1. **Vorbereiten (`Setup.bat`):** **[Universal_GPU_Unlock_v2.1.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, einen FAT32-USB-Stick einstecken und `Setup.bat` starten:
    - `[1]` **USB-Stick neu einrichten** *(inkl. BitLocker-, Secure-Boot-, S0ix-, BIOS-CSM- und ReBAR-Vorabprüfung)*
    - `[2]` **Vorhandenen USB-Stick aktualisieren** *(aktualisiert Binaries/Tools und prüft BIOS CSM & ReBAR)*
    - `[3]` **Versteckte `512 MB` `GPU_UNLOCK`-Partition anlegen** *(optional — ermöglicht sticklosen Auto-Boot auch bei `100 MB` kleinen Windows-ESPs)*
@@ -42,7 +42,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
    <details>
    <summary><b>Vorschau: Vergrößertes UEFI-Bootmenü (<code>[L] EN / 中文 / DE</code> &amp; Live-CSM-Prüfung)</b></summary>
    <br>
-   <img src="images/uefi-boot-menu-de.png" alt="Universal GPU Unlock v2.1.1 Vergrößertes UEFI-Bootmenü mit Live-CSM-Prüfung und Sprachumschalter" width="760" />
+   <img src="images/uefi-boot-menu-de.png" alt="Universal GPU Unlock v2.1.2 Vergrößertes UEFI-Bootmenü mit Live-CSM-Prüfung und Sprachumschalter" width="760" />
    </details>
 3. **Unter Windows prüfen & optimieren:** **`Launch-Dashboard.bat`** starten (GUI Cockpit mit `EN` / `简体中文` / `DE`-Umschalter: Live-`S3 ARMED`-Anzeige, 1-W-Power-Limit-Regler, SM-Clock-Cap (`-lgc`) mit S3-Wake-Re-Apply, Baseline-Vergleich) oder **`Check-GPU-Unlock.bat`** (CLI-Benchmark & `FMLA32/16`-Check).
 
@@ -78,14 +78,15 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
 | Generation | Architektur | Unterstützte Grafikkarten | Device-IDs |
 | :--- | :--- | :--- | :--- |
 | **RTX 40 Serie** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti (8GB/16GB) / 4060, RTX 4090 / 4080 / 4070 / 4060 Laptop | `0x2684`, `0x2685`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2820`, `0x2860`, `0x2882`, `0x28a0`, `0x28e0` |
-| **RTX 30 Serie** | **Ampere** | RTX 3090, RTX 3090 Ti, RTX 3080 Ti, RTX 3080 (10/12GB), RTX 3070 Ti, RTX 3070, RTX 3060 Ti, RTX 3060, RTX 3050 (8GB/Laptop), RTX 2050 Mobile, CMP 90HX | `0x2204`, `0x2208`, `0x2206`, `0x220a`, `0x2216`, `0x2207`, `0x2482`, `0x2484`, `0x2487`, `0x2488`, `0x2489`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2520`, `0x2560`, `0x2582`, `0x25ec`, `0x25ed` |
-| **RTX 20 Serie** | **Turing** (`TU102` / `TU104` / `TU106`, [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER, CMP 50HX, CMP 40HX, Quadro RTX | `0x1E04`, `0x1E07`, `0x1E02`, `0x1E81`, `0x1E82`, `0x1E87`, `0x1E84`, `0x1E89`, `0x1F02`, `0x1F07`, `0x1F06`, `0x1F0B`, `0x1F47`, `0x1F03`, `0x1F08`, `0x1F12`, `0x1E09`, `0x1EB0`, `0x1EB1`, `0x1E30`, `0x1E35` |
+| **RTX 30 Serie** | **Ampere** | RTX 3090, RTX 3090 Ti, RTX 3080 Ti, RTX 3080 (10/12GB), RTX 3070 Ti, RTX 3070, RTX 3060 Ti, RTX 3060, RTX 3050 (8GB/Laptop), RTX 2050 Mobile, CMP 90HX | `0x2204`, `0x2208`, `0x2206`, `0x220a`, `0x2216`, `0x2207`, `0x2482`, `0x2484`, `0x2487`, `0x2488`, `0x2489`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2544`, `0x2520`, `0x2560`, `0x2582`, `0x25ec`, `0x25ed` |
+| **RTX 20 Serie** | **Turing** (`TU102` / `TU104` / `TU106`, [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile & Max-Q, CMP 50HX, CMP 40HX, Quadro RTX | `0x1E04`, `0x1E07`, `0x1E02`, `0x1E81`, `0x1E82`, `0x1E87`, `0x1E84`, `0x1E89`, `0x1F02`, `0x1F07`, `0x1F06`, `0x1F0B`, `0x1F47`, `0x1F03`, `0x1F08`, `0x1F12`, `0x1F15`, `0x1F36`, `0x1E09`, `0x1EB0`, `0x1EB1`, `0x1E30`, `0x1E35` |
 
 - **Plattformen & Multi-GPU:** Läuft mit Founders Edition und Custom-Karten auf Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive-/VeraCrypt-UEFI-Systemen sowie **Multi-GPU / Headless Compute** (Bild über iGPU, dedizierte GPU nur für Compute).
-- **Hardware-Grenzen (`GTX 16xx` / USB4-eGPUs / Laptops):**
+- **Hardware-Grenzen & FAQ (`RTX 50 Blackwell` / `GTX 16xx` / USB4-eGPUs / Laptops):**
+  - **RTX 50 Serie (Blackwell, z. B. `GB202` / `GB206` `0x2d04`) wird nicht unterstützt:** Blackwell besitzt zwar denselben `FUSE_SS_FMLA32`-Limiter (`FEAT_OVR_PLM = 0xfffffb8f`, nur PL3), hat aber keinen bekannten SEC2-Falcon-Pfad mehr (`0xbadf5720`), weshalb aktuell kein Unlock-Mechanismus existiert.
   - **GTX 16 Serie (`TU116` / `TU117`) bleibt bewusst ausgeschlossen:** Diese Karten haben keine Tensor Cores, und selbst nach erfolgreichen UEFI-Writes bricht der Windows-Treiber (`nvlddmkm`) in `RmInitAdapter` mit **Error Code 43** ab.
-  - **USB4- / Thunderbolt-eGPUs (z. B. `ASM2464PD`):** Für interne PCIe-Slots entwickelt. Getunnelte USB4/Thunderbolt-eGPUs sind experimentell bzw. außerhalb des Supports (Risiko von Boot-Hängern vor `ExitBootServices` durch ACPI-`_PR0`/D3Cold-Ketten sowie Tunnel-Resets durch den OS-Connection-Manager wie `Usb4DeviceRouter` / Linux `thunderbolt`).
-  - **Laptop Hybrid / Optimus vs. dGPU-Direct:** Auf Notebooks (`RTX 4090`–`4060` Laptop) hält **dGPU-Direct (MUX)** den Unlock am zuverlässigsten; im Hybrid-/Optimus-Modus kann Windows Runtime D3 (`D3cold`) die GPU im Leerlauf zurücksetzen (dafür `tools\Setup-FastResume.bat` mit `RMDisableRtd3` / ASPM-Schutz ausführen).
+  - **USB4- / Thunderbolt-eGPUs (z. B. `ASM2464PD`):** Für interne PCIe-Slots entwickelt. Getunnelte USB4/Thunderbolt-eGPUs sind experimentell bzw. außerhalb des Supports (Risiko von Boot-Hängern vor `ExitBootServices` durch `ConnectController` / ACPI-`_PR0`/D3Cold-Ketten sowie Tunnel-Resets durch den OS-Connection-Manager wie `Usb4DeviceRouter` / Linux `thunderbolt`).
+  - **Laptops: `dGPU-Direct` (MUX-Switch) vs. Hybrid- / MSHybrid-Modus:** Praxisberichte auf `RTX 4060 Laptop` (`0x28e0`) bestätigen: Im Hybrid-/MSHybrid-Modus (Optimus) setzt Windows-RTD3-Power-Gating (`D3cold`) den Unlock im Leerlauf oft zurück, während **dGPU-Direct (MUX-Switch)** den Unlock stabil hält. Nutze im BIOS möglichst **dGPU-Direct / MUX** oder aktiviere auf Hybrid-Notebooks den **Idle Relock Guard** (`tools\Setup-FastResume.bat` bzw. **Idle Guard** in `Launch-Dashboard.bat`).
 - **ESP-Platzbedarf für `[I]`:** **Turing** benötigt ~28 MB (passt auf `100 MB` Standard-ESPs). **Ada & Ampere** benötigen ~85 MB — einfach `Setup.bat [3]` für eine versteckte `512 MB` `GPU_UNLOCK`-Partition nutzen, den USB-Stick als Datenspeicher stecken lassen (`bootmgfw.efi` bootet weiter von der SSD) oder `[P]` S3 Sleep verwenden.
 - **Turing GSP-Modus (`RTX 20` / `CMP 40HX`):** Nach dem Unlock einmalig `tools\Toggle-Turing-GSP.bat` als Administrator unter Windows ausführen ([#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
 - **Boot-Loop-Schutz:** Legt vor Hardware-Schreibzugriffen `ATTEMPT.FLG` an und startet nach jedem abgebrochenen Bootvorgang automatisch im sicheren Stock-Modus.
@@ -126,19 +127,19 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
 
 ## Performance-Benchmarks (RTX 4090)
 
-Der Unlock hebt die künstliche Firmware-Drosselung der **Tensor Cores (GEMM-Matrix-Einheiten)** auf. Reguläre FP32-Shader und die Speicherbandbreite bleiben unverändert auf Werksniveau:
+Der Unlock hebt die künstliche Firmware-Drosselung der **`FP16/BF16 -> FP32`**-Tensor-Core-Akkumulation (`FMLA32`) auf. Natives **`FP16 -> FP16`** (`FMLA16`), reguläre FP32-Shader und die Speicherbandbreite laufen bereits ab Werk ungedrosselt:
 
 | Workload / Format | Werkszustand | UEFI-Unlock | Gemessener Effekt |
 | :--- | :--- | :--- | :--- |
 | **FLUX.1-dev Sampling** | 1.20 it/s (25.0s) | **1.97 it/s (15.2s)** | **+64.2 % schneller** |
 | **MiniMax-H3 Video DiT** | 15.20 s/it (304s) | **11.15 s/it (223s)** | **+36.3 % schneller** |
-| **FP16 Tensor GEMM ($4096^2$)** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1 %** *(L2-Cache-limitiert)* |
-| **BF16 Tensor GEMM ($8192^2$)** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12.1 %** |
+| **FP16 Tensor GEMM ($4096^2$, `FMLA16` / cuBLAS)** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1 %** *(L2-Cache-limitiert; `FMLA32` skaliert volles `FP16->FP32`)* |
+| **BF16 -> FP32 Tensor GEMM ($8192^2$)** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12.1 %** |
 | **FP32 CUDA-Shader** | 51.3 TFLOPS | **48.7 TFLOPS** | **Werkszustand** *(kein Einfluss auf Spiele)* |
 | **VRAM-Kopierbandbreite** | 733.4 GB/s | **707.2 GB/s** | **Werkszustand** |
 
 > [!NOTE]
-> **`cuBLASLt`-Heuristiken:** NVIDIAs `cuBLASLt` wählt Matrix-Kernel standardmäßig anhand von Heuristiken für gedrosselte Consumer-Karten aus. Mit `torch.backends.cudnn.benchmark = True` in PyTorch (oder aktiviertem Autotuning in ComfyUI) steigen dichte GEMM-, SDXL- und LLM-Prefill-Durchsätze oft um weitere **+15 % bis +35 %**.
+> **Präzision & `cuBLASLt`-Heuristiken:** `FUSE_SS_FMLA32` drosselt gezielt **`FP16/BF16 -> FP32`** (`FMLA32`), während reines **`FP16 -> FP16`** (`FMLA16`) bereits ab Werk ungedrosselt arbeitet (`Check-GPU-Unlock.bat` prüft das direkt per `FMLA32/FMLA16`-Ratio). Mit `torch.backends.cudnn.benchmark = True` in PyTorch (oder aktiviertem Autotuning in ComfyUI) steigen dichte GEMM-, SDXL- und LLM-Prefill-Durchsätze oft um weitere **+15 % bis +35 %**, da konservative Stock-`cuBLASLt`-Heuristiken umgangen werden.
 
 ### Ada-Effizienz-Sweetspot: Taktdeckel (`-lgc`) schlägt Power-Limit (`-pl`)
 
