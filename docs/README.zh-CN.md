@@ -32,12 +32,6 @@
    - `[2]` **更新现有启动 U 盘** *（更新程序并在末尾检测 BIOS CSM 与 ReBAR 状态）*
    - `[3]` **创建隐藏的 `512 MB` `GPU_UNLOCK` 分区** *（可选——当 Windows 默认 ESP 只有 `100 MB` 时，用于实现免 U 盘启动）*
    - `[4]` **打开控制面板（Dashboard）** / `[5]` **导出最新启动日志** *（可从隐藏 `GPU_UNLOCK` 或受保护 ESP 中将 `RUN*.TXT` 复制到 `Boot-Logs\`）*
-
-   <details>
-   <summary><b>预览：<code>Setup.bat</code> 彩色预检输出（BIOS CSM 与 Resizable BAR 检测）</b></summary>
-   <br>
-   <img src="images/setup-csm-rebar.png" alt="Setup.bat Pre-Flight Safety Checks 展示 BIOS CSM 与 Resizable BAR 状态" width="760" />
-   </details>
 2. **开机引导与解锁：** 重启从 U 盘引导（`F8` / `F11` / `F12`）。放大后的 UEFI 预引导菜单会在选择前实时检测 **BIOS CSM** 状态（显示 `[OK] BIOS CSM: 已关闭` 或警告）以及只读检测 **Resizable BAR**（`[OK] Resizable BAR: 已开启` 或 `[提示] Resizable BAR: 未开启 (仅可选优化，不影响 GPU 解锁)`），支持按 **`[L]`** 实时切换菜单语言（`EN` / `简体中文` / `DE`，默认随 Windows 控制面板语言自动同步——切换后会自动暂停 30 秒倒计时），按 **`[Space]`** 空格键也可手动暂停：
    - `[U]` **标准解锁（仅限当前会话）：** 仅写入易失性内存与寄存器，完全断电关机后自动恢复原厂状态。
    - `[P]` **S3 睡眠保持解锁：** 支持 Windows 传统 ACPI S3 睡眠/待机唤醒后继续保持解锁。
@@ -111,6 +105,7 @@
 | **NVIDIA GeForce RTX 3060 Ti 8GB (`10DE:2489`)** | Ampere (GA104) | MSI PRO Z790-A WIFI DDR4 (i5-14600KF) | **61.23 TFLOPS FP16 (+104.4%) / 61.97 TFLOPS BF16** | [@karadeveci in #22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
 | **NVIDIA GeForce RTX 3060 Ti 8GB (`10DE:2489`)** | Ampere (GA104) | VeraCrypt `1.25.9` UEFI + 双卡 (`GTX 1660 SUPER` 亮机, `ReBAR 8GB`, `S3`) | **60.95–61.23 TFLOPS FP16 / 69.34 TFLOPS BF16**（`S3 ARMED` 已验证） | [@V85Sf in #23](https://github.com/BrightRaider/universal-gpu-unlock/issues/23) |
 | **Gainward GeForce RTX 3080 Phoenix 10GB** | Ampere (GA102) | ASRock A520M-HVS (AM4) | **106.05 TFLOPS**（+95.7%） | [#17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
+| **NVIDIA GeForce RTX 3080 Laptop 16GB (`10DE:249c`)** | Ampere (GA104) | 笔记本 UEFI（混合显示，`ReBAR 16GB`，`155 W` TGP） | **70.70 TFLOPS FP16 (+101.4%) / 76.34 TFLOPS BF16**（`35.1 -> 70.7`，`FMLA32/16 = 0.94x`，含 26% 后台负载） | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
 | **EVGA GeForce RTX 3080 Ti 12GB** | Ampere (GA102) | ASUS PRIME Z690-A | **127.61 TFLOPS** | [#16](https://github.com/BrightRaider/universal-gpu-unlock/issues/16) |
 | **EVGA GeForce RTX 3080 Ti 12GB** | Ampere (GA102) | MSI X570-A PRO | **119.0 TFLOPS**（+84.5%） | [#12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
 | **NVIDIA GeForce RTX 3090 24GB** | Ampere (GA102) | Gigabyte TRX40 AORUS MASTER (3960X) | **117.24 TFLOPS** | [#13](https://github.com/BrightRaider/universal-gpu-unlock/issues/13) |
