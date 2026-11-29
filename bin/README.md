@@ -32,12 +32,6 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
    - `[2]` **Update existing USB** *(updates binaries/tools and re-checks BIOS CSM & ReBAR)*
    - `[3]` **Create hidden `512 MB` `GPU_UNLOCK` partition** *(optional — enables stickless boot on `100 MB` Windows ESPs)*
    - `[4]` **Open Dashboard Cockpit** / `[5]` **Export Latest Boot Log** *(copies `RUN*.TXT` even from hidden `GPU_UNLOCK` / protected ESPs into `Boot-Logs\`)*
-
-   <details>
-   <summary><b>Preview: <code>Setup.bat</code> Color-Coded Pre-Flight (BIOS CSM &amp; Optional Resizable BAR)</b></summary>
-   <br>
-   <img src="docs/images/setup-csm-rebar.png" alt="Setup.bat Pre-Flight Safety Checks showing BIOS CSM and Resizable BAR status" width="760" />
-   </details>
 2. **Boot & Unlock:** Boot from the USB drive (`F8` / `F11` / `F12`). The scaled UEFI menu checks live **BIOS CSM** (`[OK] BIOS CSM: OFF` vs. CSM warning) and read-only **Resizable BAR** (`[OK] Resizable BAR: ON` / `[TIP] Resizable BAR: OFF (optional - does NOT block GPU unlock)`), supports **`[L]`** to switch language (`EN` / `简体中文` / `DE`, pre-synced from Windows — automatically pausing the countdown), and **`[Space]`** to pause manually:
    - `[U]` **Standard Unlock:** Volatile RAM-only unlock (reverts to stock on power-off).
    - `[P]` **S3 Persistence:** Keeps the unlock active across Windows Sleep / Standby (ACPI S3).
@@ -111,6 +105,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 | **NVIDIA GeForce RTX 3060 Ti 8GB (`10DE:2489`)** | Ampere (GA104) | MSI PRO Z790-A WIFI DDR4 (i5-14600KF) | **61.23 TFLOPS FP16 (+104.4%) / 61.97 TFLOPS BF16** | [@karadeveci in #22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
 | **NVIDIA GeForce RTX 3060 Ti 8GB (`10DE:2489`)** | Ampere (GA104) | VeraCrypt `1.25.9` UEFI + Dual-GPU (`GTX 1660 SUPER` display, `ReBAR 8GB`, `S3`) | **60.95–61.23 TFLOPS FP16 / 69.34 TFLOPS BF16** (`S3 ARMED` verified) | [@V85Sf in #23](https://github.com/BrightRaider/universal-gpu-unlock/issues/23) |
 | **Gainward GeForce RTX 3080 Phoenix 10GB** | Ampere (GA102) | ASRock A520M-HVS (AM4) | **106.05 TFLOPS** (+95.7%) | [#17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
+| **NVIDIA GeForce RTX 3080 Laptop 16GB (`10DE:249c`)** | Ampere (GA104) | Mobile UEFI (Hybrid iGPU + dGPU, `ReBAR 16GB`, `155 W` TGP) | **70.70 TFLOPS FP16 (+101.4%) / 76.34 TFLOPS BF16** (`35.1 -> 70.7`, `FMLA32/16 = 0.94x`, under 26% load) | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
 | **EVGA GeForce RTX 3080 Ti 12GB** | Ampere (GA102) | ASUS PRIME Z690-A | **127.61 TFLOPS** | [#16](https://github.com/BrightRaider/universal-gpu-unlock/issues/16) |
 | **EVGA GeForce RTX 3080 Ti 12GB** | Ampere (GA102) | MSI X570-A PRO | **119.0 TFLOPS** (+84.5%) | [#12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
 | **NVIDIA GeForce RTX 3090 24GB** | Ampere (GA102) | Gigabyte TRX40 AORUS MASTER (3960X) | **117.24 TFLOPS** | [#13](https://github.com/BrightRaider/universal-gpu-unlock/issues/13) |
