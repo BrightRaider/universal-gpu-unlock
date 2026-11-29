@@ -541,12 +541,36 @@ int main(void) {
     CHECK(GopCon.rows[1][1] == GU_GOP_WIDE_TRAIL);
     CHECK(MockGopOobCalls == 0U);
 
-    /* Semantic CSM colors across all 3 languages */
+    /* Semantic CSM & ReBAR colors and 75-col safety across all 3 languages */
     for (UINT32 l = 0; l < GU_LANG_COUNT; l++) {
       CHECK(GuGopPickLineColor(GuTr(l, GU_STR_CSM_OFF)) == 0x3FB950U);
       CHECK(GuGopPickLineColor(GuTr(l, GU_STR_CSM_LEGACY_BIOS)) == 0xD29922U);
       CHECK(GuGopPickLineColor(GuTr(l, GU_STR_CSM_VIDEO_ACTIVE)) == 0xF85149U);
+      CHECK(GuGopPickLineColor(GuTr(l, GU_STR_REBAR_ON)) == 0x3FB950U);
+      CHECK(GuGopPickLineColor(GuTr(l, GU_STR_REBAR_OFF)) == 0x58A6FFU);
+      CHECK(GuGopPickLineColor(GuTr(l, GU_STR_REBAR_NA)) == 0x58A6FFU);
     }
+
+    /* Boot menu with ReBAR status must stay within 20 rows and 0 OOB */
+    (VOID)GuBootClose();
+    InitMockLogFs();
+    Root = &MockRootDir;
+    Table = &gm_st;
+    MenuLang = GU_LANG_EN;
+    MenuLangExplicit = FALSE;
+    MockLangCfgData = NULL;
+    MockGopInfo.HorizontalResolution = 1920U; MockGopInfo.VerticalResolution = 1080U;
+    MockGopOobCalls = 0U;
+    MockGopKeyPos = 0; MockGopKeys[0] = L'u'; MockGopKeys[1] = 0;
+    GuBootSetCsmStatus(GU_CSM_DISABLED);
+    GuBootSetRebarStatus(GU_REBAR_DISABLED);
+    GuBootEnableLargeConsole();
+    picked = 0;
+    CHECK(GuBootChoose(&picked) == EFI_SUCCESS);
+    CHECK(picked == L'U');
+    CHECK(MockGopOobCalls == 0U);
+    CHECK(GopCon.cur_row < GU_GOP_CON_ROWS);
+    GuBootSetRebarStatus(GU_REBAR_UNKNOWN);
 
     /* Pressing [L] must also pause the 30s countdown (>300 ticks without timing out to [S]) */
     (VOID)GuBootClose();
@@ -588,6 +612,7 @@ int main(void) {
 
     MockLangCfgData = NULL;
     GuBootSetCsmStatus(GU_CSM_DISABLED);
+    GuBootSetRebarStatus(GU_REBAR_UNKNOWN);
     GuBootSetLanguage(GU_LANG_EN);
     MenuLangExplicit = FALSE;
     (VOID)GuBootClose();

@@ -257,6 +257,7 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     return RunFailure(t, image, gpu, "stage-windows-image", s);
 
   GuBootSetCsmStatus(GuProbePreMenuCsmStatus(t));
+  GuBootSetRebarStatus(GuProbePreMenuRebarStatus(t));
 
   CHAR16 choice = L'S';
   s = GuBootChoose(&choice);

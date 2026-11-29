@@ -35,6 +35,7 @@ static GU_GOP_CON GopCon;
 static UINT32 MenuLang = GU_LANG_EN;
 static BOOLEAN MenuLangExplicit = FALSE;
 static UINT32 MenuCsmStatus = GU_CSM_DISABLED;
+static UINT32 MenuRebarStatus = GU_REBAR_UNKNOWN;
 
 static UINT32 GuBootActiveLang(VOID) {
   return (GopCon.enabled && GopCon.gop && MenuLang < GU_LANG_COUNT) ? MenuLang : GU_LANG_EN;
@@ -42,6 +43,10 @@ static UINT32 GuBootActiveLang(VOID) {
 
 VOID GuBootSetCsmStatus(UINT32 status) {
   MenuCsmStatus = status;
+}
+
+VOID GuBootSetRebarStatus(UINT32 status) {
+  MenuRebarStatus = status;
 }
 
 UINT32 GuBootGetLanguage(VOID) {
@@ -413,6 +418,7 @@ EFI_STATUS GuBootOpen(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   MenuLang = GU_LANG_EN;
   MenuLangExplicit = FALSE;
   MenuCsmStatus = GU_CSM_DISABLED;
+  MenuRebarStatus = GU_REBAR_UNKNOWN;
 
   EFI_BOOT_SERVICES *b = t->BootServices;
   EFI_LOADED_IMAGE_PROTOCOL *loaded = NULL;
@@ -1033,6 +1039,12 @@ static VOID GuRenderChooseMenu(BOOLEAN hide_s3) {
   else if (MenuCsmStatus == GU_CSM_LEGACY_BIOS)
     csm_str = GU_STR_CSM_LEGACY_BIOS;
   GuBootSay(GuBootUiStr(csm_str));
+  if (MenuRebarStatus == GU_REBAR_ENABLED)
+    GuBootSay(GuBootUiStr(GU_STR_REBAR_ON));
+  else if (MenuRebarStatus == GU_REBAR_DISABLED)
+    GuBootSay(GuBootUiStr(GU_STR_REBAR_OFF));
+  else if (MenuRebarStatus == GU_REBAR_UNSUPPORTED)
+    GuBootSay(GuBootUiStr(GU_STR_REBAR_NA));
   if (GuIsUnlocked()) {
     GuBootSay(GuBootUiStr(GU_STR_ALREADY_UNLOCKED));
   }
@@ -1078,9 +1090,10 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
     if (GopCon.gop) {
       if (!MenuLangExplicit)
         MenuLang = GuReadLangConfig();
-      GuLog("Boot console: GOP %ux%u scaled %ux lang=%u csm=%u\n",
+      GuLog("Boot console: GOP %ux%u scaled %ux lang=%u csm=%u rebar=%u\n",
             (unsigned)GopCon.h_res, (unsigned)GopCon.v_res,
-            (unsigned)GopCon.scale, (unsigned)MenuLang, (unsigned)MenuCsmStatus);
+            (unsigned)GopCon.scale, (unsigned)MenuLang, (unsigned)MenuCsmStatus,
+            (unsigned)MenuRebarStatus);
     }
   }
 

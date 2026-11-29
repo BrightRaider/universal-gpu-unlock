@@ -32,7 +32,13 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
    - `[2]` **Vorhandenen USB-Stick aktualisieren** *(aktualisiert Binaries/Tools und prüft BIOS CSM & ReBAR)*
    - `[3]` **Versteckte `512 MB` `GPU_UNLOCK`-Partition anlegen** *(optional — ermöglicht sticklosen Auto-Boot auch bei `100 MB` kleinen Windows-ESPs)*
    - `[4]` **Dashboard Cockpit öffnen** / `[5]` **Neuestes Boot-Log exportieren** *(kopiert `RUN*.TXT` auch von versteckten `GPU_UNLOCK`- oder geschützten ESP-Partitionen nach `Boot-Logs\`)*
-2. **Booten & Entdrosseln:** Vom USB-Stick starten (`F8` / `F11` / `F12`). Das groß skalierte UEFI-Bootmenü prüft vor der Auswahl live den **BIOS-CSM-Status** (`[OK] BIOS CSM: AUS` bzw. Warnung), unterstützt **`[L]`** zum Umschalten der Sprache (`EN` / `简体中文` / `DE`, vorab aus Windows synchronisiert — pausiert den Countdown automatisch) und **`[Space]`** zum manuellen Pausieren:
+
+   <details>
+   <summary><b>Vorschau: <code>Setup.bat</code> Pre-Flight-Check (BIOS CSM &amp; optionales Resizable BAR)</b></summary>
+   <br>
+   <img src="images/setup-csm-rebar.png" alt="Setup.bat Pre-Flight Safety Checks mit BIOS CSM- und Resizable-BAR-Status" width="760" />
+   </details>
+2. **Booten & Entdrosseln:** Vom USB-Stick starten (`F8` / `F11` / `F12`). Das groß skalierte UEFI-Bootmenü prüft vor der Auswahl live den **BIOS-CSM-Status** (`[OK] BIOS CSM: AUS` bzw. Warnung) sowie schreibgeschützt **Resizable BAR** (`[OK] Resizable BAR: AN` bzw. `[TIP] Resizable BAR: AUS (optional - blockiert Unlock nicht)`), unterstützt **`[L]`** zum Umschalten der Sprache (`EN` / `简体中文` / `DE`, vorab aus Windows synchronisiert — pausiert den Countdown automatisch) und **`[Space]`** zum manuellen Pausieren:
    - `[U]` **Standard-Unlock:** Flüchtiger RAM-Unlock nur für die aktuelle Sitzung (nach vollständigem Ausschalten wieder im Werkszustand).
    - `[P]` **S3-Persistenz:** Hält den Unlock über den Windows-Standby (klassisches ACPI S3) hinweg aktiv.
    - `[I]` **Stickloser Auto-Unlock (`NVRAM`):** Installiert `AdaUnlockDxe.efi` (`Driver####`), sodass Windows bei Kaltstarts automatisch entsperrt und ACPI S3 Sleep überlebt — ganz ohne USB-Stick.
@@ -40,9 +46,9 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
    - `[S]` **Stock Windows:** Führt nur einen schreibgeschützten Diagnosescan aus und bootet Windows im Werkszustand.
 
    <details>
-   <summary><b>Vorschau: Vergrößertes UEFI-Bootmenü (<code>[L] EN / 中文 / DE</code> &amp; Live-CSM-Prüfung)</b></summary>
+   <summary><b>Vorschau: Vergrößertes UEFI-Bootmenü (<code>[L] EN / 中文 / DE</code>, Live-CSM- &amp; ReBAR-Prüfung)</b></summary>
    <br>
-   <img src="images/uefi-boot-menu-de.png" alt="Universal GPU Unlock v2.1.2 Vergrößertes UEFI-Bootmenü mit Live-CSM-Prüfung und Sprachumschalter" width="760" />
+   <img src="images/uefi-boot-menu-de.png" alt="Universal GPU Unlock Vergrößertes UEFI-Bootmenü mit Live-CSM-, Resizable-BAR-Prüfung und Sprachumschalter" width="760" />
    </details>
 3. **Unter Windows prüfen & optimieren:** **`Launch-Dashboard.bat`** starten (GUI Cockpit mit `EN` / `简体中文` / `DE`-Umschalter: Live-`S3 ARMED`-Anzeige, 1-W-Power-Limit-Regler, SM-Clock-Cap (`-lgc`) mit S3-Wake-Re-Apply, Baseline-Vergleich) oder **`Check-GPU-Unlock.bat`** (CLI-Benchmark & `FMLA32/16`-Check).
 
