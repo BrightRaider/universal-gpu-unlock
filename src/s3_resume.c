@@ -98,7 +98,7 @@ INTN GuS3ExecuteResumeUnlock(GU_S3_RESUME_CONTEXT *ctx) {
 
 EFI_STATUS GuS3PrepareAndRegister(EFI_SYSTEM_TABLE *t) {
   if (!t || !t->BootServices) return EFI_INVALID_PARAMETER;
-  if (!Gu.bar_base) return EFI_NOT_READY;
+  if (!GuBarWindowReady(TRUE)) return EFI_NOT_READY;
 
   /* 1. Allocate 64 pages (256 KB) of EfiACPIMemoryNVS.
    * ACPI NVS is preserved in DRAM across S3 sleep and is NEVER touched or overwritten by Windows. */
@@ -253,7 +253,7 @@ EFI_STATUS GuS3PrepareAndRegister(EFI_SYSTEM_TABLE *t) {
 
           /* Resolve fuse version: use cold-boot sampled version if available, or read GPU BAR0 */
           UINT32 fuse_ver = Gu.fuse_version ? Gu.fuse_version : 1;
-          if (!Gu.fuse_version && !Gu.is_turing && Gu.bar_base) {
+          if (!Gu.fuse_version && !Gu.is_turing && GuBarWindowReady(TRUE)) {
             UINT32 index = (hdr.ucode_id > 0) ? (hdr.ucode_id - 1) : 0;
             UINT32 fuse_raw = *(volatile UINT32 *)(UINTN)(Gu.bar_base + GU_FUSE_SEC2_UCODE1 + index * 4);
             if (fuse_raw != 0xFFFFFFFFU && (fuse_raw & 0xFFFF0000U) != 0xBADF0000U) {

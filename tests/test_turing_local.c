@@ -86,7 +86,13 @@ int main(void) {
   CHECK(!GuIsTuringDeviceId(0x1234U), "Unknown device must NOT match Turing");
 
   /* New desktop & mobile Ampere device ID tests */
+  CHECK(GuIsAmpereDeviceId(0x249cU), "RTX 3080 Laptop GA104 (249c) must match Ampere");
+  CHECK(GuIsAmpereDeviceId(0x249dU), "RTX 3070 Laptop GA104 (249d) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x2544U), "RTX 3060 Desktop GA106 (2544) must match Ampere");
+  CHECK(GuIsAmpereDeviceId(0x2584U), "RTX 3050 6GB Desktop GA107 (2584) must match Ampere");
+  CHECK(GuIsAmpereDeviceId(0x25a0U), "RTX 3050 Ti Laptop GA107 (25a0) must match Ampere");
+  CHECK(GuIsAmpereDeviceId(0x25a2U), "RTX 3050 4GB Laptop GA107 (25a2) must match Ampere");
+  CHECK(GuIsAmpereDeviceId(0x25a5U), "RTX 3050 Laptop GA107 (25a5) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25ecU), "RTX 3050 6GB Laptop (25ec) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25edU), "RTX 2050 Mobile (25ed) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x2560U), "RTX 3060 FrankenCard (2560) must match Ampere");
@@ -123,7 +129,13 @@ int main(void) {
   CHECK(GuIsSupportedPciId(0x280510deU), "RTX 4060 Ti 16GB 0x280510de must be supported");
   CHECK(GuIsSupportedPciId(0x288210deU), "RTX 4060 Desktop 0x288210de must be supported");
   CHECK(GuIsSupportedPciId(0x220610deU), "RTX 3080 0x220610de must be supported");
+  CHECK(GuIsSupportedPciId(0x249c10deU), "RTX 3080 Laptop GA104 0x249c10de must be supported");
+  CHECK(GuIsSupportedPciId(0x249d10deU), "RTX 3070 Laptop GA104 0x249d10de must be supported");
   CHECK(GuIsSupportedPciId(0x254410deU), "RTX 3060 Desktop GA106 0x254410de must be supported");
+  CHECK(GuIsSupportedPciId(0x258410deU), "RTX 3050 6GB Desktop GA107 0x258410de must be supported");
+  CHECK(GuIsSupportedPciId(0x25a010deU), "RTX 3050 Ti Laptop GA107 0x25a010de must be supported");
+  CHECK(GuIsSupportedPciId(0x25a210deU), "RTX 3050 4GB Laptop GA107 0x25a210de must be supported");
+  CHECK(GuIsSupportedPciId(0x25a510deU), "RTX 3050 Laptop GA107 0x25a510de must be supported");
   CHECK(GuIsSupportedPciId(0x25ec10deU), "RTX 3050 Laptop 0x25ec10de must be supported");
   CHECK(GuIsSupportedPciId(0x25ed10deU), "RTX 2050 Mobile 0x25ed10de must be supported");
   CHECK(GuIsSupportedPciId(0x256010deU), "RTX 3060 FrankenCard 0x256010de must be supported");

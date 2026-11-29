@@ -38,7 +38,7 @@ VOID GuCopyFromIo(VOID *D, const VOID *S, size_t N) {
   UINT64 Address = (UINTN)S, Offset;
   UINTN Done = 0;
   memset(D, 0, N);
-  if (Gu.fault || Address < Gu.bar_base ||
+  if (Gu.fault || !Gu.pci || !GuBarWindowReady(FALSE) || Address < Gu.bar_base ||
       Address - Gu.bar_base > Gu.bar_size ||
       N > Gu.bar_size - (Address - Gu.bar_base)) {
     Gu.fault = TRUE;

@@ -39,11 +39,16 @@
   X(0x2484U) /* RTX 3070 (GA104) */ \
   X(0x2486U) /* RTX 3060 Ti (GA104) */ \
   X(0x2487U) X(0x2488U) X(0x2489U) /* RTX 3060 Ti (GA104) */ \
+  X(0x249cU) /* RTX 3080 Laptop (GA104) */ \
+  X(0x249dU) /* RTX 3070 Laptop (GA104) */ \
   X(0x2501U) /* RTX 3050 OEM (GA106) */ \
   X(0x2503U) X(0x2504U) X(0x2507U) X(0x2508U) X(0x2544U) /* RTX 3060 (GA106) */ \
   X(0x2582U) /* RTX 3050 8GB (GA106) */ \
   X(0x2520U) /* RTX 3060 Mobile (GA106) */ \
   X(0x2560U) /* RTX 3060 Mobile / Desktop-FrankenCard (GA106) */ \
+  X(0x2584U) /* RTX 3050 6GB (GA107) */ \
+  X(0x25a0U) /* RTX 3050 Ti Laptop (GA107) */ \
+  X(0x25a2U) X(0x25a5U) /* RTX 3050 Laptop (GA107) */ \
   X(0x25ecU) /* RTX 3050 6GB Laptop (GA107) */ \
   X(0x25edU) /* RTX 2050 Mobile (GA107) */
 

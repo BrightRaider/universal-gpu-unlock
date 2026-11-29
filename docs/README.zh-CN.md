@@ -65,7 +65,7 @@
 <details>
 <summary><b>Vanguard + 免 U 盘 S3 睡眠实测记录</b></summary>
 
-- **S3 睡眠 + Vanguard：** 在 **Secure Boot 开启**（`Confirm-SecureBootUEFI: True`）且 `vgk` / `vgtray` / Riot Client 正常运行的环境下，免 U 盘重启（**224.52 TFLOPS**）以及 ACPI S3 睡眠唤醒后（**221.19 TFLOPS**）均通过实测（需要主板 BIOS 使用经典 **ACPI S3**，而非现代待机 `S0ix`）。
+- **S3 睡眠 + Vanguard：** 在 **Secure Boot 开启**（`Confirm-SecureBootUEFI: True`）且 `vgk` / `vgtray` / Riot Client 正常运行的环境下，免 U 盘重启（**224.52 TFLOPS**）以及 ACPI S3 睡眠唤醒后（**221.19 TFLOPS**）均通过实测。稳定跨越睡眠保持解锁必须依赖主板 BIOS 的经典 **ACPI S3**：即使偶发短时 **现代待机（`S0ix`）** 周期看似保留了解锁，也纯属单次周期的随机概率（取决于 Windows 是否在该周期内切断 dGPU 供电轨）——请改用 **ACPI S3**，或关闭睡眠并结合 **Idle Guard / Hybrid RTD3**（`tools\Setup-FastResume.bat`）或 **S4 休眠**。
 - **快速启动（Fast Startup）提示：** 若意外断电触发 Windows 快速启动 `0xC00000D4` 导致 `vgk.sys` 暂时停止，执行一次正常的 Windows **重启（Restart）**（跳过 `hiberfil.sys`）即可恢复。
 - **技术细节文档：** [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md) · [DOCUMENTATION.md](../DOCUMENTATION.md)
 
@@ -78,7 +78,7 @@
 | 世代 | 架构 | 支持显卡型号 | PCI 设备 ID |
 | :--- | :--- | :--- | :--- |
 | **RTX 40 系列** | **Ada Lovelace** | RTX 4090 / 4090D、RTX 4080 / SUPER、RTX 4070 Ti SUPER / Ti / SUPER / 4070、RTX 4060 Ti (8GB/16GB) / 4060、RTX 4090 / 4080 / 4070 / 4060 笔记本电脑 GPU | `0x2684`, `0x2685`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2820`, `0x2860`, `0x2882`, `0x28a0`, `0x28e0` |
-| **RTX 30 系列** | **Ampere** | RTX 3090、RTX 3090 Ti、RTX 3080 Ti、RTX 3080 (10/12GB)、RTX 3070 Ti、RTX 3070、RTX 3060 Ti、RTX 3060、RTX 3050 (8GB/Laptop)、RTX 2050 Mobile、CMP 90HX | `0x2204`, `0x2208`, `0x2206`, `0x220a`, `0x2216`, `0x2207`, `0x2482`, `0x2484`, `0x2487`, `0x2488`, `0x2489`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2544`, `0x2520`, `0x2560`, `0x2582`, `0x25ec`, `0x25ed` |
+| **RTX 30 系列** | **Ampere** | RTX 3090、RTX 3090 Ti、RTX 3080 Ti、RTX 3080 (10/12GB / Laptop)、RTX 3070 Ti、RTX 3070 / 3070 Laptop、RTX 3060 Ti、RTX 3060、RTX 3050 Ti Laptop、RTX 3050 (8GB/6GB/Laptop)、RTX 2050 Mobile、CMP 90HX | `0x2204`, `0x2208`, `0x2206`, `0x220a`, `0x2216`, `0x2207`, `0x2482`, `0x2484`, `0x2487`, `0x2488`, `0x2489`, `0x249c`, `0x249d`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2544`, `0x2520`, `0x2560`, `0x2582`, `0x2584`, `0x25a0`, `0x25a2`, `0x25a5`, `0x25ec`, `0x25ed` |
 | **RTX 20 系列** | **Turing** (`TU102` / `TU104` / `TU106`，见 [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile & Max-Q、CMP 50HX、CMP 40HX、Quadro RTX | `0x1E04`, `0x1E07`, `0x1E02`, `0x1E81`, `0x1E82`, `0x1E87`, `0x1E84`, `0x1E89`, `0x1F02`, `0x1F07`, `0x1F06`, `0x1F0B`, `0x1F47`, `0x1F03`, `0x1F08`, `0x1F12`, `0x1F15`, `0x1F36`, `0x1E09`, `0x1EB0`, `0x1EB1`, `0x1E30`, `0x1E35` |
 
 - **平台与多卡支持：** 适配 Founders Edition 与各 AIC 非公卡、Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`) 平台、多硬盘 / VeraCrypt UEFI 系统，以及**无头计算与多 GPU 混插**（集显输出画面，独显纯计算）。
@@ -192,7 +192,7 @@ Ada Lovelace AD102 拥有 **72 MB 大容量 L2 缓存**。$4096 \times 4096$ 的
 | `src\Build-Experimental-MSVC.ps1` | 编译 `BOOTX64.EFI` 并**覆盖 `bin\BOOTX64.EFI`**（仅在本机存在维护者证书时自动签名）。 |
 | `src\Build-Dxe-Driver.ps1` | 编译 `AdaUnlockDxe.efi` 并**覆盖 `bin\AdaUnlockDxe.efi`**（同上签名规则）。 |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | 编译只读 PCIe 拓扑诊断 EFI 工具。 |
-| `tests\Run-MsvcHostTests.ps1` | 运行全部 12 套 MSVC 主机单元测试（`driver_nvram`、`dxe_main`、`boot_select`、`csm_handover`、`gpu_inventory`、`gpu_topology`、`gpu_discovery`、`turing_local`、`s3_resume`、`multi_gpu_second_preflight`、`already_unlocked`、`s3_non_identity`）。 |
+| `tests\Run-MsvcHostTests.ps1` | 运行全部 13 套 MSVC 主机单元测试（`driver_nvram`、`dxe_main`、`boot_select`、`csm_handover`、`gpu_inventory`、`gpu_topology`、`gpu_discovery`、`turing_local`、`s3_resume`、`multi_gpu_second_preflight`、`already_unlocked`、`bar0_guard`、`s3_non_identity`）。 |
 | `python -m unittest tests.test_clock_cap -v` | 运行 `-lgc` 锁频解析、Ada/Ampere 预设、笔记本阈值、唤醒重设、PLM 日志解码以及控制台三语 i18n 测试。 |
 
 其余基于 gcc/clang 的拓扑、库存与枚举主机测试位于 `tests/`。每次向 `src/` 或 `tests/` 提交推送时，GitHub Actions（`.github/workflows/gpu-topology-diagnostic.yml`）均会自动执行全部主机测试与 EFI 编译。所有自动化测试均模拟固件与 `nvidia-smi` 接口，不会直接在真实显卡上执行。

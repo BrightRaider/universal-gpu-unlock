@@ -437,14 +437,7 @@ static BOOLEAN ConfigStable(const UINT32 c[64]) {
   return TRUE;
 }
 static EFI_STATUS Bar(VOID) {
-  EFI_ACPI_ADDRESS_SPACE_DESCRIPTOR *d=NULL;UINT64 support=0;
-  if(!Gu.pci->GetBarAttributes)return EFI_UNSUPPORTED;
-  EFI_STATUS s=Gu.pci->GetBarAttributes(Gu.pci,0,&support,(VOID **)&d);
-  if(s==EFI_SUCCESS&&(!d||d->Desc!=0x8a||d->Len!=43||d->ResType||
-     d->AddrRangeMin!=Gu.bar_base||d->AddrRangeMax!=(Gu.bar_base+0xffffff)||
-     d->AddrTranslationOffset||d->AddrLen!=0x1000000))s=EFI_UNSUPPORTED;
-  if(d&&Plan.table->BootServices->FreePool(d)!=EFI_SUCCESS)s=EFI_DEVICE_ERROR;
-  return s;
+  return GuValidateBar0Attributes(Plan.table ? Plan.table->BootServices : Gu.bs, TRUE);
 }
 /* An idle output: exact pinned path, distinct, and its only relationship is the
  * single NVIDIA child edge that names it. Anything else refuses the run. */

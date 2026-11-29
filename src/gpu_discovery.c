@@ -362,7 +362,9 @@ VOID GuBindDevice(EFI_BOOT_SERVICES *bs, EFI_HANDLE image, const GU_DISCOVERED_D
   Gu.is_ampere = (UINT8)dev->is_ampere;
   Gu.is_turing = (UINT8)dev->is_turing;
   Gu.bar_base = dev->bar_base;
-  Gu.bar_size = 0x1000000;
+  Gu.bar_size = (dev->bar_base != 0ULL && (dev->bar_base & 0xffffffULL) == 0ULL)
+                    ? 0x1000000ULL
+                    : 0ULL;
   Gu.pm_cap = dev->pm_cap;
   Gu.pcie_cap = dev->pcie_cap;
   Gu.pcie_version = dev->pcie_version;
