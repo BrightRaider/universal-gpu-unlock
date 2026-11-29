@@ -18,7 +18,16 @@ BOOLEAN GuDetectCsmVideoDriver(UINT64 pci_attributes, BOOLEAN has_nv_agent,
 #define GU_CSM_LEGACY_BIOS 1U
 #define GU_CSM_VIDEO_ACTIVE 2U
 #endif
+#ifndef GU_REBAR_UNKNOWN
+#define GU_REBAR_UNKNOWN 0U
+#define GU_REBAR_ENABLED 1U
+#define GU_REBAR_DISABLED 2U
+#define GU_REBAR_UNSUPPORTED 3U
+#endif
 UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t);
+UINT32 GuDetectRebarState(UINT64 bar1_bytes, BOOLEAN has_pcie_cap, BOOLEAN has_rebar_cap,
+                          UINT32 rebar_size_code, BOOLEAN is_turing);
+UINT32 GuProbePreMenuRebarStatus(EFI_SYSTEM_TABLE *t);
 EFI_STATUS GuReconnectDisplayAfterUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
                                          EFI_HANDLE pci_handle, BOOLEAN allow_fallback_gop);
 EFI_STATUS GuExecuteUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image, const char **stage);

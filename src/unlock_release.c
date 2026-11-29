@@ -989,6 +989,131 @@ UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {
   return GU_CSM_DISABLED;
 }
 
+UINT32 GuDetectRebarState(UINT64 bar1_bytes, BOOLEAN has_pcie_cap, BOOLEAN has_rebar_cap,
+                          UINT32 rebar_size_code, BOOLEAN is_turing) {
+  if (bar1_bytes >= 0x40000000ULL)
+    return GU_REBAR_ENABLED;
+  if (has_rebar_cap && rebar_size_code >= 9U)
+    return GU_REBAR_ENABLED;
+  if (has_rebar_cap)
+    return GU_REBAR_DISABLED;
+  if (bar1_bytes > 0ULL && bar1_bytes <= 0x10000000ULL)
+    return (is_turing || has_pcie_cap) ? GU_REBAR_UNSUPPORTED : GU_REBAR_DISABLED;
+  if (is_turing)
+    return GU_REBAR_UNSUPPORTED;
+  return GU_REBAR_UNKNOWN;
+}
+
+UINT32 GuProbePreMenuRebarStatus(EFI_SYSTEM_TABLE *t) {
+  if (!Gu.pci)
+    return GU_REBAR_UNKNOWN;
+
+  BOOLEAN has_pcie_cap = FALSE;
+  BOOLEAN has_rebar_cap = FALSE;
+  UINT32 rebar_size_code = 0U;
+  UINT8 vram_bar_idx = 1U;
+  UINT64 bar1_bytes = 0ULL;
+
+  if (Gu.pci->Pci.Read) {
+    UINT32 status_cmd = 0U, bar0_lo = 0U;
+    if (!EFI_ERROR(Gu.pci->Pci.Read(Gu.pci, EfiPciIoWidthUint32, 0x10U, 1U, &bar0_lo)) &&
+        bar0_lo != 0xffffffffU && (bar0_lo & 0x6U) == 0x4U) {
+      vram_bar_idx = 2U;
+    }
+
+    if (!EFI_ERROR(Gu.pci->Pci.Read(Gu.pci, EfiPciIoWidthUint32, 0x04U, 1U, &status_cmd)) &&
+        ((status_cmd >> 16) & 0x0010U) != 0U) {
+      UINT32 cap_reg = 0U;
+      if (!EFI_ERROR(Gu.pci->Pci.Read(Gu.pci, EfiPciIoWidthUint32, 0x34U, 1U, &cap_reg))) {
+        UINT32 cap_ptr = cap_reg & 0xFCU;
+        UINTN steps = 0U;
+        while (cap_ptr >= 0x40U && cap_ptr <= 0xFCU && (cap_ptr & 3U) == 0U && steps++ < 48U) {
+          UINT32 cap_dw = 0U;
+          if (EFI_ERROR(Gu.pci->Pci.Read(Gu.pci, EfiPciIoWidthUint32, cap_ptr, 1U, &cap_dw)) ||
+              cap_dw == 0xffffffffU) {
+            break;
+          }
+          if ((cap_dw & 0xFFU) == 0x10U) {
+            has_pcie_cap = TRUE;
+            break;
+          }
+          UINT32 nxt = (cap_dw >> 8) & 0xFCU;
+          if (nxt == 0U || nxt == cap_ptr)
+            break;
+          cap_ptr = nxt;
+        }
+      }
+    }
+
+    if (has_pcie_cap) {
+      UINT32 ext_off = 0x100U;
+      UINTN ext_steps = 0U;
+      while (ext_off >= 0x100U && ext_off <= 0xFF8U && (ext_off & 3U) == 0U && ext_steps++ < 64U) {
+        UINT32 hdr = 0U;
+        if (EFI_ERROR(Gu.pci->Pci.Read(Gu.pci, EfiPciIoWidthUint32, ext_off, 1U, &hdr)) ||
+            hdr == 0U || hdr == 0xffffffffU) {
+          break;
+        }
+        if ((hdr & 0xFFFFU) == 0x0015U) {
+          UINT32 ctrl0 = 0U;
+          has_rebar_cap = TRUE;
+          if (!EFI_ERROR(Gu.pci->Pci.Read(Gu.pci, EfiPciIoWidthUint32, ext_off + 0x08U, 1U, &ctrl0))) {
+            UINT32 nbars = (ctrl0 >> 5) & 0x7U;
+            if (nbars == 0U)
+              nbars = 1U;
+            if (nbars > 6U)
+              nbars = 6U;
+            for (UINT32 idx = 0U; idx < nbars; idx++) {
+              UINT32 ctrl = ctrl0;
+              if (idx > 0U &&
+                  EFI_ERROR(Gu.pci->Pci.Read(Gu.pci, EfiPciIoWidthUint32, ext_off + 0x08U + idx * 8U, 1U, &ctrl))) {
+                break;
+              }
+              UINT32 bar_idx = ctrl & 0x7U;
+              UINT32 size_code = (ctrl >> 8) & 0x1FU;
+              if (bar_idx == vram_bar_idx) {
+                rebar_size_code = size_code;
+                break;
+              }
+              if (bar_idx != 0U && bar_idx <= 5U && size_code > rebar_size_code) {
+                rebar_size_code = size_code;
+              }
+            }
+          }
+          break;
+        }
+        UINT32 nxt = (hdr >> 20) & 0xFFCU;
+        if (nxt == 0U || nxt == ext_off)
+          break;
+        ext_off = nxt;
+      }
+    }
+  }
+
+  if (Gu.pci->GetBarAttributes) {
+    EFI_ACPI_ADDRESS_SPACE_DESCRIPTOR *d = NULL;
+    UINT64 support = 0ULL;
+    EFI_STATUS bs = Gu.pci->GetBarAttributes(Gu.pci, vram_bar_idx, &support, (VOID **)&d);
+    if (bs == EFI_SUCCESS && d && d->Desc == 0x8a && d->ResType == 0 && d->AddrLen > 0ULL) {
+      bar1_bytes = d->AddrLen;
+    }
+    if (d && t && t->BootServices && t->BootServices->FreePool) {
+      (VOID)t->BootServices->FreePool(d);
+    }
+  }
+
+  UINT32 state = GuDetectRebarState(bar1_bytes, has_pcie_cap, has_rebar_cap,
+                                    rebar_size_code, Gu.is_turing);
+  NOTE("Pre-menu ReBAR probe: state=%u (%s) cap=%u bar1=%llu MB size_code=%u\n",
+       (unsigned)state,
+       state == GU_REBAR_ENABLED ? "ON" :
+       state == GU_REBAR_DISABLED ? "OFF (optional)" :
+       state == GU_REBAR_UNSUPPORTED ? "N/A" : "UNKNOWN",
+       (unsigned)has_rebar_cap, (unsigned long long)(bar1_bytes >> 20),
+       (unsigned)rebar_size_code);
+  return state;
+}
+
 BOOLEAN GuFindVbiosEfiOptionRom(const UINT8 *rom, UINTN length, GU_VBIOS_EFI_IMAGE *out) {
   if (!rom || length < 0x200 || !out) return FALSE;
   memset(out, 0, sizeof(*out));

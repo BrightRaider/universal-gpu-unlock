@@ -220,6 +220,9 @@ static UINT32 GuGopPickLineColor(const CHAR16 *line) {
       GuGopStrHas(line, L"[SAFEGUARD") || GuGopStrHas(line, L"[TIMEOUT]") ||
       GuGopStrHas(line, L"[\x8D85\x65F6]") || GuGopStrHas(line, L"[ZEIT"))
     return 0xD29922U;
+  if (GuGopStrHas(line, L"[TIP]") || GuGopStrHas(line, L"[\x63D0\x793A]") ||
+      GuGopStrHas(line, L" [i] "))
+    return 0x58A6FFU;
   if (GuGopStrHas(line, L"UNIVERSAL GPU UNLOCK") || GuGopStrHas(line, L"--> ") ||
       GuGopStrHas(line, L"[PAUSED]") || GuGopStrHas(line, L"[\x5DF2\x6682\x505C]") ||
       GuGopStrHas(line, L"[PAUSIERT]") || GuGopStrHas(line, L"[PAUSE") ||

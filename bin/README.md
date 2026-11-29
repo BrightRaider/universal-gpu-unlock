@@ -32,7 +32,13 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
    - `[2]` **Update existing USB** *(updates binaries/tools and re-checks BIOS CSM & ReBAR)*
    - `[3]` **Create hidden `512 MB` `GPU_UNLOCK` partition** *(optional — enables stickless boot on `100 MB` Windows ESPs)*
    - `[4]` **Open Dashboard Cockpit** / `[5]` **Export Latest Boot Log** *(copies `RUN*.TXT` even from hidden `GPU_UNLOCK` / protected ESPs into `Boot-Logs\`)*
-2. **Boot & Unlock:** Boot from the USB drive (`F8` / `F11` / `F12`). The scaled UEFI menu checks live **BIOS CSM** state (`[OK] BIOS CSM: OFF` vs. CSM warning), supports **`[L]`** to switch language (`EN` / `简体中文` / `DE`, pre-synced from Windows — automatically pausing the countdown), and **`[Space]`** to pause manually:
+
+   <details>
+   <summary><b>Preview: <code>Setup.bat</code> Color-Coded Pre-Flight (BIOS CSM &amp; Optional Resizable BAR)</b></summary>
+   <br>
+   <img src="docs/images/setup-csm-rebar.png" alt="Setup.bat Pre-Flight Safety Checks showing BIOS CSM and Resizable BAR status" width="760" />
+   </details>
+2. **Boot & Unlock:** Boot from the USB drive (`F8` / `F11` / `F12`). The scaled UEFI menu checks live **BIOS CSM** (`[OK] BIOS CSM: OFF` vs. CSM warning) and read-only **Resizable BAR** (`[OK] Resizable BAR: ON` / `[TIP] Resizable BAR: OFF (optional - does NOT block GPU unlock)`), supports **`[L]`** to switch language (`EN` / `简体中文` / `DE`, pre-synced from Windows — automatically pausing the countdown), and **`[Space]`** to pause manually:
    - `[U]` **Standard Unlock:** Volatile RAM-only unlock (reverts to stock on power-off).
    - `[P]` **S3 Persistence:** Keeps the unlock active across Windows Sleep / Standby (ACPI S3).
    - `[I]` **Stickless Auto-Unlock (`NVRAM`):** Installs `AdaUnlockDxe.efi` (`Driver####`) so cold boots unlock automatically and survive ACPI S3 sleep with no USB drive attached afterward.
@@ -40,9 +46,9 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
    - `[S]` **Stock Windows:** Runs read-only diagnostic scan/log only and boots stock.
 
    <details>
-   <summary><b>Preview: Scaled UEFI Boot Menu (<code>[L] EN / 中文 / DE</code> &amp; Live CSM Check)</b></summary>
+   <summary><b>Preview: Scaled UEFI Boot Menu (<code>[L] EN / 中文 / DE</code>, Live CSM &amp; Resizable BAR Check)</b></summary>
    <br>
-   <img src="docs/images/uefi-boot-menu.png" alt="Universal GPU Unlock v2.1.2 Scaled UEFI Boot Menu with live BIOS CSM check and language switcher" width="760" />
+   <img src="docs/images/uefi-boot-menu.png" alt="Universal GPU Unlock Scaled UEFI Boot Menu with live BIOS CSM, Resizable BAR check, and language switcher" width="760" />
    </details>
 3. **Verify & Tune in Windows:** Run **`Launch-Dashboard.bat`** (GUI Cockpit with `EN` / `简体中文` / `DE` switcher: live `S3 ARMED` indicator, 1-W power-limit slider, SM clock-cap (`-lgc`) controls with S3-wake re-apply, baseline comparison) or **`Check-GPU-Unlock.bat`** (CLI benchmark & `FMLA32/16` check).
 

@@ -24,6 +24,7 @@ BOOLEAN GuCheckSafeguardFlag(VOID);
 EFI_STATUS GuSetSafeguardFlag(VOID);
 EFI_STATUS GuClearSafeguardFlag(VOID);
 VOID GuBootSetCsmStatus(UINT32 status);
+VOID GuBootSetRebarStatus(UINT32 status);
 UINT32 GuBootGetLanguage(VOID);
 VOID GuBootSetLanguage(UINT32 lang);
 const CHAR16 *GuBootUiStr(UINT32 str_id);

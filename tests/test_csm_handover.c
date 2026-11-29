@@ -105,6 +105,59 @@ static EFI_STATUS EFIAPI MockFreePool(VOID *Buffer) {
   return EFI_SUCCESS;
 }
 
+static UINT32 MockRebarConfigDwords[1024];
+static UINT64 MockBar1AddrLen = 0ULL;
+static EFI_STATUS MockBar1AttrStatus = EFI_UNSUPPORTED;
+static UINTN MockRebarBarAttrAllocs = 0;
+static UINTN MockRebarBarAttrFrees = 0;
+
+static EFI_STATUS EFIAPI MockPreMenuPciRead(
+    EFI_PCI_IO_PROTOCOL *This,
+    EFI_PCI_IO_PROTOCOL_WIDTH Width,
+    UINT32 Offset,
+    UINTN Count,
+    VOID *Buffer) {
+  (void)This;
+  if (Width != EfiPciIoWidthUint32 || Count != 1 || !Buffer || (Offset & 3U) != 0U ||
+      (Offset / 4U) >= 1024U) {
+    return EFI_INVALID_PARAMETER;
+  }
+  *(UINT32 *)Buffer = MockRebarConfigDwords[Offset / 4U];
+  return EFI_SUCCESS;
+}
+
+static EFI_STATUS EFIAPI MockPreMenuGetBarAttributes(
+    EFI_PCI_IO_PROTOCOL *This,
+    UINT8 BarIndex,
+    UINT64 *Supports,
+    VOID **Resources) {
+  (void)This;
+  if (Supports) *Supports = 0;
+  if (!Resources) return EFI_INVALID_PARAMETER;
+  *Resources = NULL;
+  if (BarIndex != 1U || MockBar1AttrStatus != EFI_SUCCESS)
+    return MockBar1AttrStatus;
+  EFI_ACPI_ADDRESS_SPACE_DESCRIPTOR *d =
+      (EFI_ACPI_ADDRESS_SPACE_DESCRIPTOR *)malloc(sizeof(*d));
+  if (!d) return EFI_OUT_OF_RESOURCES;
+  memset(d, 0, sizeof(*d));
+  MockRebarBarAttrAllocs++;
+  d->Desc = 0x8a;
+  d->Len = 43;
+  d->ResType = 0;
+  d->AddrLen = MockBar1AddrLen;
+  *Resources = d;
+  return EFI_SUCCESS;
+}
+
+static EFI_STATUS EFIAPI MockRebarTrackedFreePool(VOID *Buffer) {
+  if (Buffer) {
+    MockRebarBarAttrFrees++;
+    free(Buffer);
+  }
+  return EFI_SUCCESS;
+}
+
 static VOID *MockReservedPages = NULL;
 static EFI_STATUS EFIAPI MockAllocatePages(EFI_ALLOCATE_TYPE Type, EFI_MEMORY_TYPE MemoryType, UINTN Pages, EFI_PHYSICAL_ADDRESS *Memory) {
   (void)Type; (void)MemoryType;
@@ -731,6 +784,69 @@ static void TestProbePreMenuCsmStatus(void) {
   memset(&Gu, 0, sizeof(Gu));
 }
 
+static void TestProbePreMenuRebarStatus(void) {
+  printf("Running TestProbePreMenuRebarStatus...\n");
+  SetupMocks();
+  MockBootServices.FreePool = MockRebarTrackedFreePool;
+
+  memset(&MockPreMenuPciIo, 0, sizeof(MockPreMenuPciIo));
+  MockPreMenuPciIo.Pci.Read = MockPreMenuPciRead;
+  MockPreMenuPciIo.GetBarAttributes = MockPreMenuGetBarAttributes;
+
+  memset(&Gu, 0, sizeof(Gu));
+  Gu.handle = MockPciHandle;
+  Gu.pci = &MockPreMenuPciIo;
+
+  /* Pure logic truth-table checks */
+  CHECK(GuDetectRebarState(0x400000000ULL, TRUE, TRUE, 14U, FALSE) == GU_REBAR_ENABLED);
+  CHECK(GuDetectRebarState(0x10000000ULL, TRUE, TRUE, 8U, FALSE) == GU_REBAR_DISABLED);
+  CHECK(GuDetectRebarState(0x10000000ULL, TRUE, FALSE, 0U, TRUE) == GU_REBAR_UNSUPPORTED);
+  CHECK(GuDetectRebarState(0ULL, FALSE, FALSE, 0U, FALSE) == GU_REBAR_UNKNOWN);
+
+  /* 1. PCIe Ext Cap 0x0015 (BAR1 = 16 GiB, size_code=14) + GetBarAttributes 16 GiB */
+  memset(MockRebarConfigDwords, 0, sizeof(MockRebarConfigDwords));
+  MockRebarConfigDwords[0x04 / 4] = 0x00100006U; /* Status Capabilities bit */
+  MockRebarConfigDwords[0x10 / 4] = 0xfb000000U; /* 32-bit BAR0 -> VRAM BAR index 1 */
+  MockRebarConfigDwords[0x34 / 4] = 0x00000060U; /* Cap ptr 0x60 */
+  MockRebarConfigDwords[0x60 / 4] = 0x00000010U; /* PCIe cap ID 0x10 */
+  MockRebarConfigDwords[0x100 / 4] = (0x120U << 20) | 0x0001U; /* Unrelated ext cap */
+  MockRebarConfigDwords[0x120 / 4] = (0x000U << 20) | 0x0015U; /* ReBAR ext cap */
+  MockRebarConfigDwords[0x128 / 4] = (1U << 5) | (14U << 8) | 1U; /* 1 BAR, size=14 (16GB), idx=1 */
+  MockBar1AttrStatus = EFI_SUCCESS;
+  MockBar1AddrLen = 0x400000000ULL;
+  MockRebarBarAttrAllocs = 0;
+  MockRebarBarAttrFrees = 0;
+  CHECK(GuProbePreMenuRebarStatus(&MockSystemTable) == GU_REBAR_ENABLED);
+  CHECK(MockRebarBarAttrAllocs == 1 && MockRebarBarAttrFrees == 1);
+
+  /* 2. PCIe Ext Cap 0x0015 present, disabled in BIOS (BAR1 = 256 MiB, size_code=8) */
+  MockRebarConfigDwords[0x128 / 4] = (1U << 5) | (8U << 8) | 1U;
+  MockBar1AddrLen = 0x10000000ULL;
+  CHECK(GuProbePreMenuRebarStatus(&MockSystemTable) == GU_REBAR_DISABLED);
+  CHECK(MockRebarBarAttrAllocs == 2 && MockRebarBarAttrFrees == 2);
+
+  /* 3. Turing GPU without ReBAR Ext Cap (BAR1 = 256 MiB) -> UNSUPPORTED / N/A */
+  MockRebarConfigDwords[0x120 / 4] = 0U;
+  Gu.is_turing = TRUE;
+  CHECK(GuProbePreMenuRebarStatus(&MockSystemTable) == GU_REBAR_UNSUPPORTED);
+  CHECK(MockRebarBarAttrAllocs == 3 && MockRebarBarAttrFrees == 3);
+
+  /* 4. No GetBarAttributes, ReBAR detected solely from PCIe Ext Cap 0x0015 */
+  Gu.is_turing = FALSE;
+  MockPreMenuPciIo.GetBarAttributes = NULL;
+  MockRebarConfigDwords[0x120 / 4] = 0x00000015U;
+  MockRebarConfigDwords[0x128 / 4] = (2U << 5) | (13U << 8) | 1U;
+  CHECK(GuProbePreMenuRebarStatus(&MockSystemTable) == GU_REBAR_ENABLED);
+
+  /* 5. NULL PCI handle guard */
+  Gu.pci = NULL;
+  CHECK(GuProbePreMenuRebarStatus(&MockSystemTable) == GU_REBAR_UNKNOWN);
+  CHECK(Plan.ready == FALSE && Plan.mutated == FALSE);
+
+  MockFreePool(NULL);
+  memset(&Gu, 0, sizeof(Gu));
+}
+
 int main(void) {
   TestDetectCsmVideoDriver();
   TestFindVbiosEfiOptionRom();
@@ -740,6 +856,7 @@ int main(void) {
   TestCsmLayer2FallbackGop();
   TestCsmHaltNoFallback();
   TestProbePreMenuCsmStatus();
+  TestProbePreMenuRebarStatus();
 
   if (failures != 0) {
     printf("test_csm_handover: %d failures\n", failures);
