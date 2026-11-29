@@ -1543,3 +1543,55 @@ def classify_unlock_status(tflops_fp16, profile, util_info, fmla_info, major, mi
         "fmla_ratio": fmla_ratio,
         "supports_fmla_verdict": supports_fmla_verdict,
     }
+
+
+QUICK_CHECK_BADGE_TAGS = {
+    "UNLOCKED": "UNLOCKED",
+    "UNLOCKED_UNDER_LOAD": "UNLOCKED_UNDER_LOAD",
+    "UNLOCKED_LOW_TFLOPS": "LOW_CLOCKS_OR_TDP",
+    "EXTERNAL_LOAD": "EXTERNAL_LOAD",
+    "NO_TENSOR_CORES": "NO_TENSOR_CORES",
+    "STOCK": "STOCK",
+}
+
+
+def get_quick_check_badge_tag(status_code, is_unlocked=False):
+    """Map classify_unlock_status() codes to unambiguous CLI/clipboard badge labels."""
+    if status_code in QUICK_CHECK_BADGE_TAGS:
+        return QUICK_CHECK_BADGE_TAGS[status_code]
+    return "UNLOCKED" if is_unlocked else "STOCK"
+
+
+def build_quick_check_summary_badge(results, fw_str):
+    """Build the single-line summary/clipboard badge without masking LOW_CLOCKS_OR_TDP."""
+    if not results:
+        return f"[STOCK] No GPU results | BIOS: {fw_str}"
+    if len(results) == 1:
+        r0 = results[0]
+        tag = get_quick_check_badge_tag(r0.get("status_code"), r0.get("is_unlocked", False))
+        rebar_str = (
+            f"{r0['bar1']}MB (Active)"
+            if r0.get("rebar_active")
+            else ("Disabled" if r0.get("rebar_active") is False else "N/A")
+        )
+        pcie_str = f"Gen{r0['gen_max']} x{r0['width_max']}" if r0.get("gen_max") else "N/A"
+        return (
+            f"[{tag}] {r0['name']}: {r0['tflops']:.1f} TFLOPS | "
+            f"ReBAR: {rebar_str} | PCIe: {pcie_str} | BIOS: {fw_str}"
+        )
+
+    supported_results = [r for r in results if r.get("status_code") != "NO_TENSOR_CORES"]
+    all_unlocked = bool(supported_results) and all(r.get("is_unlocked") for r in supported_results)
+    if all_unlocked and any(r.get("status_code") == "UNLOCKED_LOW_TFLOPS" for r in supported_results):
+        tag = "LOW_CLOCKS_OR_TDP"
+    elif all_unlocked:
+        tag = "UNLOCKED"
+    else:
+        tag = "PARTIAL"
+    gpu_snippets = " | ".join(
+        f"GPU {r['dev_idx']}: No-Tensor"
+        if r.get("status_code") == "NO_TENSOR_CORES"
+        else f"GPU {r['dev_idx']}: {r['tflops']:.1f} TF"
+        for r in results
+    )
+    return f"[{tag} x{len(results)}] {gpu_snippets} | BIOS: {fw_str}"
