@@ -2,6 +2,7 @@
 #include <Uefi.h>
 #include <Protocol/PciIo.h>
 #include <Protocol/DevicePath.h>
+#include <IndustryStandard/Acpi10.h>
 #include <stddef.h>
 
 
@@ -200,3 +201,31 @@ VOID GuCopyFromIo(VOID *Destination, const VOID *Source, size_t Bytes);
 VOID *GuAlloc(size_t Bytes);
 VOID GuFree(VOID *Memory);
 VOID GuStall(UINTN Microseconds);
+
+static inline BOOLEAN GuBarWindowReady(BOOLEAN AllowUnsetSize) {
+  return Gu.bar_base != 0ULL && (Gu.bar_base & 0xffffffULL) == 0ULL &&
+         (AllowUnsetSize ? (!Gu.bar_size || Gu.bar_size == 0x1000000ULL)
+                         : (Gu.bar_size == 0x1000000ULL));
+}
+
+static inline EFI_STATUS GuValidateBar0Attributes(EFI_BOOT_SERVICES *bs,
+                                                  BOOLEAN allow_unset_size) {
+  EFI_ACPI_ADDRESS_SPACE_DESCRIPTOR *d = NULL;
+  UINT64 support = 0;
+  if (!Gu.pci || !GuBarWindowReady(allow_unset_size) ||
+      !Gu.pci->GetBarAttributes) {
+    return EFI_UNSUPPORTED;
+  }
+  EFI_STATUS s = Gu.pci->GetBarAttributes(Gu.pci, 0, &support, (VOID **)&d);
+  if (s == EFI_SUCCESS &&
+      (!d || d->Desc != 0x8a || d->Len != 43 || d->ResType != 0 ||
+       d->AddrRangeMin != Gu.bar_base ||
+       d->AddrRangeMax != (Gu.bar_base + 0xffffffULL) ||
+       d->AddrTranslationOffset != 0 || d->AddrLen != 0x1000000ULL)) {
+    s = EFI_UNSUPPORTED;
+  }
+  if (d && bs && bs->FreePool && bs->FreePool(d) != EFI_SUCCESS) {
+    s = EFI_DEVICE_ERROR;
+  }
+  return s;
+}

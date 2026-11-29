@@ -65,7 +65,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
 <details>
 <summary><b>Verifizierte Vanguard- &amp; S3-Hinweise</b></summary>
 
-- **S3 Sleep + Vanguard:** Getestet mit **aktivem Secure Boot** (`Confirm-SecureBootUEFI: True`) und aktivem `vgk` / `vgtray` / Riot Client sowohl nach sticklosen Neustarts (**224.52 TFLOPS**) als auch nach ACPI S3 Sleep/Wake (**221.19 TFLOPS**; setzt klassisches **ACPI S3** im BIOS voraus, nicht Modern Standby `S0ix`).
+- **S3 Sleep + Vanguard:** Getestet mit **aktivem Secure Boot** (`Confirm-SecureBootUEFI: True`) und aktivem `vgk` / `vgtray` / Riot Client sowohl nach sticklosen Neustarts (**224.52 TFLOPS**) als auch nach ACPI S3 Sleep/Wake (**221.19 TFLOPS**). Für verlässliche Sleep-Persistenz ist zwingend klassisches **ACPI S3** im BIOS erforderlich: Auch wenn einzelne kurze **Modern-Standby (`S0ix`)**-Zyklen den Unlock gelegentlich halten können, ist das reine Zufalls-/Zyklussache (je nachdem, ob Windows den dGPU-Power-Rail im jeweiligen Zyklus trennt) — andernfalls Sleep deaktivieren bzw. **Idle Guard / Hybrid-RTD3** (`tools\Setup-FastResume.bat`) oder **S4-Ruhezustand** nutzen.
 - **Hinweis zu Schnellstart (Fast Startup):** Falls nach einem harten Stromausfall Windows Fast Startup `0xC00000D4` auslöst und `vgk.sys` einmal stoppt, reicht ein normaler Windows-**Neustart** (umgeht `hiberfil.sys`).
 - **Technische Tiefe:** [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md) · [DOCUMENTATION.md](../DOCUMENTATION.md)
 
@@ -78,7 +78,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
 | Generation | Architektur | Unterstützte Grafikkarten | Device-IDs |
 | :--- | :--- | :--- | :--- |
 | **RTX 40 Serie** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti (8GB/16GB) / 4060, RTX 4090 / 4080 / 4070 / 4060 Laptop | `0x2684`, `0x2685`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2820`, `0x2860`, `0x2882`, `0x28a0`, `0x28e0` |
-| **RTX 30 Serie** | **Ampere** | RTX 3090, RTX 3090 Ti, RTX 3080 Ti, RTX 3080 (10/12GB), RTX 3070 Ti, RTX 3070, RTX 3060 Ti, RTX 3060, RTX 3050 (8GB/Laptop), RTX 2050 Mobile, CMP 90HX | `0x2204`, `0x2208`, `0x2206`, `0x220a`, `0x2216`, `0x2207`, `0x2482`, `0x2484`, `0x2487`, `0x2488`, `0x2489`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2544`, `0x2520`, `0x2560`, `0x2582`, `0x25ec`, `0x25ed` |
+| **RTX 30 Serie** | **Ampere** | RTX 3090, RTX 3090 Ti, RTX 3080 Ti, RTX 3080 / 3080 Laptop, RTX 3070 Ti, RTX 3070 / 3070 Laptop, RTX 3060 Ti, RTX 3060, RTX 3050 Ti Laptop, RTX 3050 (8GB/6GB/Laptop), RTX 2050 Mobile, CMP 90HX | `0x2204`, `0x2208`, `0x2206`, `0x220a`, `0x2216`, `0x2207`, `0x2482`, `0x2484`, `0x2487`, `0x2488`, `0x2489`, `0x249c`, `0x249d`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2544`, `0x2520`, `0x2560`, `0x2582`, `0x2584`, `0x25a0`, `0x25a2`, `0x25a5`, `0x25ec`, `0x25ed` |
 | **RTX 20 Serie** | **Turing** (`TU102` / `TU104` / `TU106`, [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile & Max-Q, CMP 50HX, CMP 40HX, Quadro RTX | `0x1E04`, `0x1E07`, `0x1E02`, `0x1E81`, `0x1E82`, `0x1E87`, `0x1E84`, `0x1E89`, `0x1F02`, `0x1F07`, `0x1F06`, `0x1F0B`, `0x1F47`, `0x1F03`, `0x1F08`, `0x1F12`, `0x1F15`, `0x1F36`, `0x1E09`, `0x1EB0`, `0x1EB1`, `0x1E30`, `0x1E35` |
 
 - **Plattformen & Multi-GPU:** Läuft mit Founders Edition und Custom-Karten auf Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive-/VeraCrypt-UEFI-Systemen sowie **Multi-GPU / Headless Compute** (Bild über iGPU, dedizierte GPU nur für Compute).
@@ -192,7 +192,7 @@ Benötigt Visual Studio 2022 C++ Build Tools (x64).
 | `src\Build-Experimental-MSVC.ps1` | Baut `BOOTX64.EFI` und **überschreibt `bin\BOOTX64.EFI`** (signiert nur bei installiertem Maintainer-Zertifikat). |
 | `src\Build-Dxe-Driver.ps1` | Baut `AdaUnlockDxe.efi` und **überschreibt `bin\AdaUnlockDxe.efi`** (gleiche Signierregel). |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | Baut die schreibgeschützte PCIe-Topologie-Diagnose-EFI. |
-| `tests\Run-MsvcHostTests.ps1` | Führt alle 12 MSVC-Host-Testsuiten aus (`driver_nvram`, `dxe_main`, `boot_select`, `csm_handover`, `gpu_inventory`, `gpu_topology`, `gpu_discovery`, `turing_local`, `s3_resume`, `multi_gpu_second_preflight`, `already_unlocked`, `s3_non_identity`). |
+| `tests\Run-MsvcHostTests.ps1` | Führt alle 13 MSVC-Host-Testsuiten aus (`driver_nvram`, `dxe_main`, `boot_select`, `csm_handover`, `gpu_inventory`, `gpu_topology`, `gpu_discovery`, `turing_local`, `s3_resume`, `multi_gpu_second_preflight`, `already_unlocked`, `bar0_guard`, `s3_non_identity`). |
 | `python -m unittest tests.test_clock_cap -v` | Testet `-lgc`-Takt-Parsing, Ada/Ampere-Presets, Laptop-Profile, S3-Wake-Re-Apply, PLM-Log-Decoding und dreisprachiges Dashboard-i18n. |
 
 Die gcc/clang-Hosttests liegen unter `tests/`. GitHub Actions (`.github/workflows/gpu-topology-diagnostic.yml`) prüft automatisch jeden Push und Pull Request auf `src/` oder `tests/`. Alle Tests mocken UEFI-Protokolle und `nvidia-smi`; kein Test greift direkt auf Live-GPUs zu.

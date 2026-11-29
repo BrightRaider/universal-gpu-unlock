@@ -97,9 +97,9 @@ BOOLEAN GuFwsecMatches(const struct gpu_unlock_fwsec *f) {
 static BOOLEAN Config(VOID) {
   UINT32 c[64];UINTN s,b,d,f;GU_CAPS caps;
   if(!Gu.pci || !Gu.pci->GetLocation || !Gu.pci->Pci.Read ||
-     !Gu.bar_base || Gu.bar_size!=0x1000000 ||
+     GuValidateBar0Attributes(Gu.bs, FALSE) != EFI_SUCCESS ||
      EFI_ERROR(Gu.pci->GetLocation(Gu.pci,&s,&b,&d,&f))) {
-    GuLog("Config: invalid pci handle or location\n");
+    GuLog("Config: invalid pci handle, BAR0 window, or location\n");
     return FALSE;
   }
   for(UINTN i=0;i<64;i++) {
@@ -298,7 +298,10 @@ EFI_STATUS GuDiagnosticScan(VOID) {
   int fwsec_res = 0;
 
   GuLog("DiagnosticScan: start\n");
-  (VOID)Config();
+  if (!Config()) {
+    GuLog("DiagnosticScan: refused (invalid PCI config or BAR0 window)\n");
+    return EFI_UNSUPPORTED;
+  }
   (VOID)Registers(&ss0, &ss1);
 
   VOID *prom = ReadAndCheckProm(&prom_ok, &fwsec_res, &fwsec_match, &fw);
@@ -313,7 +316,7 @@ EFI_STATUS GuDiagnosticScan(VOID) {
 }
 
 BOOLEAN GuIsUnlocked(VOID) {
-  if (!Gu.bar_base) return FALSE;
+  if (GuValidateBar0Attributes(Gu.bs, FALSE) != EFI_SUCCESS) return FALSE;
   if (Gu.is_turing) return FALSE;
   UINT32 pmc = GuRead32(0);
   if (Gu.fault || pmc == 0xffffffff || (pmc & 0xffff0000) == 0xbadf0000) return FALSE;

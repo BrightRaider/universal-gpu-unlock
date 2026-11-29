@@ -272,7 +272,8 @@ UINT32 GuRead32(UINT32 O) {
   UINT32 Value = 0xffffffffU;
   if (Gu.fault)
     return Value;
-  if (!Gu.pci || (O & 3) || (UINT64)O + 4 > Gu.bar_size ||
+  if (!Gu.pci || !GuBarWindowReady(FALSE) || (O & 3) ||
+      (UINT64)O + 4 > Gu.bar_size ||
       EFI_ERROR(
           Gu.pci->Mem.Read(Gu.pci, EfiPciIoWidthUint32, 0, O, 1, &Value))) {
     Gu.fault = TRUE;
@@ -289,8 +290,9 @@ VOID GuWrite32(UINT32 O, UINT32 V) {
     return;
   }
 #endif
-  if (GU_PREFLIGHT_ONLY || !Gu.profile_verified || !Gu.pci || !Gu.armed ||
-      !Gu.owned || !Gu.display_ok || (O & 3) || (UINT64)O + 4 > Gu.bar_size) {
+  if (GU_PREFLIGHT_ONLY || !Gu.profile_verified || !Gu.pci ||
+      !GuBarWindowReady(FALSE) || !Gu.armed || !Gu.owned || !Gu.display_ok ||
+      (O & 3) || (UINT64)O + 4 > Gu.bar_size) {
     Gu.fault = TRUE;
     return;
   }
