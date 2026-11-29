@@ -306,6 +306,35 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(v_3060ti["code"], "UNLOCKED")
         self.assertTrue(v_3060ti["is_unlocked"])
 
+        prof_3080m = gsi.resolve_card_profile("NVIDIA GeForce RTX 3080 Laptop GPU", 8, 6, 48)
+        v_3080m_low = gsi.classify_unlock_status(35.1, prof_3080m, {}, {"supported": True, "ratio": 0.96}, 8, 6, gpu_name="NVIDIA GeForce RTX 3080 Laptop GPU")
+        self.assertEqual(v_3080m_low["code"], "UNLOCKED_LOW_TFLOPS")
+        self.assertTrue(v_3080m_low["is_unlocked"])
+
+        badge_low = gsi.build_quick_check_summary_badge([
+            {
+                "dev_idx": 0,
+                "name": "NVIDIA GeForce RTX 3080 Laptop GPU",
+                "tflops": 35.1,
+                "is_unlocked": True,
+                "status_code": "UNLOCKED_LOW_TFLOPS",
+                "rebar_active": True,
+                "bar1": 16384,
+                "gen_max": 3,
+                "width_max": 16,
+            }
+        ], "UEFI (Pure)")
+        self.assertTrue(badge_low.startswith("[LOW_CLOCKS_OR_TDP] NVIDIA GeForce RTX 3080 Laptop GPU: 35.1 TFLOPS"))
+        self.assertEqual(gsi.get_quick_check_badge_tag("UNLOCKED", True), "UNLOCKED")
+        self.assertEqual(gsi.get_quick_check_badge_tag("UNLOCKED_UNDER_LOAD", True), "UNLOCKED_UNDER_LOAD")
+        self.assertEqual(gsi.get_quick_check_badge_tag("STOCK", False), "STOCK")
+
+        multi_low = gsi.build_quick_check_summary_badge([
+            {"dev_idx": 0, "name": "RTX 4090", "tflops": 280.0, "is_unlocked": True, "status_code": "UNLOCKED"},
+            {"dev_idx": 1, "name": "RTX 3080 Laptop GPU", "tflops": 35.1, "is_unlocked": True, "status_code": "UNLOCKED_LOW_TFLOPS"},
+        ], "UEFI (Pure)")
+        self.assertTrue(multi_low.startswith("[LOW_CLOCKS_OR_TDP x2]"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -13,6 +13,9 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 - **Ecosystem FAQ, S0ix Warning & Precision Clarity (`README.md`, `docs/README.zh-CN.md`, `docs/README.de.md`, `DOCUMENTATION.md`):** Documented why RTX 50 Series (Blackwell, `GB202`/`GB206` `0x2d04`) has no known SEC2 unlock path (`FEAT_OVR_PLM = 0xfffffb8f`, `0xbadf5720`), sharpened Gaming Laptop `dGPU-Direct (MUX)` vs. `Hybrid/MSHybrid` RTD3 guidance (`0x28e0`, `Setup-FastResume.bat` / Dashboard `Idle Guard`), clarified that isolated short `S0ix` Modern Standby holds are purely per-cycle chance (so classic **ACPI S3** remains mandatory for reliable sleep persistence), clarified `FP16/BF16 -> FP32` (`FMLA32`, throttled) vs. `FP16 -> FP16` (`FMLA16`, unthrottled) across tables and overview sections, and recorded the UEFI audits in `DOCUMENTATION.md`.
 - **Pre-MMIO 16-MB BAR0 Size & Alignment Hardening (`src/port.h`, `src/port.c`, `src/profile.c`, `src/compat.c`, `src/gpu_discovery.c`, `src/unlock_release.c`, `src/s3_resume.c`, `tests/test_bar0_guard.c`):** Added shared `GuBarWindowReady()` and `GuValidateBar0Attributes()` checks enforcing 16-MB alignment, `bar_size == 0x1000000ULL`, and `GetBarAttributes(pci, 0, ...)` ahead of every MMIO path (`Config()`, `GuIsUnlocked()`, `GuDiagnosticScan()`, `GuRead32()`, `GuWrite32()`, `GuCopyFromIo()`, `GuBindDevice()`, `Bar()`, and `GuS3PrepareAndRegister()`), backed by `tests/test_bar0_guard.c` (`26/26` checks; `13` total suites in `tests/Run-MsvcHostTests.ps1`).
 
+### Fixed
+- **`Check-GPU-Unlock.bat` Low-TDP / Reduced-Clock Badge Clarity (`tools/gu_system_info.py`, `tools/quick_check.py`, `tests/test_clock_cap.py`):** Added shared `get_quick_check_badge_tag()` and `build_quick_check_summary_badge()` helpers so `UNLOCKED_LOW_TFLOPS` outputs `[LOW_CLOCKS_OR_TDP]` instead of misleading `[UNLOCKED]` in both single-GPU clipboard badges and multi-GPU CLI summaries.
+
 ---
 
 ## [v2.1.1] - 2026-11-28

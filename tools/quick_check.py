@@ -28,6 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gu_system_info import (  # noqa: E402
     apply_saved_power_limits,
     benchmark_gemm,
+    build_quick_check_summary_badge,
     classify_unlock_status,
     find_latest_run_log,
     find_nvidia_smi,
@@ -36,6 +37,7 @@ from gu_system_info import (  # noqa: E402
     get_gpu_utilization,
     get_last_wake_time,
     get_power_limit_info,
+    get_quick_check_badge_tag,
     get_rebar_info,
     get_s3_armed_status,
     is_gtx16_no_tensor,
@@ -400,14 +402,15 @@ def main():
         print("-" * 72)
         for res in results:
             sc = res.get("status_code")
-            if res["is_unlocked"]:
-                tag = f"{C_GREEN}[UNLOCKED]{C_RESET}"
+            label = get_quick_check_badge_tag(sc, res["is_unlocked"])
+            if sc == "UNLOCKED":
+                tag = f"{C_GREEN}[{label}]{C_RESET}"
             elif sc == "NO_TENSOR_CORES":
                 tag = f"{C_CYAN}[SKIPPED - NO TENSOR CORES]{C_RESET}"
-            elif sc == "EXTERNAL_LOAD":
-                tag = f"{C_YELLOW}[EXTERNAL LOAD]{C_RESET}"
+            elif sc in ("UNLOCKED_LOW_TFLOPS", "UNLOCKED_UNDER_LOAD", "EXTERNAL_LOAD"):
+                tag = f"{C_YELLOW}[{label.replace('_', ' ')}]{C_RESET}"
             else:
-                tag = f"{C_RED_BOLD}[STOCK]{C_RESET}"
+                tag = f"{C_RED_BOLD}[{label}]{C_RESET}"
             print(f"  * GPU {res['dev_idx']} [{res['name']}]: {res['tflops']:.1f} TFLOPS  {tag}")
         print("-" * 72)
         if all_unlocked:
@@ -419,21 +422,7 @@ def main():
             print(f"  {C_YELLOW}OVERALL STATUS: {unlocked_num} of {len(supported_results) or dev_count} supported GPU(s) verified unlocked.{C_RESET}")
 
     # Build clipboard summary badge
-    if dev_count == 1:
-        r0 = results[0]
-        tag = "UNLOCKED" if r0["is_unlocked"] else ("EXTERNAL_LOAD" if r0.get("status_code") == "EXTERNAL_LOAD" else "STOCK")
-        rebar_str = f"{r0['bar1']}MB (Active)" if r0["rebar_active"] else ("Disabled" if r0["rebar_active"] is False else "N/A")
-        pcie_str = f"Gen{r0['gen_max']} x{r0['width_max']}" if r0["gen_max"] else "N/A"
-        summary_badge = f"[{tag}] {r0['name']}: {r0['tflops']:.1f} TFLOPS | ReBAR: {rebar_str} | PCIe: {pcie_str} | BIOS: {fw_str}"
-    else:
-        tag = "UNLOCKED" if all_unlocked else "PARTIAL"
-        gpu_snippets = " | ".join(
-            f"GPU {r['dev_idx']}: No-Tensor"
-            if r.get("status_code") == "NO_TENSOR_CORES"
-            else f"GPU {r['dev_idx']}: {r['tflops']:.1f} TF"
-            for r in results
-        )
-        summary_badge = f"[{tag} x{dev_count}] {gpu_snippets} | BIOS: {fw_str}"
+    summary_badge = build_quick_check_summary_badge(results, fw_str)
 
     print("-" * 72)
     if copy_to_clipboard(summary_badge):
