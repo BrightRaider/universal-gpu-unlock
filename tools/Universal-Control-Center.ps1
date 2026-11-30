@@ -15,7 +15,7 @@
 .PARAMETER DriveLetter
     Drive letter for USB or ESP operations (e.g., 'E').
 .PARAMETER CapturePath
-    Path to existing capture folder containing DIAGnn.TXT, IMGnn.BIN, PROM.BIN for analysis.
+    Path to a folder containing GPU-TOPOLOGY-DIAGNOSTIC.TXT.
 .PARAMETER LeftReport
     Path to first JSON report for comparison.
 .PARAMETER RightReport
@@ -366,10 +366,10 @@ function Refresh-AuditData {
         $txtGpuVram.Text = "Total VRAM: $vrams"
         $txtGpuDriver.Text = "Driver Version: $($gpu.DriverVersion)"
 
-        if ($txtAssessmentTitle) { $txtAssessmentTitle.Text = "100% COMPATIBLE & READY (MULTI-GPU DETECTED: $($supportedGpus.Count) GPUS)" }
+        if ($txtAssessmentTitle) { $txtAssessmentTitle.Text = "SUPPORTED DEVICE IDS (MULTI-GPU DETECTED: $($supportedGpus.Count) GPUS)" }
         if ($txtAssessmentSub) { $txtAssessmentSub.Text = "Multi-GPU System: $names on $($info['Motherboard']) - All Architectures Supported!" }
         $txtAssessment.Text = "Universal GPU Unlock: Multi-GPU system detected ($($supportedGpus.Count) accelerators). Pre-boot booter inventories all installed NVIDIA GPUs. Dynamic UEFI DriverBinding protocol cleanly decouples active display GOP instances, unlocking tensor throughput in volatile RAM without hardware conflict."
-        if ($txtBadgeCompat) { $txtBadgeCompat.Text = "$([char]0x2714) 100% COMPATIBLE: MULTI-GPU ($($supportedGpus.Count))" }
+        if ($txtBadgeCompat) { $txtBadgeCompat.Text = "$([char]0x2714) SUPPORTED IDS: MULTI-GPU ($($supportedGpus.Count))" }
         Write-GuiLog "Multi-GPU Topology: Found $($supportedGpus.Count) supported NVIDIA GPUs: $names"
     }
     elseif ($gpu -and ($gpu.IsSupported -or $gpu.IsAda -or $gpu.IsAmpere -or $gpu.IsTuring)) {
@@ -379,10 +379,10 @@ function Refresh-AuditData {
         $txtGpuVram.Text = "VRAM: $($gpu.VramMb) MB"
         $txtGpuDriver.Text = "Driver Version: $($gpu.DriverVersion)"
 
-        if ($txtAssessmentTitle) { $txtAssessmentTitle.Text = "100% COMPATIBLE & READY (OUT-OF-THE-BOX)" }
-        if ($txtAssessmentSub) { $txtAssessmentSub.Text = "Hardware Status: $($gpu.Name) ($($gpu.Architecture)) on $($info['Motherboard']) is fully supported!" }
-        $txtAssessment.Text = "Universal GPU Unlock: Full tensor core and FP8/FP16/TF32 rate-limiter bypass available for your system. Dynamic topology discovery unlocks your GPU directly in volatile RAM  -  zero VBIOS modification, full BitLocker protection, and OEM warranty intact."
-        if ($txtBadgeCompat) { $txtBadgeCompat.Text = "$([char]0x2714) 100% COMPATIBLE: $($gpu.Architecture)" }
+        if ($txtAssessmentTitle) { $txtAssessmentTitle.Text = "SUPPORTED GPU DEVICE ID" }
+        if ($txtAssessmentSub) { $txtAssessmentSub.Text = "Hardware Status: $($gpu.Name) ($($gpu.Architecture)) on $($info['Motherboard']) matches a supported PCI device ID." }
+        $txtAssessment.Text = "Universal GPU Unlock: This GPU device ID appears in the support list. Full system compatibility still depends on the UEFI and GPU preflight checks."
+        if ($txtBadgeCompat) { $txtBadgeCompat.Text = "$([char]0x2714) SUPPORTED ID: $($gpu.Architecture)" }
     }
     else {
         if ($gpu) {
@@ -515,7 +515,7 @@ function Update-UsbTabInfo {
 
         if ($txtUsbRouteInfo) {
             if ($nvidiaGpu) {
-                $txtUsbRouteInfo.Text = "Hardware Status: $($info['Motherboard']) | $($nvidiaGpu.Name) ($($nvidiaGpu.Architecture))`nResult: 100% COMPATIBLE  -  Plug & Play Universal USB Route (Zero Compilation Required)"
+                $txtUsbRouteInfo.Text = "Hardware Status: $($info['Motherboard']) | $($nvidiaGpu.Name) ($($nvidiaGpu.Architecture))`nThe PCI ID matches the supported list. Hardware behavior remains unverified."
             } else {
                 $txtUsbRouteInfo.Text = "System: $($info['Motherboard'])`nResult: No compatible NVIDIA GPU detected."
             }
@@ -552,12 +552,12 @@ function Update-UsbTabInfo {
                     $btnDeployUsb.Opacity = 1.0
                     $btnDeployUsb.ToolTip = "Click to write the Universal GPU Unlock bootloader and assets to the selected USB drive."
                 }
-                if ($status.Count -ge 2) {
-                    $txtUsbCaptureStatus.Text = "Hardware Captures on $($letter): $($status.Count) of 2 complete [DIAGNOSTIC ARCHIVE READY]"
+                if ($status.Count -ge $status.Required) {
+                    $txtUsbCaptureStatus.Text = "Hardware Captures on $($letter): $($status.Count) of $($status.Required) valid topology capture(s)"
                     $txtUsbCaptureStatus.Foreground = [System.Windows.Media.Brushes]::LightGreen
                 }
                 else {
-                    $txtUsbCaptureStatus.Text = "Hardware Captures on $($letter): $($status.Count) of 2 complete (Optional Diagnostic Probes)"
+                    $txtUsbCaptureStatus.Text = "Hardware Captures on $($letter): $($status.Count) of $($status.Required) valid topology capture(s)"
                     $txtUsbCaptureStatus.Foreground = [System.Windows.Media.Brushes]::LightSkyBlue
                 }
             }
@@ -661,7 +661,7 @@ function Update-CompatibilityResultsView($res) {
     $txtStatusHeader.Foreground = $badgeBrush
 
     # Observations breakdown
-    $txtObsCaptures.Text = "Captures Found: $($res.CaptureCount) valid DIAG capture(s)"
+    $txtObsCaptures.Text = "Captures Found: $($res.CaptureCount) valid topology capture(s)"
 
     if ($res.Observations -and $res.Observations.Count -gt 0) {
         $obs = $res.Observations[0]
@@ -845,7 +845,7 @@ $btnStageProbeDirect.Add_Click({
             return
         }
         $letter = $selected.Substring(0, 1)
-        $confirm = [System.Windows.MessageBox]::Show("Stage read-only Diagnostic Probe on drive $letter`:`\?`n`nWhen booted, the probe records physical DIAGnn.TXT, IMGnn.BIN, and PROM.BIN captures from this PC, and IMMEDIATELY boots into Windows without hanging or returning to BIOS.`n`nTwo agreeing cold-boot captures are required for custom unlock profile generation.", "Confirm Diagnostic Probe Staging", [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Question)
+        $confirm = [System.Windows.MessageBox]::Show("Stage the topology diagnostic on USB drive $letter? It saves GPU-TOPOLOGY-DIAGNOSTIC.TXT and returns to firmware.", "Confirm Diagnostic Probe Staging", [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Question)
         if ($confirm -eq [System.Windows.MessageBoxResult]::Yes) {
             Show-UsbProgressOverlay -Title "Staging Diagnostic Probe..." -Detail "Identifying system Windows ESP GUID, compiling tailored probe binary, and writing files to USB drive..."
             try {
@@ -854,7 +854,7 @@ $btnStageProbeDirect.Add_Click({
                 Write-GuiLog $msg
                 Update-UsbTabInfo
                 Hide-UsbProgressOverlay
-                [System.Windows.MessageBox]::Show("Diagnostic Probe staged successfully on drive $letter`:`\!`n`nNext steps:`n1. Power off PC completely (Cold Shutdown, do not use Restart).`n2. Turn on and press Boot Menu key (ASUS F8).`n3. Select UEFI USB drive. The probe safely records your card's pre-boot registers and hands off directly to Windows!`n4. Once in Windows, repeat once more (Cold Shutdown -> Boot USB) to obtain 2 agreeing captures.`n5. Reopen this utility and click 'Build & Stage Custom Unlock Bootloader'!", "Diagnostic Probe Staged (Step 1)", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
+                [System.Windows.MessageBox]::Show($msg, "Topology Diagnostic Staged", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
             }
             catch {
                 Hide-UsbProgressOverlay
@@ -939,7 +939,7 @@ $btnEmergencyRestore.Add_Click({
 
 $btnBrowseCaptureFolder.Add_Click({
         $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-        $dialog.Description = "Select Folder Containing Diagnostic Captures (DIAGnn.TXT)"
+        $dialog.Description = "Select folder containing GPU-TOPOLOGY-DIAGNOSTIC.TXT"
         if (Test-Path -LiteralPath $txtCaptureFolder.Text) {
             $dialog.SelectedPath = $txtCaptureFolder.Text
         }
@@ -959,7 +959,7 @@ $btnDetectUsbCaptures.Add_Click({
         }
         else {
             Write-GuiLog "No capture folders found on USB drives."
-            [System.Windows.MessageBox]::Show("No capture folders or DIAG*.TXT files found on connected USB drives.`n`nIf you already booted from USB, ensure the USB stick is plugged in.", "No Captures Found", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning) | Out-Null
+            [System.Windows.MessageBox]::Show("No validated topology capture was found on connected USB drives.`n`nIf you already booted from USB, ensure the USB stick is plugged in.", "No Captures Found", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning) | Out-Null
         }
     })
 
@@ -975,7 +975,7 @@ $btnRunOfflineCheck.Add_Click({
             Write-GuiLog "Running offline compatibility checker on: $folder (Lang: $langSelected)..."
             $txtStatusHeader.Text = "ANALYZING..."
             $txtStatusHeader.Foreground = [System.Windows.Media.Brushes]::Gold
-            $txtStatusSummary.Text = "Reading diagnostic captures, driver images, and PROM..."
+            $txtStatusSummary.Text = "Reading the saved PCI/GOP topology capture..."
 
             $res = Invoke-OfflineCompatibilityCheck -Folder $folder -Language $langSelected
             Update-CompatibilityResultsView $res
@@ -1007,12 +1007,12 @@ $btnGenEfiCaptures.Add_Click({
             $folder = Join-Path $Script:RepoRoot "diagnostic-captures"
         }
         try {
-            Write-GuiLog "Generating pre-boot EFI diagnostic captures for detected GPU in $folder..."
+            Write-GuiLog "Exporting the saved EFI topology capture to $folder..."
             $msg = Export-EfiDiagnosticCaptures -TargetDir $folder
             Write-GuiLog $msg
             $txtCaptureFolder.Text = $folder
             $btnRunOfflineCheck.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Button]::ClickEvent)))
-            [System.Windows.MessageBox]::Show("Generated pre-boot diagnostic captures (DIAG00.TXT, DIAG01.TXT, IMG00.BIN, PROM.BIN) in:`n$folder`n`nOffline compatibility check was automatically triggered.", "Diagnostic Captures Generated", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
+            [System.Windows.MessageBox]::Show($msg, "Topology Capture Exported", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
         }
         catch {
             Write-GuiLog "Error generating captures: $($_.Exception.Message)"
@@ -1027,13 +1027,13 @@ $btnStageProbeUsb.Add_Click({
             return
         }
         $letter = $selected.Substring(0, 1)
-        $confirm = [System.Windows.MessageBox]::Show("Stage read-only Diagnostic Probe on drive $letter`:`\?`n`nWhen booted, the probe records physical DIAGnn.TXT, IMGnn.BIN, and PROM.BIN captures from this PC.", "Confirm Diagnostic Probe Staging", [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Question)
+        $confirm = [System.Windows.MessageBox]::Show("Stage the topology diagnostic on USB drive $letter? It saves GPU-TOPOLOGY-DIAGNOSTIC.TXT and returns to firmware.", "Confirm Diagnostic Probe Staging", [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Question)
         if ($confirm -eq [System.Windows.MessageBoxResult]::Yes) {
             try {
                 Write-GuiLog "Staging Diagnostic Probe on $letter`:..."
                 $msg = Stage-DiagnosticProbeUsb -Letter $letter
                 Write-GuiLog $msg
-                [System.Windows.MessageBox]::Show("Diagnostic Probe staged on drive $letter`:`\!`n`nTo collect hardware captures:`n1. Power off PC completely.`n2. Turn on and press Boot Menu key (F8/F12).`n3. Boot USB -> It writes captures and boots Windows.`n4. Repeat once more for 2 agreeing cold boots.`n5. Open this utility and click 'Auto-Detect on USB'!", "Probe Staged", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
+                [System.Windows.MessageBox]::Show($msg, "Topology Diagnostic Staged", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
             }
             catch {
                 Write-GuiLog "Error staging probe: $($_.Exception.Message)"

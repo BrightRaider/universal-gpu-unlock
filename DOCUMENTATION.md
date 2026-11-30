@@ -1,11 +1,20 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.1.2  
+> **Version:** v2.1.3<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
+
+### v2.1.3 operations
+
+- NVRAM actions require confirmation in the UEFI menu. Type `INSTALL` after `[I]` or `REMOVE` after `[R]`, then press Enter. Escape or a 30-second confirmation timeout returns to the menu. The menu countdown defaults to Stock Windows.
+- USB setup accepts a verified external USB partition. It checks the source package before formatting and verifies copied files before reporting success.
+- The internal partition assistant verifies the disk identity, the original partition, and the newly created partition. A partial failure ends the operation and leaves the resulting layout available in Windows Disk Management.
+- The DXE installer preserves an existing installation when files differ. When replacing an older DXE binary, use `[R]` before `[I]`. `[I]` skips mixed architectures, and firmware S3 registration is disabled for multi-GPU sessions.
+- The Windows dashboard uses GPU UUIDs for tuning and wake targets. Re-enable wake tuning once to replace a task created by an older version. The current task calls the system NVIDIA executable with fixed arguments.
+- The release-signing build step updates the published `bin` output only when the matching private key is available. The [release checklist](docs/SYNCHRONIZATION_MATRIX.md) and [DXE dispatch diagnostics](docs/OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27) describe the remaining verification.
 
 ## 1. Introduction & How It Works
 
@@ -36,7 +45,7 @@ When booting from the USB flash drive, a 30-second countdown menu appears:
 ### 2.1 EFI System Partition (ESP) Space Requirements for Option `[I]`
 By default, Windows Setup creates an EFI System Partition (ESP) of only 100 MB, of which Windows itself already consumes 30–50 MB.
 * **Firmware Asset Sizes:**
-  * **Ada Lovelace (RTX 40) & Ampere (RTX 30):** Require NVIDIA's signed GSP firmware `gsp_ga10x.bin` (**80.37 MB**). A standard 100 MB ESP usually lacks enough free space. Starting with `v1.9.5`/`v1.9.6`, `[I]` inspects free space upfront via `EFI_FILE_SYSTEM_INFO`, automatically falls back to a dedicated internal FAT32 partition (`GPU_UNLOCK` / `UNLOCK_ESP` or `<= 2 GiB`), creates subdirectories recursively (`OpenOrCreateDirRecursive()`), streams in `1 MiB` blocks, rolls back partial writes cleanly on error, and only falls back to USB as a last resort.
+  * **Ada Lovelace (RTX 40) & Ampere (RTX 30):** Require NVIDIA's signed GSP firmware `gsp_ga10x.bin` (**80.37 MB**). A standard 100 MB ESP usually lacks enough free space. Starting with `v1.9.5`/`v1.9.6`, `[I]` inspects free space upfront via `EFI_FILE_SYSTEM_INFO`, automatically falls back to a dedicated internal FAT32 partition (`GPU_UNLOCK` / `UNLOCK_ESP` or `<= 2 GiB`), creates subdirectories recursively (`OpenOrCreateDirRecursive()`), streams in `1 MiB` blocks, preserves existing files on errors, and can fall back to USB on a fresh install.
   * **Turing (RTX 20 / CMP):** Requires only `TU102-ASSETS` (**28.1 MB**). Because the unified release bootloader detects the installed GPU architecture automatically, option `[I]` on Turing cards copies only the compact Turing assets—fitting directly onto standard 100 MB ESPs without manual partitioning.
 * **Solutions & Best Practices:**
   1. **Option `[P]` (S3 Sleep Persistence - Recommended):** Users who put their PC to sleep (ACPI S3 Suspend-to-RAM) rather than shutting down do not need `[I]` at all. Unlock once from USB—the ACPI NVS dispatcher restores the unlock on wake in under 3 seconds with zero ESP footprint.

@@ -25,12 +25,23 @@ static EFI_SYSTEM_TABLE *mDxeTable = NULL;
 static EFI_EVENT mReadyToBootEvent = NULL;
 static EFI_EVENT mPlanCReadyToBootEvent = NULL;
 static BOOLEAN mDriverExecuted = FALSE;
+static BOOLEAN mSafeguardBlocked = FALSE;
 static BOOLEAN mPlanCActivated = FALSE;
 static BOOLEAN mReadyToBootFired = FALSE;
 static EFI_IMAGE_START mOrigStartImage = NULL;
 static BOOLEAN mStartImageHookActive = FALSE;
 static UINTN mStartImageDepth = 0;
 static UINTN mStartImageLogCount = 0;
+
+/* Best-effort dispatch telemetry for this boot only. It also works when the
+ * firmware invokes the driver before the installation filesystem is available. */
+static VOID ReportDxePhase(EFI_SYSTEM_TABLE *t, UINT32 phase, EFI_STATUS status) {
+  static EFI_GUID guid = {0x454a4dea, 0xdf8b, 0x4766, {0x8a, 0x38, 0x2e, 0x12, 0xab, 0x24, 0xa2, 0xd0}};
+  struct { UINT32 version; UINT32 phase; UINT64 status; } report = {1, phase, (UINT64)status};
+  if (t && t->RuntimeServices && t->RuntimeServices->SetVariable)
+    (VOID)t->RuntimeServices->SetVariable(L"AdaUnlockBootPhase", &guid,
+        EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS, sizeof(report), &report);
+}
 
 static EFI_STATUS AdaUnlockRegisterReadyToBoot(EFI_SYSTEM_TABLE *t,
                                                EFI_EVENT_NOTIFY callback,
@@ -218,10 +229,11 @@ static VOID EFIAPI AdaUnlockOnReadyToBoot(EFI_EVENT event, VOID *context) {
     mReadyToBootEvent = NULL;
   }
 
-  if (mDriverExecuted) return;
+  if (mDriverExecuted || mSafeguardBlocked) return;
   if (!mDxeImage || !mDxeTable || !mDxeTable->BootServices) return;
 
   EFI_STATUS s = GuBootOpen(mDxeImage, mDxeTable);
+  ReportDxePhase(mDxeTable, event ? 3U : 2U, s);
   if (s != EFI_SUCCESS && s != EFI_ALREADY_STARTED) return;
 
   GuLog("=== Universal Multi-Gen GPU Unlock %s (AdaUnlockDxe.efi) ===\n", GU_VERSION_TAG);
@@ -229,6 +241,8 @@ static VOID EFIAPI AdaUnlockOnReadyToBoot(EFI_EVENT event, VOID *context) {
   /* MindAllik v1.3.3 / v1.3.4 Safeguard check: If previous attempt did not complete,
    * bypass unlock immediately to prevent system boot loops. */
   if (GuCheckSafeguardFlag()) {
+    mSafeguardBlocked = TRUE;
+    ReportDxePhase(mDxeTable, 4, EFI_ABORTED);
     GuLog("DXE-DRIVER: [SAFEGUARD ACTIVE] ATTEMPT.FLG detected! Skipping unlock to prevent boot loop.\n");
     (VOID) GuClearSafeguardFlag();
     (VOID) GuBootSyncLog();
@@ -236,10 +250,20 @@ static VOID EFIAPI AdaUnlockOnReadyToBoot(EFI_EVENT event, VOID *context) {
     return;
   }
 
-  const char *stage = "dxe-discover";
+  const char *stage = "dxe-safeguard";
   GU_DISCOVERED_DEVICE devices[GU_MAX_DISCOVERED_DEVICES];
   UINTN device_count = 0, unlocked_count = 0, failed = 0;
 
+  s = GuSetSafeguardFlag();
+  if (s != EFI_SUCCESS) {
+    mSafeguardBlocked = TRUE;
+    ReportDxePhase(mDxeTable, 4, s);
+    GuLog("DXE-DRIVER: Safeguard could not be armed (%#llx); skipping unlock\n", (unsigned long long)s);
+    (VOID)GuBootClose();
+    return;
+  }
+
+  stage = "dxe-discover";
   s = GuDiscoverAllGpus(mDxeImage, mDxeTable, devices, GU_MAX_DISCOVERED_DEVICES, &device_count);
   if (s != EFI_SUCCESS || device_count == 0) goto finish;
 
@@ -264,8 +288,6 @@ static VOID EFIAPI AdaUnlockOnReadyToBoot(EFI_EVENT event, VOID *context) {
 
   GuBootSay(L"[Universal GPU Unlock] Performing pre-boot hardware unlock...\r\n");
 
-  (VOID) GuSetSafeguardFlag();
-
   Gu.s3_persist_armed = TRUE;
   s = GuUnlockAllGpus(mDxeTable, mDxeImage, devices, device_count, GU_UNLOCK_REGISTER_S3,
                       "DXE-DRIVER: ", &stage, &unlocked_count, &failed);
@@ -282,6 +304,7 @@ static VOID EFIAPI AdaUnlockOnReadyToBoot(EFI_EVENT event, VOID *context) {
 
 finish:
   if (s == EFI_SUCCESS && Gu.fault) s = EFI_DEVICE_ERROR;
+  ReportDxePhase(mDxeTable, 5, s);
   if (s != EFI_SUCCESS) {
     GuLog("DXE-DRIVER: STOP at stage=%s status=%#llx mutated=%u retained=%u fault=%u\n",
           stage, (unsigned long long)s, GuUnlockMutated(), Gu.retained, Gu.fault);
@@ -334,6 +357,7 @@ finish:
 EFI_STATUS EFIAPI AdaUnlockDriverEntryPoint(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   if (!image || !t || !t->BootServices) return EFI_INVALID_PARAMETER;
 
+  ReportDxePhase(t, 1, EFI_SUCCESS);
   mDxeImage = image;
   mDxeTable = t;
 
@@ -347,6 +371,9 @@ EFI_STATUS EFIAPI AdaUnlockDriverEntryPoint(EFI_HANDLE image, EFI_SYSTEM_TABLE *
    * - Otherwise, if Plan C S3 is armed, defer ConfigurationTable / EBS hook activation
    *   until ReadyToBoot AND wrap BootServices->StartImage so ShadowRSDP is guaranteed
    *   active when the OS loader (EfiLoaderCode) executes. */
+  if (mSafeguardBlocked) {
+    return EFI_SUCCESS;
+  }
   if (!mDriverExecuted) {
     (VOID)AdaUnlockRegisterReadyToBoot(t, AdaUnlockOnReadyToBoot, &mReadyToBootEvent);
   } else if (Gu.s3_registered && !mPlanCActivated) {

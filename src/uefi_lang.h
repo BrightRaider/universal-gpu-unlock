@@ -80,6 +80,10 @@ typedef enum {
   GU_STR_REBOOT_PFX_OVER,
   GU_STR_REBOOT_SFX,
   GU_STR_REBOOT_NOW,
+  GU_STR_NVRAM_CONFIRM_NOTE,
+  GU_STR_CONFIRM_INSTALL,
+  GU_STR_CONFIRM_REMOVE,
+  GU_STR_CONFIRM_CANCELLED,
   GU_STR_COUNT
 } GU_STR_ID;
 #endif /* GU_UEFI_LANG_H */
@@ -694,6 +698,37 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
     L"\r\nRebooting now...\r\n",
     L"\r\n" L"\x6B63" L"\x5728" L"\x91CD" L"\x542F" L"...\r\n",
     L"\r\nStarte jetzt neu...\r\n"
+  },
+  /* NVRAM_CONFIRM_NOTE */
+  {
+    L"  [I] and [R] require confirmation.\r\n",
+    L"  [I] / [R] " L"\x9700" L"\x8F93" L"\x5165" L" INSTALL / REMOVE\r\n",
+    L"  [I] und [R] erfordern eine Best" L"\x00E4" L"tigung.\r\n"
+  },
+  /* CONFIRM_INSTALL */
+  {
+    L"\r\nInstall the DXE driver on disk and register it in UEFI NVRAM.\r\n"
+    L"Type INSTALL and press Enter. Esc cancels. Expires after 30s.\r\n",
+    L"\r\n" L"\x5B89" L"\x88C5" L" DXE " L"\x9A71" L"\x52A8" L"\x81F3"
+    L"\x5185" L"\x7F6E" L"\x5206" L"\x533A" L"\x4E0E" L" UEFI NVRAM.\r\n"
+    L"\x8F93" L"\x5165" L" INSTALL " L"\x540E" L"\x6309" L" Enter. Esc / 30s.\r\n",
+    L"\r\nDXE-Treiber auf der Partition und im UEFI-NVRAM installieren.\r\n"
+    L"INSTALL eingeben und Enter dr" L"\x00FC" L"cken. Esc bricht ab. Frist 30s.\r\n"
+  },
+  /* CONFIRM_REMOVE */
+  {
+    L"\r\nRemove the DXE driver and its UEFI NVRAM registration.\r\n"
+    L"Type REMOVE and press Enter. Esc cancels. Expires after 30s.\r\n",
+    L"\r\n" L"\x79FB" L"\x9664" L" DXE " L"\x9A71" L"\x52A8" L"\x4E0E" L" UEFI NVRAM.\r\n"
+    L"\x8F93" L"\x5165" L" REMOVE " L"\x540E" L"\x6309" L" Enter. Esc / 30s.\r\n",
+    L"\r\nDXE-Treiber und seinen UEFI-NVRAM-Eintrag entfernen.\r\n"
+    L"REMOVE eingeben und Enter dr" L"\x00FC" L"cken. Esc bricht ab. Frist 30s.\r\n"
+  },
+  /* CONFIRM_CANCELLED */
+  {
+    L"Action cancelled.\r\n",
+    L"\x672A" L"\x6267" L"\x884C" L".\r\n",
+    L"Aktion abgebrochen.\r\n"
   },
 };
 

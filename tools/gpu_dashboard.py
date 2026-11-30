@@ -22,10 +22,10 @@ from dashboard_i18n import (  # noqa: E402
 )
 from gu_system_info import (  # noqa: E402
     apply_efficiency_profile,
-    apply_saved_power_limits,
     benchmark_gemm,
     classify_unlock_status,
     configure_wake_reapply_task,
+    cuda_gpu_uuid,
     export_latest_boot_logs,
     find_nvidia_smi,
     get_clock_cap_info,
@@ -61,6 +61,7 @@ def get_gpu_list():
                 sm = props.multi_processor_count
                 gpus.append({
                     "index": i,
+                    "smi_id": cuda_gpu_uuid(props),
                     "name": name,
                     "arch": arch,
                     "sm": sm,
@@ -75,19 +76,22 @@ def get_gpu_list():
 
     # Fallback to nvidia-smi if torch not imported
     try:
-        smi_exe = find_nvidia_smi() or "nvidia-smi"
+        smi_exe = find_nvidia_smi()
+        if not smi_exe:
+            raise RuntimeError("NVIDIA SMI is unavailable")
         kwargs = {"text": True}
         if os.name == "nt":
             kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         out = subprocess.check_output(
-            [smi_exe, "--query-gpu=index,name,memory.total", "--format=csv,noheader"],
+            [smi_exe, "--query-gpu=index,name,memory.total,uuid", "--format=csv,noheader"],
             **kwargs,
         )
         for line in out.strip().splitlines():
             parts = [p.strip() for p in line.split(",")]
-            if len(parts) >= 3:
+            if len(parts) == 4:
                 gpus.append({
                     "index": int(parts[0]),
+                    "smi_id": parts[3],
                     "name": parts[1],
                     "arch": "NVIDIA",
                     "sm": 0,
@@ -102,6 +106,7 @@ def get_gpu_list():
 
     return [{
         "index": 0,
+        "smi_id": None,
         "name": None,
         "arch": "Unknown",
         "sm": 0,
@@ -137,9 +142,9 @@ class GpuUnlockApp(tk.Tk):
         self.fw_mode, self.fw_is_uefi = get_firmware_mode()
         self.s3_wake = get_last_wake_time()
         self.s3_status = get_s3_armed_status()
-        self.bar1, self.fb, self.rebar_active = get_rebar_info(self.gpu_info["index"])
-        self.pl_info = get_power_limit_info(self.gpu_info["index"])
-        self.clk_info = get_clock_cap_info(self.gpu_info["index"], self._gpu_display_name())
+        self.bar1, self.fb, self.rebar_active = get_rebar_info(self.gpu_info["smi_id"])
+        self.pl_info = get_power_limit_info(self.gpu_info["smi_id"])
+        self.clk_info = get_clock_cap_info(self.gpu_info["smi_id"], self._gpu_display_name())
         self.last_metrics = None
         self.last_benchmark_args = None
         self.benchmark_running = False
@@ -442,12 +447,7 @@ class GpuUnlockApp(tk.Tk):
         )
         self.btn_pl_max.pack(side="left", padx=4)
 
-        self.wake_reapply_var = tk.BooleanVar(
-            value=bool(
-                load_user_config().get("power_limit", {}).get("reapply_on_wake", False)
-                or load_user_config().get("clock_lock", {}).get("reapply_on_wake", False)
-            )
-        )
+        self.wake_reapply_var = tk.BooleanVar(value=self.wake_reapply_active())
         self.chk_wake_reapply = tk.Checkbutton(
             pl_markers_row,
             text=self._t("chk_wake_reapply"),
@@ -934,7 +934,7 @@ class GpuUnlockApp(tk.Tk):
         self._pl_busy = True
         self._set_tuning_controls_state("disabled")
         self.lbl_log.config(text=self._t("clk_applying", mhz=snapped), fg=self.c_yellow)
-        idx = self.selected_gpu_idx
+        idx = self.gpu_info["smi_id"]
         repo_dir = self.get_repo_dir()
 
         def worker():
@@ -963,7 +963,7 @@ class GpuUnlockApp(tk.Tk):
         self._pl_busy = True
         self._set_tuning_controls_state("disabled")
         self.lbl_log.config(text=self._t("clk_resetting"), fg=self.c_yellow)
-        idx = self.selected_gpu_idx
+        idx = self.gpu_info["smi_id"]
 
         def worker():
             ok = False
@@ -1022,7 +1022,7 @@ class GpuUnlockApp(tk.Tk):
         self._pl_busy = True
         self._set_tuning_controls_state("disabled")
         self.lbl_log.config(text=self._t("pl_applying", w=int(target_w)), fg=self.c_yellow)
-        idx = self.selected_gpu_idx
+        idx = self.gpu_info["smi_id"]
         repo_dir = self.get_repo_dir()
 
         def worker():
@@ -1065,7 +1065,7 @@ class GpuUnlockApp(tk.Tk):
         clk_enabled = bool(cinfo.get("lock_enabled"))
         clk_min = cinfo.get("locked_min_mhz")
         clk_max = cinfo.get("locked_max_mhz")
-        idx = self.selected_gpu_idx
+        idx = self.gpu_info["smi_id"]
         repo_dir = self.get_repo_dir()
 
         def worker():
@@ -1084,6 +1084,7 @@ class GpuUnlockApp(tk.Tk):
 
     def _finish_wake_toggle(self, ok, msg):
         self._pl_busy = False
+        self.wake_reapply_var.set(self.wake_reapply_active())
         self.sync_power_limit_ui()
         self.sync_clock_cap_ui()
         self.lbl_log.config(text=msg, fg=self.c_green if ok else self.c_yellow)
@@ -1118,7 +1119,7 @@ class GpuUnlockApp(tk.Tk):
         self._set_tuning_controls_state("disabled")
         label = self._t("btn_ai_eff") if mode == "ai" else self._t("btn_gaming_stock")
         self.lbl_log.config(text=self._t("pl_preset_applying", preset=label), fg=self.c_yellow)
-        idx = self.selected_gpu_idx
+        idx = self.gpu_info["smi_id"]
         repo_dir = self.get_repo_dir()
 
         def worker():
@@ -1149,8 +1150,7 @@ class GpuUnlockApp(tk.Tk):
         self._pl_busy = False
         self.pl_info = new_pl
         self.clk_info = new_clk
-        if ok:
-            self.wake_reapply_var.set(wake_after)
+        self.wake_reapply_var.set(self.wake_reapply_active())
         self.sync_power_limit_ui()
         self.sync_clock_cap_ui()
         if ok:
@@ -1164,15 +1164,21 @@ class GpuUnlockApp(tk.Tk):
             latest_wake = get_last_wake_time()
             if latest_wake and latest_wake != self.s3_wake:
                 self.s3_wake = latest_wake
-                if self.wake_reapply_var.get():
-                    threading.Thread(target=apply_saved_power_limits, daemon=True).start()
                 self.refresh_all(from_wake=True)
         except Exception:
             pass
         self.after(15000, self._poll_wake_event)
 
+    def wake_reapply_active(self):
+        config = load_user_config()
+        selector = self.gpu_info["smi_id"]
+        return bool(selector and any(
+            profile.get("gpu_index") == selector and profile.get("reapply_on_wake")
+            for profile in (config.get("power_limit", {}), config.get("clock_lock", {}))
+        ))
+
     def baseline_summary_text(self):
-        base = load_benchmark_baseline(self.selected_gpu_idx)
+        base = load_benchmark_baseline(self.gpu_info["smi_id"])
         if not base or not base.get("fp16"):
             return self._t("baseline_none")
         if self.last_metrics and self.last_metrics.get("fp16", 0) > 0:
@@ -1190,23 +1196,27 @@ class GpuUnlockApp(tk.Tk):
     def save_current_baseline(self):
         if not self.last_metrics:
             return
-        save_benchmark_baseline(self.selected_gpu_idx, self._gpu_display_name(), self.last_metrics)
+        save_benchmark_baseline(self.gpu_info["smi_id"], self._gpu_display_name(), self.last_metrics)
         self.lbl_baseline_delta.config(text=self.baseline_summary_text(), fg="#00E676")
         self.lbl_log.config(text=self._t("log_baseline_saved"), fg=self.c_green)
 
     def on_gpu_selected(self, event=None):
         self.selected_gpu_idx = self.gpu_combo.current()
         self.gpu_info = self.gpus[self.selected_gpu_idx]
+        self.last_metrics = None
+        self.last_benchmark_args = None
+        self.btn_save_baseline.config(state="disabled")
+        self.wake_reapply_var.set(self.wake_reapply_active())
         self.lbl_card_val_gpu.config(text=self._gpu_display_name())
         self.lbl_arch.config(
             text=self._t("hw_arch_vram", arch=self.gpu_info["arch"], sm=self.gpu_info["sm"], vram=self.gpu_info["vram"])
         )
-        self.bar1, self.fb, self.rebar_active = get_rebar_info(self.gpu_info["index"])
+        self.bar1, self.fb, self.rebar_active = get_rebar_info(self.gpu_info["smi_id"])
         rebar_txt, rebar_color, bar_sub = self._rebar_texts(include_bios_hint=True)
         self.lbl_card_val_rebar.config(text=rebar_txt, fg=rebar_color)
         self.lbl_rebar_detail.config(text=bar_sub)
-        self.pl_info = get_power_limit_info(self.gpu_info["index"])
-        self.clk_info = get_clock_cap_info(self.gpu_info["index"], self._gpu_display_name())
+        self.pl_info = get_power_limit_info(self.gpu_info["smi_id"])
+        self.clk_info = get_clock_cap_info(self.gpu_info["smi_id"], self._gpu_display_name())
         self.sync_power_limit_ui()
         self.sync_clock_cap_ui()
         self.lbl_baseline_delta.config(text=self.baseline_summary_text())
@@ -1336,13 +1346,13 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_card_val_s3.config(text=self._s3_card_headline(), fg=self._s3_card_colors())
         self.lbl_fw_detail.config(text=self.firmware_detail_text())
 
-        self.bar1, self.fb, self.rebar_active = get_rebar_info(self.gpu_info["index"])
+        self.bar1, self.fb, self.rebar_active = get_rebar_info(self.gpu_info["smi_id"])
         rebar_txt, rebar_color, bar_sub = self._rebar_texts(include_bios_hint=True)
         self.lbl_card_val_rebar.config(text=rebar_txt, fg=rebar_color)
         self.lbl_rebar_detail.config(text=bar_sub)
 
-        self.pl_info = get_power_limit_info(self.gpu_info["index"])
-        self.clk_info = get_clock_cap_info(self.gpu_info["index"], self._gpu_display_name())
+        self.pl_info = get_power_limit_info(self.gpu_info["smi_id"])
+        self.clk_info = get_clock_cap_info(self.gpu_info["smi_id"], self._gpu_display_name())
         self.sync_power_limit_ui()
         self.sync_clock_cap_ui()
         self.lbl_baseline_delta.config(text=self.baseline_summary_text())
@@ -1360,6 +1370,8 @@ class GpuUnlockApp(tk.Tk):
         if self.benchmark_running:
             return
         self.benchmark_running = True
+        if hasattr(self, "gpu_combo"):
+            self.gpu_combo.config(state="disabled")
         self.btn_run.config(state="disabled", text=self._t("btn_running_bench"), bg="#555555")
         self.lbl_status_badge.config(text=self._t("badge_running"))
         self.lbl_log.config(text=self._t("log_bench_init"), fg=self.c_yellow)
@@ -1372,14 +1384,14 @@ class GpuUnlockApp(tk.Tk):
                 self.after(0, lambda: self.finish_benchmark_error(self._t("log_cuda_unavail")))
                 return
 
-            dev_idx = self.selected_gpu_idx
+            dev_idx = self.gpu_info["index"]
             device = torch.device(f"cuda:{dev_idx}")
             gpu_name = torch.cuda.get_device_name(dev_idx)
             props = torch.cuda.get_device_properties(dev_idx)
             size = 4096
 
             # Query external load before running PyTorch CUDA GEMM kernels.
-            util_info = get_gpu_utilization(dev_idx)
+            util_info = get_gpu_utilization(cuda_gpu_uuid(props))
             profile = resolve_card_profile(gpu_name, props.major, props.minor, props.multi_processor_count)
 
             matmul = getattr(getattr(torch.backends, "cuda", None), "matmul", None)
@@ -1499,12 +1511,16 @@ class GpuUnlockApp(tk.Tk):
 
         self.btn_run.config(state="normal", text=self._t("btn_run_bench"), bg="#00C853")
         self.benchmark_running = False
+        if hasattr(self, "gpu_combo"):
+            self.gpu_combo.config(state="readonly")
 
     def finish_benchmark_error(self, err_msg):
         self.lbl_status_badge.config(text=self._t("badge_status_error"), bg="#D50000")
         self.lbl_log.config(text=self._t("bench_error_msg", err=err_msg), fg=self.c_red)
         self.btn_run.config(state="normal", text=self._t("btn_run_bench"), bg="#00C853")
         self.benchmark_running = False
+        if hasattr(self, "gpu_combo"):
+            self.gpu_combo.config(state="readonly")
 
 
 if __name__ == "__main__":

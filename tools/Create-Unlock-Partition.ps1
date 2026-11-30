@@ -4,6 +4,7 @@
 
 [CmdletBinding()]
 param(
+    [ValidatePattern('^[A-Za-z]:?$')]
     [string]$TargetDrive = $null,
     [switch]$Hidden,
     [switch]$NonInteractive
@@ -40,9 +41,13 @@ Write-Host "--------------------------------------------------------------------
 
 # 2. Check for an existing GPU_UNLOCK partition
 try {
-    $existing = Get-Volume -ErrorAction SilentlyContinue | Where-Object { 
-        ($_.FileSystemLabel -eq 'GPU_UNLOCK' -or $_.FileSystemLabel -eq 'UNLOCK_ESP') -and $_.FileSystem -eq 'FAT32' 
-    } | Select-Object -First 1
+    $existing = Get-Disk -ErrorAction Stop |
+        Where-Object { $_.PartitionStyle -eq 'GPT' -and $_.BusType -in 'ATA','SATA','SAS','NVMe','RAID','SCSI','SCM','UFS','MMC' } |
+        Get-Partition -ErrorAction SilentlyContinue |
+        Where-Object { -not $_.IsBoot -and -not $_.IsSystem -and $_.GptType -eq '{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}' -and $_.Size -le 2GB } |
+        Get-Volume -ErrorAction SilentlyContinue |
+        Where-Object { $_.FileSystemLabel -in 'GPU_UNLOCK','UNLOCK_ESP' -and $_.FileSystem -eq 'FAT32' } |
+        Select-Object -First 1
     if ($existing) {
         $exMb = [math]::Round($existing.Size / 1MB)
         Write-Host ""
@@ -68,13 +73,16 @@ try {
         $part = Get-Partition -DriveLetter $v.DriveLetter -ErrorAction SilentlyContinue
         if ($part) {
             $disk = Get-Disk -Number $part.DiskNumber -ErrorAction SilentlyContinue
-            if ($disk -and $disk.PartitionStyle -eq 'GPT') {
+            if ($disk -and $disk.PartitionStyle -eq 'GPT' -and $disk.UniqueId -and $part.Guid -and
+                $disk.BusType -in 'ATA','SATA','SAS','NVMe','RAID','SCSI','SCM','UFS','MMC') {
                 $candidates += [PSCustomObject]@{
                     DriveLetter     = $v.DriveLetter
                     Label           = if ($v.FileSystemLabel) { $v.FileSystemLabel } else { "(No Label)" }
                     DiskNumber      = $part.DiskNumber
                     DiskName        = $disk.FriendlyName
                     PartitionNumber = $part.PartitionNumber
+                    PartitionGuid   = $part.Guid
+                    DiskId          = $disk.UniqueId
                     TotalGb         = [math]::Round($v.Size / 1GB, 1)
                     FreeGb          = [math]::Round($v.SizeRemaining / 1GB, 1)
                     CurrentPartSize = $part.Size
@@ -92,15 +100,15 @@ if ($candidates.Count -eq 0) {
     Write-Host "  [!] No suitable GPT volumes with at least 1 GB free space found." -ForegroundColor Yellow
     Write-Host "      You can manually create a 500 MB FAT32 partition using Windows Disk Management." -ForegroundColor DarkYellow
     Write-Host ""
-    $openDm = Read-Host "  Would you like to open Windows Disk Management (diskmgmt.msc) now? (y/N)"
-    if ($openDm -match '^[yYjJ]') {
-        Start-Process diskmgmt.msc
+    if (-not $NonInteractive) {
+        $openDm = Read-Host "  Would you like to open Windows Disk Management (diskmgmt.msc) now? (y/N)"
+        if ($openDm -match '^[yYjJ]') { Start-Process diskmgmt.msc }
     }
     exit 1
 }
 
 # Sort candidates: non-C: drives first (secondary SSDs are safest), then by free space
-$sorted = $candidates | Sort-Object IsSystemDrive, FreeGb -Descending
+$sorted = @($candidates | Sort-Object @{ Expression = 'IsSystemDrive' }, @{ Expression = 'FreeGb'; Descending = $true })
 
 Write-Host ""
 Write-Host "  Available Internal Volumes with Free Space:" -ForegroundColor Cyan
@@ -153,129 +161,69 @@ if (-not $NonInteractive) {
     }
 }
 
-# 4. Perform Shrink & Partition Creation
-$shrinkBytes = 536870912 # 512 MB
-$targetLetter = $selectedCandidate.DriveLetter
+# Revalidate the selected disk and partition after operator confirmation.
+$shrinkBytes = 512MB
 $diskNum = $selectedCandidate.DiskNumber
-
-Write-Host ""
-Write-Host "  [1/3] Shrinking volume ${targetLetter}: by 512 MB..." -ForegroundColor Cyan
-
-try {
-    # Determine supported shrink range
-    $supported = Get-PartitionSupportedSize -DriveLetter $targetLetter -ErrorAction Stop
-    $targetSize = $selectedCandidate.CurrentPartSize - $shrinkBytes
-    if ($targetSize -lt $supported.SizeMin) {
-        throw "Volume ${targetLetter}: cannot be shrunk by 512 MB (unmovable files or SizeMin exceeded). Please use Disk Management (diskmgmt.msc)."
-    }
-    Resize-Partition -DriveLetter $targetLetter -Size $targetSize -ErrorAction Stop
-    Write-Host "        [OK] Volume ${targetLetter}: successfully shrunk." -ForegroundColor Green
-} catch {
-    Write-Host "        [WARN] PowerShell Resize-Partition failed: $($_.Exception.Message)" -ForegroundColor Yellow
-    Write-Host "        Attempting shrink via Windows diskpart..." -ForegroundColor Yellow
-    
-    $dpScript = @"
-select disk $diskNum
-select volume $targetLetter
-shrink desired=512
-"@
-    $dpFile = [System.IO.Path]::GetTempFileName()
-    Set-Content -Path $dpFile -Value $dpScript -Encoding ascii
-    $dpOut = & diskpart.exe /s $dpFile
-    Remove-Item $dpFile -Force -ErrorAction SilentlyContinue
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "  [ERROR] diskpart shrink failed:`n$dpOut" -ForegroundColor Red
-        Write-Host "  Opening Windows Disk Management (diskmgmt.msc)..." -ForegroundColor Yellow
-        Start-Process diskmgmt.msc
-        exit 1
-    }
-    Write-Host "        [OK] diskpart successfully shrunk volume ${targetLetter}:." -ForegroundColor Green
-}
-
-Write-Host "  [2/3] Creating new 512 MB partition on Disk $diskNum..." -ForegroundColor Cyan
-$newPart = $null
-try {
-    $newPart = New-Partition -DiskNumber $diskNum -Size $shrinkBytes -ErrorAction Stop
-    Write-Host "        [OK] New partition created (Partition $($newPart.PartitionNumber))." -ForegroundColor Green
-} catch {
-    Write-Host "        [WARN] PowerShell New-Partition failed, trying diskpart..." -ForegroundColor Yellow
-    $dpScript = @"
-select disk $diskNum
-create partition primary size=512
-"@
-    $dpFile = [System.IO.Path]::GetTempFileName()
-    Set-Content -Path $dpFile -Value $dpScript -Encoding ascii
-    & diskpart.exe /s $dpFile | Out-Null
-    Remove-Item $dpFile -Force -ErrorAction SilentlyContinue
-    
-    # Locate newly created partition
-    Start-Sleep -Seconds 2
-    $newPart = Get-Partition -DiskNumber $diskNum -ErrorAction SilentlyContinue | Sort-Object PartitionNumber -Descending | Select-Object -First 1
-}
-
-if (-not $newPart) {
-    $newPart = Get-Partition -DiskNumber $diskNum -ErrorAction SilentlyContinue | Where-Object { -not $_.DriveLetter -and $_.Size -le ($shrinkBytes + 10485760) -and $_.Size -ge ($shrinkBytes - 10485760) } | Sort-Object PartitionNumber -Descending | Select-Object -First 1
-}
-
-if ($newPart) {
-    # Prevent Windows Explorer from auto-mounting a raw drive letter and showing a premature format prompt.
-    Set-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -NoDefaultDriveLetter $true -ErrorAction SilentlyContinue
-}
-
-Write-Host "  [3/3] Formatting partition with FAT32 ('GPU_UNLOCK')..." -ForegroundColor Cyan
-$formatSuccess = $false
-if ($newPart) {
-    try {
-        Format-Volume -Partition $newPart -FileSystem FAT32 -NewFileSystemLabel "GPU_UNLOCK" -Force -Confirm:$false -ErrorAction Stop | Out-Null
-        $formatSuccess = $true
-        Write-Host "        [OK] Partition $($newPart.PartitionNumber) formatted as FAT32 ('GPU_UNLOCK')." -ForegroundColor Green
-    } catch {
-        Write-Host "        [WARN] Format-Volume -Partition failed, falling back to temporary drive letter..." -ForegroundColor Yellow
-        $usedLetters = (Get-Volume).DriveLetter | Where-Object { $_ }
-        $candidateLetter = ('U', 'V', 'W', 'X', 'Y', 'Z', 'G', 'H', 'I', 'J') | Where-Object { $_ -notin $usedLetters } | Select-Object -First 1
-        if (-not $candidateLetter) { $candidateLetter = 'U' }
-        Set-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -NewDriveLetter $candidateLetter -ErrorAction SilentlyContinue
-        $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -ErrorAction SilentlyContinue
-        if ($newPart -and $newPart.DriveLetter) {
-            cmd.exe /c "format $($newPart.DriveLetter): /FS:FAT32 /V:GPU_UNLOCK /Q /Y" | Out-Null
-            $formatSuccess = ($LASTEXITCODE -eq 0)
-        }
-    }
-}
-
+$partitionNum = $selectedCandidate.PartitionNumber
 $hiddenSelected = [bool]$Hidden
-if (-not $Hidden -and -not $NonInteractive -and $newPart) {
-    $hideAns = Read-Host "  Hide drive letter from Windows Explorer (keep partition invisible, recommended)? (Y/n)"
-    $hiddenSelected = ($hideAns -notmatch '^[nN]')
+if (-not $Hidden -and -not $NonInteractive) {
+    $hiddenSelected = (Read-Host "  Hide drive letter from Windows Explorer (Y/n)?") -notmatch '^[nN]'
 }
 
+$newPart = $null
+$formatSuccess = $false
 $hiddenApplied = $false
-if ($formatSuccess -and $newPart) {
-    if ($hiddenSelected) {
-        try {
-            Set-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -NoDefaultDriveLetter $true -ErrorAction Stop
-            $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -ErrorAction SilentlyContinue
-            if ($newPart -and $newPart.DriveLetter) {
-                Remove-PartitionAccessPath -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -AccessPath "$($newPart.DriveLetter):\" -ErrorAction Stop
-            }
-            $hiddenApplied = $true
-            Write-Host "        [OK] NoDefaultDriveLetter set and no drive letter assigned (hidden in Explorer)." -ForegroundColor Green
-        } catch {
-            Write-Host "        [WARN] Could not hide drive letter automatically: $($_.Exception.Message)" -ForegroundColor Yellow
-        }
-    } else {
-        try {
-            Set-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -NoDefaultDriveLetter $false -ErrorAction SilentlyContinue
-            if (-not $newPart.DriveLetter) {
-                $usedLetters = (Get-Volume).DriveLetter | Where-Object { $_ }
-                $candidateLetter = ('U', 'V', 'W', 'X', 'Y', 'Z', 'G', 'H', 'I', 'J') | Where-Object { $_ -notin $usedLetters } | Select-Object -First 1
-                if ($candidateLetter) {
-                    Set-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -NewDriveLetter $candidateLetter -ErrorAction SilentlyContinue
-                }
-            }
-            $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -ErrorAction SilentlyContinue
-        } catch { }
+try {
+    $disk = Get-Disk -Number $diskNum -ErrorAction Stop
+    $source = Get-Partition -DiskNumber $diskNum -PartitionNumber $partitionNum -ErrorAction Stop
+    if ($disk.UniqueId -ne $selectedCandidate.DiskId -or $source.Guid -ne $selectedCandidate.PartitionGuid -or
+        $source.Size -ne $selectedCandidate.CurrentPartSize) {
+        throw 'The disk or partition changed after selection.'
     }
+
+    $targetSize = $source.Size - $shrinkBytes
+    $supported = Get-PartitionSupportedSize -InputObject $source -ErrorAction Stop
+    if ($targetSize -lt $supported.SizeMin) {
+        throw 'The selected partition cannot be shrunk by 512 MB.'
+    }
+
+    $existingGuids = @(Get-Partition -DiskNumber $diskNum -ErrorAction Stop | ForEach-Object Guid)
+    Resize-Partition -InputObject $source -Size $targetSize -ErrorAction Stop
+    $shrunk = Get-Partition -DiskNumber $diskNum -PartitionNumber $partitionNum -ErrorAction Stop
+    if ($shrunk.Guid -ne $source.Guid -or $shrunk.Size -ne $targetSize -or
+        (Get-Disk -Number $diskNum -ErrorAction Stop).UniqueId -ne $selectedCandidate.DiskId) {
+        throw 'The shrink result could not be verified.'
+    }
+
+    $offset = $shrunk.Offset + $shrunk.Size
+    $created = New-Partition -InputObject $disk -Offset $offset -Size $shrinkBytes -ErrorAction Stop
+    $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $created.PartitionNumber -ErrorAction Stop
+    if (-not $newPart.Guid -or $newPart.Guid -ne $created.Guid -or $newPart.Guid -in $existingGuids -or
+        $newPart.Offset -ne $offset -or $newPart.Size -ne $shrinkBytes -or $newPart.IsBoot -or $newPart.IsSystem -or
+        (Get-Disk -Number $diskNum -ErrorAction Stop).UniqueId -ne $selectedCandidate.DiskId) {
+        throw 'The newly created partition could not be verified.'
+    }
+
+    $formatted = Format-Volume -Partition $newPart -FileSystem FAT32 -NewFileSystemLabel 'GPU_UNLOCK' -Confirm:$false -ErrorAction Stop
+    if ($formatted.FileSystem -ne 'FAT32' -or $formatted.FileSystemLabel -ne 'GPU_UNLOCK') {
+        throw 'The formatted volume could not be verified.'
+    }
+    $formatSuccess = $true
+    if ($hiddenSelected) {
+        Set-Partition -InputObject $newPart -NoDefaultDriveLetter $true -ErrorAction Stop
+        $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -ErrorAction Stop
+        if ($newPart.DriveLetter) {
+            Remove-PartitionAccessPath -InputObject $newPart -AccessPath "$($newPart.DriveLetter):\" -ErrorAction Stop
+        }
+        $hiddenApplied = $true
+    } elseif (-not $newPart.DriveLetter) {
+        Add-PartitionAccessPath -InputObject $newPart -AssignDriveLetter -ErrorAction Stop
+        $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -ErrorAction Stop
+    }
+} catch {
+    Write-Host "  [ERROR] $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "  Review the resulting layout in Disk Management before retrying." -ForegroundColor Yellow
+    exit 1
 }
 
 Write-Host ""
@@ -291,7 +239,7 @@ if ($formatSuccess -and $newPart) {
     Write-Host ""
     Write-Host "  NEXT STEPS FOR STICKLESS PERSISTENCE:" -ForegroundColor Yellow
     Write-Host "  1. Reboot your PC and boot from your Universal GPU Unlock USB stick." -ForegroundColor Gray
-    Write-Host "  2. At the boot prompt, select Option [I] (Install to NVRAM)." -ForegroundColor Gray
+    Write-Host "  2. At the boot prompt, press [I], type INSTALL and press Enter." -ForegroundColor Gray
     Write-Host "  3. The bootloader will automatically detect this 512 MB FAT32 partition" -ForegroundColor Gray
     Write-Host "     and install AdaUnlockDxe.efi and all active firmware assets onto it!" -ForegroundColor Gray
     Write-Host "  4. You can now remove the USB stick. Your system will unlock on every boot!" -ForegroundColor Gray

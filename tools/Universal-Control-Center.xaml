@@ -391,7 +391,7 @@
                             <Border Background="#162E22" BorderBrush="#A6E3A1" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,14">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="&#x2714;" FontSize="18" FontWeight="Bold" Foreground="#A6E3A1" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="HARDWARE VALIDATION PASSED: Your system is 100% compatible. Select your FAT32 USB drive below and click 'Deploy Universal Unlock to USB'. The bootloader unlocks GPU registers and immediately hands off to Windows." FontSize="12" FontWeight="SemiBold" Foreground="#A6E3A1" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                    <TextBlock Text="A supported PCI device ID was found. Select a FAT32 USB drive below to stage the boot files." FontSize="12" FontWeight="SemiBold" Foreground="#A6E3A1" VerticalAlignment="Center" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
 
@@ -442,7 +442,7 @@
                                     <TextBlock Text="1. Click '1. Stage Diagnostic Probe' above onto your FAT32 USB drive." Foreground="#CDD6F4" Margin="10,1"/>
                                     <TextBlock Text="2. Fully shut down your PC (Power Off, do not restart)." Foreground="#CDD6F4" Margin="10,1"/>
                                     <TextBlock Text="3. Power on and press your motherboard Boot Menu hotkey (ASUS: F8 / Gigabyte: F12 / MSI: F11 / ASRock: F11)." Foreground="#CDD6F4" Margin="10,1"/>
-                                    <TextBlock Text="4. Select 'UEFI: [USB Drive]'. The probe safely records your card's VBIOS &amp; BAR layout, then IMMEDIATELY starts Windows Boot Manager (no BIOS loops!)." Foreground="#CDD6F4" Margin="10,1"/>
+                                    <TextBlock Text="4. Select 'UEFI: [USB Drive]'. The diagnostic saves PCI/GOP topology to GPU-TOPOLOGY-DIAGNOSTIC.TXT and returns to firmware." Foreground="#CDD6F4" Margin="10,1"/>
                                     <TextBlock Text="5. Once in Windows, repeat once more (Cold Shutdown -> Boot USB) to obtain 2 agreeing cold boot captures." Foreground="#CDD6F4" Margin="10,1"/>
                                     <TextBlock Text="Step 2: Custom Headless Unlock" FontWeight="Bold" Foreground="#89DCEB" Margin="0,6,0,2"/>
                                     <TextBlock Text="6. Reopen this utility and click '2. Build &amp; Stage Custom Unlock Bootloader'." Foreground="#CDD6F4" Margin="10,1"/>
@@ -498,12 +498,12 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16">
                     <StackPanel>
                         <TextBlock Text="Offline Compatibility Checker &amp; Analyser" FontSize="16" FontWeight="Bold" Foreground="#89B4FA" Margin="0,0,0,8"/>
-                        <TextBlock Text="Analyzes pre-boot EFI hardware captures (DIAGnn.TXT, IMGnn.BIN, PROM.BIN) against the project's proven hardware envelope. Operates 100% read-only: does not execute firmware, touch hardware, or modify boot settings." FontSize="12" Foreground="#A6ADC8" Margin="0,0,0,14" TextWrapping="Wrap"/>
+                        <TextBlock Text="Reads saved PCI/GOP topology captures. The results describe device and display paths observed in UEFI." FontSize="12" Foreground="#A6ADC8" Margin="0,0,0,14" TextWrapping="Wrap"/>
 
                         <!-- Capture Folder Picker Box -->
                         <Border Background="#252538" CornerRadius="6" Padding="14" Margin="0,0,0,14" BorderBrush="#313244" BorderThickness="1">
                             <StackPanel>
-                                <TextBlock Text="Select Capture Folder (with DIAGnn.TXT, IMGnn.BIN, PROM.BIN):" FontWeight="Bold" FontSize="13" Foreground="#CDD6F4" Margin="0,0,0,8"/>
+                                <TextBlock Text="Select a folder containing GPU-TOPOLOGY-DIAGNOSTIC.TXT" FontWeight="Bold" FontSize="13" Foreground="#CDD6F4" Margin="0,0,0,8"/>
                                 <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -539,7 +539,7 @@
                                 <TextBlock Text="Generate comprehensive diagnostic packages for compatibility review, bug reporting, or stage the pre-boot probe to USB:" FontSize="11" Foreground="#A6ADC8" Margin="0,0,0,10" TextWrapping="Wrap"/>
                                 <WrapPanel>
                                     <Button Name="BtnGenWindowsDump" Content="Generate Windows Diag Dump" Margin="0,0,10,6" Padding="12,7" Background="#313244" Foreground="#CDD6F4"/>
-                                    <Button Name="BtnGenEfiCaptures" Content="Generate Diagnostic Captures (DIAG/PROM)" Margin="0,0,10,6" Padding="12,7" Background="#313244" Foreground="#89B4FA"/>
+                                    <Button Name="BtnGenEfiCaptures" Content="Export Topology Capture from USB" Margin="0,0,10,6" Padding="12,7" Background="#313244" Foreground="#89B4FA"/>
                                     <Button Name="BtnStageProbeUsb" Content="Prepare Diagnostic Probe USB" Margin="0,0,10,6" Padding="12,7" Background="#313244" Foreground="#A6E3A1"/>
                                 </WrapPanel>
                             </StackPanel>

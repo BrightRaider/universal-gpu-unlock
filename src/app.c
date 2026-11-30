@@ -107,22 +107,14 @@ static EFI_STATUS RunRemove(EFI_SYSTEM_TABLE *t) {
   return GuRebootSystem(t, s);
 }
 
-/* [S] or timeout: log a read-only diagnostic scan, then boot Windows unchanged.
- * The scan never touches the GPU state, so a read fault it latches must not
- * block the stock boot. */
+/* [S] or timeout: hand off to Windows without active GPU discovery. */
 static EFI_STATUS RunStock(VOID) {
   GuLog("Operator skipped: no GPU transaction, no driver release; stock "
         "Windows\n");
 
-  BOOLEAN fault_before_scan = Gu.fault;
-  (VOID)GuDiagnosticScan();
-  if (Gu.fault && !fault_before_scan)
-    GuLog("DiagnosticScan: read fault ignored for the stock boot\n");
-
-  if (fault_before_scan || GuBootClose() != EFI_SUCCESS)
-    return EFI_DEVICE_ERROR;
-
-  return GuBootWindows();
+  EFI_STATUS s = GuBootWindows();
+  if (s != EFI_SUCCESS) (VOID)GuBootClose();
+  return s;
 }
 
 /* [U] or [P]: run the unlock on every supported GPU and hand over to Windows. */
@@ -152,8 +144,6 @@ static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   }
 
   GuBootSilence();
-
-  (VOID) GuSetSafeguardFlag();
 
   UINTN unlocked_count = 0, failed = 0;
   UINT32 options = (Gu.already_unlocked ? 0U : GU_UNLOCK_VERIFY_WINDOWS) | (enable_s3 ? GU_UNLOCK_REGISTER_S3 : 0U);
@@ -208,6 +198,7 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     return s;
 
   GuBootEnableLargeConsole();
+  GuInit(t->BootServices, NULL);
 
   GuLog("=== Universal Multi-Gen GPU Unlock %s (BOOTX64.EFI) ===\n", GU_VERSION_TAG);
 
@@ -222,19 +213,42 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     if (t->BootServices && t->BootServices->Stall)
       t->BootServices->Stall(3000000);
     s = GuBootLoadWindows();
-    if (s == EFI_SUCCESS) {
-      (VOID) GuBootClose();
-      return GuBootWindows();
-    }
+    return s == EFI_SUCCESS ? GuBootWindows() : s;
   }
 
   GU_DISCOVERED_DEVICE devices[GU_MAX_DISCOVERED_DEVICES];
   UINTN device_count = 0;
+  EFI_STATUS inventory = GuDiscoverGpusReadOnly(image, t, devices, GU_MAX_DISCOVERED_DEVICES, &device_count);
+  if (inventory == EFI_SUCCESS && device_count)
+    GuBindDevice(t->BootServices, image, &devices[0]);
+  s = GuBootLoadWindows();
+  GuBootSetCsmStatus(GuProbePreMenuCsmStatus(t));
+  GuBootSetRebarStatus(GuProbePreMenuRebarStatus(t));
+  CHAR16 choice = L'S';
+  EFI_STATUS menu_status = GuBootChoose(&choice);
+  if (menu_status != EFI_SUCCESS) return RunStock();
+  if (choice == L'R') return RunRemove(t);
+  if (choice != L'I' && choice != L'U' && choice != L'P') return RunStock();
 
-  s = GuDiscoverAllGpus(image, t, devices, GU_MAX_DISCOVERED_DEVICES,
-                        &device_count);
-  if (s != EFI_SUCCESS || device_count == 0)
+  BOOLEAN install = choice == L'I';
+  if (!install && s != EFI_SUCCESS)
+    return RunFailure(t, image, NULL, "stage-windows-image", s);
+  if (!install) {
+    s = GuSetSafeguardFlag();
+    if (s != EFI_SUCCESS)
+      return RunFailure(t, image, NULL, "safeguard", s);
+  }
+
+  s = install
+      ? inventory
+      : GuDiscoverAllGpus(image, t, devices, GU_MAX_DISCOVERED_DEVICES, &device_count);
+  if (s != EFI_SUCCESS || device_count == 0) {
+    if (install) {
+      GuBootSay(GuBootUiStr(GU_STR_INST_ERR));
+      return RunStock();
+    }
     return RunFailure(t, image, NULL, "discover", s);
+  }
 
   if (device_count > 1) {
     GU_DISCOVERED_DEVICE display = devices[0];
@@ -252,27 +266,15 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     GuBootSay(GuBootUiStr(GU_STR_MULTIGPU_INFO));
   }
 
-  s = GuBootLoadWindows();
-  if (s != EFI_SUCCESS || Gu.fault)
-    return RunFailure(t, image, gpu, "stage-windows-image", s);
-
-  GuBootSetCsmStatus(GuProbePreMenuCsmStatus(t));
-  GuBootSetRebarStatus(GuProbePreMenuRebarStatus(t));
-
-  CHAR16 choice = L'S';
-  s = GuBootChoose(&choice);
-  if (s != EFI_SUCCESS || Gu.fault)
-    return RunFailure(t, image, gpu, "manual-choice", s);
-
-  switch (choice) {
-  case L'I':
+  if (install) {
+    for (UINTN i = 1; i < device_count; i++) {
+      if (devices[i].is_ampere != gpu->is_ampere || devices[i].is_turing != gpu->is_turing) {
+        GuLog("DXE installation refused: mixed GPU architectures require separate asset sets\n");
+        GuBootSay(GuBootUiStr(GU_STR_INST_ERR));
+        return RunStock();
+      }
+    }
     return RunInstall(image, t);
-  case L'R':
-    return RunRemove(t);
-  case L'U':
-  case L'P':
-    return RunUnlock(t, image, devices, device_count, choice == L'P');
-  default:
-    return RunStock();
   }
+  return RunUnlock(t, image, devices, device_count, choice == L'P');
 }

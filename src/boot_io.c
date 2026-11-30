@@ -533,14 +533,17 @@ EFI_STATUS GuSetSafeguardFlag(VOID) {
   if (s == EFI_SUCCESS && f) {
     static const CHAR8 marker[] = "GPU_UNLOCK_ATTEMPT_ACTIVE\r\n";
     UINTN len = sizeof(marker) - 1;
-    (VOID)f->Write(f, &len, (VOID *)marker);
-    (VOID)f->Flush(f);
-    (VOID)f->Close(f);
-    GuLog("Safeguard: Staged ATTEMPT.FLG before hardware mutation\n");
-    return EFI_SUCCESS;
+    s = f->Write(f, &len, (VOID *)marker);
+    if (s == EFI_SUCCESS && len != sizeof(marker) - 1) s = EFI_DEVICE_ERROR;
+    if (s == EFI_SUCCESS) s = f->Flush(f);
+    EFI_STATUS closed = f->Close(f);
+    if (s == EFI_SUCCESS) s = closed;
+    if (s == EFI_SUCCESS)
+      GuLog("Safeguard: Staged ATTEMPT.FLG before hardware mutation\n");
+    return s;
   }
   GuLog("Safeguard: Warning: unable to stage ATTEMPT.FLG (s=%#llx)\n", (unsigned long long)s);
-  return s;
+  return s == EFI_SUCCESS ? EFI_DEVICE_ERROR : s;
 }
 
 EFI_STATUS GuClearSafeguardFlag(VOID) {
@@ -1059,8 +1062,54 @@ static VOID GuRenderChooseMenu(BOOLEAN hide_s3) {
   }
   GuBootSay(GuBootUiStr(GU_STR_OPT_R));
   GuBootSay(GuBootUiStr(GU_STR_OPT_S));
+  GuBootSay(GuBootUiStr(GU_STR_NVRAM_CONFIRM_NOTE));
   GuBootSay(GuBootUiStr(GU_STR_SEP_LINE));
   GuBootSay(L"\r\n");
+}
+
+#define GU_BOOT_TIMEOUT_SEC 30U
+#define GU_CONFIRM_TIMEOUT_SEC 30U
+
+static EFI_STATUS GuConfirmNvramAction(CHAR16 action, BOOLEAN *confirmed) {
+  const CHAR16 *word = action == L'I' ? L"INSTALL" : L"REMOVE";
+  UINTN required = GuStrLen(word);
+  CHAR16 line[3U + sizeof(L"INSTALL") / sizeof(CHAR16) + 1U] = L"\r> ";
+  UINTN length = 0;
+  *confirmed = FALSE;
+  GuBootSay(GuBootUiStr(action == L'I' ? GU_STR_CONFIRM_INSTALL : GU_STR_CONFIRM_REMOVE));
+  GuBootSay(line);
+
+  for (UINTN tick = 0; tick < GU_CONFIRM_TIMEOUT_SEC * 10U; tick++) {
+    EFI_INPUT_KEY key;
+    EFI_STATUS s = Table->ConIn->ReadKeyStroke(Table->ConIn, &key);
+    if (s == EFI_SUCCESS) {
+      CHAR16 c = GuUpperAscii(key.UnicodeChar);
+      if (key.ScanCode == SCAN_ESC || c == 27)
+        return EFI_SUCCESS;
+      if (c == L'\r') {
+        *confirmed = length == required && !memcmp(line + 3, word, length * sizeof(CHAR16));
+        return EFI_SUCCESS;
+      }
+      if (c == L'\b') {
+        if (length)
+          length--;
+      } else if (c >= L' ' && c <= L'~') {
+        if (length == required)
+          return EFI_SUCCESS;
+        line[3U + length++] = c;
+      }
+      line[3U + length] = L' ';
+      line[4U + length] = L'\0';
+      GuBootSay(line);
+    } else if (s != EFI_NOT_READY) {
+      return s;
+    }
+
+    s = Table->BootServices->Stall(100000);
+    if (s != EFI_SUCCESS)
+      return s;
+  }
+  return EFI_SUCCESS;
 }
 
 EFI_STATUS GuBootChoose(CHAR16 *choice) {
@@ -1099,8 +1148,6 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
 
   GuRenderChooseMenu(hide_s3);
 
-#define GU_BOOT_TIMEOUT_SEC 30U
-  BOOLEAN timed_out = TRUE;
   BOOLEAN paused = FALSE;
   UINTN tick = 0;
 
@@ -1120,9 +1167,7 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
         continue;
       }
 
-      CHAR16 c = key.UnicodeChar;
-      if (c >= L'a' && c <= L'z')
-        c = (CHAR16)(c - L'a' + L'A');
+      CHAR16 c = GuUpperAscii(key.UnicodeChar);
 
       if (c == L'L' && GopCon.enabled && GopCon.gop) {
         MenuLang = (MenuLang + 1U) % GU_LANG_COUNT;
@@ -1134,11 +1179,28 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
         continue;
       }
 
-      if (key.ScanCode == 0x17 || c == 27)
+      if (key.ScanCode == SCAN_ESC || c == 27)
         c = L'S'; /* Esc */
+      if (c == L'I' || c == L'R') {
+        BOOLEAN confirmed;
+        s = GuConfirmNvramAction(c, &confirmed);
+        if (s != EFI_SUCCESS) {
+          if (GopCon.enabled && GopCon.gop)
+            GuGopConClear(&GopCon, Table);
+          return s;
+        }
+        if (!confirmed) {
+          GuRenderChooseMenu(hide_s3);
+          GuBootSay(GuBootUiStr(GU_STR_CONFIRM_CANCELLED));
+          if (paused)
+            GuBootSay(GuBootUiStr(hide_s3 ? GU_STR_PAUSED_NOS3 : GU_STR_PAUSED_ALL));
+          else if (tick % 10U != 0)
+            GuPrintCountdownPrompt(hide_s3, GU_BOOT_TIMEOUT_SEC - tick / 10U, FALSE);
+          continue;
+        }
+      }
       if (c == L'U' || c == L'I' || c == L'R' || c == L'S' || (c == L'P' && !hide_s3)) {
         GuBootSay(L"\r\n");
-        timed_out = FALSE;
         *choice = c;
         if (GopCon.enabled && GopCon.gop)
           GuGopConClear(&GopCon, Table);
@@ -1162,14 +1224,12 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
       tick++;
   }
 
-  if (timed_out) {
-    GuPrintCountdownPrompt(hide_s3, 0, TRUE);
-    GuBootSay(GuBootUiStr(GU_STR_TIMEOUT_HDR));
-    GuBootSay(ActiveLogName);
-    GuBootSay(GuBootUiStr(GU_STR_TIMEOUT_FTR));
-    if (Table->BootServices && Table->BootServices->Stall)
-      Table->BootServices->Stall(2000000);
-  }
+  GuPrintCountdownPrompt(hide_s3, 0, TRUE);
+  GuBootSay(GuBootUiStr(GU_STR_TIMEOUT_HDR));
+  GuBootSay(ActiveLogName);
+  GuBootSay(GuBootUiStr(GU_STR_TIMEOUT_FTR));
+  if (Table->BootServices && Table->BootServices->Stall)
+    Table->BootServices->Stall(2000000);
 
   return EFI_SUCCESS;
 }

@@ -7,7 +7,7 @@
 Pre-boot UEFI Tensor Core unlocker for NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RTX 20 (Turing) GPUs.
 
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Release Version](https://img.shields.io/badge/Release-v2.1.2-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.1.2)
+[![Release Version](https://img.shields.io/badge/Release-v2.1.3-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.1.3)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
 [![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#safety--anti-cheat)
@@ -27,7 +27,9 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 
 ## Quick Start
 
-1. **Prepare (`Setup.bat`):** Download and extract **[Universal_GPU_Unlock_v2.1.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**, plug in a FAT32 USB flash drive, and run `Setup.bat`:
+Version v2.1.3 adds safer USB setup and boot safeguards, typed confirmation for persistent `[I]` / `[R]` actions, and expanded DXE dispatch diagnostics. See the [changelog](CHANGELOG.md#v213---2026-11-30) and the [MSI Z790 diagnostic guide](docs/OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27).
+
+1. **Prepare (`Setup.bat`):** Download and extract **[Universal_GPU_Unlock_v2.1.3.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**, plug in a FAT32 USB flash drive, and run `Setup.bat`:
    - `[1]` **New USB setup** *(runs BitLocker / Secure Boot / S0ix / BIOS CSM & ReBAR pre-flight checks)*
    - `[2]` **Update existing USB** *(updates binaries/tools and re-checks BIOS CSM & ReBAR)*
    - `[3]` **Create hidden `512 MB` `GPU_UNLOCK` partition** *(optional — enables stickless boot on `100 MB` Windows ESPs)*
@@ -37,7 +39,9 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
    - `[P]` **S3 Persistence:** Keeps the unlock active across Windows Sleep / Standby (ACPI S3).
    - `[I]` **Stickless Auto-Unlock (`NVRAM`):** Installs `AdaUnlockDxe.efi` (`Driver####`) so cold boots unlock automatically and survive ACPI S3 sleep with no USB drive attached afterward.
    - `[R]` **Remove DXE Driver:** Cleanly removes `[I]` from UEFI NVRAM and internal partitions.
-   - `[S]` **Stock Windows:** Runs read-only diagnostic scan/log only and boots stock.
+   - `[S]` **Stock Windows:** Boots Windows stock. The menu uses read-only GPU and ReBAR information.
+
+   **v2.1.3 confirmation:** After `[I]`, type `INSTALL` and press Enter. After `[R]`, type `REMOVE` and press Enter. Esc or 30 seconds in the confirmation prompt returns to the menu. The main countdown still boots Stock Windows.
 
    <details>
    <summary><b>Preview: Scaled UEFI Boot Menu (<code>[L] EN / 中文 / DE</code>, Live CSM &amp; Resizable BAR Check)</b></summary>
@@ -190,13 +194,13 @@ Requires Visual Studio 2022 C++ Build Tools (x64).
 
 | Command | What it does |
 | :--- | :--- |
-| `src\Build-Experimental-MSVC.ps1` | Builds `BOOTX64.EFI` and **overwrites `bin\BOOTX64.EFI`**. Signs it only if the maintainer certificate is installed. |
-| `src\Build-Dxe-Driver.ps1` | Builds `AdaUnlockDxe.efi` and **overwrites `bin\AdaUnlockDxe.efi`**, with the same signing rule. |
+| `src\Build-Experimental-MSVC.ps1` | Builds the boot app under `src\build`. Updates `bin\BOOTX64.EFI` when the registered signing key is available. |
+| `src\Build-Dxe-Driver.ps1` | Builds under `src\build_dxe` and uses the same signing rule for `bin\AdaUnlockDxe.efi`. |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | Builds the read-only topology diagnostic EFI. |
 | `tests\Run-MsvcHostTests.ps1` | Runs all 13 MSVC host test suites (`driver_nvram`, `dxe_main`, `boot_select` PE32+ & rotation, `csm_handover`, `gpu_inventory`, `gpu_topology`, `gpu_discovery`, `turing_local`, `s3_resume`, `multi_gpu_second_preflight`, `already_unlocked`, `bar0_guard`, `s3_non_identity`). |
 | `python -m unittest tests.test_clock_cap -v` | Runs unit tests for `nvidia-smi -lgc` parsing, Ada/Ampere presets, laptop thresholds, wake reapply, PLM log decoding, and trilingual dashboard i18n. |
 
-The gcc/clang host tests for topology, inventory, and discovery live in `tests/`. The CI workflow (`.github/workflows/gpu-topology-diagnostic.yml`) runs on every push and pull request touching `src/` or `tests/`. All tests mock firmware services and `nvidia-smi`; none runs on live GPU hardware.
+The host tests use mocks for UEFI services, Windows storage operations and NVIDIA SMI. Run `tests\Run-WindowsHostTests.ps1` for the setup and diagnosis regressions. CI runs when source, tests, Windows tools, firmware assets or root launchers change.
 
 ---
 

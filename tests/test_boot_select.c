@@ -229,7 +229,8 @@ static BOOLEAN HasAliveEntry(const CHAR16 *name) {
 
 static UINTN MockGopFillCalls, MockGopBufCalls, MockGopOobCalls;
 static UINTN MockConOutClears, MockConOutSayCalls, MockGopKeyPos;
-static CHAR16 MockGopKeys[8];
+static CHAR16 MockGopKeys[24];
+static UINTN MockGopStallTicks;
 static EFI_HANDLE MockGopConHandle = (EFI_HANDLE)(UINTN)0x7009;
 static EFI_GRAPHICS_OUTPUT_MODE_INFORMATION MockGopInfo;
 static EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE MockGopMode;
@@ -257,10 +258,10 @@ static EFI_STATUS EFIAPI MockGopHandleProto(EFI_HANDLE H, EFI_GUID *G, VOID **Ou
   }
   return EFI_UNSUPPORTED;
 }
-static EFI_STATUS EFIAPI MockGopStall(UINTN us) { (void)us; return EFI_SUCCESS; }
-static UINTN MockGopFillCalls, MockGopBufCalls, MockGopOobCalls;
-static UINTN MockConOutClears, MockConOutSayCalls, MockGopKeyPos;
-static CHAR16 MockGopKeys[8];
+static EFI_STATUS EFIAPI MockGopStall(UINTN us) {
+  if (us == 100000U) MockGopStallTicks++;
+  return EFI_SUCCESS;
+}
 static UINTN MockGopStallUntilKey = 0U;
 
 static EFI_STATUS EFIAPI MockGopReadKey(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *This, EFI_INPUT_KEY *Key) {
@@ -270,7 +271,9 @@ static EFI_STATUS EFIAPI MockGopReadKey(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *This, EF
     return EFI_NOT_READY;
   }
   if (MockGopKeyPos >= (sizeof(MockGopKeys) / sizeof(MockGopKeys[0])) || MockGopKeys[MockGopKeyPos] == 0) return EFI_NOT_READY;
-  Key->ScanCode = 0; Key->UnicodeChar = MockGopKeys[MockGopKeyPos++];
+  CHAR16 c = MockGopKeys[MockGopKeyPos++];
+  Key->ScanCode = c == 27 ? SCAN_ESC : 0;
+  Key->UnicodeChar = c == 27 ? 0 : c;
   return EFI_SUCCESS;
 }
 static EFI_STATUS EFIAPI MockGopConOutStr(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *This, CHAR16 *S) {
@@ -609,6 +612,41 @@ int main(void) {
     CHECK(picked == L'U');
     CHECK(GopCon.gop == NULL);
     CHECK(GuBootGetLanguage() == GU_LANG_EN);
+
+    /* A persistent action is selected only after the matching word and Enter. */
+    static const struct {
+      const CHAR16 *keys;
+      CHAR16 expected;
+    } confirmation_cases[] = {
+      {L"iinstall\r", L'I'},
+      {L"RremovX\be\r", L'R'},
+      {L"I\rU", L'U'},
+      {L"iREMOVE\rU", L'U'},
+      {L"iINSTALL \rU", L'U'},
+      {L"iIN\x1b" L"S", L'S'},
+      {L"iINSTALL", L'S'},
+      {L"R", L'S'},
+    };
+    for (UINTN i = 0; i < sizeof(confirmation_cases) / sizeof(confirmation_cases[0]); i++) {
+      (VOID)GuStrCopy(MockGopKeys, sizeof(MockGopKeys) / sizeof(MockGopKeys[0]), confirmation_cases[i].keys);
+      MockGopKeyPos = 0;
+      MockGopStallTicks = 0;
+      picked = 0;
+      CHECK(GuBootChoose(&picked) == EFI_SUCCESS);
+      CHECK(picked == confirmation_cases[i].expected);
+      if (i >= 6U)
+        CHECK(MockGopStallTicks == (GU_CONFIRM_TIMEOUT_SEC + GU_BOOT_TIMEOUT_SEC) * 10U);
+    }
+
+    /* Exercise the confirmation UI on the scaled, localized console. */
+    MockGopInfo.HorizontalResolution = 1920U; MockGopInfo.VerticalResolution = 1080U;
+    MockGopOobCalls = 0;
+    (VOID)GuStrCopy(MockGopKeys, sizeof(MockGopKeys) / sizeof(MockGopKeys[0]), L"iINSTALL\r");
+    MockGopKeyPos = 0;
+    GuBootEnableLargeConsole();
+    picked = 0;
+    CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'I');
+    CHECK(GuBootGetLanguage() == GU_LANG_ZH && MockGopOobCalls == 0U);
 
     MockLangCfgData = NULL;
     GuBootSetCsmStatus(GU_CSM_DISABLED);

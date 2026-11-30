@@ -186,9 +186,9 @@ static VOID GuLogZeroedRootPortHint(EFI_BOOT_SERVICES *bs) {
 }
 #endif
 
-EFI_STATUS GuDiscoverAllGpus(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,
+static EFI_STATUS DiscoverGpus(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,
                              GU_DISCOVERED_DEVICE *devices, UINTN max_devices,
-                             UINTN *out_count) {
+                             UINTN *out_count, int allow_mutation) {
   EFI_HANDLE *handles = NULL;
   UINTN count = 0, seg, bus, dev, fun;
   GU_GPU_INVENTORY inventory;
@@ -230,7 +230,7 @@ EFI_STATUS GuDiscoverAllGpus(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,
     const GU_GPU_RECORD *p = &inventory.nvidia[i];
     EFI_PCI_IO_PROTOCOL *io = NULL;
     UINT32 config[64];
-    GU_CAPS caps;
+    GU_CAPS caps = {0};
 
     GuLog("Discovery candidate [%zu]: DevID=0x%04x (0x%08x) loc=%u:%u:%u:%u\n",
           i + 1, (unsigned)(p->pci_id >> 16), p->pci_id,
@@ -258,11 +258,12 @@ EFI_STATUS GuDiscoverAllGpus(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,
     }
 
     s = io->Pci.Read(io, EfiPciIoWidthUint32, 0, 64, config);
-    if (EFI_ERROR(s) || config[0] != p->pci_id ||
+    if (EFI_ERROR(s)) continue;
+    if (config[0] != p->pci_id ||
         config[0x2c / 4] != p->subsystem_id ||
         (config[2] >> 16) != p->class_code) {
 #ifndef GU_DISCOVERY_HOST_TEST
-      if (config[0] == 0xffffffffU || (config[0] & 0xffffU) == 0xffffU) {
+      if (allow_mutation && (config[0] == 0xffffffffU || (config[0] & 0xffffU) == 0xffffU)) {
         GuLog("Discovery candidate [%zu]: Link unresponsive / child 0xffff; attempting SLOT-REVIVE\n", i + 1);
         GuSlotRevive(table->BootServices, (EFI_HANDLE)p->handle, io, seg, bus, dev, fun, config);
       }
@@ -279,7 +280,7 @@ EFI_STATUS GuDiscoverAllGpus(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,
     /* Headless / secondary compute card activation: if the card has no display outputs
      * or is not the primary display adapter, motherboard firmware leaves memory space decoding disabled.
      * Activate memory space decoding via PciIo protocol so BAR0 MMIO and VBIOS registers can be read. */
-    if ((config[1] & 0x2) == 0) {
+    if (allow_mutation && (config[1] & 0x2) == 0) {
       UINT64 supported = 0;
       GuLog("Discovery candidate [%zu]: Memory decode unmapped (cmd=0x%x); activating PCI memory space\n",
             i + 1, (unsigned)(config[1] & 0xffff));
@@ -296,13 +297,13 @@ EFI_STATUS GuDiscoverAllGpus(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,
       }
     }
 
-    if (!GuCheckConfig(config, seg, bus, dev, fun, &caps)) {
+    if (!GuCheckConfig(config, seg, bus, dev, fun, &caps) && allow_mutation) {
 #ifndef GU_DISCOVERY_HOST_TEST
       /* Check if rejected due to PMCSR != D0 */
       UINT8 p_ptr = (UINT8)(config[0x34 / 4] & 0xff);
       BOOLEAN not_d0 = FALSE;
       UINTN steps = 0;
-      while (p_ptr >= 0x40 && p_ptr <= 0xfc && (p_ptr & 3) == 0 && ++steps < 48) {
+      while (allow_mutation && p_ptr >= 0x40 && p_ptr <= 0xf8 && (p_ptr & 3) == 0 && ++steps < 48) {
         UINT8 cap_id = (UINT8)(config[p_ptr / 4] >> ((p_ptr & 3) * 8));
         if (cap_id == 0x01) { /* PMI */
           UINT16 pmcsr = (UINT16)(config[(p_ptr + 4) / 4] >> (((p_ptr + 4) & 3) * 8));
@@ -351,6 +352,18 @@ candidate_accepted:
     return EFI_UNSUPPORTED;
   }
   return EFI_SUCCESS;
+}
+
+EFI_STATUS GuDiscoverAllGpus(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,
+                            GU_DISCOVERED_DEVICE *devices, UINTN max_devices,
+                            UINTN *out_count) {
+  return DiscoverGpus(image, table, devices, max_devices, out_count, 1);
+}
+
+EFI_STATUS GuDiscoverGpusReadOnly(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,
+                                 GU_DISCOVERED_DEVICE *devices, UINTN max_devices,
+                                 UINTN *out_count) {
+  return DiscoverGpus(image, table, devices, max_devices, out_count, 0);
 }
 
 VOID GuBindDevice(EFI_BOOT_SERVICES *bs, EFI_HANDLE image, const GU_DISCOVERED_DEVICE *dev) {

@@ -7,6 +7,24 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.1.3] - 2026-11-30
+
+### Fixed
+
+- The UEFI menu keeps all existing keys. `[I]` requires typing `INSTALL` and `[R]` requires typing `REMOVE`, both followed by Enter. Escape or an expired prompt returns to the menu. The main countdown still boots Stock Windows.
+- USB setup verifies the physical USB device, mandatory files and firmware asset hashes. The partition assistant formats only the newly verified GPT partition and stops if creation fails.
+- Stock Windows and driver removal remain available without active GPU discovery. Both unlock entry points require a flushed safeguard marker, and DXE honors a detected marker throughout the boot.
+- Internal DXE installation stages assets before the driver, preserves existing files, and verifies the NVRAM registration by reading it back. Use `[R]` before installing a different driver binary.
+- S3 registration is skipped when multiple GPUs share the wake context. The stickless installer refuses mixed architectures discovered during installation.
+- Windows tuning identifies cards by UUID. Elevated tuning and wake tasks invoke the system NVIDIA executable directly. The dashboard reports task errors.
+- The Control Center stages only the standalone topology diagnostic and validates its log before displaying results. Windows setup and diagnostic host tests run in CI.
+
+### Investigating
+
+- [Issue #27](https://github.com/BrightRaider/universal-gpu-unlock/issues/27) tracks MSI Z790 firmware dispatch. The driver reports a volatile entry phase, and the installer reports NVRAM readback. The reported hardware still needs a cold-boot verification.
+
+---
+
 ## [v2.1.2] - 2026-11-28
 ### Added
 - **Verified PCI Device IDs & Mobile Profiles (`src/gpu_device_ids.h`, `tools/gu_system_info.py`, `tests/test_turing_local.c`, `tests/test_clock_cap.py`):** Added `0x2544U` (RTX 3060 Desktop, `GA106`), `0x249cU` (RTX 3080 Laptop 16GB, `GA104` — hardware-verified in [Discussion #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26): **`35.1 -> 70.70 TFLOPS FP16 / 76.34 TFLOPS BF16`**, `FMLA32/16 = 0.94x`), `0x249dU` (RTX 3070 Laptop, `GA104`), `0x2584U` (RTX 3050 6GB Desktop, `GA107`), `0x25a0U` (RTX 3050 Ti Laptop, `GA107`), and `0x25a2U` / `0x25a5U` (RTX 3050 Laptop, `GA107`) to `GU_AMPERE_DEVICE_IDS`, plus `0x1f15U` (RTX 2060 Mobile / Max-Q, `TU106M`) to `GU_TURING_DEVICE_IDS`, paired with mobile `CARD_PROFILES` (`3080 laptop`, `3070 laptop`, `3050 ti laptop`, `3050 laptop` ahead of desktop substrings) and unit tests in `tests/test_turing_local.c` and `tests/test_clock_cap.py`.

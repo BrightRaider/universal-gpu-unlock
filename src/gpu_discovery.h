@@ -25,6 +25,9 @@ typedef struct {
 EFI_STATUS GuDiscoverAllGpus(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,
                              GU_DISCOVERED_DEVICE *devices, UINTN max_devices,
                              UINTN *out_count);
+EFI_STATUS GuDiscoverGpusReadOnly(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,
+                                 GU_DISCOVERED_DEVICE *devices, UINTN max_devices,
+                                 UINTN *out_count);
 
 /* Bind a specific discovered device into the global Gu execution context */
 VOID GuBindDevice(EFI_BOOT_SERVICES *bs, EFI_HANDLE image, const GU_DISCOVERED_DEVICE *dev);

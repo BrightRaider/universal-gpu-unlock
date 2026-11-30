@@ -7,6 +7,8 @@ This document serves as the central reference and checklist for all development,
 
 ## 1. Component Overview & Dependency Graph
 
+Release images are built under `src/build` and `src/build_dxe`. The maintained `bin` images are replaced only after signing with the existing release key. Sign and verify both EFI images, then create the versioned release ZIP from the matching commit.
+
 ```mermaid
 flowchart TD
     subgraph SOT["Single Sources of Truth"]
