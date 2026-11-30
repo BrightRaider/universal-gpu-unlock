@@ -1,6 +1,27 @@
 ﻿# SPDX-License-Identifier: GPL-2.0-only
 # Common USB Deployment Module for Universal GPU Unlock
 
+function Get-GuUsbTarget([string]$Drive) {
+    if ($Drive.Trim() -notmatch '^([A-Za-z]):?\\?$') {
+        throw 'Enter a single USB drive letter.'
+    }
+    $letter = $Matches[1].ToUpperInvariant()
+    $partition = Get-Partition -DriveLetter $letter -ErrorAction Stop
+    $disk = Get-Disk -Number $partition.DiskNumber -ErrorAction Stop
+    $volume = Get-Volume -Partition $partition -ErrorAction Stop
+    $diskId = if ($disk.UniqueId) { $disk.UniqueId } else { $disk.Path }
+    if ($disk.BusType -ne 'USB' -or $disk.IsBoot -or $disk.IsSystem -or $disk.IsReadOnly -or
+        $partition.IsBoot -or $partition.IsSystem -or -not $diskId -or -not $volume) {
+        throw "Drive ${letter}: must be on a writable USB disk that is separate from Windows startup."
+    }
+    [pscustomobject]@{
+        Root = "${letter}:\"
+        Partition = $partition
+        Volume = $volume
+        Identity = "$diskId|$($partition.Offset)|$($partition.Size)"
+    }
+}
+
 # The single source of the version is src/version.h. Returns 'unknown' if it is missing.
 function Get-GuVersion([string]$RepoRoot) {
     $versionH = Join-Path $RepoRoot 'src\version.h'
@@ -146,6 +167,58 @@ function Show-GuCsmAndRebarPreFlight {
     }
 }
 
+function Get-GuDeploymentFiles([string]$RepoRoot, [string]$Version) {
+    $files = [ordered]@{
+        'EFI\Drivers\AdaUnlockDxe.efi' = 'bin\AdaUnlockDxe.efi'
+        'EFI\BOOT\AdaUnlockDxe.efi' = 'bin\AdaUnlockDxe.efi'
+        'Setup.bat' = 'Setup.bat'
+        'Launch-Dashboard.bat' = 'Launch-Dashboard.bat'
+        'Check-GPU-Unlock.bat' = 'Check-GPU-Unlock.bat'
+        'AdaUnlock_SecureBoot.cer' = 'AdaUnlock_SecureBoot.cer'
+        'src\version.h' = 'src\version.h'
+        'src\gpu_device_ids.h' = 'src\gpu_device_ids.h'
+        'src\profile.c' = 'src\profile.c'
+    }
+    foreach ($name in Get-GuUsbToolFiles) { $files["tools\$name"] = "tools\$name" }
+
+    $expected = @{}
+    $profiles = Get-Content -LiteralPath (Join-Path $RepoRoot 'src\profile.c') -Raw -ErrorAction Stop
+    $entries = [regex]::Matches($profiles, 'L"\\\\([A-Z0-9-]+)\\\\([^"]+)",\s*"[^"]+",\s*"([0-9a-f]{64})",\s*(\d+)')
+    if ($entries.Count -ne 15) { throw 'Could not read all firmware asset entries from src\profile.c.' }
+    foreach ($entry in $entries) {
+        $folder = $entry.Groups[1].Value
+        $name = $entry.Groups[2].Value
+        $destination = "$folder\$name"
+        $asset = "assets\$destination"
+        if ($asset -eq 'assets\GA102-ASSETS\gsp_ga10x.bin' -and
+            -not (Test-Path -LiteralPath (Join-Path $RepoRoot $asset) -PathType Leaf)) {
+            $asset = 'assets\AD102-ASSETS\gsp_ga10x.bin'
+        }
+        $files[$destination] = $asset
+        $expected[$destination] = @{ Hash = $entry.Groups[3].Value; Size = [long]$entry.Groups[4].Value }
+    }
+    # Replace the boot entry point only after the other files have been verified.
+    $files['EFI\BOOT\BOOTX64.EFI'] = 'bin\BOOTX64.EFI'
+
+    foreach ($destination in $files.Keys) {
+        $source = Join-Path $RepoRoot $files[$destination]
+        $item = Get-Item -LiteralPath $source -ErrorAction Stop
+        if ($item.PSIsContainer -or $item.Length -eq 0) { throw "Invalid source file: $source" }
+        $hash = (Get-FileHash -LiteralPath $source -Algorithm SHA256 -ErrorAction Stop).Hash
+        if ($expected.ContainsKey($destination) -and
+            ($item.Length -ne $expected[$destination].Size -or $hash -ne $expected[$destination].Hash)) {
+            throw "Firmware asset failed integrity verification: $source"
+        }
+        if ($source -like '*.efi') {
+            $image = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($source))
+            if ($Version -eq 'unknown' -or -not $image.Contains($Version)) {
+                throw "EFI version does not match $Version in $source. Build the matching EFI files first."
+            }
+        }
+        [pscustomobject]@{ Source = $source; Destination = $destination; Hash = $hash }
+    }
+}
+
 function Deploy-UniversalToUsb {
     [CmdletBinding()]
     param(
@@ -158,6 +231,7 @@ function Deploy-UniversalToUsb {
         [bool]$HideS3 = $false,
 
         [string]$AppVersion = '',
+        [string]$TargetIdentity,
 
         [scriptblock]$OnLog = $null
     )
@@ -170,24 +244,30 @@ function Deploy-UniversalToUsb {
 
     if (-not $AppVersion) { $AppVersion = Get-GuVersion $RepoRoot }
 
-    $cleanLetter = $Drive.TrimEnd(':\')
-    $driveRoot = "$($cleanLetter):\"
-    if (-not (Test-Path -LiteralPath $driveRoot)) {
-        throw "Target drive '$driveRoot' does not exist."
+    $ErrorActionPreference = 'Stop'
+    $manifest = @(Get-GuDeploymentFiles $RepoRoot $AppVersion)
+    $target = Get-GuUsbTarget $Drive
+    if ($TargetIdentity -and $target.Identity -ne $TargetIdentity) { throw 'The selected USB drive changed.' }
+    if ($target.Volume.FileSystem -ne 'FAT32') { throw 'UEFI deployment requires a FAT32 target.' }
+    $driveRoot = $target.Root
+    $targetBootDir = Join-Path $driveRoot 'EFI\BOOT'
+
+    foreach ($file in $manifest) {
+        $destination = Join-Path $driveRoot $file.Destination
+        New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+        $staged = "$destination.gu-new"
+        try {
+            Copy-Item -LiteralPath $file.Source -Destination $staged -Force
+            if ((Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash -ne $file.Hash) {
+                throw "USB copy failed integrity verification: $destination"
+            }
+            Move-Item -LiteralPath $staged -Destination $destination -Force
+        } finally {
+            if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue }
+        }
     }
-
-    $vol = Get-Volume -DriveLetter $cleanLetter -ErrorAction SilentlyContinue
-    if ($vol -and $vol.FileSystem -ne 'FAT32') {
-        throw "Drive $($cleanLetter): is formatted as $($vol.FileSystem). UEFI requires FAT32."
-    }
-
-    $targetBootDir = Join-Path $driveRoot "EFI\BOOT"
-    $targetDriversDir = Join-Path $driveRoot "EFI\Drivers"
-    $targetAssetsDir = Join-Path $driveRoot "AD102-ASSETS"
-
-    New-Item -ItemType Directory -Path $targetBootDir -Force | Out-Null
-    New-Item -ItemType Directory -Path $targetDriversDir -Force | Out-Null
-    New-Item -ItemType Directory -Path $targetAssetsDir -Force | Out-Null
+    $assetsCopied = @($manifest | Where-Object Destination -like '*-ASSETS\*').Count
+    Emit-Log "  [OK] Verified $($manifest.Count) files on $driveRoot." 'Green'
 
     # Handle S3 Menu Option
     $hideS3Cfg = Join-Path $targetBootDir "hide_s3.cfg"
@@ -226,113 +306,6 @@ function Deploy-UniversalToUsb {
     Set-Content -LiteralPath (Join-Path $targetBootDir "lang.cfg") -Value $bootLang -Encoding ascii
     Emit-Log "  [OK] Boot menu language preset set to '$bootLang' (switch anytime with [L] at boot)." "Green"
 
-    # 1. Copy Universal Bootloader & DXE Driver
-    $releaseEfi = Join-Path $RepoRoot "bin\BOOTX64.EFI"
-    if (Test-Path -LiteralPath $releaseEfi) {
-        Copy-Item -LiteralPath $releaseEfi -Destination (Join-Path $targetBootDir "BOOTX64.EFI") -Force
-        Emit-Log "  [OK] UEFI Bootloader copied to $driveRoot\EFI\BOOT\BOOTX64.EFI" "Green"
-    } else {
-        throw "BOOTX64.EFI missing from bin/"
-    }
-
-    $dxeEfi = Join-Path $RepoRoot "bin\AdaUnlockDxe.efi"
-    if (Test-Path -LiteralPath $dxeEfi) {
-        Copy-Item -LiteralPath $dxeEfi -Destination (Join-Path $targetDriversDir "AdaUnlockDxe.efi") -Force
-        Copy-Item -LiteralPath $dxeEfi -Destination (Join-Path $targetBootDir "AdaUnlockDxe.efi") -Force
-        Emit-Log "  [OK] DXE Driver copied to $driveRoot\EFI\Drivers\AdaUnlockDxe.efi" "Green"
-    }
-
-    function Resolve-GuAssetSourceDir([string]$FolderName) {
-        $nested = Join-Path (Join-Path $RepoRoot 'assets') $FolderName
-        if (Test-Path -LiteralPath $nested) { return $nested }
-        return (Join-Path $RepoRoot $FolderName)
-    }
-
-    # 2. Copy AD102-ASSETS, GA102-ASSETS, TU102-ASSETS (repo assets/ -> USB root for EFI/NVRAM compatibility)
-    $assetsCopied = 0
-    $ad102Src = Resolve-GuAssetSourceDir 'AD102-ASSETS'
-    if (Test-Path -LiteralPath $ad102Src) {
-        $assets = Get-ChildItem -LiteralPath $ad102Src -File
-        foreach ($a in $assets) {
-            Copy-Item -LiteralPath $a.FullName -Destination (Join-Path $targetAssetsDir $a.Name) -Force
-            $assetsCopied++
-        }
-        Emit-Log "  [OK] Ada (AD102/AD103) assets copied to $driveRoot\AD102-ASSETS\" "Green"
-    }
-
-    $gaAssetsPath = Resolve-GuAssetSourceDir 'GA102-ASSETS'
-    if (Test-Path -LiteralPath $gaAssetsPath) {
-        $targetGaDir = Join-Path $driveRoot 'GA102-ASSETS'
-        New-Item -ItemType Directory -Path $targetGaDir -Force | Out-Null
-        $gaAssets = Get-ChildItem -LiteralPath $gaAssetsPath -File
-        foreach ($ga in $gaAssets) {
-            Copy-Item -LiteralPath $ga.FullName -Destination (Join-Path $targetGaDir $ga.Name) -Force
-            $assetsCopied++
-        }
-        $gspDst = Join-Path $targetGaDir "gsp_ga10x.bin"
-        if (-not (Test-Path -LiteralPath $gspDst)) {
-            $gspSrc = Join-Path $ad102Src "gsp_ga10x.bin"
-            if (Test-Path -LiteralPath $gspSrc) {
-                Copy-Item -LiteralPath $gspSrc -Destination $gspDst -Force
-            }
-        }
-        Emit-Log "  [OK] Ampere (GA102) assets copied to $driveRoot\GA102-ASSETS\" "Green"
-    }
-
-    $tu102Src = Resolve-GuAssetSourceDir 'TU102-ASSETS'
-    if (Test-Path -LiteralPath $tu102Src) {
-        $targetTuDir = Join-Path $driveRoot 'TU102-ASSETS'
-        New-Item -ItemType Directory -Path $targetTuDir -Force | Out-Null
-        $tuAssets = Get-ChildItem -LiteralPath $tu102Src -File
-        foreach ($tu in $tuAssets) {
-            Copy-Item -LiteralPath $tu.FullName -Destination (Join-Path $targetTuDir $tu.Name) -Force
-            $assetsCopied++
-        }
-        Emit-Log "  [OK] Turing (TU102/TU104/TU106) assets copied to $driveRoot\TU102-ASSETS\" "Green"
-    }
-
-    $certSrc = Join-Path $RepoRoot "AdaUnlock_SecureBoot.cer"
-    if (Test-Path -LiteralPath $certSrc) {
-        Copy-Item -LiteralPath $certSrc -Destination (Join-Path $driveRoot "AdaUnlock_SecureBoot.cer") -Force
-        Emit-Log "  [OK] Secure Boot certificate copied to $driveRoot\AdaUnlock_SecureBoot.cer" "Green"
-    }
-
-    # 3. Copy clean Root Launchers (Setup, Dashboard, Benchmark) + full tools/ suite
-    $setupBat = Join-Path $RepoRoot "Setup.bat"
-    $dashBat = Join-Path $RepoRoot "Launch-Dashboard.bat"
-    $checkBat = Join-Path $RepoRoot "Check-GPU-Unlock.bat"
-    $toolsDir = Join-Path $RepoRoot "tools"
-    if (Test-Path -LiteralPath $setupBat) {
-        Copy-Item -LiteralPath $setupBat -Destination (Join-Path $driveRoot "Setup.bat") -Force
-    }
-    if (Test-Path -LiteralPath $dashBat) {
-        Copy-Item -LiteralPath $dashBat -Destination (Join-Path $driveRoot "Launch-Dashboard.bat") -Force
-    }
-    if (Test-Path -LiteralPath $checkBat) {
-        Copy-Item -LiteralPath $checkBat -Destination (Join-Path $driveRoot "Check-GPU-Unlock.bat") -Force
-        $toolsDst = Join-Path $driveRoot "tools"
-        New-Item -ItemType Directory -Path $toolsDst -Force | Out-Null
-        foreach ($file in (Get-GuUsbToolFiles)) {
-            $source = Join-Path $toolsDir $file
-            if (-not (Test-Path -LiteralPath $source)) {
-                $source = Join-Path $RepoRoot $file
-            }
-            if (Test-Path -LiteralPath $source) {
-                Copy-Item -LiteralPath $source -Destination (Join-Path $toolsDst $file) -Force
-            } else {
-                Emit-Log "  [WARN] Missing tool file: $file" "Yellow"
-            }
-        }
-        # Version and supported-GPU list, read by Get-GuVersion and Get-GuSupportedGpuIds on the stick.
-        $srcDst = Join-Path $driveRoot "src"
-        New-Item -ItemType Directory -Path $srcDst -Force | Out-Null
-        foreach ($file in 'version.h', 'gpu_device_ids.h') {
-            $source = Join-Path (Join-Path $RepoRoot "src") $file
-            if (Test-Path -LiteralPath $source) { Copy-Item -LiteralPath $source -Destination (Join-Path $srcDst $file) -Force }
-        }
-        Emit-Log "  [OK] Dashboard, Verification tools and Control Center copied to $driveRoot" "Green"
-    }
-
     # 4. Write USB README
     $readmeContent = @"
 # UNIVERSAL GPU UNLOCK $AppVersion - Bootable USB Drive
@@ -345,6 +318,8 @@ Architect: BrightRaider | Desktop GUI: Ahsan Umair
 - [I] Install DXE Driver to Internal ESP / GPU_UNLOCK & UEFI NVRAM (Stickless auto-boot)
 - [R] Remove DXE Driver from Internal ESP & UEFI NVRAM
 - [S] Stock Windows (Skip unlock, normal boot)
+
+Type INSTALL after [I] or REMOVE after [R], then press Enter. Esc returns to the menu.
 
 ## Quick Start:
 1. Reboot PC and press your Boot Menu key (F8 for ASUS, F11 for MSI/ASRock, F12 for Gigabyte).

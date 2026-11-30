@@ -172,6 +172,13 @@ int main(void) {
   CHECK(devs[0].device_id == 0x2684);
   CHECK((gpu[0].dwords[1] & 0x2U) == 0x2U); /* Memory decode was activated */
 
+  /* The pre-menu inventory must leave a secondary card's PCI command intact. */
+  ResetPair();
+  gpu[1].dwords[1] = 0x00100000U;
+  status = GuDiscoverGpusReadOnly((EFI_HANDLE)1, &system_table, devs, GU_MAX_DISCOVERED_DEVICES, &dev_count);
+  CHECK(status == EFI_SUCCESS && dev_count == 2 && devs[1].is_ampere);
+  CHECK(gpu[1].dwords[1] == 0x00100000U);
+
   printf("PASS UEFI discovery adapter: %u checks; mocked protocols only\n", checks);
   return 0;
 }

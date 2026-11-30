@@ -140,6 +140,7 @@ static EFI_STATUS EFIAPI FOpen(EFI_FILE_PROTOCOL *This, EFI_FILE_PROTOCOL **New,
   return EFI_NOT_FOUND;
 }
 static EFI_STATUS EFIAPI FClose(EFI_FILE_PROTOCOL *This) { (void)This; return EFI_SUCCESS; }
+static EFI_STATUS EFIAPI FFlush(EFI_FILE_PROTOCOL *This) { (void)This; return EFI_SUCCESS; }
 static EFI_STATUS EFIAPI FDelete(EFI_FILE_PROTOCOL *This) {
   MFILE *mf = (MFILE *)This;
   VOL *v = mf->v;
@@ -196,7 +197,8 @@ static EFI_STATUS EFIAPI FGetInfo(EFI_FILE_PROTOCOL *This, EFI_GUID *Type, UINTN
   if (*Size < sizeof(*info)) { *Size = sizeof(*info); return EFI_BUFFER_TOO_SMALL; }
   memset(info, 0, sizeof(*info));
   info->Size = sizeof(*info);
-  info->FileSize = v->src_file_size ? v->src_file_size : FILE_BYTES;
+  info->FileSize = mf->kind == MF_WDRIVER && v->written ? v->written :
+                   (v->src_file_size ? v->src_file_size : FILE_BYTES);
   return EFI_SUCCESS;
 }
 static EFI_STATUS EFIAPI OpenVol(EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *Fs, EFI_FILE_PROTOCOL **Root) {
@@ -216,7 +218,7 @@ static void mkfile(MFILE *f, VOL *v, int kind) {
   f->kind = kind;
   f->p.Revision = EFI_FILE_PROTOCOL_REVISION;
   f->p.Open = FOpen; f->p.Close = FClose; f->p.Delete = FDelete;
-  f->p.Read = FRead; f->p.Write = FWrite; f->p.GetInfo = FGetInfo;
+  f->p.Read = FRead; f->p.Write = FWrite; f->p.GetInfo = FGetInfo; f->p.Flush = FFlush;
 }
 static void mkvol(VOL *v, int usb, UINT8 sig) {
   memset(v, 0, sizeof(*v));
@@ -376,10 +378,15 @@ int main(void) {
   CHECK(GuRemoveDriverOption(&St) == EFI_SUCCESS);
   CHECK(Esp.deleted == 1 && find(L"Driver0000") == NULL);
 
-  /* An older, larger copy on the ESP is deleted before the new one is written. */
+  /* A different installation must survive an attempted in-place update. */
   reset(); esp_present = 1; Esp.written = 3 * FILE_BYTES; Esp.driver_present = 1;
+  CHECK(GuInstallDriverOption(image, &St) == EFI_ACCESS_DENIED);
+  CHECK(Esp.deleted == 0 && Esp.written == 3 * FILE_BYTES && !find(L"Driver0000"));
+
+  /* Byte-identical drivers can be registered again without changing the file. */
+  reset(); esp_present = 1; Esp.written = FILE_BYTES; Esp.driver_present = 1;
   CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
-  CHECK(Esp.deleted == 1 && Esp.written == FILE_BYTES && entry_on(L"Driver0000", &Esp));
+  CHECK(Esp.deleted == 0 && Esp.total_writes == 0 && entry_on(L"Driver0000", &Esp));
 
   /* A short write counts as a failed copy and falls back to the USB drive. */
   reset(); esp_present = 1; Esp.short_write = 1;
@@ -460,7 +467,7 @@ int main(void) {
   MockArchAssets = &mock_ada;
   Usb.files[1] = L"\\AD102-ASSETS\\gsp_ga10x.bin";
   Esp.has_fs_info = 0;
-  Esp.fail_after_writes = 1; /* DriverFile write succeeds, asset write hits VOLUME_FULL */
+  Esp.fail_after_writes = 1; /* Asset write succeeds, driver write hits VOLUME_FULL */
   CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
   CHECK(GuDriverInstalledOnEsp());
   CHECK(Esp.deleted == 1 && Esp.written == 0);

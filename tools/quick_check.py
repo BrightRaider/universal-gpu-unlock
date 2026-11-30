@@ -26,7 +26,7 @@ C_RESET = "\033[0m"
 # Shared helpers live next to this script (tools/gu_system_info.py).
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gu_system_info import (  # noqa: E402
-    apply_saved_power_limits,
+    cuda_gpu_uuid,
     benchmark_gemm,
     build_quick_check_summary_badge,
     classify_unlock_status,
@@ -42,12 +42,13 @@ from gu_system_info import (  # noqa: E402
     get_s3_armed_status,
     is_gtx16_no_tensor,
     measure_fmla_ratio,
+    read_dxe_boot_phase,
     resolve_card_profile,
 )
 
 
 def get_pcie_info(gpu_index=0):
-    exe = find_nvidia_smi()
+    exe = find_nvidia_smi() if gpu_index is not None else None
     if not exe:
         return None, None, False
     try:
@@ -84,8 +85,9 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
     sm_count = props.multi_processor_count
     arch = f"sm_{props.major}{props.minor}"
 
+    gpu_uuid = cuda_gpu_uuid(props)
     # Sample pre-benchmark GPU load before allocating CUDA tensors.
-    util_info = get_gpu_utilization(dev_idx)
+    util_info = get_gpu_utilization(gpu_uuid)
     profile = resolve_card_profile(gpu_name, props.major, props.minor, sm_count)
     size = 4096
 
@@ -137,8 +139,8 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
     ratio = tflops_fp16 / tflops_fp32 if tflops_fp32 > 0 else 1.0
     fmla_ratio = verdict["fmla_ratio"]
 
-    bar1, fb, rebar_active = get_rebar_info(dev_idx)
-    gen_max, width_max, is_throttled = get_pcie_info(dev_idx)
+    bar1, fb, rebar_active = get_rebar_info(gpu_uuid)
+    gen_max, width_max, is_throttled = get_pcie_info(gpu_uuid)
 
     prefix = f"GPU [{dev_idx + 1}/{dev_count}]: " if dev_count > 1 else ""
     print(f"  {prefix}Hardware        : {gpu_name}")
@@ -271,10 +273,21 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
     }
 
 def main():
+    if "--dxe-phase" in sys.argv:
+        try:
+            report = read_dxe_boot_phase()
+        except (OSError, RuntimeError) as error:
+            print(f"Could not read the UEFI diagnostic variable: {error}")
+            sys.exit(1)
+        if report is None:
+            print("No DXE phase was recorded this boot.")
+        else:
+            version, phase, status = report
+            print(f"DXE_REPORT_VERSION={version} PHASE={phase} EFI_STATUS=0x{status:016x}")
+        return
     if "--reapply-pl" in sys.argv:
-        ok, msg = apply_saved_power_limits()
-        print(msg)
-        sys.exit(0 if ok else 1)
+        print("Re-enable wake tuning in the dashboard to update the legacy scheduled task.")
+        sys.exit(1)
 
     fw_str, fw_is_uefi = get_firmware_mode()
     wake_time = get_last_wake_time()
@@ -368,6 +381,9 @@ def main():
         sys.exit(2)
 
     dev_count = torch.cuda.device_count()
+    gpu_uuid = cuda_gpu_uuid(torch.cuda.get_device_properties(0)) if dev_count else None
+    pl_info = get_power_limit_info(gpu_uuid)
+    clk_info = get_clock_cap_info(gpu_uuid)
 
     print("=" * 72)
     print("     UNIVERSAL GPU RATE-LIMITER STATUS CHECK (ADA, AMPERE & TURING)")

@@ -5,11 +5,17 @@ on:
     paths:
       - 'src/**'
       - 'tests/**'
+      - 'tools/**'
+      - '*.bat'
+      - 'assets/**'
       - '.github/workflows/gpu-topology-diagnostic.yml'
   pull_request:
     paths:
       - 'src/**'
       - 'tests/**'
+      - 'tools/**'
+      - '*.bat'
+      - 'assets/**'
       - '.github/workflows/gpu-topology-diagnostic.yml'
   workflow_dispatch:
 permissions:
@@ -126,6 +132,9 @@ jobs:
       - name: Run Python cockpit clock-cap unit tests
         shell: pwsh
         run: python -m unittest tests.test_clock_cap -v
+      - name: Run mocked Windows setup and diagnostic tests
+        shell: powershell
+        run: .\tests\Run-WindowsHostTests.ps1
       - uses: actions/upload-artifact@v4
         if: success()
         with:

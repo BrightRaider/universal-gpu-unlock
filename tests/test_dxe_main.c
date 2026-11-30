@@ -27,6 +27,13 @@ static UINTN orig_start_image_calls = 0;
 static UINTN crc_calls = 0;
 static UINTN append_log_calls = 0;
 static UINTN clear_safeguard_calls = 0;
+static BOOLEAN mock_safeguard_present = FALSE;
+static EFI_STATUS mock_safeguard_write = EFI_SUCCESS;
+static EFI_STATUS mock_boot_open = EFI_SUCCESS;
+static UINTN phase_calls;
+static UINT32 last_phase;
+static UINT64 last_phase_status;
+static UINTN unlock_calls = 0;
 static UINTN disable_driver_calls = 0;
 static EFI_STATUS mock_create_ex_status = EFI_SUCCESS;
 static EFI_EVENT_NOTIFY last_callback = NULL;
@@ -40,18 +47,39 @@ static EFI_LOADED_IMAGE_PROTOCOL MockLoadedLoader;
 static EFI_LOADED_IMAGE_PROTOCOL MockLoadedNestedLoader;
 static EFI_STATUS (*on_orig_start_image)(EFI_HANDLE ImageHandle) = NULL;
 static EFI_BOOT_SERVICES MockBs;
+static EFI_RUNTIME_SERVICES MockRs;
 static EFI_SYSTEM_TABLE MockSt;
+
+static EFI_STATUS EFIAPI CaptureDxePhase(CHAR16 *name, EFI_GUID *guid, UINT32 attrs, UINTN bytes, VOID *data) {
+  const UINT32 *values = data;
+  (VOID)name;
+  (VOID)guid;
+  CHECK(attrs == (EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS));
+  CHECK(bytes == 16 && values[0] == 1);
+  last_phase = values[1];
+  memcpy(&last_phase_status, values + 2, sizeof(last_phase_status));
+  phase_calls++;
+  return EFI_SUCCESS;
+}
 
 VOID GuLog(const char *format, ...) { (void)format; }
 VOID GuBootSay(const CHAR16 *text) { (void)text; }
-EFI_STATUS GuBootOpen(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) { (void)image; (void)t; return EFI_SUCCESS; }
+EFI_STATUS GuBootOpen(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
+  (void)image; (void)t;
+  if (mock_boot_open != EFI_SUCCESS) CHECK(phase_calls == 1 && last_phase == 1);
+  return mock_boot_open;
+}
 EFI_STATUS GuBootSyncLog(VOID) { return EFI_SUCCESS; }
 EFI_STATUS GuBootClose(VOID) { return EFI_SUCCESS; }
 VOID GuBootHalt(VOID) {}
 VOID GuBootAppendLog(const char *Format, ...) { (void)Format; append_log_calls++; }
-BOOLEAN GuCheckSafeguardFlag(VOID) { return FALSE; }
-EFI_STATUS GuSetSafeguardFlag(VOID) { return EFI_SUCCESS; }
-EFI_STATUS GuClearSafeguardFlag(VOID) { clear_safeguard_calls++; return EFI_SUCCESS; }
+BOOLEAN GuCheckSafeguardFlag(VOID) { return mock_safeguard_present; }
+EFI_STATUS GuSetSafeguardFlag(VOID) { return mock_safeguard_write; }
+EFI_STATUS GuClearSafeguardFlag(VOID) {
+  mock_safeguard_present = FALSE;
+  clear_safeguard_calls++;
+  return EFI_SUCCESS;
+}
 EFI_STATUS GuBootLoadAssets(VOID) { return EFI_SUCCESS; }
 EFI_STATUS GuPrepare(VOID) { return EFI_SUCCESS; }
 BOOLEAN GuUnlockMutated(VOID) { return FALSE; }
@@ -87,6 +115,7 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
                            UINT32 options, const char *log_prefix,
                            const char **stage, UINTN *unlocked, UINTN *failed) {
   (void)t; (void)image; (void)devices; (void)log_prefix;
+  unlock_calls++;
   if (mock_unlock_status != EFI_SUCCESS) {
     *stage = "mock-fail"; *unlocked = 0; *failed = 0;
     return mock_unlock_status;
@@ -219,6 +248,7 @@ static VOID ResetTestState(BOOLEAN use_create_ex) {
   static const EFI_GUID acpi20 = GU_EFI_ACPI_20_TABLE_GUID;
   memset(&Gu, 0, sizeof(Gu));
   memset(&MockBs, 0, sizeof(MockBs));
+  memset(&MockRs, 0, sizeof(MockRs));
   memset(&MockSt, 0, sizeof(MockSt));
   memset(&MockLoadedDriver, 0, sizeof(MockLoadedDriver));
   memset(&MockLoadedLoader, 0, sizeof(MockLoadedLoader));
@@ -238,6 +268,8 @@ static VOID ResetTestState(BOOLEAN use_create_ex) {
   MockBs.StartImage = MockOrigStartImage;
   MockBs.CalculateCrc32 = MockCalculateCrc32;
   MockSt.BootServices = &MockBs;
+  MockRs.SetVariable = CaptureDxePhase;
+  MockSt.RuntimeServices = &MockRs;
   MockSt.NumberOfTableEntries = 1;
   MockSt.ConfigurationTable = MockConfigTable;
 
@@ -246,6 +278,7 @@ static VOID ResetTestState(BOOLEAN use_create_ex) {
   mReadyToBootEvent = NULL;
   mPlanCReadyToBootEvent = NULL;
   mDriverExecuted = FALSE;
+  mSafeguardBlocked = FALSE;
   mPlanCActivated = FALSE;
   mReadyToBootFired = FALSE;
   mOrigStartImage = NULL;
@@ -270,6 +303,13 @@ static VOID ResetTestState(BOOLEAN use_create_ex) {
   crc_calls = 0;
   append_log_calls = 0;
   clear_safeguard_calls = 0;
+  mock_safeguard_present = FALSE;
+  mock_safeguard_write = EFI_SUCCESS;
+  mock_boot_open = EFI_SUCCESS;
+  phase_calls = 0;
+  last_phase = 0;
+  last_phase_status = 0;
+  unlock_calls = 0;
   disable_driver_calls = 0;
   last_callback = NULL;
   last_context = NULL;
@@ -394,6 +434,24 @@ int main(void) {
   CHECK(clear_safeguard_calls == 2);
   CHECK(mPlanCActivated == TRUE);
   CHECK(mStartImageHookActive == TRUE);
+
+  ResetTestState(TRUE);
+  mock_safeguard_present = TRUE;
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(mSafeguardBlocked && !mReadyToBootEvent && !mock_safeguard_present);
+  AdaUnlockOnReadyToBoot(NULL, NULL);
+  CHECK(unlock_calls == 0);
+
+  ResetTestState(TRUE);
+  mock_safeguard_write = EFI_VOLUME_FULL;
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(mSafeguardBlocked && !mReadyToBootEvent && unlock_calls == 0);
+
+  ResetTestState(TRUE);
+  mock_boot_open = EFI_NOT_READY;
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(phase_calls == 2 && last_phase == 2 && last_phase_status == EFI_NOT_READY);
+  CHECK(mReadyToBootEvent != NULL && unlock_calls == 0);
 
   if (failures) {
     printf("test_dxe_main: FAILED (%d failures)\n", failures);

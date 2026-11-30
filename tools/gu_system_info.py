@@ -3,6 +3,7 @@ Shared system checks, Power Limit control, S3 persistence detection, and GPU pro
 for quick_check.py and gpu_dashboard.py.
 SPDX-License-Identifier: GPL-2.0-only
 """
+import base64
 import ctypes
 from contextlib import nullcontext
 from ctypes import wintypes
@@ -10,13 +11,11 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import time
-
-# Number CUDA devices in PCI bus order, the same order nvidia-smi uses, so a
-# torch device index can be passed to "nvidia-smi -i". Must be set before torch
-# initializes CUDA; both tools import this module first.
-os.environ.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
+import tempfile
+from xml.sax.saxutils import escape
 
 WAKE_TASK_NAME = "UniversalGpuUnlock_ReapplyPL"
 EXTERNAL_LOAD_THRESHOLD = 15.0
@@ -24,22 +23,43 @@ EXTERNAL_LOAD_THRESHOLD = 15.0
 
 def find_nvidia_smi():
     """Return the first usable full nvidia-smi executable path, or None."""
-    candidates = []
-    which_path = shutil.which("nvidia-smi")
-    if which_path:
-        candidates.append(which_path)
-    candidates.extend([
-        r"C:\Windows\System32\nvidia-smi.exe",
-        r"C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe",
-        "nvidia-smi",
-    ])
+    if os.name == "nt":
+        candidates = [_trusted_windows_exe("nvidia-smi.exe")]
+    else:
+        candidates = [shutil.which("nvidia-smi")]
     for exe in candidates:
+        if not exe:
+            continue
         try:
             _run_hidden([exe, "--version"])
             return exe
         except Exception:
             continue
     return None
+
+
+def cuda_gpu_uuid(properties):
+    """Return a stable nvidia-smi selector for a CUDA device, when available."""
+    return _normalize_gpu_uuid(getattr(properties, "uuid", None))
+
+
+def _normalize_gpu_uuid(value):
+    value = str(value or "")
+    if re.fullmatch(r"(?:GPU-)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", value, re.I):
+        return "GPU-" + value.lower().removeprefix("gpu-")
+    return None
+
+
+def _trusted_windows_exe(name):
+    """Resolve executables for privilege elevation using Windows' system directory."""
+    if os.name != "nt":
+        return None
+    buf = ctypes.create_unicode_buffer(32768)
+    length = ctypes.WinDLL("kernel32").GetSystemDirectoryW(buf, len(buf))
+    if not length or length >= len(buf):
+        return None
+    path = os.path.join(buf.value, name)
+    return path if os.path.isfile(path) else None
 
 
 def _run_hidden(cmd):
@@ -51,6 +71,65 @@ def _run_hidden(cmd):
         kwargs["startupinfo"] = si
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     return subprocess.check_output(cmd, **kwargs)
+
+
+def read_dxe_boot_phase():
+    """Read the driver's current-boot UEFI diagnostic variable."""
+    if os.name != "nt":
+        raise RuntimeError("The boot phase reader requires Windows.")
+
+    class Luid(ctypes.Structure):
+        _fields_ = [("low", wintypes.DWORD), ("high", wintypes.LONG)]
+
+    class Privileges(ctypes.Structure):
+        _fields_ = [("count", wintypes.DWORD), ("luid", Luid), ("attributes", wintypes.DWORD)]
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    security = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.GetFirmwareEnvironmentVariableW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p, wintypes.DWORD]
+    kernel.GetFirmwareEnvironmentVariableW.restype = wintypes.DWORD
+    security.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    security.LookupPrivilegeValueW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.POINTER(Luid)]
+    security.AdjustTokenPrivileges.argtypes = [
+        wintypes.HANDLE, wintypes.BOOL, ctypes.POINTER(Privileges),
+        wintypes.DWORD, ctypes.POINTER(Privileges), ctypes.POINTER(wintypes.DWORD),
+    ]
+
+    token = wintypes.HANDLE()
+    if not security.OpenProcessToken(kernel.GetCurrentProcess(), 0x0028, ctypes.byref(token)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    previous = Privileges()
+    previous_size = wintypes.DWORD()
+    try:
+        privilege = Privileges(count=1, attributes=2)
+        if not security.LookupPrivilegeValueW(None, "SeSystemEnvironmentPrivilege", ctypes.byref(privilege.luid)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        ctypes.set_last_error(0)
+        adjusted = security.AdjustTokenPrivileges(
+            token, False, ctypes.byref(privilege), ctypes.sizeof(previous),
+            ctypes.byref(previous), ctypes.byref(previous_size),
+        )
+        error = ctypes.get_last_error()
+        if not adjusted or error:
+            raise ctypes.WinError(error)
+        data = ctypes.create_string_buffer(16)
+        read = kernel.GetFirmwareEnvironmentVariableW(
+            "AdaUnlockBootPhase", "{454a4dea-df8b-4766-8a38-2e12ab24a2d0}", data, ctypes.sizeof(data)
+        )
+        if not read:
+            error = ctypes.get_last_error()
+            if error == 203:
+                return None
+            raise ctypes.WinError(error)
+        if read != len(data):
+            raise RuntimeError("Unexpected DXE boot phase size.")
+        return struct.unpack("<IIQ", data.raw)
+    finally:
+        if previous_size.value and previous.count:
+            security.AdjustTokenPrivileges(token, False, ctypes.byref(previous), 0, None, None)
+        kernel.CloseHandle(token)
 
 
 def get_firmware_mode():
@@ -70,7 +149,7 @@ def get_firmware_mode():
 
 
 def get_rebar_info(gpu_index=0):
-    exe = find_nvidia_smi()
+    exe = find_nvidia_smi() if gpu_index is not None else None
     if not exe:
         return None, None, None
     try:
@@ -110,7 +189,7 @@ def get_power_limit_info(gpu_index=0):
         "adjustable": False,
         "error": None,
     }
-    exe = find_nvidia_smi()
+    exe = find_nvidia_smi() if gpu_index is not None else None
     if not exe:
         result["error"] = "nvidia-smi not found"
         return result
@@ -239,7 +318,8 @@ def _run_elevated_exe(exe_path, params, timeout_ms=20000):
     exit_code = None
     if sei.hProcess:
         try:
-            kernel32.WaitForSingleObject(sei.hProcess, timeout_ms)
+            if kernel32.WaitForSingleObject(sei.hProcess, timeout_ms) != 0:
+                return True, None, False, "The elevated command did not finish in time."
             code = wintypes.DWORD(0)
             if kernel32.GetExitCodeProcess(sei.hProcess, ctypes.byref(code)):
                 exit_code = int(code.value)
@@ -248,8 +328,21 @@ def _run_elevated_exe(exe_path, params, timeout_ms=20000):
     return True, exit_code, False, ""
 
 
+def _valid_tuning_args(args):
+    if len(args) not in (3, 4) or args[0] != "-i":
+        return False
+    if not re.fullmatch(r"[0-9]+|GPU-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", args[1], re.I):
+        return False
+    if len(args) == 3:
+        return args[2] == "-rgc"
+    return bool(
+        (args[2] == "-pl" and re.fullmatch(r"\d+", args[3]))
+        or (args[2] == "-lgc" and re.fullmatch(r"\d+,\d+", args[3]))
+    )
+
+
 def _run_nvidia_smi_batch(cmd_arg_lists, allow_uac=True, action_label="GPU tuning"):
-    """Execute one or more nvidia-smi invocations cleanly, elevating once via UAC if needed."""
+    """Execute validated nvidia-smi invocations directly."""
     exe = find_nvidia_smi()
     if not exe:
         return False, "nvidia-smi not found."
@@ -257,6 +350,8 @@ def _run_nvidia_smi_batch(cmd_arg_lists, allow_uac=True, action_label="GPU tunin
         return True, "No changes requested."
 
     clean_lists = [[str(tok) for tok in args] for args in cmd_arg_lists]
+    if not all(_valid_tuning_args(args) for args in clean_lists):
+        return False, "Invalid GPU tuning arguments."
     if os.name != "nt" or _is_windows_admin():
         try:
             kwargs = {"capture_output": True, "text": True}
@@ -275,40 +370,16 @@ def _run_nvidia_smi_batch(cmd_arg_lists, allow_uac=True, action_label="GPU tunin
             return False, str(e)
 
     if os.name == "nt" and allow_uac:
-        if len(clean_lists) == 1:
-            params = " ".join(clean_lists[0])
-            launched, exit_code, cancelled, uac_err = _run_elevated_exe(exe, params)
-            if cancelled:
-                return False, "Administrator permission (UAC) was cancelled."
-            if launched and (exit_code is None or exit_code == 0):
-                return True, ""
-            return False, uac_err or f"Elevated nvidia-smi exited with code {exit_code}."
-
-        cfg_dir = get_config_dir()
-        os.makedirs(cfg_dir, exist_ok=True)
-        batch_path = os.path.join(cfg_dir, "elevated_tune.cmd")
-        lines = ["@echo off"]
+        exe = _trusted_windows_exe("nvidia-smi.exe")
+        if not exe:
+            return False, "System NVIDIA SMI executable was not found."
         for args in clean_lists:
-            lines.append(f'"{exe}" ' + " ".join(args))
-            lines.append("if errorlevel 1 exit /b 1")
-        with open(batch_path, "w", encoding="ascii", errors="replace") as f:
-            f.write("\r\n".join(lines) + "\r\n")
-        try:
-            comspec = os.environ.get("ComSpec") or r"C:\Windows\System32\cmd.exe"
-            launched, exit_code, cancelled, uac_err = _run_elevated_exe(
-                comspec, f'/d /c "{batch_path}"'
-            )
+            launched, exit_code, cancelled, error = _run_elevated_exe(exe, subprocess.list2cmdline(args))
             if cancelled:
                 return False, "Administrator permission (UAC) was cancelled."
-            if launched and (exit_code is None or exit_code == 0):
-                return True, ""
-            return False, uac_err or f"Elevated {action_label} exited with code {exit_code}."
-        finally:
-            try:
-                if os.path.exists(batch_path):
-                    os.remove(batch_path)
-            except Exception:
-                pass
+            if not launched or exit_code != 0:
+                return False, error or f"Elevated {action_label} exited with code {exit_code}."
+        return True, ""
 
     return False, f"Administrator permissions required for {action_label}."
 
@@ -324,7 +395,7 @@ def set_power_limit(gpu_index, watts, allow_uac=True):
     target_w = max(min_w, min(max_w, int(round(float(watts)))))
 
     applied, err_msg = _run_nvidia_smi_batch(
-        [["-i", str(int(gpu_index)), "-pl", str(target_w)]],
+        [["-i", str(gpu_index), "-pl", str(target_w)]],
         allow_uac=allow_uac,
         action_label="power limit adjustment",
     )
@@ -405,14 +476,14 @@ def get_clock_cap_info(gpu_index=0, gpu_name=""):
         "locked_max_mhz": None,
         "error": None,
     }
-    exe = find_nvidia_smi()
+    exe = find_nvidia_smi() if gpu_index is not None else None
     if not exe:
         info["error"] = "nvidia-smi not found"
         return info
 
     try:
         out = _run_hidden([
-            exe, "-i", str(int(gpu_index)),
+            exe, "-i", str(gpu_index),
             "--query-gpu=name,clocks.current.sm,clocks.max.sm,clocks_event_reasons.sw_power_cap",
             "--format=csv,noheader,nounits",
         ])
@@ -435,7 +506,7 @@ def get_clock_cap_info(gpu_index=0, gpu_name=""):
         pass
 
     try:
-        sup_out = _run_hidden([exe, "-i", str(int(gpu_index)), "-q", "-d", "SUPPORTED_CLOCKS"])
+        sup_out = _run_hidden([exe, "-i", str(gpu_index), "-q", "-d", "SUPPORTED_CLOCKS"])
         clocks = _parse_supported_graphics_clocks(sup_out)
         if clocks:
             info["supported_clocks"] = clocks
@@ -458,7 +529,7 @@ def get_clock_cap_info(gpu_index=0, gpu_name=""):
 
     cfg = load_user_config()
     clk_cfg = cfg.get("clock_lock", {})
-    if clk_cfg.get("enabled") and int(clk_cfg.get("gpu_index", 0)) == int(gpu_index):
+    if clk_cfg.get("enabled") and str(clk_cfg.get("gpu_index", 0)) == str(gpu_index):
         info["lock_enabled"] = True
         info["locked_min_mhz"] = clk_cfg.get("min_mhz")
         info["locked_max_mhz"] = clk_cfg.get("max_mhz")
@@ -469,7 +540,9 @@ def get_clock_cap_info(gpu_index=0, gpu_name=""):
 def _save_clock_lock_state(gpu_index, enabled, min_mhz=None, max_mhz=None, reapply_on_wake=None):
     cfg = load_user_config()
     clk_cfg = cfg.setdefault("clock_lock", {})
-    clk_cfg["gpu_index"] = int(gpu_index)
+    if str(clk_cfg.get("gpu_index")) != str(gpu_index):
+        clk_cfg.clear()
+    clk_cfg["gpu_index"] = gpu_index
     clk_cfg["enabled"] = bool(enabled)
     if min_mhz is not None:
         clk_cfg["min_mhz"] = int(min_mhz)
@@ -491,7 +564,7 @@ def set_sm_clock_cap(gpu_index, max_mhz, min_mhz=None, allow_uac=True):
     ceil_mhz = snap_clock_mhz(max_mhz, info["supported_clocks"], floor_mhz, info["max_sm_mhz"])
 
     ok, err_msg = _run_nvidia_smi_batch(
-        [["-i", str(int(gpu_index)), "-lgc", f"{floor_mhz},{ceil_mhz}"]],
+        [["-i", str(gpu_index), "-lgc", f"{floor_mhz},{ceil_mhz}"]],
         allow_uac=allow_uac,
         action_label="SM clock cap",
     )
@@ -505,7 +578,7 @@ def set_sm_clock_cap(gpu_index, max_mhz, min_mhz=None, allow_uac=True):
 def reset_sm_clock_cap(gpu_index, allow_uac=True):
     """Reset any SM clock lock via nvidia-smi -rgc."""
     ok, err_msg = _run_nvidia_smi_batch(
-        [["-i", str(int(gpu_index)), "-rgc"]],
+        [["-i", str(gpu_index), "-rgc"]],
         allow_uac=allow_uac,
         action_label="SM clock reset",
     )
@@ -517,7 +590,7 @@ def reset_sm_clock_cap(gpu_index, allow_uac=True):
 
 
 def apply_efficiency_profile(gpu_index, target_watts=None, clock_max_mhz=None, unlock_clocks=False, allow_uac=True):
-    """Apply power limit and SM clock cap/reset together in a single elevated operation."""
+    """Apply the supported power and clock controls in order."""
     pl_info = get_power_limit_info(gpu_index)
     clk_info = get_clock_cap_info(gpu_index)
     cmds = []
@@ -527,12 +600,12 @@ def apply_efficiency_profile(gpu_index, target_watts=None, clock_max_mhz=None, u
         min_w = int(round(pl_info["min_w"]))
         max_w = int(round(pl_info["max_w"]))
         final_w = max(min_w, min(max_w, int(round(float(target_watts)))))
-        cmds.append(["-i", str(int(gpu_index)), "-pl", str(final_w)])
+        cmds.append(["-i", str(gpu_index), "-pl", str(final_w)])
 
     final_min_clk = None
     final_max_clk = None
     if unlock_clocks and clk_info.get("adjustable"):
-        cmds.append(["-i", str(int(gpu_index)), "-rgc"])
+        cmds.append(["-i", str(gpu_index), "-rgc"])
     elif clock_max_mhz is not None and clk_info.get("adjustable"):
         floor = snap_clock_mhz(
             clk_info["min_sm_mhz"], clk_info["supported_clocks"],
@@ -544,7 +617,7 @@ def apply_efficiency_profile(gpu_index, target_watts=None, clock_max_mhz=None, u
         )
         final_min_clk = floor
         final_max_clk = ceil
-        cmds.append(["-i", str(int(gpu_index)), "-lgc", f"{floor},{ceil}"])
+        cmds.append(["-i", str(gpu_index), "-lgc", f"{floor},{ceil}"])
 
     if not cmds:
         return False, pl_info, clk_info, "Neither power limit nor SM clock controls are adjustable on this GPU."
@@ -596,8 +669,15 @@ def save_user_config(data):
     cfg_dir = get_config_dir()
     os.makedirs(cfg_dir, exist_ok=True)
     path = os.path.join(cfg_dir, "config.json")
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=cfg_dir, delete=False) as f:
+            temp_path = f.name
+            json.dump(data, f, indent=2)
+        os.replace(temp_path, path)
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.unlink(temp_path)
     return path
 
 
@@ -621,109 +701,89 @@ def load_benchmark_baseline(gpu_index):
     return cfg.get("baselines", {}).get(str(gpu_index))
 
 
+def _change_windows_wake_task(xml_content):
+    powershell = _trusted_windows_exe(r"WindowsPowerShell\v1.0\powershell.exe")
+    if not powershell:
+        return False
+
+    script = (
+        "$ErrorActionPreference='Stop'; "
+        "$scheduler=New-Object -ComObject 'Schedule.Service'; "
+        "$scheduler.Connect(); $folder=$scheduler.GetFolder('\\'); "
+    )
+    if xml_content is not None:
+        xml_literal = xml_content.replace("'", "''")
+        script += f"$null=$folder.RegisterTask('{WAKE_TASK_NAME}','{xml_literal}',6,$null,$null,3)"
+    else:
+        script += (
+            f"try {{ $folder.DeleteTask('{WAKE_TASK_NAME}',0) }} "
+            "catch { if ($_.Exception.GetBaseException().HResult -ne -2147024894) { throw } }"
+        )
+    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+    args = ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
+    if _is_windows_admin():
+        return subprocess.run(
+            [powershell, *args], capture_output=True, timeout=30,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).returncode == 0
+    launched, exit_code, _, _ = _run_elevated_exe(powershell, subprocess.list2cmdline(args))
+    return launched and exit_code == 0
+
+
 def configure_wake_reapply_task(enable, repo_root, gpu_index=0, watts=None, clock_max_mhz=None, clock_min_mhz=None, clock_enabled=None):
-    """Save wake tuning preferences (PL and/or SM clock cap) and manage Wake Scheduled Task."""
+    """Register a system executable with fixed, UUID-scoped tuning arguments."""
     cfg = load_user_config()
     pl_cfg = cfg.setdefault("power_limit", {})
-    pl_cfg["reapply_on_wake"] = bool(enable)
-    if watts is not None:
-        pl_cfg["target_watts"] = int(round(float(watts)))
-    pl_cfg["gpu_index"] = int(gpu_index)
-
     clk_cfg = cfg.setdefault("clock_lock", {})
-    clk_cfg["reapply_on_wake"] = bool(enable)
-    clk_cfg["gpu_index"] = int(gpu_index)
-    if clock_enabled is not None:
-        clk_cfg["enabled"] = bool(clock_enabled)
-    if clock_min_mhz is not None:
-        clk_cfg["min_mhz"] = int(clock_min_mhz)
-    if clock_max_mhz is not None:
-        clk_cfg["max_mhz"] = int(clock_max_mhz)
-    save_user_config(cfg)
-
-    if os.name != "nt":
-        return True, "Saved wake power-limit preference locally."
-
-    quick_check = os.path.join(repo_root, "tools", "quick_check.py")
-    if not os.path.exists(quick_check):
-        quick_check = os.path.join(os.path.dirname(os.path.abspath(__file__)), "quick_check.py")
-
-    import sys
-    py_exe = sys.executable or "python.exe"
-    if py_exe.lower().endswith("python.exe"):
-        pyw = py_exe[:-10] + "pythonw.exe"
-        if os.path.exists(pyw):
-            py_exe = pyw
-
+    selector = _normalize_gpu_uuid(gpu_index)
+    commands = []
+    xml_content = None
     if enable:
-        xml_content = f"""<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <Triggers>
-    <EventTrigger>
-      <Enabled>true</Enabled>
-      <Subscription>&lt;QueryList&gt;&lt;Query Id="0" Path="System"&gt;&lt;Select Path="System"&gt;*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and (EventID=1)]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription>
-    </EventTrigger>
-  </Triggers>
-  <Principals>
-    <Principal id="Author">
-      <LogonType>InteractiveToken</LogonType>
-      <RunLevel>HighestAvailable</RunLevel>
-    </Principal>
-  </Principals>
-  <Settings>
-    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <AllowHardTerminate>true</AllowHardTerminate>
-    <StartWhenAvailable>true</StartWhenAvailable>
-    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
-    <Enabled>true</Enabled>
-  </Settings>
-  <Actions Context="Author">
-    <Exec>
-      <Command>{py_exe}</Command>
-      <Arguments>"{quick_check}" --reapply-pl</Arguments>
-    </Exec>
-  </Actions>
-</Task>"""
-        xml_path = os.path.join(get_config_dir(), "wake_task.xml")
-        with open(xml_path, "w", encoding="utf-16") as f:
-            f.write(xml_content)
-        schtasks_exe = shutil.which("schtasks") or r"C:\Windows\System32\schtasks.exe"
-        proc = subprocess.run(
-            [schtasks_exe, "/Create", "/TN", WAKE_TASK_NAME, "/XML", xml_path, "/F"],
-            capture_output=True, text=True
-        )
-        if proc.returncode != 0 and not _is_windows_admin():
-            launched, exit_code, cancelled, uac_err = _run_elevated_exe(
-                schtasks_exe, f'/Create /TN "{WAKE_TASK_NAME}" /XML "{xml_path}" /F'
+        if not selector:
+            return False, "Wake tuning needs a verified GPU UUID."
+        if str(pl_cfg.get("gpu_index")) == selector and watts is None:
+            watts = pl_cfg.get("target_watts")
+        if str(clk_cfg.get("gpu_index")) == selector and clock_enabled is None:
+            clock_enabled = clk_cfg.get("enabled")
+            clock_min_mhz = clk_cfg.get("min_mhz")
+            clock_max_mhz = clk_cfg.get("max_mhz")
+        if watts is not None:
+            commands.append(["-i", selector, "-pl", str(int(round(float(watts))))])
+        if clock_enabled and clock_min_mhz is not None and clock_max_mhz is not None:
+            commands.append(["-i", selector, "-lgc", f"{int(clock_min_mhz)},{int(clock_max_mhz)}"])
+        if not commands or not all(_valid_tuning_args(args) for args in commands):
+            return False, "No valid tuning settings are available for this GPU."
+        if os.name == "nt":
+            exe = _trusted_windows_exe("nvidia-smi.exe")
+            if not exe:
+                return False, "System NVIDIA SMI executable was not found."
+            actions = "".join(
+                f"<Exec><Command>{escape(exe)}</Command><Arguments>{escape(subprocess.list2cmdline(args))}</Arguments></Exec>"
+                for args in commands
             )
-            if cancelled:
-                return False, "Scheduled task registration cancelled (dashboard wake listener stays active while open)."
-            check = subprocess.run([schtasks_exe, "/Query", "/TN", WAKE_TASK_NAME], capture_output=True, text=True)
-            if check.returncode == 0:
-                return True, "Wake power-limit scheduled task registered."
-            return False, uac_err or f"Failed to register scheduled task (exit {exit_code})."
-        return proc.returncode == 0, (
-            "Wake power-limit scheduled task registered." if proc.returncode == 0
-            else (proc.stderr or proc.stdout or "Failed to register scheduled task.").strip()
-        )
+            xml_content = f"""<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<Triggers><EventTrigger><Enabled>true</Enabled>
+<Subscription>&lt;QueryList&gt;&lt;Query Id="0" Path="System"&gt;&lt;Select Path="System"&gt;*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and (EventID=1)]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription>
+</EventTrigger></Triggers>
+<Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries></Settings>
+<Actions Context="Author">{actions}</Actions></Task>"""
+
+    if os.name == "nt" and not _change_windows_wake_task(xml_content):
+        return False, "Windows did not apply the scheduled task change."
+    if enable:
+        pl_cfg.clear()
+        pl_cfg.update(gpu_index=selector, reapply_on_wake=watts is not None, target_watts=watts)
+        if str(clk_cfg.get("gpu_index")) != selector:
+            clk_cfg.clear()
+        clk_cfg.update(gpu_index=selector, enabled=bool(clock_enabled),
+                       reapply_on_wake=bool(clock_enabled and clock_min_mhz is not None and clock_max_mhz is not None),
+                       min_mhz=clock_min_mhz, max_mhz=clock_max_mhz)
     else:
-        schtasks_exe = shutil.which("schtasks") or r"C:\Windows\System32\schtasks.exe"
-        exists = subprocess.run(
-            [schtasks_exe, "/Query", "/TN", WAKE_TASK_NAME],
-            capture_output=True, text=True
-        )
-        if exists.returncode != 0:
-            return True, "Wake power-limit scheduled task disabled."
-        proc = subprocess.run(
-            [schtasks_exe, "/Delete", "/TN", WAKE_TASK_NAME, "/F"],
-            capture_output=True, text=True
-        )
-        if proc.returncode != 0 and "cannot find" not in (proc.stderr or "").lower():
-            if not _is_windows_admin():
-                _run_elevated_exe(schtasks_exe, f'/Delete /TN "{WAKE_TASK_NAME}" /F')
-        return True, "Wake power-limit scheduled task disabled."
+        pl_cfg["reapply_on_wake"] = False
+        clk_cfg["reapply_on_wake"] = False
+    save_user_config(cfg)
+    return True, "Wake tuning scheduled." if enable else "Wake tuning disabled."
 
 
 def apply_saved_power_limits():
@@ -1324,7 +1384,7 @@ def get_last_wake_time():
 def get_gpu_utilization(gpu_index=0, threshold=EXTERNAL_LOAD_THRESHOLD):
     """Query pre-benchmark GPU/memory utilization via nvidia-smi to detect external load."""
     result = {"gpu_util": None, "mem_util": None, "under_load": False}
-    exe = find_nvidia_smi()
+    exe = find_nvidia_smi() if gpu_index is not None else None
     if not exe:
         return result
 

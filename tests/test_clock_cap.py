@@ -33,6 +33,26 @@ class ClockCapTests(unittest.TestCase):
         self._cfg_patch.stop()
         self._tmp.cleanup()
 
+    def test_wake_task_requires_a_stable_gpu_and_preserves_state_on_failure(self):
+        first = "GPU-12345678-2222-3333-4444-123456789abc"
+        second = "GPU-87654321-2222-3333-4444-123456789abc"
+        self.assertEqual(gsi.cuda_gpu_uuid(mock.Mock(uuid=first)), first)
+        self.assertIsNone(gsi.cuda_gpu_uuid(mock.Mock(uuid=0)))
+        with mock.patch.object(gsi.os, "name", "nt"), \
+                mock.patch.object(gsi, "_trusted_windows_exe", return_value=r"C:\Windows\System32\nvidia-smi.exe"), \
+                mock.patch.object(gsi, "_change_windows_wake_task", return_value=True) as task:
+            self.assertTrue(gsi.configure_wake_reapply_task(True, ".", first, watts=400)[0])
+            self.assertIn(first, task.call_args.args[0])
+            self.assertNotIn("quick_check.py", task.call_args.args[0])
+            self.assertFalse(gsi.configure_wake_reapply_task(True, ".", second)[0])
+            self.assertEqual(task.call_count, 1)
+
+            task.return_value = False
+            self.assertFalse(gsi.configure_wake_reapply_task(False, ".")[0])
+            saved = gsi.load_user_config()["power_limit"]
+            self.assertTrue(saved["reapply_on_wake"])
+            self.assertEqual(saved["gpu_index"], first)
+
     def test_parse_and_snap_discrete_clocks(self):
         clocks = gsi._parse_supported_graphics_clocks(SAMPLE_SUPPORTED_4090)
         self.assertEqual(clocks[0], 210)

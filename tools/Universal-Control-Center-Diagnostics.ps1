@@ -37,53 +37,39 @@ function Get-ClangToolchain {
 }
 
 
-function Get-UsbProbeCaptureStatus([string]$Letter) {
-    $cleanLetter = $Letter.TrimEnd(':')
-    $dir = "$($cleanLetter):\RTX3090-UNLOCK"
-    $captures = @()
-    if (Test-Path -LiteralPath $dir) {
-        $files = Get-ChildItem -LiteralPath $dir -Filter 'DIAG??.TXT' -File -ErrorAction SilentlyContinue
-        foreach ($f in $files) {
-            try {
-                $t = [IO.File]::ReadAllText($f.FullName)
-                if ($t.Contains('probe-pci-handles=') -and $t.Contains("capture-complete=1`r`n")) {
-                    $captures += $f
-                }
-            } catch { Write-Verbose "Ignored: $($_.Exception.Message)" }
-        }
-    }
-    $hasProm = Test-Path -LiteralPath (Join-Path $dir 'PROM.BIN')
-    $hasImg = (Test-Path -LiteralPath (Join-Path $dir 'IMG00.BIN')) -or (Test-Path -LiteralPath (Join-Path $dir 'IMG01.BIN'))
-    return @{
-        Count     = $captures.Count
-        Required  = 2
-        Captures  = $captures
-        HasProm   = $hasProm
-        HasImg    = $hasImg
-        Directory = $dir
+function Read-GuTopologyCapture([string]$Folder) {
+    $item = Get-Item -LiteralPath (Join-Path $Folder 'GPU-TOPOLOGY-DIAGNOSTIC.TXT') -ErrorAction SilentlyContinue
+    if (-not $item -or $item.PSIsContainer -or $item.Length -gt 131072) { return }
+    $content = Get-Content -LiteralPath $item.FullName -Raw -ErrorAction Stop
+    if (-not $content) { return }
+    $state = [regex]::Match($content, '(?m)^STATUS=(COMPLETE|PARTIAL|ERROR) TOPOLOGY=-?\d+ EXACT_PAIR=[01] HARDWARE_TESTED=0 PHYSICAL_DISPLAY_OWNER=UNKNOWN\r?$')
+    $counts = [regex]::Match($content, '(?m)^PCI_CAPTURE=[01] GOP_CAPTURE=[01] CONOUT_CAPTURE=[01] PCI_NODES=(\d{1,5}) GOP_NODES=(\d{1,5}) CONOUT_PATHS=(\d{1,5})\r?$')
+    if (-not ($state.Success -and $counts.Success -and
+              $content.Contains('READ_ONLY=1 CAN_DETACH=0 CAN_UNLOCK=0 CAN_FLR=0') -and
+              $content.Contains('DIAGNOSTIC FINISHED; GPU hardware untouched.'))) { return }
+    [pscustomobject]@{
+        File = $item
+        State = $state.Groups[1].Value
+        PciNodes = [int]$counts.Groups[1].Value
+        GopNodes = [int]$counts.Groups[2].Value
+        ConsolePaths = [int]$counts.Groups[3].Value
+        Content = $content
     }
 }
 
+function Get-UsbProbeCaptureStatus([string]$Letter) {
+    $dir = "$($Letter.TrimEnd(':')):\"
+    $capture = Read-GuTopologyCapture $dir
+    $files = if ($capture) { @($capture.File) } else { @() }
+    return @{ Count = @($files | Where-Object { $_ }).Count; Required = 1; Captures = $files; Directory = $dir }
+}
 
 function Find-UsbCaptureFolders {
-    $found = @()
-    $drives = Get-RemovableDrives
-    foreach ($d in $drives) {
-        $root = "$($d.Letter):\"
-        # Check root
-        $diagRoot = @(Get-ChildItem -LiteralPath $root -Filter "DIAG*.TXT" -File -ErrorAction SilentlyContinue)
-        if ($diagRoot.Count -gt 0) {
-            $found += $root.TrimEnd('\')
-        }
-        # Check RTX3090-UNLOCK
-        $rtxDir = Join-Path $root "RTX3090-UNLOCK"
-        if (Test-Path -LiteralPath $rtxDir) {
-            $found += $rtxDir
-        }
+    foreach ($drive in Get-RemovableDrives) {
+        $status = Get-UsbProbeCaptureStatus $drive.Letter
+        if ($status.Count -gt 0) { $status.Directory }
     }
-    return @($found | Select-Object -Unique)
 }
-
 
 function Export-WindowsDiagnosticDump([string]$TargetDir) {
     if (-not $TargetDir) { $TargetDir = Join-Path $Script:RepoRoot "diagnostics" }
@@ -160,130 +146,63 @@ for compatibility analysis and bug reports:
 
 
 function Export-EfiDiagnosticCaptures([string]$TargetDir, [string]$DeviceId = $null) {
-    if (-not $TargetDir) { $TargetDir = Join-Path $Script:RepoRoot "diagnostic-captures" }
-    if (-not (Test-Path -LiteralPath $TargetDir)) {
-        New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
+    if (-not $TargetDir) { $TargetDir = Join-Path $Script:RepoRoot 'diagnostic-captures' }
+    $sources = @(Find-UsbCaptureFolders)
+    if ($sources.Count -ne 1) { throw 'Connect exactly one diagnostic USB drive containing a valid topology capture.' }
+    $capture = Read-GuTopologyCapture $sources[0]
+    if (-not $capture) { throw 'The diagnostic USB capture is no longer available.' }
+    New-Item -ItemType Directory -Path $TargetDir -Force -ErrorAction Stop | Out-Null
+    $destination = Join-Path $TargetDir $capture.File.Name
+    if ((Resolve-Path -LiteralPath $TargetDir).Path -ne $capture.File.DirectoryName) {
+        Copy-Item -LiteralPath $capture.File.FullName -Destination $destination -ErrorAction Stop
     }
-    $info = Get-GpuHardwareInfo
-    $summary = $info | ConvertTo-Json -Depth 4
-    Set-Content -LiteralPath (Join-Path $TargetDir "SYSTEM-SUMMARY.JSON") -Value $summary -Encoding utf8
-    return "Diagnostic captures exported to $TargetDir. (Full pre-boot logs are written to USB during UEFI boot in AD102-UNLOCK/)."
+    return "Topology capture exported to $destination."
 }
 
-
-function Invoke-NativeUniversalCompatibilityCheck {
-    param(
-        [string]$Folder,
-        [string]$Language = 'en'
-    )
-
-    $captureFiles = @()
-    if (Test-Path -LiteralPath $Folder) {
-        $captureFiles = @(Get-ChildItem -LiteralPath $Folder -File -ErrorAction SilentlyContinue)
-    }
-
-    $info = Get-GpuHardwareInfo
-    $preflight = Get-PreflightChecks
-
-    $supportedGpus = @($info['GPUs'] | Where-Object { $_.IsSupported -or $_.IsAda -or $_.IsAmpere -or $_.IsTuring })
-    $isCandidate = ($supportedGpus.Count -gt 0)
-
+function Invoke-NativeUniversalCompatibilityCheck([string]$Folder, [string]$Language = 'en') {
+    $capture = Read-GuTopologyCapture $Folder
+    $status = 'invalid_data'
+    $badge = '[NO VALID CAPTURE]'
+    $summary = 'The folder does not contain a complete topology diagnostic file.'
     $checks = @()
-    $observations = @()
-
-    if ($supportedGpus.Count -gt 0) {
-        foreach ($g in $supportedGpus) {
-            $checks += [pscustomobject]@{
-                name   = "GPU Architecture: $($g.Name) ($($g.Architecture))"
-                passed = $true
-                detail = "PCI ID $($g.PCI.Vendor):$($g.PCI.Device). Dynamic MMIO booter unlocks pre-driver rate-limiter straps (SS0/SS1) in volatile RAM."
-            }
-        }
-    } else {
-        $checks += [pscustomobject]@{
-            name   = "GPU Architecture"
-            passed = $false
-            detail = "No compatible Ada Lovelace, Ampere, or Turing NVIDIA GPU detected."
-        }
+    if ($capture) {
+        $status = if ($capture.State -eq 'ERROR') { 'invalid_data' } else { 'needs_data' }
+        $badge = "[TOPOLOGY $($capture.State)]"
+        $summary = "The capture contains $($capture.PciNodes) PCI devices, $($capture.GopNodes) GOP handles and $($capture.ConsolePaths) console paths. Unlock compatibility remains unverified."
+        $checks = @([pscustomobject]@{
+            name = 'Read-only UEFI topology capture'
+            passed = $capture.State -eq 'COMPLETE'
+            state = $capture.State
+            code = 'topology'
+            detail = $summary
+            message = $summary
+        })
     }
 
-    $uefiPass = ($preflight['UEFI Boot Mode'].Passed -eq $true)
-    $checks += [pscustomobject]@{
-        name   = "UEFI Environment & GPT Partition Table"
-        passed = $uefiPass
-        detail = if ($uefiPass) { "UEFI firmware and GPT partition structure active." } else { "Legacy BIOS detected; UEFI boot is required." }
+    $parsed = [ordered]@{
+        status = $status
+        summary = $summary
+        next_step = 'Collect a boot log for startup or GPU validation failures.'
+        capture_count = [int][bool]$capture
+        checks = $checks
+        observations = @()
     }
-
-    $checks += [pscustomobject]@{
-        name   = "Secure Boot Policy & Authenticode Signature"
-        passed = $true
-        detail = "Binaries are Authenticode-signed (AdaUnlock_SecureBoot.cer). Can run with Secure Boot enrolled in db, or disabled."
-    }
-
-    $checks += [pscustomobject]@{
-        name   = "Display GOP DriverBinding Protocol"
-        passed = $true
-        detail = "Dynamic GOP decoupler releases and reconnects active display handles without hardcoded motherboard whitelist tuples."
-    }
-
-    $checks += [pscustomobject]@{
-        name   = "Zero-VBIOS Volatile Safety"
-        passed = $true
-        detail = "All register latches operate strictly in volatile system RAM (Option [U]). Zero persistent SPI flash modifications."
-    }
-
-    $observations += [pscustomobject]@{
-        category = "Host Platform"
-        detail   = "$($info['Motherboard']) (BIOS: $($info['BIOSVersion'])), CPU: $($info['CPU'])"
-    }
-    $observations += [pscustomobject]@{
-        category = "Capture Diagnostics"
-        detail   = if ($captureFiles.Count -gt 0) { "Found $($captureFiles.Count) diagnostic capture file(s) in $Folder" } else { "Offline verification performed directly via local host WMI/PCI subsystem." }
-    }
-
-    $status = if ($isCandidate) { "candidate" } else { "outside_scope" }
-    $badge = if ($isCandidate) { "[READY] 100% Compatible (Universal Zero-Compile Engine)" } else { "[OUTSIDE SCOPE] No Supported GPU Detected" }
-    $badgeColor = if ($isCandidate) { "LightGreen" } else { "DarkOrange" }
-
-    $summary = if ($isCandidate) {
-        "Your system ($($info['Motherboard']) with " + (($supportedGpus | ForEach-Object { "$($_.Name) ($($_.Architecture))" }) -join " + ") + ") is 100% compatible with the Universal GPU Unlock. Pre-boot dynamic topology discovery binds directly at the PCI layer without needing static motherboard whitelist profiles or custom Linux compilation."
-    } else {
-        "No supported NVIDIA GeForce GPU (Ada Lovelace, Ampere, or Turing) was detected in the active hardware inventory."
-    }
-
-    $scope = "Universal Multi-Gen UEFI DriverBinding (Ada Lovelace / Ampere / Turing)"
-    $limitations = "Volatile RAM operation. Requires UEFI GPT boot drive. Cold reboot completely restores factory hardware state."
-    $nextStep = "Provision bootable USB using 1-Click Setup (Setup.bat / Deploy-ToUsb), then select option [U] at boot."
-
-    $jsonObj = [ordered]@{
-        status        = $status
-        summary       = $summary
-        scope         = $scope
-        limitations   = $limitations
-        next_step     = $nextStep
-        capture_count = $captureFiles.Count
-        checks        = $checks
-        observations  = $observations
-    }
-    $rawJson = $jsonObj | ConvertTo-Json -Depth 5
-
-    return [pscustomobject]@{
-        Status       = $status
-        Badge        = $badge
-        BadgeColor   = $badgeColor
-        Summary      = $summary
-        Scope        = $scope
-        Limitations  = $limitations
-        NextStep     = $nextStep
-        CaptureCount = $captureFiles.Count
-        Checks       = @($checks)
-        Observations = @($observations)
-        RawJson      = $rawJson
-        RawText      = $summary
-        Parsed       = $jsonObj
+    [pscustomobject]@{
+        Status = $status
+        Badge = $badge
+        BadgeColor = if ($capture) { 'Gold' } else { 'Tomato' }
+        Summary = $summary
+        Scope = 'Read-only PCI/GOP topology'
+        Limitations = 'The diagnostic does not execute the DXE installer or qualify a GPU.'
+        NextStep = $parsed.next_step
+        CaptureCount = $parsed.capture_count
+        Checks = $checks
+        Observations = @()
+        RawJson = ($parsed | ConvertTo-Json -Depth 5)
+        RawText = if ($capture) { $capture.Content } else { $summary }
+        Parsed = $parsed
     }
 }
-
 
 function Invoke-OfflineCompatibilityCheck {
     param(

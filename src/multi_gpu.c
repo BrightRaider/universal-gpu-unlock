@@ -27,9 +27,11 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   if (!log_prefix) log_prefix = "";
   *unlocked = 0;
   *failed = 0;
-  if (options & GU_UNLOCK_REGISTER_S3) {
-    Gu.s3_persist_armed = TRUE;
+  if (count > 1 && (options & GU_UNLOCK_REGISTER_S3)) {
+    GuLog("%sS3 registration skipped: multiple GPUs share one ACPI wake context\n", log_prefix);
+    options &= ~GU_UNLOCK_REGISTER_S3;
   }
+  Gu.s3_persist_armed = (options & GU_UNLOCK_REGISTER_S3) != 0;
 
   for (g = 0; g < count; g++) {
     const GU_DISCOVERED_DEVICE *dev = &devices[g];

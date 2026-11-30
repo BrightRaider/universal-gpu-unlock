@@ -217,7 +217,7 @@ static EFI_STATUS CopyFileBetweenVolumes(EFI_BOOT_SERVICES *bs,
                      ? (UINTN)file_sz
                      : (file_sz ? (UINTN)GU_COPY_CHUNK_BYTES : 1U);
   VOID *buf = NULL;
-  s = bs->AllocatePool(EfiBootServicesData, buf_sz, (VOID **)&buf);
+  s = bs->AllocatePool(EfiBootServicesData, 2 * buf_sz, (VOID **)&buf);
   if (s != EFI_SUCCESS || !buf) {
     src_file->Close(src_file);
     src_root->Close(src_root);
@@ -248,18 +248,37 @@ static EFI_STATUS CopyFileBetweenVolumes(EFI_BOOT_SERVICES *bs,
     return (s == EFI_SUCCESS) ? EFI_DEVICE_ERROR : s;
   }
 
-  /* Delete an existing copy first: opening an existing file with CREATE keeps
-   * its old length, so a smaller new file would leave stale bytes at the end. */
+  /* Never overwrite a file that may belong to an active installation.
+   * A byte-identical file can be reused, including when re-enabling the driver. */
   EFI_FILE_PROTOCOL *old_file = NULL;
-  s = EFI_SUCCESS;
-  if (dst_dir_proto->Open(dst_dir_proto, &old_file, (CHAR16 *)dst_file,
-                          EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE, 0) == EFI_SUCCESS && old_file) {
-    s = old_file->Delete(old_file); /* Delete also closes the handle. */
-  }
-
-  if (s == EFI_SUCCESS)
+  s = dst_dir_proto->Open(dst_dir_proto, &old_file, (CHAR16 *)dst_file, EFI_FILE_MODE_READ, 0);
+  if (s == EFI_SUCCESS && old_file) {
+    info_sz = sizeof(info_buf);
+    s = old_file->GetInfo(old_file, &InfoGuid, &info_sz, info_buf);
+    if (s == EFI_SUCCESS &&
+        (info_sz < sizeof(EFI_FILE_INFO) || ((EFI_FILE_INFO *)info_buf)->FileSize != file_sz))
+      s = EFI_ACCESS_DENIED;
+    UINT64 remaining = file_sz;
+    while (s == EFI_SUCCESS && remaining) {
+      UINTN chunk = remaining > buf_sz ? buf_sz : (UINTN)remaining;
+      UINTN source_bytes = chunk, old_bytes = chunk;
+      s = src_file->Read(src_file, &source_bytes, buf);
+      if (s == EFI_SUCCESS)
+        s = old_file->Read(old_file, &old_bytes, (UINT8 *)buf + buf_sz);
+      if (s == EFI_SUCCESS && (source_bytes != chunk || old_bytes != chunk ||
+                              memcmp(buf, (UINT8 *)buf + buf_sz, chunk) != 0))
+        s = EFI_ACCESS_DENIED;
+      remaining -= chunk;
+    }
+    EFI_STATUS closed = old_file->Close(old_file);
+    if (s == EFI_SUCCESS) s = closed;
+  } else if (s == EFI_NOT_FOUND) {
     s = dst_dir_proto->Open(dst_dir_proto, &dst_file_proto, (CHAR16 *)dst_file,
                             EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, 0);
+    if (s == EFI_SUCCESS && !dst_file_proto) s = EFI_DEVICE_ERROR;
+  } else if (s == EFI_SUCCESS) {
+    s = EFI_DEVICE_ERROR;
+  }
   if (s == EFI_SUCCESS && dst_file_proto) {
     UINT64 remaining = file_sz;
     while (s == EFI_SUCCESS && remaining > 0) {
@@ -274,15 +293,14 @@ static EFI_STATUS CopyFileBetweenVolumes(EFI_BOOT_SERVICES *bs,
       }
       if (s == EFI_SUCCESS) remaining -= (UINT64)chunk;
     }
+    if (s == EFI_SUCCESS)
+      s = dst_file_proto->Flush ? dst_file_proto->Flush(dst_file_proto) : EFI_UNSUPPORTED;
     if (s == EFI_SUCCESS) {
-      if (dst_file_proto->Flush) (VOID)dst_file_proto->Flush(dst_file_proto);
       s = dst_file_proto->Close(dst_file_proto);
     } else {
       if (dst_file_proto->Delete) (VOID)dst_file_proto->Delete(dst_file_proto);
       else (VOID)dst_file_proto->Close(dst_file_proto);
     }
-  } else if (s == EFI_SUCCESS) {
-    s = EFI_DEVICE_ERROR;
   }
 
   if (dst_dir_proto != dst_root) dst_dir_proto->Close(dst_dir_proto);
@@ -549,6 +567,11 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   BOOLEAN reinstall = first_own != GU_DRIVER_SCAN_SLOTS;
   UINTN slot = reinstall ? first_own : first_free;
   if (slot == GU_DRIVER_SCAN_SLOTS) return EFI_OUT_OF_RESOURCES;
+  BOOLEAN listed = FALSE;
+  for (UINTN i = 0; i < count; i++) {
+    if (order[i] == slot) listed = TRUE;
+  }
+  if (!listed && count == GU_DRIVER_ORDER_MAX) return EFI_OUT_OF_RESOURCES;
 
   EFI_HANDLE install_vol = loaded->DeviceHandle;
   BOOLEAN is_internal = FALSE;
@@ -569,23 +592,25 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
       continue;
     }
 
-    s = CopyFileBetweenVolumes(bs, loaded->DeviceHandle, src_driver_path,
-                               cand, L"\\EFI\\Drivers", L"AdaUnlockDxe.efi");
-    if (s == EFI_SUCCESS) {
-      if (StageArchAssetsToVolume(bs, loaded->DeviceHandle, cand)) {
+    BOOLEAN existing_driver = DriverFilePresentOnVolume(bs, cand, DriverFile) == EFI_SUCCESS;
+    if (StageArchAssetsToVolume(bs, loaded->DeviceHandle, cand)) {
+      s = CopyFileBetweenVolumes(bs, loaded->DeviceHandle, src_driver_path,
+                                  cand, L"\\EFI\\Drivers", L"AdaUnlockDxe.efi");
+      if (s == EFI_SUCCESS) {
         install_vol = cand;
         is_internal = TRUE;
         GuLog("GuInstallDriverOption: Successfully deployed AdaUnlockDxe.efi and assets to internal volume #%u (label=%ls)\n",
               (unsigned)ci, (fs_ok && label[0]) ? label : L"(ESP)");
         break;
       }
-      /* Avoid leaving an incomplete orphan driver copy on a full ESP before trying next candidate. */
-      DeleteDriverFileIfPresent(bs, cand);
-      GuLog("GuInstallDriverOption: Warning: volume #%u has insufficient free space for firmware assets (requires ~85MB for Ada/Ampere, ~30MB for Turing).\n",
-            (unsigned)ci);
     } else {
-      GuLog("GuInstallDriverOption: Warning: internal volume #%u copy failed (s=%#llx)\n",
-            (unsigned)ci, (unsigned long long)s);
+      s = EFI_DEVICE_ERROR;
+    }
+    GuLog("GuInstallDriverOption: staging failed on volume #%u (s=%#llx)\n",
+          (unsigned)ci, (unsigned long long)s);
+    if (existing_driver) {
+      GuLog("GuInstallDriverOption: existing installation preserved; use [R] before replacing it\n");
+      return s;
     }
   }
   if (!is_internal && cand_count > 0) {
@@ -614,7 +639,7 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
 
   UINTN load_opt_size = sizeof(UINT32) + sizeof(UINT16) + desc_bytes + total_dp_len;
   UINT8 *buf = NULL;
-  s = bs->AllocatePool(EfiBootServicesData, load_opt_size, (VOID **)&buf);
+  s = bs->AllocatePool(EfiBootServicesData, 2 * load_opt_size, (VOID **)&buf);
   if (s != EFI_SUCCESS || !buf) return EFI_OUT_OF_RESOURCES;
 
   UINT8 *p = buf;
@@ -644,14 +669,20 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   CHAR16 name[] = L"Driver0000";
   SetDriverSlot(name, slot);
   s = rs->SetVariable(name, &GlobalGuid, GU_DRIVER_VAR_ATTRS, load_opt_size, buf);
+  if (s == EFI_SUCCESS) {
+    UINTN readback_size = load_opt_size;
+    UINT32 attrs = 0;
+    s = rs->GetVariable(name, &GlobalGuid, &attrs, &readback_size, buf + load_opt_size);
+    if (s == EFI_SUCCESS &&
+        (readback_size != load_opt_size || memcmp(buf, buf + load_opt_size, load_opt_size)))
+      s = EFI_DEVICE_ERROR;
+    if (s != EFI_SUCCESS && !reinstall)
+      (VOID)rs->SetVariable(name, &GlobalGuid, GU_DRIVER_VAR_ATTRS, 0, NULL);
+  }
   bs->FreePool(buf);
   if (s != EFI_SUCCESS) return s;
 
   // Prepend our slot to DriverOrder unless it is already listed.
-  BOOLEAN listed = FALSE;
-  for (UINTN i = 0; i < count; i++) {
-    if (order[i] == slot) { listed = TRUE; break; }
-  }
   if (!listed) {
     UINT16 new_order[GU_DRIVER_ORDER_MAX + 1];
     new_order[0] = (UINT16)slot;
@@ -661,9 +692,18 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   }
 
   if (s == EFI_SUCCESS) {
+    s = ReadDriverOrder(rs, order, &count);
+    if (s == EFI_SUCCESS) {
+      listed = FALSE;
+      for (UINTN i = 0; i < count; i++) if (order[i] == slot) listed = TRUE;
+      if (!listed) s = EFI_DEVICE_ERROR;
+    }
+  }
+  if (s == EFI_SUCCESS) {
     LastInstallOnEsp = is_internal;
     GuLog("GuInstallDriverOption: Registered Driver%04x in DriverOrder (internal_esp=%u)\n",
           (unsigned)slot, (unsigned)is_internal);
+    GuLog("GuInstallDriverOption: NVRAM readback verified. Automatic dispatch depends on platform firmware.\n");
   }
   return s;
 }
