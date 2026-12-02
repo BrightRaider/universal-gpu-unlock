@@ -7,6 +7,20 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.1.6] - 2026-12-03
+
+Verification & mobile `CARD_PROFILES` refinement on top of `v2.1.5` (including source cross-verification of Turing `DMACTL` scrub polling and Ada/Ampere PCI IDs).
+
+### Key Changes
+- **Laptop / Mobile VRAM Card Profile Coverage (`tools/gu_system_info.py`, `tests/test_clock_cap.py`):**
+  - Added `"3050 4gb laptop"`, `"3050 6gb laptop"`, `"3050 mobile"`, `"3080 16gb laptop"`, `"3080 8gb laptop"`, `"3080 mobile"`, `"3080 max-q"`, and `"4060 mobile"` entries to `CARD_PROFILES` strictly ahead of desktop substrings so laptop variants with VRAM or `Max-Q`/`Mobile` suffixes (e.g. `NVIDIA GeForce RTX 3050 4GB Laptop GPU` / `10de:25e2` and `10de:24dc`) resolve to laptop thresholds instead of falling through to desktop `"3050"` / `"3080"`.
+  - Expanded `tests/test_clock_cap.py` (`test_laptop_card_profiles_and_plm_decode`) to cover `RTX 3050 4GB Laptop GPU`, `RTX 3050 6GB Laptop GPU`, `RTX 3050 Mobile`, `RTX 3080 16GB Laptop GPU`, `RTX 3080 Max-Q`, and desktop `RTX 4060` (`0x2808`).
+- **Source Verification & Firmware Parity (`src/vendor/unlock_610.c`, `src/gpu_device_ids.h`, `src/version.h`):**
+  - Re-verified `wait_turing_dmactl_scrub()` (`DMACTL` `base + 0x10c`, bits `1:2 = 0x6u`, `1000` µs tolerated poll after `HWCFG2`) against `physicsdolphin/nv-uefi-unlocker` (`6c1d36b` & `8eced5c`), and cross-checked `0x25e2` (`RTX 3050 Laptop GPU`), `0x24dc` (`RTX 3080 Laptop GPU`), and `0x2808` (`RTX 4060`) against `NVIDIA/open-gpu-kernel-modules` (`g_nv_name_released.h`) and `pci-ids.ucw.cz`.
+  - Bumped `src/version.h` to `v2.1.6` and rebuilt Authenticode-signed `bin/BOOTX64.EFI` and `bin/AdaUnlockDxe.efi`.
+
+---
+
 ## [v2.1.5] - 2026-12-02
 
 Genuine pre-boot unlock implementation for **NVIDIA Turing (`TU102` / `TU104` / `TU106` / `CMP 40HX` / `CMP 50HX`)** plus diagnostic fixes (`refs #31`).
