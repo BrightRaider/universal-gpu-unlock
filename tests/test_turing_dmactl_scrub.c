@@ -96,9 +96,11 @@ static EFI_STATUS EFIAPI MockMemRead(EFI_PCI_IO_PROTOCOL *This,
 		*out = gpu_is_turing_device((u16)Gu.device_id) ? 0x162000a1U : 0x192000a1U;
 		return EFI_SUCCESS;
 	case GU_FEAT_SS0_OFFSET:
+	case GU_TU_FEAT_SS0_OFFSET:
 		*out = g_ss0_val;
 		return EFI_SUCCESS;
 	case GU_FEAT_SS1_OFFSET:
+	case GU_TU_FEAT_SS1_OFFSET:
 		*out = g_ss1_val;
 		return EFI_SUCCESS;
 	case SEC2_BASE + 0xf4U:

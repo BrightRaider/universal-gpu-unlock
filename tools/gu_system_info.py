@@ -1584,9 +1584,9 @@ def classify_unlock_status(
 
     On Ampere (sm_80/sm_86), FMLA32/FMLA16 stays near ~1.00x when unlocked vs ~0.50x
     when stock rate-limited, independent of absolute TFLOPS drops under load.
-    On Turing (sm_75), no SS0/SS1 registers exist and factory stock ~512 ops/SM/cycle
-    (e.g., ~43-55 TFLOPS on RTX 2080 Ti) overlaps FP32-accumulate GEMM throughput, so
-    scores below full_threshold require a verified current-boot RUN*.TXT unlock log.
+    On Turing (sm_75), factory stock ~512 ops/SM/cycle (~43-55 TFLOPS on RTX 2080 Ti)
+    is classified UNLOCKED only when measured throughput reaches full_threshold
+    (> ~72 TFLOPS on RTX 2080 Ti); intermediate/stock-overlap scores stay TURING_UNVERIFIED.
     """
     if gpu_name and is_gtx16_no_tensor(gpu_name):
         gpu_util = util_info.get("gpu_util") if util_info else None
@@ -1631,22 +1631,12 @@ def classify_unlock_status(
             and boot_log.get("unlock_ok")
             and not boot_log.get("stock_mode")
         )
-        if boot_verified:
-            return {
-                "code": "UNLOCKED",
-                "is_unlocked": True,
-                "inconclusive": False,
-                "under_load": under_load,
-                "gpu_util": gpu_util,
-                "fmla_ratio": fmla_ratio,
-                "supports_fmla_verdict": False,
-                "full_threshold": full_threshold,
-                "gsp_enabled": gsp_enabled,
-            }
         return {
             "code": "TURING_UNVERIFIED",
             "is_unlocked": False,
             "inconclusive": True,
+            "boot_verified": boot_verified,
+            "boot_log_name": boot_log.get("name") if boot_log else None,
             "under_load": under_load,
             "gpu_util": gpu_util,
             "fmla_ratio": fmla_ratio,

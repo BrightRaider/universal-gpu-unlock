@@ -384,7 +384,8 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(v_full_2080ti["code"], "UNLOCKED")
         self.assertTrue(v_full_2080ti["is_unlocked"])
 
-        # RTX 2060 (25.8 TFLOPS FP32-accum) paired with verified current-boot RUN*.TXT unlocks cleanly.
+        # RTX 2060 (25.8 TFLOPS FP32-accum stock overlap) must remain TURING_UNVERIFIED even with RUN*.TXT,
+        # never falsely claiming UNLOCKED below full_threshold.
         prof_2060 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2060", 7, 5, 30)
         v_2060_boot = gsi.classify_unlock_status(
             25.82, prof_2060, {}, {"supported": True, "ratio": 0.99}, 7, 5,
@@ -392,8 +393,30 @@ class ClockCapTests(unittest.TestCase):
             boot_log={"from_current_boot": True, "unlock_ok": True, "stock_mode": False, "name": "RUN0001.TXT"},
             gsp_enabled=True,
         )
-        self.assertEqual(v_2060_boot["code"], "UNLOCKED")
-        self.assertTrue(v_2060_boot["is_unlocked"])
+        self.assertEqual(v_2060_boot["code"], "TURING_UNVERIFIED")
+        self.assertFalse(v_2060_boot["is_unlocked"])
+        self.assertTrue(v_2060_boot["boot_verified"])
+
+        # Same check for RTX 2080 Ti stock-range 43.39 TFLOPS with EnableGpuFirmware=1 & current-boot RUN*.TXT (Issue #31).
+        v_2080ti_stock_with_log = gsi.classify_unlock_status(
+            43.39, prof_2080ti, {"under_load": False, "gpu_util": 1.0}, {"supported": True, "ratio": 1.00}, 7, 5,
+            gpu_name="NVIDIA GeForce RTX 2080 Ti",
+            boot_log={"from_current_boot": True, "unlock_ok": True, "stock_mode": False, "name": "RUN0001.TXT"},
+            gsp_enabled=True,
+        )
+        self.assertEqual(v_2080ti_stock_with_log["code"], "TURING_UNVERIFIED")
+        self.assertFalse(v_2080ti_stock_with_log["is_unlocked"])
+        self.assertTrue(v_2080ti_stock_with_log["boot_verified"])
+
+        # Real unlocked RTX 2060 (> 32 TFLOPS full_threshold) classifies as UNLOCKED.
+        v_2060_unlocked = gsi.classify_unlock_status(
+            42.8, prof_2060, {}, {"supported": True, "ratio": 0.99}, 7, 5,
+            gpu_name="NVIDIA GeForce RTX 2060",
+            boot_log={"from_current_boot": True, "unlock_ok": True, "stock_mode": False, "name": "RUN0001.TXT"},
+            gsp_enabled=True,
+        )
+        self.assertEqual(v_2060_unlocked["code"], "UNLOCKED")
+        self.assertTrue(v_2060_unlocked["is_unlocked"])
 
         prof_40hx = gsi.resolve_card_profile("NVIDIA CMP 40HX", 7, 5, 34)
         v_40hx = gsi.classify_unlock_status(54.2, prof_40hx, {}, None, 7, 5, gpu_name="NVIDIA CMP 40HX")

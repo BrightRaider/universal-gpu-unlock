@@ -102,7 +102,7 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         # 1. Primary Benchmark: FP16 Tensor Cores (FMLA16 when supported)
         if has_fmla_flag:
             matmul.allow_fp16_reduced_precision_reduction = True
-        fp16_warmup = 16 if props.major == 7 else 8
+        fp16_warmup = 24 if props.major == 7 else 8
         ms_fp16, tflops_fp16 = benchmark_gemm(torch, device, torch.float16, size=size, warmup=fp16_warmup, runs=25)
 
         # 1b. Load-Independent Indicator: FMLA32 (reduced=False) vs FMLA16 (reduced=True)
@@ -214,7 +214,7 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
     elif code == "UNLOCKED_LOW_TFLOPS":
         print("  * Hardware Status       : FMLA32/FMLA16 ratio looks unlocked; inspect power limit or clocks.")
     elif code == "TURING_UNVERIFIED":
-        print("  * Hardware Status       : Matches stock / FP32-accum Turing range; no current-boot unlock verified.")
+        print("  * Hardware Status       : Matches Turing stock range (full unlocked target not yet reached).")
     elif code == "NO_TENSOR_CORES":
         print("  * Hardware Status       : GTX 16-series GPU lacks Tensor Cores (intentionally skipped at boot).")
     else:
@@ -225,11 +225,6 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         print(f"  {C_GREEN_BOLD}STATUS: [OK] FULLY UNLOCKED! ({tflops_fp16:.1f} TFLOPS){C_RESET}")
         print(f"  {C_GREEN}Hardware rate-limiter is INACTIVE.{C_RESET}")
         print(f"  {C_GREEN}GPU is running at 100% full unrestricted tensor compute capacity.{C_RESET}")
-        if props.major == 7 and verdict.get("full_threshold") and tflops_fp16 < verdict["full_threshold"]:
-            log_name = (latest_log or {}).get("name", "RUN*.TXT")
-            print(f"  {C_CYAN}[i] Turing Note: Verified from current-boot {log_name} (PyTorch ran in FP32-accum range).{C_RESET}")
-            if gsp_enabled is False:
-                print(f"  {C_YELLOW}[i] Run tools\\Toggle-Turing-GSP.bat as Administrator for EnableGpuFirmware = 1 (FMLA16 target > {verdict['full_threshold']:.0f} TFLOPS).{C_RESET}")
         if util_info.get("under_load"):
             print(f"  {C_YELLOW}[i] Note: GPU had {util_info['gpu_util']:.0f}% external load; pause apps for peak score.{C_RESET}")
         if props.major >= 8:
@@ -251,11 +246,15 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
     elif code == "TURING_UNVERIFIED":
         full_thresh = verdict.get("full_threshold") or profile.get("full_threshold") or profile["threshold"]
         gsp_txt = "Enabled" if gsp_enabled is True else ("Disabled / Not Set" if gsp_enabled is False else "Unknown")
-        print(f"  {C_YELLOW}STATUS: [!] UNLOCK NOT VERIFIED ({tflops_fp16:.1f} TFLOPS | Turing Stock / FP32-Accum Range){C_RESET}")
-        print(f"  Turing (sm_75) has no Windows-readable SS0/SS1 registers, and {tflops_fp16:.1f} TFLOPS overlaps factory stock speed.")
-        print(f"  Expected full FMLA16/GSP throughput: > {full_thresh:.0f} TFLOPS (EnableGpuFirmware: {gsp_txt}).")
+        print(f"  {C_YELLOW}STATUS: [!] UNLOCK NOT CONFIRMED ({tflops_fp16:.1f} TFLOPS | Turing Stock Range){C_RESET}")
+        if verdict.get("boot_verified"):
+            log_name = verdict.get("boot_log_name") or (latest_log or {}).get("name", "RUN*.TXT")
+            print(f"  Current-boot {log_name} exists, yet {tflops_fp16:.1f} TFLOPS remains in Turing stock range.")
+        else:
+            print(f"  Measured {tflops_fp16:.1f} TFLOPS remains in Turing factory stock range (target: > {full_thresh:.0f} TFLOPS).")
+        print(f"  Expected full unlocked throughput: > {full_thresh:.0f} TFLOPS (EnableGpuFirmware: {gsp_txt}).")
         print("  Next steps: 1) Run tools\\Toggle-Turing-GSP.bat as Admin (EnableGpuFirmware = 1);")
-        print("              2) Boot via USB [U]/[P]/[I] and keep RUN*.TXT mounted (or export via Setup.bat [5]).")
+        print("              2) Boot cold via USB [U] / [I] and confirm 'Turing FEAT UNLOCKED' in RUN*.TXT.")
     elif code == "NO_TENSOR_CORES":
         print(f"  {C_CYAN}STATUS: [SKIPPED] NO TENSOR CORES (GTX 16xx TU116/TU117){C_RESET}")
         print("  GTX 16-series cards have no hardware Tensor Cores and are intentionally bypassed.")

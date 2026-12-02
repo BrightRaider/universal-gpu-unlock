@@ -8,7 +8,7 @@
 
 #define GU_BOOTER_CONTAINER_MAGIC 0x314C5442U /* 'BTL1' */
 
-extern GU_ASSET GuAssets[5];
+extern GU_ASSET GuAssets[GU_ASSET_COUNT];
 
 /* S3/S4 Resume Invariant: restore only PCI Command MSE/BME, upstream bridges, SEC2 Falcon,
  * and SS0/SS1 rate-limiter latches. Never modify BAR1 ReBAR apertures (0x610/0xBC0) or
@@ -99,6 +99,12 @@ INTN GuS3ExecuteResumeUnlock(GU_S3_RESUME_CONTEXT *ctx) {
 EFI_STATUS GuS3PrepareAndRegister(EFI_SYSTEM_TABLE *t) {
   if (!t || !t->BootServices) return EFI_INVALID_PARAMETER;
   if (!GuBarWindowReady(TRUE)) return EFI_NOT_READY;
+  if (Gu.is_turing) {
+    GuLog("GuS3PrepareAndRegister: Turing (TU10x) S3 ACPI wake persistence is unsupported; use [U] cold-boot or [I] stickless DXE unlock\n");
+    Gu.s3_registered = FALSE;
+    Gu.s3_status = EFI_UNSUPPORTED;
+    return EFI_UNSUPPORTED;
+  }
 
   /* 1. Allocate 64 pages (256 KB) of EfiACPIMemoryNVS.
    * ACPI NVS is preserved in DRAM across S3 sleep and is NEVER touched or overwritten by Windows. */

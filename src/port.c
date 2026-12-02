@@ -5,6 +5,12 @@ GU_PLATFORM Gu;
 #ifdef GU_ENTRY_LATCHED
 static BOOLEAN EntryLatched;
 static UINT32 EntrySs0, EntrySs1;
+static inline UINT32 GuFeatSs0Offset(VOID) {
+  return Gu.is_turing ? 0x00409664U : 0x0082381cU;
+}
+static inline UINT32 GuFeatSs1Offset(VOID) {
+  return Gu.is_turing ? 0x0040966cU : 0x00823820U;
+}
 BOOLEAN GuGetEntrySelectors(UINT32 *Ss0, UINT32 *Ss1) {
   if (!EntryLatched || !Ss0 || !Ss1)
     return FALSE;
@@ -13,16 +19,17 @@ BOOLEAN GuGetEntrySelectors(UINT32 *Ss0, UINT32 *Ss1) {
   return TRUE;
 }
 BOOLEAN GuEntrySelectorsMatch(UINT32 Ss0, UINT32 Ss1) {
-  if (Gu.is_turing)
-    return TRUE;
   return EntryLatched && Gu.prom_checked && !Gu.fault && Ss0 == EntrySs0 &&
          Ss1 == EntrySs1;
 }
 BOOLEAN GuLatchEntrySelectors(UINT32 Ss0, UINT32 Ss1) {
   if (Gu.fault || !Gu.prom_checked || Gu.started)
     return FALSE;
-  if (!Gu.is_turing && (Ss0 == 0xffffffffU ||
-      (Ss0 & 0xffff0000U) == 0xbadf0000U || Ss0 == 0x88888888U || Ss1 > 0xfU))
+  if (Ss0 == 0xffffffffU || (Ss0 & 0xffff0000U) == 0xbadf0000U ||
+      Ss0 == 0x88888888U ||
+      (Gu.is_turing
+           ? (Ss1 == 0xffffffffU || (Ss1 & 0xffff0000U) == 0xbadf0000U)
+           : (Ss1 > 0xfU)))
     return FALSE;
   if (EntryLatched)
     return GuEntrySelectorsMatch(Ss0, Ss1);
@@ -50,8 +57,8 @@ BOOLEAN GuSelectorPhase(UINT32 Phase) {
   if (!Gu.profile_verified || !Gu.armed || !Gu.owned || Gu.fault ||
       !Gu.prom_checked || !GuGetEntrySelectors(&entry0, &entry1))
     return FALSE;
-  ss0 = GuRead32(0x82381c);
-  ss1 = GuRead32(0x823820);
+  ss0 = GuRead32(GuFeatSs0Offset());
+  ss1 = GuRead32(GuFeatSs1Offset());
   if (Gu.fault || ss0 != 0x88888888U ||
       (Phase == GU_SELECTOR_PHASE_SS0_WRITTEN && ss1 != entry1) ||
       (Phase == GU_SELECTOR_PHASE_SS1_WRITE && ss1 != entry1) ||
@@ -285,7 +292,7 @@ VOID GuWrite32(UINT32 O, UINT32 V) {
   if (Gu.fault)
     return;
 #ifdef GU_ENTRY_LATCHED_SS1_PRESERVE
-  if (O == 0x823820) {
+  if (O == GuFeatSs1Offset()) {
     Gu.fault = TRUE;
     return;
   }
@@ -297,14 +304,14 @@ VOID GuWrite32(UINT32 O, UINT32 V) {
     return;
   }
 #ifdef GU_ENTRY_LATCHED_SS1_FULL
-  if (O == 0x823820 &&
+  if (O == GuFeatSs1Offset() &&
       (V != 0x8U || SelectorPhase != GU_SELECTOR_PHASE_SS1_WRITE ||
        Ss1WriteConsumed)) {
     Gu.fault = TRUE;
     return;
   }
   /* Spend before the external callback: reentry and errors cannot retry. */
-  if (O == 0x823820)
+  if (O == GuFeatSs1Offset())
     Ss1WriteConsumed = TRUE;
 #endif
   Gu.mmio_writes++;
@@ -384,7 +391,7 @@ EFI_STATUS GuEnableMaster(VOID) {
 #ifdef GU_ENTRY_LATCHED
   /* No logging/callback window between this final comparison and enabling BME.
    */
-  UINT32 Ss0 = GuRead32(0x82381c), Ss1 = GuRead32(0x823820);
+  UINT32 Ss0 = GuRead32(GuFeatSs0Offset()), Ss1 = GuRead32(GuFeatSs1Offset());
   if (!GuEntrySelectorsMatch(Ss0, Ss1)) {
     Status = EFI_NOT_READY;
     goto fail;

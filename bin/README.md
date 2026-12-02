@@ -7,7 +7,7 @@
 Pre-boot UEFI Tensor Core unlocker for NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RTX 20 (Turing) GPUs.
 
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Release Version](https://img.shields.io/badge/Release-v2.1.4-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.1.4)
+[![Release Version](https://img.shields.io/badge/Release-v2.1.5-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.1.5)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
 [![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#safety--anti-cheat)
@@ -27,9 +27,9 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 
 ## Quick Start
 
-Version v2.1.4 fixes the USB drive-root directory creation error during `Setup.bat` (`#30`), adds direct in-place `[I]` DXE upgrades (`AdaUnlockDxe1..9.efi`), and fixes false `[OK] FULLY UNLOCKED` Turing verdicts on stock RTX 2080 Ti cards without a current-boot log (`#31`). See the [changelog](CHANGELOG.md#v214---2026-12-02) and the [MSI Z790 diagnostic guide](docs/OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27).
+Version v2.1.5 implements the genuine pre-boot hardware unlock path for **Turing (`RTX 20` / `TU102`–`TU106`)** (`0x004096xx` FEAT registers, PIO GSP FWSEC-FRTS via `sec2_bl_tu102.bin`, 16-byte Booter signature, no post-unlock FLR), fixes `Toggle-Turing-GSP.bat`, and removes the `boot_verified -> UNLOCKED` bypass in Windows telemetry (`refs #31`). See the [changelog](CHANGELOG.md#v215---2026-12-02) and the [MSI Z790 diagnostic guide](docs/OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27).
 
-1. **Prepare (`Setup.bat`):** Download and extract **[Universal_GPU_Unlock_v2.1.4.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**, plug in a FAT32 USB flash drive, and run `Setup.bat`:
+1. **Prepare (`Setup.bat`):** Download and extract **[Universal_GPU_Unlock_v2.1.5.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**, plug in a FAT32 USB flash drive, and run `Setup.bat`:
    - `[1]` **New USB setup** *(runs BitLocker / Secure Boot / S0ix / BIOS CSM & ReBAR pre-flight checks)*
    - `[2]` **Update existing USB** *(updates binaries/tools and re-checks BIOS CSM & ReBAR)*
    - `[3]` **Create hidden `512 MB` `GPU_UNLOCK` partition** *(optional — enables stickless boot on `100 MB` Windows ESPs)*
@@ -43,7 +43,7 @@ Version v2.1.4 fixes the USB drive-root directory creation error during `Setup.b
 
    **Confirmation (`[I]` / `[R]`):** After `[I]`, type `INSTALL` and press Enter. After `[R]`, type `REMOVE` and press Enter. Esc or 30 seconds in the confirmation prompt returns to the menu. The main countdown still boots Stock Windows.
 
-   **Upgrading an existing Stickless installation?** Boot from the updated `v2.1.4` USB, select `[I]`, type `INSTALL`, and press Enter to stage and switch in place while preserving the previous driver binary — or run `[R]` (`REMOVE`) first if assets changed or all update slots are full (`v2.1.3` USB builds required `[R]` before `[I]`).
+   **Upgrading an existing Stickless installation?** Boot from the updated `v2.1.5` USB, select `[I]`, type `INSTALL`, and press Enter to stage and switch in place while preserving the previous driver binary — or run `[R]` (`REMOVE`) first when upgrading a **Turing (`RTX 20`)** install (assets updated to 6 files) or when all update slots are full (`v2.1.3` USB builds required `[R]` before `[I]`).
 
    <details>
    <summary><b>Preview: Scaled UEFI Boot Menu (<code>[L] EN / 中文 / DE</code>, Live CSM &amp; Resizable BAR Check)</b></summary>

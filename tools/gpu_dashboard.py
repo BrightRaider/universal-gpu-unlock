@@ -1406,7 +1406,7 @@ class GpuUnlockApp(tk.Tk):
                 if has_fmla_flag:
                     matmul.allow_fp16_reduced_precision_reduction = True
                 self.after(0, lambda: self.lbl_log.config(text=self._t("bench_step_fp16", idx=dev_idx)))
-                fp16_warmup = 16 if props.major == 7 else 8
+                fp16_warmup = 24 if props.major == 7 else 8
                 ms_fp16, tflops_fp16 = benchmark_gemm(torch, device, torch.float16, size=size, warmup=fp16_warmup, runs=25)
 
                 if has_fmla_flag:

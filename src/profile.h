@@ -19,7 +19,9 @@ typedef struct {
   UINTN         bytes;
 } GU_ASSET_ENTRY;
 
-#define GU_ASSET_COUNT 5
+#ifndef GU_ASSET_COUNT
+#define GU_ASSET_COUNT 6
+#endif
 
 typedef struct {
   const char     *arch_name;

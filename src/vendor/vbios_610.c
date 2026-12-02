@@ -146,26 +146,56 @@ static int descriptor(const u8 *rom, size_t length, u64 off,
 	fw.image_size = (stored + 255) & ~255u;
 	if (range(length, off + size, fw.image_size))
 		return GU_DIAG(-EINVAL);
-	fw.image_off = off + size;
+	fw.image_off = (u32)(off + size);
 
 	if (version == 2) {
 		/* Turing vDesc Version 2 Layout */
+		u32 sec_size, code_size_aligned, data_size_aligned;
+
+		if (size < 60 || range(length, off, size))
+			return GU_DIAG(-EINVAL);
+		fw.desc_version = 2;
 		fw.interface_off = r32(rom + off + 16);
-		fw.imem_va = r32(rom + off + 12);
 		fw.imem_pa = r32(rom + off + 20);
 		fw.imem_size = r32(rom + off + 24);
-		fw.dmem_pa = r32(rom + off + 28);
+		fw.imem_va = r32(rom + off + 28);
+		fw.imem_sec_base = r32(rom + off + 32);
+		sec_size = r32(rom + off + 36);
+		if (sec_size > fw.imem_size || sec_size > ~(u32)0 - 255 ||
+		    fw.imem_sec_base < fw.imem_va ||
+		    fw.imem_sec_base - fw.imem_va > ~(u32)0 - fw.imem_pa)
+			return GU_DIAG(-EINVAL);
+		fw.imem_sec_size = (sec_size + 255) & ~255u;
+		fw.imem_ns_size = fw.imem_size - sec_size;
+		fw.imem_sec_pa = fw.imem_sec_base - fw.imem_va + fw.imem_pa;
 		fw.data_off = r32(rom + off + 40);
+		fw.dmem_pa = r32(rom + off + 44);
 		fw.dmem_size = r32(rom + off + 48);
-		fw.pkc_off = r32(rom + off + 52);
-		fw.sig_off = off + 52;
-		fw.sig_bytes = size - 44;
-		fw.engine_mask = 0x400; /* SEC2 engine on Turing */
+		fw.engine_mask = 0x400; /* SEC2/GSP Falcon physical FRTS loader */
 		fw.ucode_id = 9;        /* FWSEC application ID */
 		fw.sig_count = 1;
 		fw.sig_versions = 1;
+		if (fw.imem_size > ~(u32)0 - 255 || fw.dmem_size > ~(u32)0 - 255)
+			return GU_DIAG(-EINVAL);
+		code_size_aligned = (fw.imem_size + 255) & ~255u;
+		data_size_aligned = (fw.dmem_size + 255) & ~255u;
+		GU_NOTE("FWSEC V2 geometry: image_off=%#x size=%#x imem=%#x ns=%#x sec=%#x sec_pa=%#x dmem_off=%#x dmem=%#x interface=%#x\n",
+			fw.image_off, fw.image_size, fw.imem_size, fw.imem_ns_size,
+			fw.imem_sec_size, fw.imem_sec_pa, fw.data_off, fw.dmem_size, fw.interface_off);
+		if (!fw.imem_size || !fw.dmem_size ||
+		    range(fw.image_size, 0, fw.imem_size) ||
+		    range(fw.image_size, fw.imem_sec_pa, fw.imem_sec_size) ||
+		    range(fw.image_size, fw.data_off, fw.dmem_size) ||
+		    range(code_size_aligned, fw.imem_pa, fw.imem_size) ||
+		    range(code_size_aligned, fw.imem_sec_pa, fw.imem_sec_size) ||
+		    range(data_size_aligned, fw.dmem_pa, fw.dmem_size) ||
+		    range(fw.dmem_size, fw.interface_off, 4))
+			return GU_DIAG(-EINVAL);
+		*out = fw;
+		return 0;
 	} else {
 		/* Ampere / Ada vDesc Version 3 Layout */
+		fw.desc_version = 3;
 		fw.pkc_off = r32(rom + off + 8);
 		fw.interface_off = r32(rom + off + 12);
 		fw.imem_pa = r32(rom + off + 16);
@@ -178,7 +208,7 @@ static int descriptor(const u8 *rom, size_t length, u64 off,
 		fw.ucode_id = rom[off + 38];
 		fw.sig_count = rom[off + 39];
 		fw.sig_versions = r16(rom + off + 40);
-		fw.sig_off = off + 44;
+		fw.sig_off = (u32)(off + 44);
 		fw.sig_bytes = size - 44;
 	}
 
@@ -339,7 +369,7 @@ int gpu_unlock_fwsec_patch_frts(u8 *image, const struct gpu_unlock_fwsec *fw, u6
 	w32(cmd + 20, 2);
 	w32(cmd + 24, 1);
 	w32(cmd + 28, 20);
-	w32(cmd + 32, frts_offset >> 12);
+	w32(cmd + 32, (u32)(frts_offset >> 12));
 	w32(cmd + 36, 0x100);
 	w32(cmd + 40, 2);
 	memcpy(dmem + cmd_off, cmd, sizeof(cmd));

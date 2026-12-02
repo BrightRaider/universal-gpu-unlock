@@ -15,11 +15,16 @@ typedef uint64_t u64;
 
 /* Production FWSEC descriptor extracted from a VBIOS image. */
 struct gpu_unlock_fwsec {
+	u32 desc_version;
 	u32 image_off;
 	u32 image_size;
 	u32 imem_pa;
 	u32 imem_size;
 	u32 imem_va;
+	u32 imem_sec_base;
+	u32 imem_sec_size;
+	u32 imem_ns_size;
+	u32 imem_sec_pa;
 	u32 dmem_pa;
 	u32 data_off;
 	u32 dmem_size;

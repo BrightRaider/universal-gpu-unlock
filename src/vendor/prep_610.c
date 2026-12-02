@@ -15,13 +15,16 @@ int gpu_unlock_booter_validate(enum gpu_unlock_booter_arch arch,
 			       const struct gpu_unlock_booter_hdr *hdr,
 			       u32 image_size, u32 sig_bytes)
 {
-	u32 expected_image, data_off, data_size, app_size, patch_loc;
+	u32 expected_image, expected_sig, expected_sigs, expected_ucode, data_off, data_size, app_size, patch_loc;
 
 	if (!hdr)
 		return GU_DIAG(-EINVAL);
 	switch (arch) {
 	case GU_BOOTER_TU10X:
 		expected_image = 59136;
+		expected_sig = GU_BOOTER_SIG_TOTAL_TU102;
+		expected_sigs = 1;
+		expected_ucode = 13;
 		data_off = 34048;
 		data_size = 25088;
 		app_size = 33792;
@@ -29,6 +32,9 @@ int gpu_unlock_booter_validate(enum gpu_unlock_booter_arch arch,
 		break;
 	case GU_BOOTER_GA10X:
 		expected_image = 60416;
+		expected_sig = GU_BOOTER_SIG_TOTAL;
+		expected_sigs = 2;
+		expected_ucode = 3;
 		data_off = 35328;
 		data_size = 25088;
 		app_size = 35072;
@@ -38,6 +44,9 @@ int gpu_unlock_booter_validate(enum gpu_unlock_booter_arch arch,
 		/* NVIDIA 610.43.03 AD102 archive, also selected on AD103..AD107.
 		 * Validating stock geometry does not validate a V67 payload. */
 		expected_image = 56832;
+		expected_sig = GU_BOOTER_SIG_TOTAL;
+		expected_sigs = 2;
+		expected_ucode = 3;
 		data_off = 32256;
 		data_size = 24576;
 		app_size = 32000;
@@ -46,9 +55,9 @@ int gpu_unlock_booter_validate(enum gpu_unlock_booter_arch arch,
 	default:
 		return GU_DIAG(-EOPNOTSUPP);
 	}
-	if (image_size != expected_image || sig_bytes != GU_BOOTER_SIG_TOTAL ||
-	    hdr->sig_bytes != sig_bytes || hdr->ucode_id != 3 ||
-	    hdr->engine_id != 1 || hdr->num_sigs != 2 || hdr->num_apps != 1 ||
+	if (image_size != expected_image || sig_bytes != expected_sig ||
+	    hdr->sig_bytes != sig_bytes || hdr->ucode_id != expected_ucode ||
+	    hdr->engine_id != 1 || hdr->num_sigs != expected_sigs || hdr->num_apps != 1 ||
 	    hdr->os_code_off != 0 || hdr->os_code_size != 256 ||
 	    hdr->os_data_off != data_off || hdr->os_data_size != data_size ||
 	    hdr->app_code_off != 256 || hdr->app_code_size != app_size ||
@@ -76,14 +85,14 @@ u32 gpu_unlock_fuse_version(u32 raw)
 static const struct gpu_unlock_booter_geometry gpu_unlock_boot_fws[] = {
 	{	/* TU102 BooterLoadUcode, 610.43.03 */
 		.image_size = GU_BOOTER_IMAGE_SIZE_TU102,
-		.sig_bytes = GU_BOOTER_SIG_TOTAL,
+		.sig_bytes = GU_BOOTER_SIG_TOTAL_TU102,
 		.hdr = {
 			.os_code_off = 0, .os_code_size = 256,
 			.os_data_off = 34048, .os_data_size = 25088,
 			.num_apps = 1, .app_code_off = 256, .app_code_size = 33792,
 			.app_data_off = 256, .app_data_size = 0,
-			.patch_loc = 34560, .ucode_id = 3, .engine_id = 1,
-			.num_sigs = 2, .sig_bytes = GU_BOOTER_SIG_TOTAL,
+			.patch_loc = 34560, .ucode_id = 13, .engine_id = 1,
+			.num_sigs = 1, .sig_bytes = GU_BOOTER_SIG_TOTAL_TU102,
 		},
 	},
 	{	/* GA102 BooterLoadUcode, 610.43.03 */

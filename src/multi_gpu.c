@@ -31,7 +31,7 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
     GuLog("%sS3 registration skipped: multiple GPUs share one ACPI wake context\n", log_prefix);
     options &= ~GU_UNLOCK_REGISTER_S3;
   }
-  Gu.s3_persist_armed = (options & GU_UNLOCK_REGISTER_S3) != 0;
+  Gu.s3_persist_armed = ((options & GU_UNLOCK_REGISTER_S3) != 0) && !devices[0].is_turing;
 
   for (g = 0; g < count; g++) {
     const GU_DISCOVERED_DEVICE *dev = &devices[g];

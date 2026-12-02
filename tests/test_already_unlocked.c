@@ -8,7 +8,7 @@ int printf(const char *, ...);
 void *memset(void *, int, size_t);
 
 GU_PLATFORM Gu;
-GU_ASSET GuAssets[5];
+GU_ASSET GuAssets[GU_ASSET_COUNT];
 static UINT32 mock_pmc = 0x192000a1;
 static UINT32 mock_ss0 = 0x24144046;
 static UINT32 mock_ss1 = 0x7;

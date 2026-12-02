@@ -179,18 +179,21 @@ int main(void) {
   long sz_boot   = CheckFileSize("assets/TU102-ASSETS/gsp_boot_tu102.bin");
   long sz_v67    = CheckFileSize("assets/TU102-ASSETS/v67-tu102-610.43.03.bin");
   long sz_gsp    = CheckFileSize("assets/TU102-ASSETS/gsp_tu10x.bin");
+  long sz_sec2bl = CheckFileSize("assets/TU102-ASSETS/sec2_bl_tu102.bin");
 
-  CHECK(sz_booter == 59976L, "booter_load_tu102.bin must be exactly 59976 bytes");
+  CHECK(sz_booter == 59224L, "booter_load_tu102.bin must be exactly 59224 bytes (16B SIG_PROD)");
   CHECK(sz_desc == 76L,      "gsp_boot_desc_tu102.bin must be exactly 76 bytes");
   CHECK(sz_boot == 4096L,    "gsp_boot_tu102.bin must be exactly 4096 bytes");
   CHECK(sz_v67 == 64000L,    "v67-tu102-610.43.03.bin must be exactly 64000 bytes");
-  CHECK(sz_gsp > 20000000L,  "gsp_tu10x.bin must exist and be > 20 MB");
+  CHECK(sz_gsp == 29352832L, "gsp_tu10x.bin must be exactly 29352832 bytes");
+  CHECK(sz_sec2bl == 768L,   "sec2_bl_tu102.bin must be exactly 768 bytes");
 
   printf("  -> booter_load_tu102.bin   : %ld bytes [OK]\n", sz_booter);
   printf("  -> gsp_boot_desc_tu102.bin : %ld bytes [OK]\n", sz_desc);
   printf("  -> gsp_boot_tu102.bin      : %ld bytes [OK]\n", sz_boot);
   printf("  -> v67-tu102-610.43.03.bin : %ld bytes [OK]\n", sz_v67);
   printf("  -> gsp_tu10x.bin           : %ld bytes [OK]\n", sz_gsp);
+  printf("  -> sec2_bl_tu102.bin       : %ld bytes [OK]\n", sz_sec2bl);
 
   printf("=== ALL TURING ARCHITECTURE & ASSET CHECKS PASSED [OK] ===\n");
   return 0;

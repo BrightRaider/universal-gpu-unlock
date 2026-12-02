@@ -7,7 +7,7 @@
 int printf(const char *, ...);
 
 GU_PLATFORM Gu;
-GU_ASSET GuAssets[5];
+GU_ASSET GuAssets[GU_ASSET_COUNT];
 size_t GuFormatV(char *d, size_t c, const char *f, va_list a) { (void)d; (void)c; (void)f; (void)a; return 0; }
 BOOLEAN GuAssetsValid(VOID) { return TRUE; }
 BOOLEAN GuIsUnlocked(VOID) { return FALSE; }

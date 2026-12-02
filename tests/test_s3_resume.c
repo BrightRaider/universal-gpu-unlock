@@ -25,7 +25,7 @@
 #include <stdarg.h>
 
 GU_PLATFORM Gu;
-GU_ASSET GuAssets[5];
+GU_ASSET GuAssets[GU_ASSET_COUNT];
 static char g_log_history[8192] = {0};
 
 BOOLEAN GuSafeToReturn(VOID) {
