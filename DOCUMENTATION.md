@@ -1,11 +1,17 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.1.5<br>
+> **Version:** v2.1.6<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
+
+### v2.1.6 operations & fixes
+
+- **Laptop / Mobile VRAM `CARD_PROFILES` Matching & Source Audit (`tools/gu_system_info.py`, `tests/test_clock_cap.py`, `src/vendor/unlock_610.c`, `src/gpu_device_ids.h`):**
+  - Added `"3050 4gb laptop"`, `"3050 6gb laptop"`, `"3050 mobile"`, `"3080 16gb laptop"`, `"3080 8gb laptop"`, `"3080 mobile"`, `"3080 max-q"`, and `"4060 mobile"` entries ahead of desktop substrings in `CARD_PROFILES` (preventing strings such as `NVIDIA GeForce RTX 3050 4GB Laptop GPU` from falling through to desktop `"3050"`), covered by expanded assertions in `tests/test_clock_cap.py`.
+  - Audited `wait_turing_dmactl_scrub()` (`DMACTL` `base + 0x10c`, mask `0x6u`, `1000` µs budget) against `physicsdolphin/nv-uefi-unlocker` (`6c1d36b`, `8eced5c`) and verified `0x25e2` / `0x24dc` / `0x2808` against `NVIDIA/open-gpu-kernel-modules` (`g_nv_name_released.h`) and `pci-ids.ucw.cz`.
 
 ### v2.1.5 operations & fixes
 
