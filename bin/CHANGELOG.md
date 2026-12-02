@@ -7,6 +7,29 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.1.5] - 2026-12-02
+
+Genuine pre-boot unlock implementation for **NVIDIA Turing (`TU102` / `TU104` / `TU106` / `CMP 40HX` / `CMP 50HX`)** plus diagnostic fixes (`refs #31`).
+
+### Key Changes
+- **Genuine TU102 (`610.43.03`) Payloads & 6-Asset Loader (`assets/TU102-ASSETS/`):**
+  - Replaced `v67-tu102-610.43.03.bin` (`64,000` B, was an Ampere copy targeting `0x823804`) with the genuine Turing mutex-free V67 payload targeting `0x00409650`..`0x0040966c`.
+  - Replaced `booter_load_tu102.bin` (`59,224` B) with the genuine `610.43.03` TU102 Booter bundle (`16`-byte AES `SIG_PROD`, `NUM_SIGS=1`, `ucode_id=13`, `fuse_ver=0`).
+  - Added pinned `sec2_bl_tu102.bin` (`768` B) from `610.43.03` as the 6th Turing asset slot while leaving Ada and Ampere unchanged at 5 assets.
+- **Turing Pre-Boot Hardware Execution Path (`src/vendor/vbios_610.c`, `prep_610.c`, `unlock_610.c`, `profile.c`, `port.c`, `unlock_release.c`):**
+  - Fixed `vDesc Version 2` FWSEC descriptor parsing (`desc_version=2`, NS/SEC IMEM split without V3 `pkc_off` OOB corruption) and executes FWSEC-FRTS via PIO DMEM/IMEM on GSP using `sec2_bl_tu102.bin` (`BOOTVEC=0xfd00`).
+  - Executes `v67-tu102` BooterLoad via SEC2 reset + DMACTL scrub poll + PIO IMEM/DMEM (`BOOTVEC=0`), verifies `TU_FEAT_PLM` (`0x00409650 == 0xffffffff`), applies single-use rate selector writes on `TU_FEAT_SS0` (`0x00409664 = 0x88888888`) and `TU_FEAT_SS1` (`0x0040966c = 0x8`), verifies `TU_FEAT_READOUT` (`0x00409668 == 0`), and **skips post-unlock PCIe FLR** (`WPR2_HI == 0`; FLR would clear `TU_FEAT_*`).
+  - Fixed `GuEnableMaster` (`src/port.c`) under `-DGU_ENTRY_LATCHED` to read `GuFeatSs0Offset()` / `GuFeatSs1Offset()` instead of hardcoded `0x82381c/20`, and verified `GuVerifyHardwareRegisters()` / `GuIsUnlocked()` on `0x004096xx` while leaving Ada/Ampere register paths and MMIO counts untouched.
+  - Refuses `[P]` ACPI FACS S3 registration cleanly with `EFI_UNSUPPORTED` on Turing and skips allocating the `82 MB` S3 reserved arena on Turing systems.
+- **Windows Tools & Strict Turing Verification (`tools/`):**
+  - Fixed the fatal CMD batch syntax error (`)`) in `tools/Toggle-Turing-GSP.bat` and replaced single-key `0001` lookup with multi-adapter `*NVIDIA*` matching (excluding `*Virtual*`) for `EnableGpuFirmware` (`1` required on Turing).
+  - Removed the `boot_verified -> UNLOCKED` bypass in `tools/gu_system_info.py`: Turing cards in the stock/FP32-accum overlap zone always stay `TURING_UNVERIFIED` until `full_threshold` FP16 throughput is measured (`> 72 TFLOPS` on `RTX 2080 Ti`, `> 78 TFLOPS` on `TITAN RTX`). Increased Turing FP16 warmup iterations in `tools/quick_check.py` to `24`.
+- **Verification & Build:**
+  - Added end-to-end MSVC host test `tests/test_turing_unlock_path.c` covering Issue `#31`'s exact `60`-byte `vDesc v2` descriptor, `v67-tu102` / `booter_load_tu102` / `sec2_bl_tu102` real assets, `TU_FEAT_*` register state, `0` FLRs, `0` accesses to `0x8238xx`, and Ada/Ampere isolation.
+  - *Upgrade note:* If upgrading an existing `v2.1.3`/`v2.1.4` stickless Turing installation on ESP, run `[R]` (`REMOVE`) first before `[I]` (`INSTALL`) because the Turing asset manifest changed to 6 files.
+
+---
+
 ## [v2.1.4] - 2026-12-02
 
 ### Fixed

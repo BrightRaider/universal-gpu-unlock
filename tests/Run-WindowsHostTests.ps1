@@ -136,7 +136,7 @@ try {
         Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'EFI\BOOT\hide_s3.cfg') -PathType Leaf) 'hide_s3.cfg missing.'
         Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'EFI\BOOT\lang.cfg') -PathType Leaf) 'lang.cfg missing.'
         Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'README-USB.txt') -PathType Leaf) 'README-USB.txt missing.'
-        Assert ($res.AssetsCopied -eq 15) "Expected 15 assets copied, got $($res.AssetsCopied)."
+        Assert ($res.AssetsCopied -eq 16) "Expected 16 assets copied, got $($res.AssetsCopied)."
     }
 } finally {
     Remove-Item -LiteralPath $deployTemp -Recurse -Force -ErrorAction SilentlyContinue

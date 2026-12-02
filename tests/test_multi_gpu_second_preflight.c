@@ -9,7 +9,7 @@ void free(void *);
 
 /* Stubs for symbols required by unlock_release.c */
 GU_PLATFORM Gu;
-GU_ASSET GuAssets[5];
+GU_ASSET GuAssets[GU_ASSET_COUNT];
 BOOLEAN GuAssetsValid(VOID) { return TRUE; }
 const GU_ARCH_ASSETS *GuGetArchAssets(VOID) { return NULL; }
 BOOLEAN GuColdEntry(VOID) { return TRUE; }

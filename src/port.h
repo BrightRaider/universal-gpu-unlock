@@ -8,6 +8,8 @@
 
 #include "gpu_device_ids.h"
 
+#define GU_ASSET_COUNT 6
+
 #define GU_DEV_MATCH(id) (dev == (id)) ||
 
 static inline BOOLEAN GuIsAdaDeviceId(UINT16 dev) {

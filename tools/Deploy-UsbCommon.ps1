@@ -184,7 +184,7 @@ function Get-GuDeploymentFiles([string]$RepoRoot, [string]$Version) {
     $expected = @{}
     $profiles = Get-Content -LiteralPath (Join-Path $RepoRoot 'src\profile.c') -Raw -ErrorAction Stop
     $entries = [regex]::Matches($profiles, 'L"\\\\([A-Z0-9-]+)\\\\([^"]+)",\s*"[^"]+",\s*"([0-9a-f]{64})",\s*(\d+)')
-    if ($entries.Count -ne 15) { throw 'Could not read all firmware asset entries from src\profile.c.' }
+    if ($entries.Count -ne 16) { throw 'Could not read all firmware asset entries from src\profile.c.' }
     foreach ($entry in $entries) {
         $folder = $entry.Groups[1].Value
         $name = $entry.Groups[2].Value

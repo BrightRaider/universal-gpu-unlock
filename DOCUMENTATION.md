@@ -1,11 +1,22 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.1.4<br>
+> **Version:** v2.1.5<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
+
+### v2.1.5 operations & fixes
+
+- **Genuine Turing (`TU102`/`TU104`/`TU106`/`CMP 40HX`/`CMP 50HX`) Unlock Path & 6-Asset Loader (`assets/TU102-ASSETS/`, `src/profile.c`, `src/vendor/vbios_610.c`, `prep_610.c`, `unlock_610.c`, `port.c`, `unlock_release.c`, `s3_resume.c`, `multi_gpu.c`, refs #31):**
+  - Replaced `v67-tu102-610.43.03.bin` (`64,000` B) with the genuine mutex-free TU102 V67 payload targeting `0x00409650`..`0x0040966c`, replaced `booter_load_tu102.bin` (`59,224` B) with the genuine `16`-byte-signature `610.43.03` bundle (`NUM_SIGS=1`, `ucode_id=13`, `fuse_ver=0`), and added `sec2_bl_tu102.bin` (`768` B) as nullable asset slot `[5]` while keeping Ada and Ampere at 5 assets.
+  - Fixed `vDesc Version 2` FWSEC descriptor offsets (`desc_version=2`, NS/SEC IMEM split without V3 `pkc_off` overwrite), runs FWSEC-FRTS via PIO DMEM/IMEM on GSP using `sec2_bl_tu102.bin` (`BOOTVEC=0xfd00`), runs SEC2 Booter via PIO IMEM/DMEM (`BOOTVEC=0`), verifies `TU_FEAT_PLM` (`0x00409650 == 0xffffffff`), latches single-use `TU_FEAT_SS0`/`TU_FEAT_SS1` (`0x00409664`/`0x0040966c`), verifies `TU_FEAT_READOUT` (`0x00409668 == 0`), and **skips post-unlock PCIe FLR** (`WPR2_HI == 0` verified; `GuExpectedFlrStateOk` allows `flrs <= 1` on Turing while keeping `flrs == 1` strict on Ada/Ampere).
+  - Updated `GuEnableMaster()` (`src/port.c`) under `-DGU_ENTRY_LATCHED` to read `GuFeatSs0Offset()`/`GuFeatSs1Offset()`, updated `GuIsUnlocked()` and `GuVerifyHardwareRegisters()` for `0x004096xx` without altering Ada/Ampere 3-read MMIO behavior, and cleanly rejects `[P]` ACPI FACS S3 registration on Turing (`EFI_UNSUPPORTED`, skips the `82 MB` reserved arena allocation).
+- **`Toggle-Turing-GSP.bat` & Strict Benchmark Classification (`tools/Toggle-Turing-GSP.bat`, `tools/gu_system_info.py`, `tools/quick_check.py`, `tests/test_clock_cap.py`, `tests/test_turing_unlock_path.c`, refs #31):**
+  - Fixed the fatal unescaped `)` inside `tools/Toggle-Turing-GSP.bat` and replaced hardcoded `\0001` registry handling with dynamic `*NVIDIA*` display-adapter enumeration (excluding `*Virtual*`) for `EnableGpuFirmware=1`.
+  - Removed the `boot_verified -> UNLOCKED` bypass in `tools/gu_system_info.py` so Turing scores inside the stock/FP32-accum zone remain `TURING_UNVERIFIED` until `full_threshold` FP16 throughput (`> 72 TFLOPS` on RTX 2080 Ti, `> 78 TFLOPS` on TITAN RTX) is measured (`fp16_warmup = 24` on Turing in `tools/quick_check.py`).
+  - Added end-to-end MSVC host test `tests/test_turing_unlock_path.c` covering Issue `#31`'s exact `60`-byte `vDesc v2` descriptor, real `TU102-ASSETS` hashes, `0x004096xx` unlock flow, `0` FLRs, `0` reads/writes to `0x8238xx`, and Ada isolation.
 
 ### v2.1.4 operations & fixes
 
@@ -296,31 +307,38 @@ All helper utilities (`Setup-AdaUnlock.ps1`, `Update-USB.bat`, `Create-Unlock-Pa
 
 ---
 
-## 10. Turing Architecture & Rate-Limiter Reality (Issue #15 & #20 Analysis)
+## 10. Turing Architecture, `0x004096xx` FEAT Registers & GSP Reality (Issue #15, #20 & #31)
 
-### 10.1 Analysis of `TU102-ASSETS`
-Inside `TU102-ASSETS/`, `v67-tu102-610.43.03.bin` is byte-identical (same SHA-256) to `GA102-ASSETS/v67-ga102-610.43.03.bin`.
+### 10.1 Analysis & Layout of `TU102-ASSETS` (`610.43.03`)
+Unlike Ada (`AD102`, 5 files) and Ampere (`GA102`, 5 files), Turing requires **6 asset files** under `TU102-ASSETS/`:
+1. `booter_load_tu102.bin` (`59,224` B) — genuine `610.43.03` TU102 BooterLoadUcode container using a single `16`-byte AES `SIG_PROD` signature (`NUM_SIGS=1`, `ucode_id=13`, `fuse_ver=0`, `patch_loc=34560`), loaded into SEC2 via PIO IMEM/DMEM.
+2. `v67-tu102-610.43.03.bin` (`64,000` B) — genuine mutex-free Turing V67 HS payload targeting `0x00409650` (`TU_FEAT_PLM`), `0x00409664` (`TU_FEAT_SS0`), `0x00409668` (`TU_FEAT_READOUT`), and `0x0040966c` (`TU_FEAT_SS1`). *(Earlier releases prior to `v2.1.5` shipped a misnamed Ampere copy here and a broken `59,976` B booter signature.)*
+3. `gsp_tu10x.bin` (`29,352,832` B) — pinned Turing GSP firmware image (`.fwimage` + `.fwsignature_tu10x`).
+4. `gsp_boot_tu102.bin` (`4,096` B) & `gsp_boot_desc_tu102.bin` (`76` B, v4 descriptor) — GSP RM bootloader image and descriptor.
+5. `sec2_bl_tu102.bin` (`768` B) — pinned `610.43.03` Falcon PIO bootloader used on GSP (`BOOTVEC=0xfd00`) to bootstrap `FWSEC-FRTS` from VBIOS `vDesc Version 2`.
 
-### 10.2 Hardware Findings
-1. **No `SS0`/`SS1` MSR Registers on Turing:**
-   Speed-select override registers at `0x0082381c` (`SS0`) and `0x00823820` (`SS1`) do not physically exist on Turing (`BAR0` reads return `0xbadf5040`). NVIDIA introduced those PLM-guarded speed-select registers starting with Ampere (`GA102`) and Ada Lovelace (`AD102`).
-2. **Explanation for Issue #15:**
-   On TU102 (RTX 2080 Ti / TITAN RTX), the SEC2 Falcon handshake runs cleanly and exits with success, yet GEMM stays at stock ~54 TFLOPS without GSP mode because those specific Ampere MSRs are absent.
-3. **Actual Turing Compute Boost (GSP Firmware Mode):**
-   On Turing, unlocking full Tensor throughput (>85 to 105 TFLOPS) relies primarily on enabling NVIDIA's GSP firmware mode in the Windows driver:
+### 10.2 Hardware Execution Path (`0x004096xx` FEAT Registers vs. Ampere/Ada `0x008238xx`)
+1. **Separate Register Bank on Turing:**
+   NVIDIA placed Turing's FEAT protection and speed-selector registers at **`0x00409650`** (`TU_FEAT_PLM`), **`0x00409664`** (`TU_FEAT_SS0`), **`0x00409668`** (`TU_FEAT_READOUT`), and **`0x0040966c`** (`TU_FEAT_SS1`) rather than Ampere/Ada's `0x008238xx` range. Attempting to access `0x0082381c`/`0x00823820` on Turing returns `0xbadf5040`.
+2. **PIO Execution & `vDesc Version 2`:**
+   `vbios_610.c` parses Turing's `60`-byte `vDesc v2` layout with separate NS and secure IMEM regions (`imem_ns_size`, `imem_sec_pa`, `imem_sec_size`) without applying Ampere/Ada V3 PKC copying. GSP executes `FWSEC-FRTS` via PIO DMEM/IMEM using `sec2_bl_tu102.bin` (`BOOTVEC=0xfd00`) to initialize `WPR2`, then SEC2 executes `v67-tu102` via PIO IMEM/DMEM (`BOOTVEC=0`) after `DMACTL` scrub polling (`0x0084010c` bits `1:2 == 0`).
+3. **No Post-Unlock PCIe FLR & GSP Requirement:**
+   Once SEC2 halts cleanly (`TU_FEAT_PLM == 0xffffffff`, `mailbox0 == 0`), `unlock_610.c` writes `TU_FEAT_SS0 = 0x88888888` and `TU_FEAT_SS1 = 0x8`, verifies `TU_FEAT_READOUT == 0` and `WPR2_HI == 0`, and **skips post-unlock PCIe FLR** (since FLR resets `TU_FEAT_*` on Turing). Windows must also have NVIDIA's GSP firmware mode enabled in the driver (`EnableGpuFirmware = 1`, automated across all NVIDIA display adapters by `tools/Toggle-Turing-GSP.bat`, fixed in `v2.1.5`):
    ```cmd
    reg add "HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000" /v EnableGpuFirmware /t REG_DWORD /d 1 /f
    ```
-   This binds `nvlddmkm.sys` to the onboard RISC-V GSP co-processor instead of the slower CPU RM path.
+4. **Known Caveats (`10de:1e04` Code 43 & No S3 `[P]`):**
+   - ACPI S3 persistence (`[P]`) is intentionally disabled on Turing (`GuS3PrepareAndRegister` returns `EFI_UNSUPPORTED`, and the `82 MB` S3 arena is skipped) — use `[U]` or `[I]` on Turing systems and cold-reboot cleanly after full power-off.
+   - `10de:1e04` (RTX 2080 Ti 11 GB Rev. A) boards can hit Windows Code 43 if `WPR2` is left active (`wpr2_hi != 0`) or GSP RM handoff fails; pre-boot verification strictly checks `WPR2_HI == 0` after SEC2 completes.
 
-### 10.4 Turing Threshold Calibration & BF16 Clarification (Issue #20)
+### 10.4 Turing Threshold Calibration & BF16 Clarification (Issue #20 & #31)
 1. **cuBLAS FP32 Accumulation on Turing (`sm_75`):**
    In PyTorch (`torch.matmul`), FP16 matrices default to FP32 accumulation (`CUBLAS_COMPUTE_32F`) to preserve precision, which runs at half the issue rate of FP16-accumulate on 2nd-gen Tensor Cores.
    For an RTX 2060 (30 SMs) at 1680 MHz boost, the theoretical physical peak under FP32 accumulation is:
    $$30 \text{ SMs} \times 512 \text{ Ops/clock} \times 1.68 \text{ GHz} = 25.8 \text{ TFLOPS}$$
-   The **25.82 TFLOPS** measured by `@resYuto` in Issue #20 (with `v1.8.31`, a `4.21x` multiplier over the 6.13 TFLOPS FP32 CUDA baseline) matches **100% of theoretical hardware capacity**.
+   The **25.82 TFLOPS** measured by `@resYuto` in Issue #20 (a `4.21x` multiplier over the 6.13 TFLOPS FP32 CUDA baseline) matches **100% of theoretical hardware capacity**.
 2. **Threshold Calibration (`gu_system_info.py`):**
-   Earlier checks expected 35 TFLOPS on RTX 2060 (derived from FP16-accumulate math) and produced false stock warnings. Recalibrating every Turing entry solely down to `~0.7x` of FP32-accum peak later caused stock `RTX 2080 Ti` cards (`~43–55 TFLOPS` at factory default) to pass the `40 TFLOPS` check without booting Universal GPU Unlock (Issue `#31`). As of `v2.1.4`, Turing profiles distinguish `threshold` (FP32-accum baseline, verified only alongside a current-boot `RUN*.TXT` unlock log) from `full_threshold` (`> 72 TFLOPS` on `RTX 2080 Ti`, `> 78 TFLOPS` on `TITAN RTX`), reporting `TURING_UNVERIFIED` (`[UNVERIFIED]`) whenever a Turing GPU sits in the stock/FP32-accum overlap zone with no current-boot unlock log.
+   Earlier checks expected 35 TFLOPS on RTX 2060 (derived from FP16-accumulate math) and produced false stock warnings. Recalibrating every Turing entry solely down to `~0.7x` of FP32-accum peak later caused stock `RTX 2080 Ti` cards (`~43–55 TFLOPS` at factory default) to pass the `40 TFLOPS` check without unlocking (Issue `#31`). Since `v2.1.5`, the temporary `boot_verified -> UNLOCKED` bypass is completely removed: any Turing score inside the stock/FP32-accum overlap zone strictly reports `TURING_UNVERIFIED` (`[UNVERIFIED]`), while `[OK] FULLY UNLOCKED` requires passing `full_threshold` (`> 72 TFLOPS` on `RTX 2080 Ti`, `> 78 TFLOPS` on `TITAN RTX`). `tools/quick_check.py` also runs `24` FP16 warmup passes on Turing (`sm_75`).
 3. **No Hardware BF16 on Turing:**
    Hardware BF16 Tensor Cores arrived with Ampere (`sm_80` / `sm_86`). On Turing (`sm_75`), BF16 falls back to slow CUDA emulation (~3.5 TFLOPS); the verification tools explicitly note this.
 4. **Driver GSP Version Independence:**
@@ -342,7 +360,7 @@ Inside `TU102-ASSETS/`, `v67-tu102-610.43.03.bin` is byte-identical (same SHA-25
 When `AdaUnlockDxe.efi` is permanently installed via `[I]` (`Driver####`), UEFI runs it early in POST before the USB boot menu. By the time `BOOTX64.EFI` launches, the GPU is already unlocked (`SS0=0x88888888, SS1=0x8`). Earlier versions aborted with `PREFLIGHT REFUSED` when `[P]` or `[U]` was selected afterward because `Registers()` expected cold-state values, causing some motherboards (notably MSI Click BIOS) to freeze on the splash screen when an error status returned to UEFI.
 
 ### 11.2 The v1.8.31 Fix
-1. **Live Silicon Detection (`GuIsUnlocked`):** `BOOTX64.EFI` inspects `BAR0 + 0x82381c` and `0x823820`. If already unlocked in POST, the menu displays `[OK] GPU Silicon Status: ALREADY UNLOCKED (by DXE Driver in POST)`.
+1. **Live Silicon Detection (`GuIsUnlocked`):** `BOOTX64.EFI` inspects `BAR0 + 0x0082381c`/`0x00823820` on Ada/Ampere or `BAR0 + 0x00409650`/`0x00409664`/`0x00409668`/`0x0040966c` on Turing. If already unlocked in POST, the menu displays `[OK] GPU Silicon Status: ALREADY UNLOCKED (by DXE Driver in POST)`.
 2. **Seamless Forwarding:** Selecting `[P]` or `[U]` skips the redundant hardware unlock, registers S3 persistence if `[P]` was chosen, and chains cleanly into Windows.
 3. **Freeze Protection in `RunFailure`:** If preflight fails before any hardware mutation, the bootloader avoids handing an unhandled error status back to BIOS and safely boots stock Windows after a 5-second pause.
 4. **S3 Protocol Fallback:** `GuS3PrepareAndRegister` checks both `EFI_S3_SAVE_STATE_PROTOCOL_GUID` (PI 1.2+) and `EFI_BOOT_SCRIPT_SAVE_PROTOCOL_GUID` (Framework) and logs clear diagnostics if ACPI S3 is disabled in BIOS.

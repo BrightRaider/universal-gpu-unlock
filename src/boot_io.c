@@ -654,6 +654,9 @@ EFI_STATUS GuBootLoadAssets(VOID) {
       GuAssets[i].firmware.size = 0;
       GuAssets[i].name = NULL;
     }
+    if (!arch->entries[i].path || !arch->entries[i].name || !arch->entries[i].bytes) {
+      continue;
+    }
     VOID *p = NULL;
     EFI_STATUS s =
         ReadFile(Root, arch->entries[i].path, arch->entries[i].bytes, &p);

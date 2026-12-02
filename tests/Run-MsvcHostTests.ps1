@@ -33,6 +33,7 @@ $tests = [ordered]@{
     'test_bar0_guard' = @('profile.c', 'port.c', 'compat.c', 'checks.c', 'sha256.c', 'vendor\vbios_610.c')
     'test_s3_non_identity' = @('port.c', 'compat.c', 'vendor\prep_610.c', 'vendor\layout_610.c', 'vendor\vbios_610.c', 'vendor\gfw_eval.c')
     'test_turing_dmactl_scrub' = @('port.c', 'compat.c', 'vendor\prep_610.c', 'vendor\layout_610.c', 'vendor\vbios_610.c', 'vendor\gfw_eval.c')
+    'test_turing_unlock_path'  = @('profile.c', 'port.c', 'compat.c', 'checks.c', 'sha256.c', 'vendor\prep_610.c', 'vendor\layout_610.c', 'vendor\vbios_610.c', 'vendor\gfw_eval.c')
 }
 $lines = @('@echo off', "call `"$VcVars`" >nul", 'if errorlevel 1 exit /b 1', "set `"GU_REPO_ROOT=$repo`"", "cd /d `"$OutDir`"")
 foreach ($test in $tests.Keys) {

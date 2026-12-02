@@ -23,6 +23,8 @@
 #include "../diag_decode.h"
 #include "../profile.h"
 
+#define GSP_BASE 0x00110000u
+#define GSP_FBIF 0x00110600u
 #define SEC2_BASE 0x00840000u
 #define SEC2_FBIF 0x00840600u
 #define SEC2_FALCON2 0x00841000u
@@ -48,6 +50,8 @@
 #define V67_FILE_TU102 "gpu-unlock/610.43.03/v67-tu102-610.43.03.bin"
 #define BOOT_FILE_TU102 "gpu-unlock/610.43.03/gsp_boot_tu102.bin"
 #define BOOT_DESC_FILE_TU102 "gpu-unlock/610.43.03/gsp_boot_desc_tu102.bin"
+#define SEC2_BL_FILE_TU102 "gpu-unlock/610.43.03/sec2_bl_tu102.bin"
+#define TU_SEC2_BL_SIZE 768u
 /* The GSP boot image is bounded only by the boot descriptor, which has to
  * describe its own size; this just keeps a bad asset from being huge. */
 #define BOOT_FILE_MAX (1u << 20)
@@ -58,6 +62,7 @@ struct gpu_unlock_assets {
 	const char *boot;
 	const char *desc;
 	const char *payload;
+	const char *bl;
 	const char *signature_section;
 	enum gpu_unlock_booter_arch arch;
 	u32 boot_image_size;
@@ -69,21 +74,21 @@ static const struct gpu_unlock_assets *unlock_assets(const struct pci_dev *pdev)
 	static const struct gpu_unlock_assets ga102 = {
 		.booter = BOOTER_FILE_GA102, .gsp = GSP_FILE,
 		.boot = BOOT_FILE_GA102, .desc = BOOT_DESC_FILE_GA102,
-		.payload = V67_FILE_GA102,
+		.payload = V67_FILE_GA102, .bl = NULL,
 		.signature_section = ".fwsignature_ga10x",
 		.arch = GU_BOOTER_GA10X, .boot_image_size = 24576,
 	};
 	static const struct gpu_unlock_assets ad102 = {
 		.booter = BOOTER_FILE_AD102, .gsp = GSP_FILE,
 		.boot = BOOT_FILE_AD102, .desc = BOOT_DESC_FILE_AD102,
-		.payload = V67_FILE_AD102,
+		.payload = V67_FILE_AD102, .bl = NULL,
 		.signature_section = ".fwsignature_ad10x",
 		.arch = GU_BOOTER_AD10X, .boot_image_size = 36864,
 	};
 	static const struct gpu_unlock_assets tu102 = {
 		.booter = BOOTER_FILE_TU102, .gsp = GSP_FILE_TU10X,
 		.boot = BOOT_FILE_TU102, .desc = BOOT_DESC_FILE_TU102,
-		.payload = V67_FILE_TU102,
+		.payload = V67_FILE_TU102, .bl = SEC2_BL_FILE_TU102,
 		.signature_section = ".fwsignature_tu10x",
 		.arch = GU_BOOTER_TU10X, .boot_image_size = 4096,
 	};
@@ -129,6 +134,7 @@ struct unlock_transaction_work {
 	const struct firmware *v67_fw;
 	const struct firmware *gsp_fw;	/* borrowed from gpu_unlock_610_shared */
 	const struct firmware *boot_fw;
+	const struct firmware *bl_fw;
 	struct gpu_unlock_span image_span, sig_span;
 	struct gpu_unlock_layout_in layout_in;
 	struct gpu_unlock_layout_out layout;
@@ -168,10 +174,17 @@ struct unlock_transaction_work {
 	u32 permission_before[4], permission_after[4];
 	bool permission_saved, permission_sampled, payload_verified;
 	bool sec2_started, sec2_halt_verified;
+	bool gsp_started, gsp_quiesced, sec2_quiesced;
 	u32 bars[6];
 	void *fwsec_cpu;
 	dma_addr_t fwsec_dma;
 	u32 fwsec_size;
+	void *fwsec_code_cpu;
+	dma_addr_t fwsec_code_dma;
+	u32 fwsec_code_size;
+	void *fwsec_data_cpu;
+	dma_addr_t fwsec_data_dma;
+	u32 fwsec_data_size;
 	u32 last_offset, last_value;
 	bool last_valid;
 	u32 last_pci_offset, last_pci_value;
@@ -453,12 +466,14 @@ static int ad102_readout(struct unlock_transaction_work *work, const char *phase
 
 static int check_entry_selectors(struct unlock_transaction_work *work)
 {
-    u32 a,b;
-    if (gpu_is_turing_device(work->pdev->device))
-        return 0;
+    u32 a, b;
+    bool is_turing = gpu_is_turing_device(work->pdev->device);
+    u32 ss0_off = is_turing ? GU_TU_FEAT_SS0_OFFSET : GU_FEAT_SS0_OFFSET;
+    u32 ss1_off = is_turing ? GU_TU_FEAT_SS1_OFFSET : GU_FEAT_SS1_OFFSET;
+
     if (!work->selectors_saved || !Gu.profile_verified ||
-        read_bar(work,GU_FEAT_SS0_OFFSET,&a) || read_bar(work,GU_FEAT_SS1_OFFSET,&b) ||
-        !GuEntrySelectorsMatch(a,b) || a!=work->ss0_entry || b!=work->ss1_entry)
+        read_bar(work, ss0_off, &a) || read_bar(work, ss1_off, &b) ||
+        !GuEntrySelectorsMatch(a, b) || a != work->ss0_entry || b != work->ss1_entry)
         return GU_RESULT(-EIO);
     return 0;
 }
@@ -811,9 +826,9 @@ static int patch_booter(struct unlock_transaction_work *work)
 			fuse_raw = 1;
 		fuse_ver = gpu_unlock_fuse_version(fuse_raw);
 	} else {
-		/* Turing TU102 booter signature slot 0 is the production signature (fuse_ver=1, index=0) */
-		fuse_raw = 1;
-		fuse_ver = 1;
+		/* Turing TU102 BooterLoadUcode carries 1 production AES signature (slot 0). */
+		fuse_raw = 0;
+		fuse_ver = 0;
 	}
 	dev_info(&work->pdev->dev, "Booter signature: fuse_raw=%#x version=%u signatures=%u size=%u\n",
 		fuse_raw, fuse_ver, work->booter_hdr.num_sigs, work->booter_hdr.sig_bytes);
@@ -854,6 +869,18 @@ static void free_coherent(struct unlock_transaction_work *work)
 				  work->fwsec_cpu, work->fwsec_dma);
 		if (Gu.retained) return;
 		work->fwsec_cpu = NULL;
+	}
+	if (work->fwsec_code_cpu) {
+		dma_free_coherent(&work->pdev->dev, work->fwsec_code_size,
+				  work->fwsec_code_cpu, work->fwsec_code_dma);
+		if (Gu.retained) return;
+		work->fwsec_code_cpu = NULL;
+	}
+	if (work->fwsec_data_cpu) {
+		dma_free_coherent(&work->pdev->dev, work->fwsec_data_size,
+				  work->fwsec_data_cpu, work->fwsec_data_dma);
+		if (Gu.retained) return;
+		work->fwsec_data_cpu = NULL;
 	}
 	if (work->booter_cpu)
 		dma_free_coherent(&work->pdev->dev, work->booter_image_size,
@@ -928,6 +955,10 @@ static int unlock_transaction_unwind(struct unlock_transaction_work *work)
 	if (work->boot_fw) {
 		release_firmware(work->boot_fw);
 		work->boot_fw = NULL;
+	}
+	if (work->bl_fw) {
+		release_firmware(work->bl_fw);
+		work->bl_fw = NULL;
 	}
 	/* Match the driver core's entry condition, not just BAR/mask cleanup.
 	 * Never release unrelated resources to make this check pass.
@@ -1006,12 +1037,17 @@ static int unlock_transaction_assets(struct unlock_transaction_work *work)
 	if (ret)
 		return GU_RESULT(ret);
 	ret = gpu_unlock_boot_desc_parse(desc->data, desc->size,
-					work->boot_fw->size, &work->boot_desc);
+					(u32)work->boot_fw->size, &work->boot_desc);
 	dev_info(&work->pdev->dev, "asset geometry: image=%llu signature=%llu boot=%u code=%#x data=%#x manifest=%#x parse=%d\n",
 		(unsigned long long)work->image_span.size, (unsigned long long)work->sig_span.size,
 		work->boot_desc.image_size, work->boot_desc.code_offset, work->boot_desc.data_offset,
 		work->boot_desc.manifest_offset, ret);
 	release_firmware(desc);
+	if (!ret && unlock_assets(work->pdev)->bl) {
+		ret = request_asset(work, &work->bl_fw, unlock_assets(work->pdev)->bl);
+		if (!ret && work->bl_fw->size != TU_SEC2_BL_SIZE)
+			ret = -EBADMSG;
+	}
 	return GU_RESULT(ret ? ret : load_booter(work));
 }
 
@@ -1027,6 +1063,8 @@ static int unlock_transaction_layout(struct unlock_transaction_work *work)
 			u32 scale = lmr & 0x0f;
 			u32 mag = (lmr >> 4) & 0x3f;
 			mb = mag << scale;
+			if (lmr & (1u << 30))
+				mb = (mb / 16u) * 15u;
 		}
 		if (!mb || inaccessible(mb)) {
 			if (gpu_is_turing_device(work->pdev->device))
@@ -1399,6 +1437,169 @@ static void log_coldboot_gsp_pmc_diag(struct unlock_transaction_work *work,
 		 stage, vals[0], vals[1], vals[2], vals[3], vals[4], vals[5]);
 }
 
+static u32 gu_read_le32(const void *src, size_t offset)
+{
+	const u8 *p = (const u8 *)src + offset;
+
+	return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
+struct turing_bl_dmem_desc {
+	u32 reserved[4];
+	u32 signature[4];
+	u32 ctx_dma;
+	u32 code_dma_lo;
+	u32 code_dma_hi;
+	u32 ns_code_off;
+	u32 ns_code_size;
+	u32 sec_code_off;
+	u32 sec_code_size;
+	u32 code_entry_point;
+	u32 data_dma_lo;
+	u32 data_dma_hi;
+	u32 data_size;
+	u32 argc;
+	u32 argv;
+};
+
+static void falcon_pio_imem(struct unlock_transaction_work *work, u32 base,
+			    u32 dst, const void *src, u32 size,
+			    bool secure, u32 tag)
+{
+	u32 i, n = size >> 2;
+	u32 c = ((dst >> 2) & 0x3fu) | (((dst >> 8) & 0xffu) << 8) | (1u << 24);
+
+	if (secure)
+		c |= 1u << 28;
+	write_bar(work, base + 0x180u, c);
+	tag >>= 8;
+	for (i = 0; i < n; i++) {
+		if (!(i & 63u))
+			write_bar(work, base + 0x188u, tag++);
+		write_bar(work, base + 0x184u, gu_read_le32(src, (size_t)i * 4u));
+	}
+}
+
+static void falcon_pio_dmem(struct unlock_transaction_work *work, u32 base,
+			    u32 dst, const void *src, u32 size)
+{
+	u32 i, n = size >> 2;
+	u32 c = ((dst >> 2) & 0x3fu) | (((dst >> 8) & 0xffu) << 8) | (1u << 24);
+
+	write_bar(work, base + 0x1c0u, c);
+	for (i = 0; i < n; i++)
+		write_bar(work, base + 0x1c4u, gu_read_le32(src, (size_t)i * 4u));
+}
+
+static int turing_fwsec_frts(struct unlock_transaction_work *work, u8 *rom,
+			   const struct gpu_unlock_fwsec *fw, u64 frts)
+{
+	struct turing_bl_dmem_desc bldesc = { 0 };
+	u32 trans, hwcfg, imem_blks, dst_blk, cpuctl, scratch, wpr_lo, wpr_hi;
+	u32 code_alloc, data_alloc;
+	int ret;
+
+	if (!fw || fw->desc_version != 2 || !work->bl_fw ||
+	    work->bl_fw->size < 0x200u ||
+	    fw->imem_pa > ~(u32)0 - fw->imem_size ||
+	    fw->imem_pa + fw->imem_size > ~(u32)0 - 255u ||
+	    fw->dmem_pa > ~(u32)0 - fw->dmem_size ||
+	    fw->dmem_pa + fw->dmem_size > ~(u32)0 - 255u)
+		return GU_RESULT(-EINVAL);
+
+	ret = gpu_unlock_fwsec_patch_frts(rom + fw->image_off, fw, frts);
+	if (ret)
+		return GU_RESULT(ret);
+
+	code_alloc = (fw->imem_pa + fw->imem_size + 255u) & ~255u;
+	data_alloc = (fw->dmem_pa + fw->dmem_size + 255u) & ~255u;
+	work->fwsec_code_cpu = diag_dma_alloc(work, "fwsec-code", code_alloc,
+					      &work->fwsec_code_dma, GFP_KERNEL);
+	if (!work->fwsec_code_cpu)
+		return GU_RESULT(-ENOMEM);
+	work->fwsec_code_size = code_alloc;
+	work->fwsec_data_cpu = diag_dma_alloc(work, "fwsec-data", data_alloc,
+					      &work->fwsec_data_dma, GFP_KERNEL);
+	if (!work->fwsec_data_cpu)
+		return GU_RESULT(-ENOMEM);
+	work->fwsec_data_size = data_alloc;
+
+	memset(work->fwsec_code_cpu, 0, code_alloc);
+	memcpy((u8 *)work->fwsec_code_cpu + fw->imem_pa, rom + fw->image_off, fw->imem_size);
+	memset(work->fwsec_data_cpu, 0, data_alloc);
+	memcpy((u8 *)work->fwsec_data_cpu + fw->dmem_pa, rom + fw->image_off + fw->data_off, fw->dmem_size);
+	dma_wmb();
+
+	bldesc.ctx_dma = 4;
+	bldesc.code_dma_lo = lower_32_bits(work->fwsec_code_dma);
+	bldesc.code_dma_hi = upper_32_bits(work->fwsec_code_dma);
+	bldesc.ns_code_off = fw->imem_pa;
+	bldesc.ns_code_size = fw->imem_ns_size;
+	bldesc.sec_code_off = fw->imem_sec_pa;
+	bldesc.sec_code_size = fw->imem_sec_size;
+	bldesc.code_entry_point = 0;
+	bldesc.data_dma_lo = lower_32_bits(work->fwsec_data_dma);
+	bldesc.data_dma_hi = upper_32_bits(work->fwsec_data_dma);
+	bldesc.data_size = fw->dmem_size;
+
+	ret = falcon_reset(work, &gu_gsp);
+	if (ret)
+		return GU_RESULT(ret);
+
+	work->firmware_started = true;
+	work->gsp_started = true;
+
+	if (read_bar(work, GSP_FBIF + 0x24u, &trans) || inaccessible(trans))
+		return GU_RESULT(-EIO);
+	write_bar(work, GSP_FBIF + 0x24u, trans | (1u << 7));
+	write_bar(work, GSP_BASE + 0x10cu, 0);
+	if (read_bar(work, GSP_FBIF + 4u * 4u, &trans) || inaccessible(trans))
+		return GU_RESULT(-EIO);
+	write_bar(work, GSP_FBIF + 4u * 4u, (trans & ~7u) | 5u);
+
+	falcon_pio_dmem(work, GSP_BASE, 0, &bldesc, (u32)sizeof(bldesc));
+	if (read_bar(work, GSP_BASE + 0x108u, &hwcfg) || inaccessible(hwcfg))
+		return GU_RESULT(-EIO);
+	imem_blks = hwcfg & 0x1ffu;
+	if (imem_blks < 2u)
+		return GU_RESULT(-EINVAL);
+	dst_blk = imem_blks - 2u;
+	dev_info(&work->pdev->dev,
+		 "Turing FWSEC loader: hwcfg=%#x imem_blks=%u dst_blk=%u frts=%#llx\n",
+		 hwcfg, imem_blks, dst_blk, (unsigned long long)frts);
+	falcon_pio_imem(work, GSP_BASE, dst_blk << 8, work->bl_fw->data, 0x200u, false, 0xfd00u);
+	write_bar(work, GSP_BASE + 0x104u, 0xfd00u);
+	write_bar(work, GSP_BASE + 0x40u, 0);
+	write_bar(work, GSP_BASE + 0x44u, 0);
+	if (read_bar(work, GSP_BASE + 0x100u, &cpuctl) || inaccessible(cpuctl))
+		return GU_RESULT(-EIO);
+	if (cpuctl & (1u << 6))
+		write_bar(work, GSP_BASE + 0x130u, 1u << 1);
+	else
+		write_bar(work, GSP_BASE + 0x100u, 1u << 1);
+
+	ret = poll_falcon_engine_halt(work, &gu_gsp, 5000000u, true);
+	if (read_bar(work, 0x001400u + 0x0eu * 4u, &scratch) ||
+	    read_bar(work, 0x001fa824u, &wpr_lo) || wpr_lo == ~0u ||
+	    read_bar(work, 0x001fa828u, &wpr_hi) || wpr_hi == ~0u)
+		return GU_RESULT(-EIO);
+	dev_info(&work->pdev->dev,
+		 "Turing FWSEC WPR2: halt=%d scratch0e=%#x low=%#x high=%#x expected_page=%#llx end=%#llx\n",
+		 ret, scratch, wpr_lo, wpr_hi, (unsigned long long)(frts >> 12),
+		 (unsigned long long)work->layout.wpr_end);
+	log_coldboot_gsp_pmc_diag(work, "post-fwsec");
+	if (ret)
+		return GU_RESULT(ret);
+	if ((scratch >> 16) || !(wpr_hi >> 4) || (wpr_lo >> 4) != (u32)(frts >> 12))
+		return GU_RESULT(-EIO);
+
+	ret = falcon_reset(work, &gu_gsp);
+	if (ret)
+		return GU_RESULT(ret);
+	work->gsp_quiesced = true;
+	return 0;
+}
+
 static int unlock_transaction_fwsec(struct unlock_transaction_work *work)
 {
 	size_t mapped = 0;
@@ -1435,6 +1636,18 @@ static int unlock_transaction_fwsec(struct unlock_transaction_work *work)
 		ret = -EOPNOTSUPP;
 		goto out;
 	}
+	if (check_entry_selectors(work)) { ret=-EIO; goto out; }
+	pci_set_master(work->pdev);
+	work->master = true;
+	if (diag_pci_word(work, false, PCI_COMMAND, &command) ||
+	    command == 0xffff || !(command & PCI_COMMAND_MASTER)) {
+		ret = -EIO;
+		goto out;
+	}
+	if (gpu_is_turing_device(work->pdev->device)) {
+		ret = turing_fwsec_frts(work, rom, &fw, frts);
+		goto out;
+	}
 	if (Gu.s3_persist_armed && Gu.s3_arena_armed) {
 		Gu.s3_arena_active = TRUE;
 	}
@@ -1451,20 +1664,14 @@ static int unlock_transaction_fwsec(struct unlock_transaction_work *work)
 	ret = gpu_unlock_fwsec_patch_frts(image, &fw, frts);
 	if (ret)
 		goto out;
-	if (!gpu_is_turing_device(work->pdev->device)) {
-		if (!fw.ucode_id ||
-		    read_bar(work, 0x008241c0 + (fw.ucode_id - 1) * 4, &fuse_raw)) {
-			ret = -EIO;
-			goto out;
-		}
-		if (inaccessible(fuse_raw))
-			fuse_raw = 1;
-		version = gpu_unlock_fuse_version(fuse_raw);
-	} else {
-		/* Turing TU102 FWSEC signature versions mask is 0x1 (version 0) */
-		fuse_raw = 0;
-		version = 0;
+	if (!fw.ucode_id ||
+	    read_bar(work, 0x008241c0 + (fw.ucode_id - 1) * 4, &fuse_raw)) {
+		ret = -EIO;
+		goto out;
 	}
+	if (inaccessible(fuse_raw))
+		fuse_raw = 1;
+	version = gpu_unlock_fuse_version(fuse_raw);
 	dev_info(&work->pdev->dev, "FWSEC fuse: raw=%#x version=%u\n", fuse_raw, version);
 	{
 		u32 sig_at = 0;
@@ -1485,14 +1692,6 @@ static int unlock_transaction_fwsec(struct unlock_transaction_work *work)
 		Gu.s3_fwsec_ucode_id = fw.ucode_id;
 		dev_info(&work->pdev->dev, "S3 Persistent FWSEC Arena: dma=%#llx size=%#x (EfiReservedMemoryType)\n",
 			 (unsigned long long)Gu.s3_fwsec_dma, Gu.s3_fwsec_size);
-	}
-	if (check_entry_selectors(work)) { ret=-EIO; goto out; }
-	pci_set_master(work->pdev);
-	work->master = true;
-	if (diag_pci_word(work, false, PCI_COMMAND, &command) ||
-	    command == 0xffff || !(command & PCI_COMMAND_MASTER)) {
-		ret = -EIO;
-		goto out;
 	}
 	/* The rounded tail of the last DMA block must stay inside the image we
 	 * allocated; falcon_dma_valid() only checks the engine's own limits. */
@@ -1529,15 +1728,11 @@ static int unlock_transaction_fwsec(struct unlock_transaction_work *work)
 		(unsigned long long)work->layout.wpr_end);
 	log_coldboot_gsp_pmc_diag(work, "post-fwsec");
 	/* Match NVIDIA's initialized-WPR2 check as well as the expected low
-	 * address. Never publish Booter metadata for disabled/alien WPR2.
-	 * On Turing (TU102), WPR2 is populated during GSP Booter execution,
-	 * not during early FWSEC-FRTS setup. */
-	if (!gpu_is_turing_device(work->pdev->device)) {
-		if (!(wpr_hi >> 4) || (wpr_hi >> 4) < (wpr_lo >> 4) ||
-		    ((u64)(wpr_hi >> 4) << 12) >= work->layout.wpr_end ||
-		    (wpr_lo >> 4) != (u32)(frts >> 12))
-			ret = -EIO;
-	}
+	 * address. Never publish Booter metadata for disabled/alien WPR2. */
+	if (!(wpr_hi >> 4) || (wpr_hi >> 4) < (wpr_lo >> 4) ||
+	    ((u64)(wpr_hi >> 4) << 12) >= work->layout.wpr_end ||
+	    (wpr_lo >> 4) != (u32)(frts >> 12))
+		ret = -EIO;
 out:
 	/* Ownership transfers to work before publication, including failure paths. */
 	kvfree(rom);
@@ -1562,7 +1757,7 @@ static int unlock_transaction_gfw(struct unlock_transaction_work *work)
 			sample.config_ok = true;
 		assessed = gpu_unlock_gfw_assess(&sample);
 		if (!assessed) {
-			u32 ss0, ss1, wpr_hi;
+			u32 ss0, ss1, wpr_hi, boot_state = 0;
 
 			if (!gpu_is_turing_device(work->pdev->device)) {
 				if (read_bar(work, GU_FEAT_PLM_OFFSET, &work->plm_entry) ||
@@ -1571,9 +1766,12 @@ static int unlock_transaction_gfw(struct unlock_transaction_work *work)
 				    read_bar(work, 0x001fa828, &wpr_hi) || inaccessible(wpr_hi))
 					return GU_RESULT(-ENODEV);
 			} else {
-				work->plm_entry = 0xffffff8f;
-				GuGetEntrySelectors(&ss0, &ss1);
-				if (read_bar(work, 0x001fa828, &wpr_hi) || inaccessible(wpr_hi))
+				if (read_bar(work, GU_TU_FEAT_PLM_OFFSET, &work->plm_entry) ||
+				    (work->plm_entry & 0xffff0000u) == 0xbadf0000u ||
+				    read_bar(work, GU_TU_FEAT_SS0_OFFSET, &ss0) || inaccessible(ss0) ||
+				    read_bar(work, GU_TU_FEAT_SS1_OFFSET, &ss1) || inaccessible(ss1) ||
+				    read_bar(work, 0x001fa828, &wpr_hi) || inaccessible(wpr_hi) ||
+				    read_bar(work, 0x001180f8, &boot_state) || inaccessible(boot_state))
 					return GU_RESULT(-ENODEV);
 			}
 			dev_info(&work->pdev->dev, "entry: plm=%#x ss0=%#x ss1=%#x wpr2_hi=%#x gfw_plm=%#x gfw_boot=%#x gfw_cpuctl=%#x\n",
@@ -1592,12 +1790,14 @@ static int unlock_transaction_gfw(struct unlock_transaction_work *work)
 			 * WPR2 means a driver has already used the card this power
 			 * cycle; starting FWSEC and Booter again from here is untested.
 			 */
-			if (wpr_hi >> 4) {
-				dev_err(&work->pdev->dev, "card already initialised since power on (WPR2 enabled); power off first\n");
+			if ((wpr_hi >> 4) || (gpu_is_turing_device(work->pdev->device) && (boot_state & 0xfff00000u))) {
+				dev_err(&work->pdev->dev, "card already initialised since power on (wpr2_hi=%#x boot=%#x); power off first\n",
+					wpr_hi, boot_state);
 				return GU_RESULT(-EBUSY);
 			}
             if (!Gu.profile_verified || !GuEntrySelectorsMatch(ss0,ss1) ||
-                (!gpu_is_turing_device(work->pdev->device) && (inaccessible(ss0) || ss0==GU_SS0_UNLOCK || (ss1 > 7))) ||
+                inaccessible(ss0) || ss0==GU_SS0_UNLOCK || inaccessible(ss1) ||
+                (!gpu_is_turing_device(work->pdev->device) && (ss1 > 7)) ||
                 (!gpu_is_turing_device(work->pdev->device) && work->plm_entry!=0xffffff8f) ||
                 (!gpu_is_turing_device(work->pdev->device) && (sample.plm!=0x8b8f || sample.boot!=0x3ff || sample.cpuctl!=0x10)) ||
                 wpr_hi)
@@ -1624,6 +1824,73 @@ static int unlock_transaction_gfw(struct unlock_transaction_work *work)
 	}
 }
 
+static int turing_sec_hs_fire(struct unlock_transaction_work *work)
+{
+	const struct gpu_unlock_booter_hdr *h = &work->booter_hdr;
+	u32 trans = 0, cpuctl = 0, plm = 0, mb0 = 0, mb1 = 0;
+	int ret, halt_ret;
+
+	if (h->os_code_off || (h->os_code_size & 3u) || (h->app_code_size & 3u) ||
+	    (h->os_data_size & 3u))
+		return GU_RESULT(-EINVAL);
+
+	ret = falcon_reset(work, &gu_sec2);
+	if (ret)
+		return GU_RESULT(ret);
+	ret = poll_us(work, SEC2_BASE + 0x10cu, 0x6u, 0, 1000000u, true);
+	if (ret)
+		return GU_RESULT(ret);
+	if (read_bar(work, SEC2_FBIF + 0x24u, &trans) || inaccessible(trans))
+		return GU_RESULT(-EIO);
+	write_bar(work, SEC2_FBIF + 0x24u, trans | (1u << 7));
+	write_bar(work, SEC2_BASE + 0x10cu, 0);
+	if (read_bar(work, SEC2_FBIF, &trans) || inaccessible(trans))
+		return GU_RESULT(-ENODEV);
+	write_bar(work, SEC2_FBIF, (trans & ~7u) | 5u);
+	if (read_bar(work, SEC2_FBIF, &trans) || inaccessible(trans) || (trans & 7u) != 5u)
+		return GU_RESULT(-EIO);
+	dma_wmb();
+
+	falcon_pio_imem(work, SEC2_BASE, 0, (const u8 *)work->booter_cpu + h->os_code_off,
+			h->os_code_size, false, h->os_code_off);
+	falcon_pio_imem(work, SEC2_BASE, (h->os_code_size + 255u) & ~255u,
+			(const u8 *)work->booter_cpu + h->app_code_off,
+			h->app_code_size, true, h->app_code_off);
+	falcon_pio_dmem(work, SEC2_BASE, 0, (const u8 *)work->booter_cpu + h->os_data_off,
+			h->os_data_size);
+
+	write_bar(work, SEC2_BASE + 0x104u, 0);
+	write_bar(work, SEC2_BASE + 0x40u, lower_32_bits(work->meta_dma));
+	write_bar(work, SEC2_BASE + 0x44u, upper_32_bits(work->meta_dma));
+	if (read_bar(work, SEC2_BASE + 0x100u, &cpuctl) || inaccessible(cpuctl))
+		return GU_RESULT(-EIO);
+	dev_info(&work->pdev->dev, "Turing SEC2 start (PIO): cpuctl=%#x meta=%#llx\n",
+		 cpuctl, (unsigned long long)work->meta_dma);
+	work->sec2_started = true;
+	work->sec2_halt_verified = false;
+	if (cpuctl & (1u << 6))
+		write_bar(work, SEC2_BASE + 0x130u, 1u << 1);
+	else
+		write_bar(work, SEC2_BASE + 0x100u, 1u << 1);
+
+	halt_ret = poll_falcon_engine_halt(work, &gu_sec2, GU_BOOT_TIMEOUT_US, true);
+	read_bar(work, GU_TU_FEAT_PLM_OFFSET, &plm);
+	read_bar(work, SEC2_BASE + 0x40u, &mb0);
+	read_bar(work, SEC2_BASE + 0x44u, &mb1);
+	read_bar(work, SEC2_BASE + 0x100u, &cpuctl);
+	work->sec2_halt_verified = !halt_ret && is_falcon_engine_halted(work, &gu_sec2);
+	dev_info(&work->pdev->dev,
+		 "Turing SEC2 done: halt=%d halted=%u plm=%#x mb=%#x:%#x\n",
+		 halt_ret, work->sec2_halt_verified, plm, mb1, mb0);
+	if (halt_ret || !work->sec2_halt_verified || plm != ~0u || mb0 != 0) {
+		log_falcon_state(work, "sec2", &gu_sec2);
+		return GU_RESULT(halt_ret ? halt_ret : -EIO);
+	}
+	work->sec2_quiesced = true;
+	work->payload_verified = true;
+	return 0;
+}
+
 static int unlock_transaction_boot(struct unlock_transaction_work *work)
 {
 	const struct gpu_unlock_booter_hdr *h = &work->booter_hdr;
@@ -1637,6 +1904,8 @@ static int unlock_transaction_boot(struct unlock_transaction_work *work)
 	if (is_ad102(work) && !work->permission_saved)
 		return GU_RESULT(-EINVAL);
 	log_coldboot_gsp_pmc_diag(work, "pre-booter");
+	if (gpu_is_turing_device(work->pdev->device))
+		return turing_sec_hs_fire(work);
 	ret = falcon_hs(work, &gu_sec2, h->app_code_off, h->app_code_size,
 			h->app_code_off, 0, h->os_data_off, h->os_data_size, 0,
 			h->patch_loc - h->os_data_off, h->engine_id, h->ucode_id,
@@ -1792,14 +2061,26 @@ static int write_selector(struct unlock_transaction_work *work, const char *name
 	return GU_RESULT(value == unlock ? 0 : -EIO);
 }
 
-/* AD104: one SS0 and one SS1 write, after all Ada payload checks. */
+/* AD104 / TU10x: one SS0 and one SS1 write, after all payload checks. */
 static int unlock_transaction_selector(struct unlock_transaction_work *work)
 {
     int ret;
     if (!work->payload_verified || check_entry_selectors(work)) return GU_RESULT(-EPROTO);
     if (gpu_is_turing_device(work->pdev->device)) {
-        /* On Turing, rate-limiter override is fully mediated via SEC2 V67 payload and GSP boot;
-         * speed select registers 0x82381c/0x823820 are unmapped. */
+        u32 plm = 0, readout = 0;
+
+        if (read_bar(work, GU_TU_FEAT_PLM_OFFSET, &plm) || plm != ~0u)
+            return GU_RESULT(-EIO);
+        ret = write_selector(work, "TU_SS0", GU_TU_FEAT_SS0_OFFSET, GU_SS0_UNLOCK);
+        if (ret || !GuSelectorPhase(GU_SELECTOR_PHASE_SS0_WRITTEN) ||
+            !GuSelectorPhase(GU_SELECTOR_PHASE_SS1_WRITE)) return GU_RESULT(-EIO);
+        ret = write_selector(work, "TU_SS1", GU_TU_FEAT_SS1_OFFSET, GU_SS1_UNLOCK);
+        if (ret || !GuSelectorPhase(GU_SELECTOR_PHASE_TARGET)) return GU_RESULT(-EIO);
+        if (read_bar(work, GU_TU_FEAT_READOUT_OFFSET, &readout) || inaccessible(readout) || readout != 0) {
+            dev_err(&work->pdev->dev, "Turing FEAT readout unexpected: %#x (expected 0)\n", readout);
+            return GU_RESULT(-EIO);
+        }
+        dev_info(&work->pdev->dev, "Turing FEAT UNLOCKED: PLM=%#x READOUT=%#x\n", plm, readout);
         return 0;
     }
     ret=write_selector(work,"SS0",GU_FEAT_SS0_OFFSET,GU_SS0_UNLOCK);
@@ -1966,6 +2247,16 @@ static int unlock_transaction_reset(struct unlock_transaction_work *work)
 			ss0, GU_SS0_UNLOCK, ss1, GU_SS1_UNLOCK);
 		if (ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK)
 			return GU_RESULT(-EIO);
+	} else {
+		u32 readout = 0;
+
+		if (read_bar(work, GU_TU_FEAT_SS0_OFFSET, &ss0) || inaccessible(ss0) ||
+		    read_bar(work, GU_TU_FEAT_SS1_OFFSET, &ss1) || inaccessible(ss1) ||
+		    read_bar(work, GU_TU_FEAT_READOUT_OFFSET, &readout) || inaccessible(readout) ||
+		    read_bar(work, GU_TU_FEAT_PLM_OFFSET, &plm))
+			return GU_RESULT(-ENODEV);
+		if (ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK || readout != 0 || plm != ~0u)
+			return GU_RESULT(-EIO);
 	}
 	if (is_ad102(work)) {
 		ret = ad102_readout(work, "pre-FLR", true);
@@ -1975,14 +2266,11 @@ static int unlock_transaction_reset(struct unlock_transaction_work *work)
 	pci_clear_master(work->pdev);
 	work->master = false;
 	if (diag_pci_word(work, false, PCI_COMMAND, &command) ||
-	    command == 0xffff || (command & PCI_COMMAND_MASTER))
+	    command == 0xffff || (command & PCI_COMMAND_MASTER) ||
+	    !(command & PCI_COMMAND_MEMORY))
 		return GU_RESULT(-EIO);
 	if (read_bar(work, 0, &chip) || !chip || inaccessible(chip))
 		return GU_RESULT(-ENODEV);
-	/* This cold, unbound path has no initialized NVLink/P2P state. FLR
-	 * follows the PLM and selector writes directly: secure firmware may
-	 * reject an engine-reset write before FLR. Keep every allocation alive
-	 * with BME off until post-FLR containment is verified. */
 	/* FLR resets the display engine, so a firmware framebuffer (simpledrm,
 	 * efifb) on this card must go first; nvidia-drm replaces it later. This
 	 * does nothing on a card without one.
@@ -1990,6 +2278,31 @@ static int unlock_transaction_reset(struct unlock_transaction_work *work)
 	ret = gpu_unlock_remove_apertures(work->pdev);
 	if (ret)
 		return GU_RESULT(ret);
+	if (gpu_is_turing_device(work->pdev->device)) {
+		u32 sec2_cpuctl = 0, readout = 0;
+
+		if (!work->gsp_quiesced || !work->sec2_quiesced ||
+		    read_bar(work, GU_GFW_CPUCTL_OFFSET, &cpuctl) || inaccessible(cpuctl) ||
+		    !(cpuctl & GU_GFW_CPUCTL_HALTED) ||
+		    read_bar(work, SEC2_BASE + 0x100u, &sec2_cpuctl) || inaccessible(sec2_cpuctl) ||
+		    !(sec2_cpuctl & GU_GFW_CPUCTL_HALTED) ||
+		    read_bar(work, 0x001fa824u, &lo) || inaccessible(lo) ||
+		    read_bar(work, 0x001fa828u, &hi) || inaccessible(hi) ||
+		    read_bar(work, GU_TU_FEAT_SS0_OFFSET, &ss0) || inaccessible(ss0) ||
+		    read_bar(work, GU_TU_FEAT_SS1_OFFSET, &ss1) || inaccessible(ss1) ||
+		    read_bar(work, GU_TU_FEAT_READOUT_OFFSET, &readout) || inaccessible(readout) ||
+		    read_bar(work, GU_TU_FEAT_PLM_OFFSET, &plm))
+			return GU_RESULT(-ENODEV);
+		dev_info(&work->pdev->dev,
+			 "Turing quiesced (no post-unlock FLR): GSP=%#x SEC2=%#x BME=0 WPR2=%08x:%08x SS0=%08x SS1=%08x READOUT=%#x PLM=%08x\n",
+			 cpuctl, sec2_cpuctl, lo, hi, ss0, ss1, readout, plm);
+		if ((hi >> 4) || ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK ||
+		    readout != 0 || plm != ~0u || Gu.fault)
+			return GU_RESULT(-EIO);
+		work->quiesced = true;
+		GuQuiesced();
+		return 0;
+	}
 	dev_info(&work->pdev->dev, "PCIe FLR begin: BME=0 DMA retained, chip=%#x\n", chip);
 	ret = pcie_flr(work->pdev);
 	dev_info(&work->pdev->dev, "PCIe FLR returned: result=%d\n", ret);
@@ -2204,10 +2517,16 @@ int gpu_unlock_610_unlock(struct pci_dev *pdev, const struct gpu_unlock_610_shar
 
 MODULE_FIRMWARE(BOOTER_FILE_GA102);
 MODULE_FIRMWARE(BOOTER_FILE_AD102);
+MODULE_FIRMWARE(BOOTER_FILE_TU102);
 MODULE_FIRMWARE(V67_FILE_GA102);
 MODULE_FIRMWARE(V67_FILE_AD102);
+MODULE_FIRMWARE(V67_FILE_TU102);
 MODULE_FIRMWARE(GSP_FILE);
+MODULE_FIRMWARE(GSP_FILE_TU10X);
 MODULE_FIRMWARE(BOOT_FILE_GA102);
 MODULE_FIRMWARE(BOOT_FILE_AD102);
+MODULE_FIRMWARE(BOOT_FILE_TU102);
 MODULE_FIRMWARE(BOOT_DESC_FILE_GA102);
 MODULE_FIRMWARE(BOOT_DESC_FILE_AD102);
+MODULE_FIRMWARE(BOOT_DESC_FILE_TU102);
+MODULE_FIRMWARE(SEC2_BL_FILE_TU102);

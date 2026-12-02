@@ -12,6 +12,7 @@
 #include "sha256.h"
 #include "compat/compat.h"
 #include "vendor/unlock_610.h"
+#include "vendor/gfw_eval.h"
 #include "s3_save.h"
 #include "s3_resume.h"
 #include <Protocol/GraphicsOutput.h>
@@ -763,8 +764,14 @@ BOOLEAN GuUnlockReleased(VOID) {
   if(!failed)ReportAdditions();
   return !failed;
 }
+static BOOLEAN GuExpectedFlrStateOk(VOID) {
+  /* Turing preserves unlocked FEAT state without a post-unlock FLR (FLR resets
+   * TU_FEAT_PLM/SS0/SS1). Ada and Ampere require exactly one post-unlock FLR. */
+  return Gu.is_turing ? (Gu.flrs <= 1U) : (Gu.flrs == 1U);
+}
+
 EFI_STATUS GuUnlockFinish(VOID) {
-  if(!GuSafeToReturn()||!Gu.quiesced||Gu.flrs!=1||!GuUnlockReleased()){NOTE("Unlock finish refused before close\n");return EFI_NOT_READY;}
+  if(!GuSafeToReturn()||!Gu.quiesced||!GuExpectedFlrStateOk()||!GuUnlockReleased()){NOTE("Unlock finish refused before close\n");return EFI_NOT_READY;}
   EFI_STATUS s=Plan.table->BootServices->CloseProtocol(Plan.pci,&PciGuid,Plan.self,NULL);
   if(s!=EFI_SUCCESS){NOTE("Unlock finish close status=%#llx\n",(unsigned long long)s);return s;}
   Plan.claimed=FALSE;Gu.owned=FALSE;
@@ -777,7 +784,7 @@ BOOLEAN GuUnlockClaimed(VOID){return Plan.claimed;}
 static BOOLEAN GuHardwareVerified = FALSE;
 BOOLEAN GuUnlockPrepareNextGpu(VOID) {
   BOOLEAN finished = Plan.ready && Plan.mutated && Plan.stage == 3 && !Plan.claimed &&
-                     !Gu.owned && !Gu.fault && !Gu.retained && Gu.quiesced && Gu.flrs == 1 &&
+                     !Gu.owned && !Gu.fault && !Gu.retained && Gu.quiesced && GuExpectedFlrStateOk() &&
                      GuSafeToReturn() && GuHardwareVerified;
   BOOLEAN untouched = !Plan.mutated && !Plan.claimed && !Gu.started && !Gu.owned && !Gu.retained;
   if (!finished && !untouched) {
@@ -803,7 +810,10 @@ static BOOLEAN ChipMatchesTarget(UINT32 chip) {
 static BOOLEAN GuVerifyHardwareRegisters(VOID) {
   if (!Plan.claimed || !Gu.owned || Gu.fault) return FALSE;
   UINT32 chip = GuRead32(0), cpu = GuRead32(0x110100), hi = GuRead32(0x1fa828);
-  UINT32 ss0 = GuRead32(0x82381c), ss1 = GuRead32(0x823820), readout = GuRead32(0x823818), plm = GuRead32(0x823804);
+  UINT32 ss0 = GuRead32(Gu.is_turing ? GU_TU_FEAT_SS0_OFFSET : GU_FEAT_SS0_OFFSET);
+  UINT32 ss1 = GuRead32(Gu.is_turing ? GU_TU_FEAT_SS1_OFFSET : GU_FEAT_SS1_OFFSET);
+  UINT32 readout = GuRead32(Gu.is_turing ? GU_TU_FEAT_READOUT_OFFSET : GU_FEAT_READOUT_1_OFFSET);
+  UINT32 plm = GuRead32(Gu.is_turing ? GU_TU_FEAT_PLM_OFFSET : GU_FEAT_PLM_OFFSET);
   BOOLEAN chip_ok = ChipMatchesTarget(chip);
 
   GuLog("Hardware register verify: chip=%#x chip_ok=%u cpu=%#x hi=%#x ss0=%#x ss1=%#x readout=%#x plm=%#x\n",
@@ -818,11 +828,16 @@ static BOOLEAN GuVerifyHardwareRegisters(VOID) {
 
   if (Gu.fault || !chip_ok || !(cpu & 0x10) || cpu == 0xffffffff ||
       (cpu & 0xffff0000) == 0xbadf0000 || (hi >> 4) != 0 ||
-      (!Gu.is_turing && (ss0 != 0x88888888 || ss1 != 8))) {
+      ss0 != 0x88888888U || ss1 != 8U) {
     GuLog("Hardware register check failed: register values out of specification\n");
     return FALSE;
   }
-  if (!Gu.is_ampere && !Gu.is_turing) {
+  if (Gu.is_turing) {
+    if (readout != 0U || plm != 0xffffffffU) {
+      GuLog("Hardware register check failed: Turing readout/plm mismatch\n");
+      return FALSE;
+    }
+  } else if (!Gu.is_ampere) {
     /* Ada-specific SM speed-select readout and open PLM check */
     if ((readout & 0x07ffffff) || readout == 0xffffffff || plm != 0xffffffff) {
       GuLog("Hardware register check failed: Ada-specific readout/plm mismatch\n");
@@ -833,7 +848,7 @@ static BOOLEAN GuVerifyHardwareRegisters(VOID) {
 }
 
 BOOLEAN GuUnlockReadyForWindows(VOID) {
-  if (!Plan.ready || Plan.stage != 3 || Plan.claimed || Gu.owned || Gu.fault || !Gu.quiesced || Gu.flrs != 1 || !GuSafeToReturn() || !GuHardwareVerified) {
+  if (!Plan.ready || Plan.stage != 3 || Plan.claimed || Gu.owned || Gu.fault || !Gu.quiesced || !GuExpectedFlrStateOk() || !GuSafeToReturn() || !GuHardwareVerified) {
     GuLog("GuUnlockReadyForWindows: state check failed (ready=%u stage=%zu claimed=%u owned=%u fault=%u quiesced=%u flrs=%u safe=%u hw=%u)\n",
           Plan.ready, (size_t)Plan.stage, Plan.claimed, Gu.owned, Gu.fault, Gu.quiesced, Gu.flrs, GuSafeToReturn(), (unsigned)GuHardwareVerified);
     return FALSE;

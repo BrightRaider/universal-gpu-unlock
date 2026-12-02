@@ -6,6 +6,7 @@
 #include "sha256.h"
 #include "compat/compat.h"
 #include "port.h"
+#include "vendor/gfw_eval.h"
 
 /* The board PROM is mirrored into BAR0 at this offset. */
 #define GU_PROM_BAR0_OFFSET 0x300000U
@@ -19,7 +20,8 @@ static const GU_ARCH_ASSETS GuAssetsAda = {
     {L"\\AD102-ASSETS\\v67-ad102-610.43.03-four-plm.bin", "gpu-unlock/610.43.03/v67-ad102-610.43.03-four-plm.bin", "44c36b2d6b3424e53e18f3e55db85c833655de071ce66ce42749588a4a7dc8cb", 64000},
     {L"\\AD102-ASSETS\\gsp_ga10x.bin", "gpu-unlock/610.43.03/gsp_ga10x.bin", "572373620a37418f24dc16b5031c39338778c3257e48e8408de9a57291b24f3a", 84277400},
     {L"\\AD102-ASSETS\\gsp_boot_ad102.bin", "gpu-unlock/610.43.03/gsp_boot_ad102.bin", "45d6335a8185d6ff13e8d1484cea73f68d3d13aa1c19dc080ed1c3482dd5bac0", 36864},
-    {L"\\AD102-ASSETS\\gsp_boot_desc_ad102.bin", "gpu-unlock/610.43.03/gsp_boot_desc_ad102.bin", "83f8f3f1f5f9496e0ea8fc7103c2beb64d0b6de2f5ffe725f13514de5a95fa42", 84}
+    {L"\\AD102-ASSETS\\gsp_boot_desc_ad102.bin", "gpu-unlock/610.43.03/gsp_boot_desc_ad102.bin", "83f8f3f1f5f9496e0ea8fc7103c2beb64d0b6de2f5ffe725f13514de5a95fa42", 84},
+    {NULL, NULL, NULL, 0}
   }
 };
 
@@ -31,7 +33,8 @@ static const GU_ARCH_ASSETS GuAssetsAmpere = {
     {L"\\GA102-ASSETS\\v67-ga102-610.43.03.bin", "gpu-unlock/610.43.03/v67-ga102-610.43.03.bin", "2a0aa1f86d0b6afff5214d641d87d46dc98ef06ed908ff05d0ddbad5ffb7e197", 64000},
     {L"\\GA102-ASSETS\\gsp_ga10x.bin", "gpu-unlock/610.43.03/gsp_ga10x.bin", "572373620a37418f24dc16b5031c39338778c3257e48e8408de9a57291b24f3a", 84277400},
     {L"\\GA102-ASSETS\\gsp_boot_ga102.bin", "gpu-unlock/610.43.03/gsp_boot_ga102.bin", "3df651acb174fd5f5561a1996965b192f50c5d763168446ed0d4ead19d895768", 24576},
-    {L"\\GA102-ASSETS\\gsp_boot_desc_ga102.bin", "gpu-unlock/610.43.03/gsp_boot_desc_ga102.bin", "cc5a3fc1f4c47f2fe107b1b68f0176d8a448e6dec84b575e5560ccef5262bf15", 84}
+    {L"\\GA102-ASSETS\\gsp_boot_desc_ga102.bin", "gpu-unlock/610.43.03/gsp_boot_desc_ga102.bin", "cc5a3fc1f4c47f2fe107b1b68f0176d8a448e6dec84b575e5560ccef5262bf15", 84},
+    {NULL, NULL, NULL, 0}
   }
 };
 
@@ -39,11 +42,12 @@ static const GU_ARCH_ASSETS GuAssetsTuring = {
   "Turing",
   NULL,
   {
-    {L"\\TU102-ASSETS\\booter_load_tu102.bin", "gpu-unlock/610.43.03/booter_load_tu102.bin", "3ae2cccc2666e5de1fee0db68a41ba37086124425eaed4d90718e194d5d48276", 59976},
-    {L"\\TU102-ASSETS\\v67-tu102-610.43.03.bin", "gpu-unlock/610.43.03/v67-tu102-610.43.03.bin", "2a0aa1f86d0b6afff5214d641d87d46dc98ef06ed908ff05d0ddbad5ffb7e197", 64000},
+    {L"\\TU102-ASSETS\\booter_load_tu102.bin", "gpu-unlock/610.43.03/booter_load_tu102.bin", "51507de61777cf46f3703a084cdfa896c21f6bc0c8af8f245bd09b2e9c49bf54", 59224},
+    {L"\\TU102-ASSETS\\v67-tu102-610.43.03.bin", "gpu-unlock/610.43.03/v67-tu102-610.43.03.bin", "b0ec90294d1de3c67e024631c0a11000f281470d76eed806fc24c66b7fd1ef41", 64000},
     {L"\\TU102-ASSETS\\gsp_tu10x.bin", "gpu-unlock/610.43.03/gsp_tu10x.bin", "73065619db9ec921d19fc4e519dd04d91a9199b525eaca9b257b89fb8c5ec52c", 29352832},
     {L"\\TU102-ASSETS\\gsp_boot_tu102.bin", "gpu-unlock/610.43.03/gsp_boot_tu102.bin", "8765694cd38beaa4e2b8b1b83a31fb7aee6cb9d8b7c6bc7a86e6d931a3a056c2", 4096},
-    {L"\\TU102-ASSETS\\gsp_boot_desc_tu102.bin", "gpu-unlock/610.43.03/gsp_boot_desc_tu102.bin", "9e7cca2cfdc5ce601b0adba39967850046108df6c2d23fff95578ca3f0ccbe01", 76}
+    {L"\\TU102-ASSETS\\gsp_boot_desc_tu102.bin", "gpu-unlock/610.43.03/gsp_boot_desc_tu102.bin", "9e7cca2cfdc5ce601b0adba39967850046108df6c2d23fff95578ca3f0ccbe01", 76},
+    {L"\\TU102-ASSETS\\sec2_bl_tu102.bin", "gpu-unlock/610.43.03/sec2_bl_tu102.bin", "f21f1cfbb8fffa8067685314367fc4c50f3f84dd99eda7c19db4292d9269b9d9", 768}
   }
 };
 
@@ -55,6 +59,11 @@ const GU_ARCH_ASSETS *GuGetArchAssets(VOID) {
 BOOLEAN GuAssetsValid(VOID) {
   const GU_ARCH_ASSETS *arch = GuGetArchAssets();
   for (UINTN i = 0; i < GU_ASSET_COUNT; i++) {
+    if (!arch->entries[i].name) {
+      if (GuAssets[i].name || GuAssets[i].firmware.data || GuAssets[i].firmware.size)
+        return FALSE;
+      continue;
+    }
     if (!GuAssets[i].name || strcmp(GuAssets[i].name, arch->entries[i].name) ||
         GuAssets[i].firmware.size != arch->entries[i].bytes ||
         !GuHashMatches(GuAssets[i].firmware.data, arch->entries[i].bytes, arch->entries[i].hash))
@@ -90,8 +99,11 @@ BOOLEAN GuPromPlausible(const VOID *Data,UINTN Bytes) {
 }
 BOOLEAN GuFwsecMatches(const struct gpu_unlock_fwsec *f) {
   if (!f) return FALSE;
-  return f->ucode_id != 0 && f->sig_count >= 1 &&
-         (Gu.is_turing ? TRUE : f->sig_bytes == (UINT32)f->sig_count * 384);
+  if (Gu.is_turing) {
+    return f->desc_version == 2 && f->ucode_id != 0 && f->sig_count >= 1;
+  }
+  return f->desc_version == 3 && f->ucode_id != 0 && f->sig_count >= 1 &&
+         f->sig_bytes == (UINT32)f->sig_count * 384;
 }
 
 static BOOLEAN Config(VOID) {
@@ -136,6 +148,41 @@ static BOOLEAN Registers(UINT32 *Ss0,UINT32 *Ss1) {
     GuLog("Registers: WPR2 already active (hi=0x%x), cold reboot required\n", wpr2_hi);
     return FALSE;
   }
+  if (Gu.is_turing) {
+    UINT32 arch = (pmc >> 24) & 0x0fU;
+    UINT32 plm = GuRead32(GU_TU_FEAT_PLM_OFFSET);
+    *Ss0 = GuRead32(GU_TU_FEAT_SS0_OFFSET);
+    *Ss1 = GuRead32(GU_TU_FEAT_SS1_OFFSET);
+    UINT32 readout = GuRead32(GU_TU_FEAT_READOUT_OFFSET);
+    CHAR8 plm_dec[48], ss0_dec[64], ss1_dec[24];
+    GuLog("Turing FEAT: PLM=0x%x [%s], SS0=0x%x [%s], SS1=0x%x [%s], READOUT=0x%x (fault=%u)\n",
+          plm, GuPlmDecode(plm, plm_dec, sizeof(plm_dec)),
+          *Ss0, GuRateSelectorDecode(*Ss0, 1, ss0_dec, sizeof(ss0_dec)),
+          *Ss1, GuRateSelectorDecode(*Ss1, 0, ss1_dec, sizeof(ss1_dec)),
+          readout, (unsigned)Gu.fault);
+    if (arch != 0x06U) {
+      GuLog("Registers: Turing PMC architecture mismatch (expected arch 0x06, got pmc=0x%x)\n", pmc);
+      return FALSE;
+    }
+    if (Gu.fault || *Ss0 == 0xffffffffU || (*Ss0 & 0xffff0000U) == 0xbadf0000U ||
+        *Ss1 == 0xffffffffU || (*Ss1 & 0xffff0000U) == 0xbadf0000U ||
+        (plm & 0xffff0000U) == 0xbadf0000U || (readout & 0xffff0000U) == 0xbadf0000U) {
+      GuLog("Registers: Turing FEAT registers inaccessible\n");
+      return FALSE;
+    }
+    if (*Ss0 == 0x88888888U && (*Ss1 & 0xfU) == 0x8U && readout == 0U && plm == 0xffffffffU) {
+      GuLog("Registers: Turing GPU is already unlocked in silicon (SS0=0x88888888, SS1=0x%x, PLM=0xffffffff)\n", *Ss1);
+      Gu.already_unlocked = TRUE;
+      return !Gu.fault;
+    }
+    if (*Ss0 == 0x88888888U) {
+      GuLog("Registers: Turing SS0 already set in partial state (SS0=0x%x, SS1=0x%x, PLM=0x%x)\n", *Ss0, *Ss1, plm);
+      return FALSE;
+    }
+    GuLog("Registers: Turing cold state verified (PMC=0x%x, arch=0x%02x, WPR2_HI=0x%x, PLM=0x%x, SS0=0x%x, SS1=0x%x)\n",
+          pmc, arch, wpr2_hi, plm, *Ss0, *Ss1);
+    return !Gu.fault;
+  }
   *Ss0=GuRead32(0x82381c);*Ss1=GuRead32(0x823820);
   {
     CHAR8 ss0_dec[64], ss1_dec[24];
@@ -143,17 +190,6 @@ static BOOLEAN Registers(UINT32 *Ss0,UINT32 *Ss1) {
           *Ss0, GuRateSelectorDecode(*Ss0, 1, ss0_dec, sizeof(ss0_dec)),
           *Ss1, GuRateSelectorDecode(*Ss1, 0, ss1_dec, sizeof(ss1_dec)),
           (unsigned)Gu.fault);
-  }
-  if (Gu.is_turing) {
-    /* On Turing (TU102), speed select registers at 0x82381c/0x823820 are unmapped (0xbadf5040).
-     * Verify cold state via PMC architecture nibble (0x16) and clean WPR2. */
-    UINT32 arch = (pmc >> 24) & 0x0fU;
-    if (arch != 0x06U) {
-      GuLog("Registers: Turing PMC architecture mismatch (expected arch 0x06, got pmc=0x%x)\n", pmc);
-      return FALSE;
-    }
-    GuLog("Registers: Turing cold state verified (PMC=0x%x, arch=0x%02x, WPR2_HI=0x%x)\n", pmc, arch, wpr2_hi);
-    return !Gu.fault;
   }
   if (*Ss0 == 0x88888888U && (*Ss1 & 0xfU) == 0x8U) {
     GuLog("Registers: GPU is already unlocked in silicon (SS0=0x88888888, SS1=0x%x)\n", *Ss1);
@@ -317,9 +353,17 @@ EFI_STATUS GuDiagnosticScan(VOID) {
 
 BOOLEAN GuIsUnlocked(VOID) {
   if (GuValidateBar0Attributes(Gu.bs, FALSE) != EFI_SUCCESS) return FALSE;
-  if (Gu.is_turing) return FALSE;
   UINT32 pmc = GuRead32(0);
   if (Gu.fault || pmc == 0xffffffff || (pmc & 0xffff0000) == 0xbadf0000) return FALSE;
+  if (Gu.is_turing) {
+    if (((pmc >> 24) & 0x0fU) != 0x06U) return FALSE;
+    UINT32 ss0 = GuRead32(GU_TU_FEAT_SS0_OFFSET);
+    UINT32 ss1 = GuRead32(GU_TU_FEAT_SS1_OFFSET);
+    UINT32 readout = GuRead32(GU_TU_FEAT_READOUT_OFFSET);
+    UINT32 plm = GuRead32(GU_TU_FEAT_PLM_OFFSET);
+    return (!Gu.fault && ss0 == 0x88888888U && (ss1 & 0xfU) == 0x8U &&
+            readout == 0U && plm == 0xffffffffU);
+  }
   UINT32 ss0 = GuRead32(0x82381c);
   UINT32 ss1 = GuRead32(0x823820);
   return (!Gu.fault && ss0 == 0x88888888U && (ss1 & 0xfU) == 0x8U);
