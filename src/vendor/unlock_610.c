@@ -463,6 +463,39 @@ static int check_entry_selectors(struct unlock_transaction_work *work)
     return 0;
 }
 
+/*
+ * On Turing (TU10x), HWCFG2 bit 12 reads 0 immediately after reset while
+ * IMEM/DMEM scrubbing in DMACTL (+0x10c, bits 1:2 = mask 0x6; bit 0 DMA_RESET
+ * stays untouched) can still be active for ~20 us. Poll tolerantly so
+ * Ada/Ampere behavior stays unchanged and timeouts/PRI faults do not fail reset.
+ */
+static void wait_turing_dmactl_scrub(struct unlock_transaction_work *work, u32 base)
+{
+	ktime_t deadline;
+	u32 dmactl = 0;
+
+	if (!work || !work->pdev || !gpu_is_turing_device(work->pdev->device))
+		return;
+	deadline = ktime_add_us(ktime_get(), 1000);
+	for (;;) {
+		if (read_bar(work, base + 0x10cu, &dmactl) || inaccessible(dmactl)) {
+			dev_info(&work->pdev->dev,
+				 "Turing DMACTL scrub poll inaccessible (tolerated): base=%#x dmactl=%#x\n",
+				 base, dmactl);
+			return;
+		}
+		if ((dmactl & 0x6u) == 0)
+			return;
+		if (ktime_compare(ktime_get(), deadline) >= 0) {
+			dev_info(&work->pdev->dev,
+				 "Turing DMACTL scrub timeout (tolerated): base=%#x dmactl=%#x\n",
+				 base, dmactl);
+			return;
+		}
+		usleep_range(20, 50);
+	}
+}
+
 static int falcon_reset(struct unlock_transaction_work *work, const struct falcon_eng *eng)
 {
 	u32 engine, hwcfg, bcr, chip;
@@ -490,6 +523,7 @@ static int falcon_reset(struct unlock_transaction_work *work, const struct falco
 		return GU_RESULT(ret);
 	if (read_bar(work, eng->base + 0xf4, &hwcfg) || inaccessible(hwcfg))
 		return GU_RESULT(-EIO);
+	wait_turing_dmactl_scrub(work, eng->base);
 	/* Turing (TU102): BCR_CTRL (falcon2 + 0x668) does not support this switching sequence
 	 * and causes poll timeout: reg=0x111668 (-ETIMEDOUT / -110). Ref: MindAllik v1.3.3 */
 	if (!gpu_is_turing_device(work->pdev->device) && (hwcfg & (1u << 10))) {
@@ -1839,6 +1873,7 @@ static int hold_sec2_reset(struct unlock_transaction_work *work, const char *pha
 		return GU_RESULT(ret);
 	if (read_bar(work, SEC2_BASE + 0xf4, &hwcfg) || inaccessible(hwcfg))
 		return GU_RESULT(-EIO);
+	wait_turing_dmactl_scrub(work, SEC2_BASE);
 	dev_info(&work->pdev->dev, "engine reset released: phase=%s base=%#x engine=%#x hwcfg2=%#x\n",
 		 phase, SEC2_BASE, engine, hwcfg);
 	return 0;
