@@ -7,7 +7,7 @@
 面向 NVIDIA RTX 40 (Ada)、RTX 30 (Ampere) 与 RTX 20 (Turing) 显卡的 UEFI 预引导 Tensor Core 解锁工具。
 
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Release Version](https://img.shields.io/badge/Release-v2.1.3-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.1.3)
+[![Release Version](https://img.shields.io/badge/Release-v2.1.4-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.1.4)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
 [![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#安全模式与反作弊)
@@ -27,11 +27,13 @@
 
 ## 快速开始
 
-v2.1.3 增强了 USB 安装与启动保护，为持久化操作 `[I]` / `[R]` 加入完整单词确认，并扩展了 DXE 启动诊断。详见[更新日志](../CHANGELOG.md#v213---2026-11-30)和 [MSI Z790 DXE 启动诊断](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)。
+v2.1.4 修复了 `Setup.bat` 创建启动盘根目录时的路径报错（`#30`），新增了免 U 盘 `[I]` 原地升级槽位（`AdaUnlockDxe1..9.efi`），并修正了 Turing 显卡在默认未解锁状态下误报 `UNLOCKED` 的问题（`#31`）。详见[更新日志](../CHANGELOG.md#v214---2026-12-02)和 [MSI Z790 DXE 启动诊断](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)。
 
-**v2.1.3 启动菜单确认：** 按 `[I]` 后输入 `INSTALL`，或按 `[R]` 后输入 `REMOVE`，再按 Enter 确认。按 Esc 或等待 30 秒可返回菜单。主菜单倒计时结束后以原厂模式启动 Windows。
+**启动菜单确认（`[I]` / `[R]`）：** 按 `[I]` 后输入 `INSTALL`，或按 `[R]` 后输入 `REMOVE`，再按 Enter 确认。按 Esc 或等待 30 秒可返回菜单。主菜单倒计时结束后以原厂模式启动 Windows。
 
-1. **制作启动环境（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.1.3.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入一个 FAT32 格式的 U 盘，然后运行 `Setup.bat`：
+**升级现有免 U 盘安装：** 从更新后的 `v2.1.4` U 盘启动，选择 `[I]`、输入 `INSTALL` 并按 Enter 即可在不删除原驱动的情况下直接切换新版；若固件资源包变更或更新槽位已满，请先执行 `[R]`（`REMOVE`）清理后再 `[I]`（旧版 `v2.1.3` 须先 `[R]` 再 `[I]`）。
+
+1. **制作启动环境（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.1.4.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入一个 FAT32 格式的 U 盘，然后运行 `Setup.bat`：
    - `[1]` **全新制作启动 U 盘** *（自动检查 BitLocker / Secure Boot / 现代待机 S0ix / BIOS CSM 与 ReBAR）*
    - `[2]` **更新现有启动 U 盘** *（更新程序并在末尾检测 BIOS CSM 与 ReBAR 状态）*
    - `[3]` **创建隐藏的 `512 MB` `GPU_UNLOCK` 分区** *（可选——当 Windows 默认 ESP 只有 `100 MB` 时，用于实现免 U 盘启动）*

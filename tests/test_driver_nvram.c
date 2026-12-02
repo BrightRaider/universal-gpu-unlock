@@ -22,6 +22,7 @@ typedef struct { CHAR16 name[32]; UINT8 data[2048]; UINTN size; int used; } VAR;
 static VAR Vars[300];
 static int writes;
 static EFI_STATUS order_err;
+static int corrupt_entry_readback;
 
 static int weq(const CHAR16 *a, const CHAR16 *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
 static void wcopy(CHAR16 *d, const CHAR16 *s, UINTN max) {
@@ -48,6 +49,10 @@ static EFI_STATUS EFIAPI GetVar(CHAR16 *n, EFI_GUID *g, UINT32 *a, UINTN *s, VOI
   if (!v) return EFI_NOT_FOUND;
   if (*s < v->size) { *s = v->size; return EFI_BUFFER_TOO_SMALL; }
   memcpy(d, v->data, v->size);
+  if (corrupt_entry_readback && writes && weq(n, L"Driver0000")) {
+    ((UINT8 *)d)[0] ^= 1;
+    corrupt_entry_readback = 0;
+  }
   *s = v->size;
   return EFI_SUCCESS;
 }
@@ -67,7 +72,7 @@ static EFI_STATUS EFIAPI SetVar(CHAR16 *n, EFI_GUID *g, UINT32 a, UINTN s, VOID 
 #define SMALLFAT_HANDLE ((EFI_HANDLE)(UINTN)5)
 #define DATAFAT_HANDLE  ((EFI_HANDLE)(UINTN)6)
 typedef struct VOL VOL;
-typedef struct { EFI_FILE_PROTOCOL p; VOL *v; int kind; } MFILE;
+typedef struct { EFI_FILE_PROTOCOL p; VOL *v; int kind; UINTN slot; } MFILE;
 enum { MF_ROOT = 0, MF_EFI_DIR, MF_DRIVERS_DIR, MF_ASSETS_DIR, MF_RFILE, MF_WDRIVER, MF_WASSET };
 struct VOL {
   EFI_SIMPLE_FILE_SYSTEM_PROTOCOL fs; /* must stay first */
@@ -80,6 +85,9 @@ struct VOL {
   UINTN written, total_writes, write_calls;
   CHAR16 written_name[64];
   MFILE root, dir, sub_efi, sub_assets, rfile, wfile, wasset;
+  MFILE updates[GU_DRIVER_UPDATE_SLOTS];
+  UINTN update_bytes[GU_DRIVER_UPDATE_SLOTS];
+  int corrupt_update;
 };
 static VOL Usb, Esp, UnlockVol, SmallFatVol, DataFatVol;
 static int esp_present, unlock_present, small_fat_present, data_fat_present;
@@ -118,6 +126,15 @@ static EFI_STATUS EFIAPI FOpen(EFI_FILE_PROTOCOL *This, EFI_FILE_PROTOCOL **New,
     }
     return EFI_NOT_FOUND;
   }
+  for (UINTN i = 1; i <= GU_DRIVER_UPDATE_SLOTS; i++) {
+    CHAR16 path[sizeof(DriverFile) / sizeof(CHAR16)];
+    DriverUpdatePath(path, i);
+    if (weq(Name, path) || weq(Name, path + sizeof(L"\\EFI\\Drivers\\") / sizeof(CHAR16) - 1)) {
+      if (!(Mode & EFI_FILE_MODE_CREATE) && !v->update_bytes[i - 1]) return EFI_NOT_FOUND;
+      *New = &v->updates[i - 1].p;
+      return EFI_SUCCESS;
+    }
+  }
   if (Mode & EFI_FILE_MODE_CREATE) {
     wcopy(v->written_name, Name, 64);
     if (weq(Name, L"AdaUnlockDxe.efi")) {
@@ -144,7 +161,9 @@ static EFI_STATUS EFIAPI FFlush(EFI_FILE_PROTOCOL *This) { (void)This; return EF
 static EFI_STATUS EFIAPI FDelete(EFI_FILE_PROTOCOL *This) {
   MFILE *mf = (MFILE *)This;
   VOL *v = mf->v;
-  if (mf->kind == MF_WDRIVER) {
+  if (mf->slot) {
+    v->update_bytes[mf->slot - 1] = 0;
+  } else if (mf->kind == MF_WDRIVER) {
     v->deleted++;
     v->written = 0;
     v->driver_present = 0;
@@ -154,8 +173,8 @@ static EFI_STATUS EFIAPI FDelete(EFI_FILE_PROTOCOL *This) {
   return EFI_SUCCESS;
 }
 static EFI_STATUS EFIAPI FRead(EFI_FILE_PROTOCOL *This, UINTN *Size, VOID *Buffer) {
-  (void)This;
-  memset(Buffer, 0xab, *Size);
+  MFILE *mf = (MFILE *)This;
+  memset(Buffer, mf->slot && mf->v->corrupt_update ? 0xcd : 0xab, *Size);
   return EFI_SUCCESS;
 }
 static EFI_STATUS EFIAPI FWrite(EFI_FILE_PROTOCOL *This, UINTN *Size, VOID *Buffer) {
@@ -167,8 +186,10 @@ static EFI_STATUS EFIAPI FWrite(EFI_FILE_PROTOCOL *This, UINTN *Size, VOID *Buff
   if (v->has_fs_info && v->free_space < *Size) return EFI_VOLUME_FULL;
   if (v->short_write) *Size /= 2;
   v->write_calls++;
-  if (mf->kind == MF_WDRIVER) {
-    v->written = *Size;
+  if (mf->slot) {
+    v->update_bytes[mf->slot - 1] += *Size;
+  } else if (mf->kind == MF_WDRIVER) {
+    v->written += *Size;
   }
   v->total_writes++;
   v->asset_written_bytes += *Size;
@@ -197,7 +218,8 @@ static EFI_STATUS EFIAPI FGetInfo(EFI_FILE_PROTOCOL *This, EFI_GUID *Type, UINTN
   if (*Size < sizeof(*info)) { *Size = sizeof(*info); return EFI_BUFFER_TOO_SMALL; }
   memset(info, 0, sizeof(*info));
   info->Size = sizeof(*info);
-  info->FileSize = mf->kind == MF_WDRIVER && v->written ? v->written :
+  info->FileSize = mf->slot ? v->update_bytes[mf->slot - 1] :
+                   mf->kind == MF_WDRIVER && v->written ? v->written :
                    (v->src_file_size ? v->src_file_size : FILE_BYTES);
   return EFI_SUCCESS;
 }
@@ -228,6 +250,10 @@ static void mkvol(VOL *v, int usb, UINT8 sig) {
   mkfile(&v->sub_efi, v, MF_EFI_DIR); mkfile(&v->sub_assets, v, MF_ASSETS_DIR);
   mkfile(&v->rfile, v, MF_RFILE); mkfile(&v->wfile, v, MF_WDRIVER);
   mkfile(&v->wasset, v, MF_WASSET);
+  for (UINTN i = 0; i < GU_DRIVER_UPDATE_SLOTS; i++) {
+    mkfile(&v->updates[i], v, MF_WDRIVER);
+    v->updates[i].slot = i + 1;
+  }
 }
 
 /* ---- Mock boot services ---- */
@@ -378,10 +404,31 @@ int main(void) {
   CHECK(GuRemoveDriverOption(&St) == EFI_SUCCESS);
   CHECK(Esp.deleted == 1 && find(L"Driver0000") == NULL);
 
-  /* A different installation must survive an attempted in-place update. */
-  reset(); esp_present = 1; Esp.written = 3 * FILE_BYTES; Esp.driver_present = 1;
-  CHECK(GuInstallDriverOption(image, &St) == EFI_ACCESS_DENIED);
-  CHECK(Esp.deleted == 0 && Esp.written == 3 * FILE_BYTES && !find(L"Driver0000"));
+  /* Direct upgrade keeps the old file and changes the existing entry in place. */
+  reset(); esp_present = 1;
+  CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
+  VAR old_option = *find(L"Driver0000");
+  Esp.written = 3 * FILE_BYTES;
+  Esp.has_fs_info = 1;
+  Esp.free_space = FILE_BYTES - 1;
+  CHECK(GuInstallDriverOption(image, &St) == EFI_VOLUME_FULL);
+  CHECK(!memcmp(find(L"Driver0000")->data, old_option.data, old_option.size));
+  Esp.free_space = FILE_BYTES;
+  Esp.corrupt_update = 1;
+  CHECK(GuInstallDriverOption(image, &St) == EFI_DEVICE_ERROR);
+  CHECK(!memcmp(find(L"Driver0000")->data, old_option.data, old_option.size));
+  Esp.corrupt_update = 0;
+  writes = 0;
+  corrupt_entry_readback = 1;
+  CHECK(GuInstallDriverOption(image, &St) == EFI_DEVICE_ERROR);
+  CHECK(!memcmp(find(L"Driver0000")->data, old_option.data, old_option.size));
+  CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
+  CHECK(Esp.deleted == 0 && Esp.written == 3 * FILE_BYTES && Esp.update_bytes[0] == FILE_BYTES);
+  CHECK(memcmp(find(L"Driver0000")->data, old_option.data, old_option.size));
+  CHECK(GuDisableDriverOption(&St) == EFI_SUCCESS);
+  CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
+  CHECK(GuRemoveDriverOption(&St) == EFI_SUCCESS);
+  CHECK(!Esp.update_bytes[0] && !Esp.driver_present && !find(L"Driver0000"));
 
   /* Byte-identical drivers can be registered again without changing the file. */
   reset(); esp_present = 1; Esp.written = FILE_BYTES; Esp.driver_present = 1;

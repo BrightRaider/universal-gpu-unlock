@@ -1349,18 +1349,59 @@ CARD_PROFILES = {
     "3060": {"min_unlocked": 40.0, "threshold": 32.0, "stock_typical": 24.0},
     "3050": {"min_unlocked": 28.0, "threshold": 22.0, "stock_typical": 15.0},
     "2050": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 13.0},
-    # Turing Architecture (sm_75): 2nd-gen Tensor Cores with cuBLAS FP32 Accumulator
-    # Theoretical Peak = SMs * 512 ops/cycle * Boost GHz (FP32 accumulate HMMA)
-    "titan rtx": {"min_unlocked": 50.0, "threshold": 45.0, "stock_typical": 32.0},
-    "2080 ti": {"min_unlocked": 45.0, "threshold": 40.0, "stock_typical": 28.0},
-    "2080 super": {"min_unlocked": 35.0, "threshold": 31.0, "stock_typical": 22.0},
-    "2080": {"min_unlocked": 32.0, "threshold": 28.0, "stock_typical": 20.0},
-    "2070 super": {"min_unlocked": 28.0, "threshold": 25.0, "stock_typical": 18.0},
-    "2070": {"min_unlocked": 24.0, "threshold": 21.0, "stock_typical": 15.0},
-    "2060 super": {"min_unlocked": 23.0, "threshold": 20.0, "stock_typical": 14.0},
-    "2060": {"min_unlocked": 20.0, "threshold": 18.0, "stock_typical": 13.0},
-    "cmp 50hx": {"min_unlocked": 34.0, "threshold": 30.0, "stock_typical": 22.0},
+    # Turing Architecture (sm_75): 2nd-gen Tensor Cores.
+    # threshold = stock/FP32-accum floor (512 ops/SM/cycle); full_threshold = FMLA16/GSP target above stock.
+    "titan rtx": {"min_unlocked": 95.0, "threshold": 45.0, "full_threshold": 78.0, "stock_typical": 55.0},
+    "2080 ti": {"min_unlocked": 85.0, "threshold": 40.0, "full_threshold": 72.0, "stock_typical": 50.0},
+    "2080 super": {"min_unlocked": 65.0, "threshold": 31.0, "full_threshold": 52.0, "stock_typical": 36.0},
+    "2080": {"min_unlocked": 60.0, "threshold": 28.0, "full_threshold": 46.0, "stock_typical": 32.0},
+    "2070 super": {"min_unlocked": 52.0, "threshold": 25.0, "full_threshold": 40.0, "stock_typical": 28.0},
+    "2070": {"min_unlocked": 45.0, "threshold": 21.0, "full_threshold": 35.0, "stock_typical": 24.0},
+    "2060 super": {"min_unlocked": 42.0, "threshold": 20.0, "full_threshold": 34.0, "stock_typical": 22.0},
+    "2060": {"min_unlocked": 35.0, "threshold": 18.0, "full_threshold": 32.0, "stock_typical": 20.0},
+    "cmp 50hx": {"min_unlocked": 60.0, "threshold": 30.0, "full_threshold": 46.0, "stock_typical": 32.0},
+    "cmp 40hx": {"min_unlocked": 50.0, "threshold": 22.0, "full_threshold": 42.0, "stock_typical": 22.0},
 }
+
+
+def get_turing_gsp_enabled():
+    """Return True if EnableGpuFirmware == 1 on any NVIDIA Windows display key, False if unset/0, else None."""
+    if os.name != "nt":
+        return None
+    try:
+        import winreg
+    except ImportError:
+        return None
+    base_key = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+    saw_nvidia = False
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base_key) as root_key:
+            idx = 0
+            while True:
+                try:
+                    sub_name = winreg.EnumKey(root_key, idx)
+                    idx += 1
+                except OSError:
+                    break
+                if not sub_name.isdigit():
+                    continue
+                try:
+                    with winreg.OpenKey(root_key, sub_name) as sub:
+                        desc, _ = winreg.QueryValueEx(sub, "DriverDesc")
+                        if "nvidia" not in str(desc).lower():
+                            continue
+                        saw_nvidia = True
+                        try:
+                            val, _ = winreg.QueryValueEx(sub, "EnableGpuFirmware")
+                            if int(val) == 1:
+                                return True
+                        except OSError:
+                            continue
+                except OSError:
+                    continue
+    except OSError:
+        return None
+    return False if saw_nvidia else None
 
 
 def get_last_wake_time():
@@ -1432,6 +1473,12 @@ def resolve_card_profile(gpu_name, major, minor, sm_count):
         threshold = sm_count * 1.15
     elif major == 7 and minor == 5:
         threshold = sm_count * 0.65
+        return {
+            "min_unlocked": threshold * 1.85,
+            "threshold": threshold,
+            "full_threshold": threshold * 1.6,
+            "stock_typical": threshold * 0.70,
+        }
     else:
         threshold = sm_count * 1.0
     return {
@@ -1522,13 +1569,24 @@ def measure_fmla_ratio(torch_mod, device, size=4096, tflops_fmla16=None):
     }
 
 
-def classify_unlock_status(tflops_fp16, profile, util_info, fmla_info, major, minor, gpu_name=None):
-    """Determine unlock verdict without misclassifying external GPU load as stock clamping.
+def classify_unlock_status(
+    tflops_fp16,
+    profile,
+    util_info,
+    fmla_info,
+    major,
+    minor,
+    gpu_name=None,
+    boot_log=None,
+    gsp_enabled=None,
+):
+    """Determine unlock verdict without misclassifying external load or Turing stock baselines.
 
     On Ampere (sm_80/sm_86), FMLA32/FMLA16 stays near ~1.00x when unlocked vs ~0.50x
     when stock rate-limited, independent of absolute TFLOPS drops under load.
-    On Ada (sm_89) and Turing (sm_75), PyTorch FMLA32 natively runs at ~0.50-0.63x of
-    FMLA16 even when unlocked, so those architectures avoid treating ~0.55x as clamped.
+    On Turing (sm_75), no SS0/SS1 registers exist and factory stock ~512 ops/SM/cycle
+    (e.g., ~43-55 TFLOPS on RTX 2080 Ti) overlaps FP32-accumulate GEMM throughput, so
+    scores below full_threshold require a verified current-boot RUN*.TXT unlock log.
     """
     if gpu_name and is_gtx16_no_tensor(gpu_name):
         gpu_util = util_info.get("gpu_util") if util_info else None
@@ -1544,7 +1602,9 @@ def classify_unlock_status(tflops_fp16, profile, util_info, fmla_info, major, mi
             "supports_fmla_verdict": False,
         }
 
-    tflops_ok = tflops_fp16 >= profile["threshold"]
+    is_turing_tensor = (major == 7 and minor == 5)
+    full_threshold = profile.get("full_threshold") or (profile["threshold"] * 1.6) if is_turing_tensor else profile["threshold"]
+    tflops_ok = tflops_fp16 >= (full_threshold if is_turing_tensor else profile["threshold"])
     under_load = bool(util_info and util_info.get("under_load"))
     gpu_util = util_info.get("gpu_util") if util_info else None
     fmla_ratio = fmla_info.get("ratio") if (fmla_info and fmla_info.get("supported")) else None
@@ -1560,6 +1620,39 @@ def classify_unlock_status(tflops_fp16, profile, util_info, fmla_info, major, mi
             "gpu_util": gpu_util,
             "fmla_ratio": fmla_ratio,
             "supports_fmla_verdict": supports_fmla_verdict,
+            "full_threshold": full_threshold,
+            "gsp_enabled": gsp_enabled,
+        }
+
+    if is_turing_tensor and tflops_fp16 >= profile["threshold"]:
+        boot_verified = bool(
+            boot_log
+            and boot_log.get("from_current_boot")
+            and boot_log.get("unlock_ok")
+            and not boot_log.get("stock_mode")
+        )
+        if boot_verified:
+            return {
+                "code": "UNLOCKED",
+                "is_unlocked": True,
+                "inconclusive": False,
+                "under_load": under_load,
+                "gpu_util": gpu_util,
+                "fmla_ratio": fmla_ratio,
+                "supports_fmla_verdict": False,
+                "full_threshold": full_threshold,
+                "gsp_enabled": gsp_enabled,
+            }
+        return {
+            "code": "TURING_UNVERIFIED",
+            "is_unlocked": False,
+            "inconclusive": True,
+            "under_load": under_load,
+            "gpu_util": gpu_util,
+            "fmla_ratio": fmla_ratio,
+            "supports_fmla_verdict": False,
+            "full_threshold": full_threshold,
+            "gsp_enabled": gsp_enabled,
         }
 
     if under_load:
@@ -1610,6 +1703,7 @@ QUICK_CHECK_BADGE_TAGS = {
     "UNLOCKED_UNDER_LOAD": "UNLOCKED_UNDER_LOAD",
     "UNLOCKED_LOW_TFLOPS": "LOW_CLOCKS_OR_TDP",
     "EXTERNAL_LOAD": "EXTERNAL_LOAD",
+    "TURING_UNVERIFIED": "UNVERIFIED",
     "NO_TENSOR_CORES": "NO_TENSOR_CORES",
     "STOCK": "STOCK",
 }

@@ -40,6 +40,12 @@ typedef struct {
 
 static const CHAR16 DriverDescription[] = L"AdaUnlock";
 static const CHAR16 DriverFile[] = L"\\EFI\\Drivers\\AdaUnlockDxe.efi";
+#define GU_DRIVER_UPDATE_SLOTS 9U
+
+static VOID DriverUpdatePath(CHAR16 path[sizeof(DriverFile) / sizeof(CHAR16)], UINTN slot) {
+  memcpy(path, DriverFile, sizeof(DriverFile));
+  path[sizeof(DriverFile) / sizeof(CHAR16) - 6] = (CHAR16)(L'0' + slot);
+}
 
 #define GU_DEVICE_PATH_MAX_BYTES 4096U
 #define GU_DEVICE_PATH_MAX_NODES 64U
@@ -84,8 +90,15 @@ static BOOLEAN IsOwnOption(const UINT8 *option, UINTN size) {
   UINTN list_bytes = option[4] + ((UINTN)option[5] << 8);
   UINTN list_at = header + sizeof(DriverDescription);
   if (list_bytes > size - list_at || list_bytes < sizeof(DriverFile)) return FALSE;
-  for (UINTN at = 0; at + sizeof(DriverFile) <= list_bytes; at++)
-    if (!memcmp(option + list_at + at, DriverFile, sizeof(DriverFile))) return TRUE;
+  for (UINTN at = 0; at + sizeof(DriverFile) <= list_bytes; at++) {
+    const UINT8 *path = option + list_at + at;
+    if (!memcmp(path, DriverFile, sizeof(DriverFile))) return TRUE;
+    for (UINTN slot = 1; slot <= GU_DRIVER_UPDATE_SLOTS; slot++) {
+      CHAR16 update_path[sizeof(DriverFile) / sizeof(CHAR16)];
+      DriverUpdatePath(update_path, slot);
+      if (!memcmp(path, update_path, sizeof(update_path))) return TRUE;
+    }
+  }
   return FALSE;
 }
 
@@ -186,7 +199,8 @@ static EFI_STATUS OpenOrCreateDirRecursive(EFI_FILE_PROTOCOL *root, const CHAR16
 
 static EFI_STATUS CopyFileBetweenVolumes(EFI_BOOT_SERVICES *bs,
                                          EFI_HANDLE src_vol, const CHAR16 *src_path,
-                                         EFI_HANDLE dst_vol, const CHAR16 *dst_dir, const CHAR16 *dst_file) {
+                                         EFI_HANDLE dst_vol, const CHAR16 *dst_dir, const CHAR16 *dst_file,
+                                         BOOLEAN verify_only) {
   if (!bs || !src_vol || !dst_vol || !src_path || !dst_file) return EFI_INVALID_PARAMETER;
   EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *src_fs = NULL, *dst_fs = NULL;
   EFI_FILE_PROTOCOL *src_root = NULL, *dst_root = NULL, *src_file = NULL, *dst_dir_proto = NULL, *dst_file_proto = NULL;
@@ -257,7 +271,7 @@ static EFI_STATUS CopyFileBetweenVolumes(EFI_BOOT_SERVICES *bs,
     s = old_file->GetInfo(old_file, &InfoGuid, &info_sz, info_buf);
     if (s == EFI_SUCCESS &&
         (info_sz < sizeof(EFI_FILE_INFO) || ((EFI_FILE_INFO *)info_buf)->FileSize != file_sz))
-      s = EFI_ACCESS_DENIED;
+      s = EFI_INCOMPATIBLE_VERSION;
     UINT64 remaining = file_sz;
     while (s == EFI_SUCCESS && remaining) {
       UINTN chunk = remaining > buf_sz ? buf_sz : (UINTN)remaining;
@@ -267,12 +281,12 @@ static EFI_STATUS CopyFileBetweenVolumes(EFI_BOOT_SERVICES *bs,
         s = old_file->Read(old_file, &old_bytes, (UINT8 *)buf + buf_sz);
       if (s == EFI_SUCCESS && (source_bytes != chunk || old_bytes != chunk ||
                               memcmp(buf, (UINT8 *)buf + buf_sz, chunk) != 0))
-        s = EFI_ACCESS_DENIED;
+        s = EFI_INCOMPATIBLE_VERSION;
       remaining -= chunk;
     }
     EFI_STATUS closed = old_file->Close(old_file);
     if (s == EFI_SUCCESS) s = closed;
-  } else if (s == EFI_NOT_FOUND) {
+  } else if (s == EFI_NOT_FOUND && !verify_only) {
     s = dst_dir_proto->Open(dst_dir_proto, &dst_file_proto, (CHAR16 *)dst_file,
                             EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, 0);
     if (s == EFI_SUCCESS && !dst_file_proto) s = EFI_DEVICE_ERROR;
@@ -311,10 +325,9 @@ static EFI_STATUS CopyFileBetweenVolumes(EFI_BOOT_SERVICES *bs,
   return s;
 }
 
-static BOOLEAN StageArchAssetsToVolume(EFI_BOOT_SERVICES *bs, EFI_HANDLE src_vol, EFI_HANDLE dst_vol) {
+static EFI_STATUS StageArchAssetsToVolume(EFI_BOOT_SERVICES *bs, EFI_HANDLE src_vol, EFI_HANDLE dst_vol) {
   const GU_ARCH_ASSETS *arch = GuGetArchAssets();
-  if (!arch || !src_vol || !dst_vol || src_vol == dst_vol) return TRUE;
-  BOOLEAN all_ok = TRUE;
+  if (!arch || !src_vol || !dst_vol || src_vol == dst_vol) return EFI_SUCCESS;
 
   for (UINTN i = 0; i < GU_ASSET_COUNT; i++) {
     const CHAR16 *path = arch->entries[i].path;
@@ -330,17 +343,17 @@ static BOOLEAN StageArchAssetsToVolume(EFI_BOOT_SERVICES *bs, EFI_HANDLE src_vol
         for (UINTN k = 0; k < dir_len; k++) dir[k] = path[k];
         dir[dir_len] = 0;
         const CHAR16 *name = last_slash + 1;
-        EFI_STATUS s = CopyFileBetweenVolumes(bs, src_vol, path, dst_vol, dir, name);
+        EFI_STATUS s = CopyFileBetweenVolumes(bs, src_vol, path, dst_vol, dir, name, FALSE);
         if (s != EFI_SUCCESS) {
-          all_ok = FALSE;
           GuLog("StageArchAssetsToVolume: failed to stage %s to internal volume (s=%#llx)%s\n",
                 arch->entries[i].name, (unsigned long long)s,
                 s == EFI_VOLUME_FULL ? " [VOLUME FULL: requires ~85MB free for Ada/Ampere, ~30MB for Turing]" : "");
+          return s;
         }
       }
     }
   }
-  return all_ok;
+  return EFI_SUCCESS;
 }
 
 static CHAR16 AsciiToUpper16(CHAR16 c) {
@@ -452,9 +465,15 @@ static VOID DeleteDriverFileIfPresent(EFI_BOOT_SERVICES *bs, EFI_HANDLE vol) {
   EFI_FILE_PROTOCOL *root = NULL, *file = NULL;
   if (bs->HandleProtocol(vol, &FsGuid, (VOID **)&fs) == EFI_SUCCESS && fs &&
       fs->OpenVolume(fs, &root) == EFI_SUCCESS && root) {
-    if (root->Open(root, &file, (CHAR16 *)DriverFile,
-                   EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE, 0) == EFI_SUCCESS && file) {
-      (VOID)file->Delete(file);
+    for (UINTN slot = 0; slot <= GU_DRIVER_UPDATE_SLOTS; slot++) {
+      CHAR16 path[sizeof(DriverFile) / sizeof(CHAR16)];
+      if (slot) DriverUpdatePath(path, slot);
+      else memcpy(path, DriverFile, sizeof(path));
+      file = NULL;
+      if (root->Open(root, &file, path, EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE, 0)
+          == EFI_SUCCESS && file) {
+        (VOID)file->Delete(file);
+      }
     }
     root->Close(root);
   }
@@ -491,6 +510,8 @@ static EFI_HANDLE LocateInternalEspVolume(EFI_BOOT_SERVICES *bs) {
 static UINTN CollectInternalInstallCandidates(EFI_BOOT_SERVICES *bs,
                                             EFI_HANDLE src_vol,
                                             UINT64 needed_bytes,
+                                            const UINT8 *previous_option, UINTN previous_size,
+                                            BOOLEAN *matched_previous_volume,
                                             EFI_HANDLE *out_list,
                                             UINTN out_cap) {
   UINTN total = 0;
@@ -511,9 +532,25 @@ static UINTN CollectInternalInstallCandidates(EFI_BOOT_SERVICES *bs,
 
   for (UINTN i = 0; i < fs_count; i++) {
     EFI_HANDLE cand = h[i];
-    if (!cand || cand == src_vol || cand == primary_esp) continue;
+    if (!cand || cand == src_vol) continue;
     if (!IsInternalNonUsbFsHandle(bs, cand)) continue;
 
+    EFI_DEVICE_PATH_PROTOCOL *path = NULL;
+    if (previous_size &&
+        bs->HandleProtocol(cand, &PathGuid, (VOID **)&path) == EFI_SUCCESS) {
+      UINTN path_size = GetDevicePathSize(path);
+      UINTN offset = sizeof(UINT32) + sizeof(UINT16) + sizeof(DriverDescription);
+      if (path_size > 4 && previous_size >= offset + path_size &&
+          !memcmp(previous_option + offset, path, path_size - 4) &&
+          previous_option[offset + path_size - 4] == 0x04 &&
+          previous_option[offset + path_size - 3] == 0x04) {
+        out_list[0] = cand;
+        *matched_previous_volume = TRUE;
+        bs->FreePool(h);
+        return 1;
+      }
+    }
+    if (cand == primary_esp) continue;
     BOOLEAN ro = FALSE;
     UINT64 vol_sz = 0, free_sz = 0;
     CHAR16 label[64];
@@ -569,33 +606,73 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   if (slot == GU_DRIVER_SCAN_SLOTS) return EFI_OUT_OF_RESOURCES;
   BOOLEAN listed = FALSE;
   for (UINTN i = 0; i < count; i++) {
-    if (order[i] == slot) listed = TRUE;
+    if (order[i] < GU_DRIVER_SCAN_SLOTS && own[order[i]]) {
+      slot = order[i];
+      listed = TRUE;
+      break;
+    }
   }
   if (!listed && count == GU_DRIVER_ORDER_MAX) return EFI_OUT_OF_RESOURCES;
 
+  CHAR16 name[] = L"Driver0000";
+  SetDriverSlot(name, slot);
+  UINT8 previous_option[1024];
+  UINTN previous_size = 0;
+  UINT32 previous_attrs = GU_DRIVER_VAR_ATTRS;
+  if (reinstall) {
+    previous_size = sizeof(previous_option);
+    s = rs->GetVariable(name, &GlobalGuid, &previous_attrs, &previous_size, previous_option);
+    if (s != EFI_SUCCESS) return s;
+    if (!IsOwnOption(previous_option, previous_size)) return EFI_COMPROMISED_DATA;
+  }
+
   EFI_HANDLE install_vol = loaded->DeviceHandle;
   BOOLEAN is_internal = FALSE;
+  CHAR16 install_path[sizeof(DriverFile) / sizeof(CHAR16)];
+  memcpy(install_path, DriverFile, sizeof(install_path));
   UINT64 needed_bytes = CalcRequiredInternalBytes(bs, loaded->DeviceHandle, src_driver_path);
   EFI_HANDLE candidates[GU_MAX_FS_HANDLES];
+  BOOLEAN matched_previous_volume = FALSE;
   UINTN cand_count = CollectInternalInstallCandidates(
-      bs, loaded->DeviceHandle, needed_bytes, candidates, GU_MAX_FS_HANDLES);
+      bs, loaded->DeviceHandle, needed_bytes, previous_option, previous_size,
+      &matched_previous_volume, candidates, GU_MAX_FS_HANDLES);
 
   for (UINTN ci = 0; ci < cand_count; ci++) {
+    memcpy(install_path, DriverFile, sizeof(install_path));
     EFI_HANDLE cand = candidates[ci];
     BOOLEAN ro = FALSE;
     UINT64 vol_sz = 0, free_sz = 0;
     CHAR16 label[64];
     BOOLEAN fs_ok = GetVolumeFsStats(bs, cand, &ro, &vol_sz, &free_sz, label, 64);
-    if (fs_ok && (ro || free_sz < needed_bytes)) {
+    BOOLEAN existing_driver = matched_previous_volume ||
+                              DriverFilePresentOnVolume(bs, cand, DriverFile) == EFI_SUCCESS;
+    for (UINTN i = 1; !existing_driver && i <= GU_DRIVER_UPDATE_SLOTS; i++) {
+      CHAR16 update_path[sizeof(DriverFile) / sizeof(CHAR16)];
+      DriverUpdatePath(update_path, i);
+      existing_driver = DriverFilePresentOnVolume(bs, cand, update_path) == EFI_SUCCESS;
+    }
+    if (existing_driver && fs_ok && ro) return EFI_WRITE_PROTECTED;
+    if (!existing_driver && fs_ok && (ro || free_sz < needed_bytes)) {
       GuLog("GuInstallDriverOption: Skipping internal volume %u (free=%llu MB < needed=%llu MB)\n",
             (unsigned)ci, (unsigned long long)(free_sz >> 20), (unsigned long long)(needed_bytes >> 20));
       continue;
     }
 
-    BOOLEAN existing_driver = DriverFilePresentOnVolume(bs, cand, DriverFile) == EFI_SUCCESS;
-    if (StageArchAssetsToVolume(bs, loaded->DeviceHandle, cand)) {
-      s = CopyFileBetweenVolumes(bs, loaded->DeviceHandle, src_driver_path,
-                                  cand, L"\\EFI\\Drivers", L"AdaUnlockDxe.efi");
+    s = StageArchAssetsToVolume(bs, loaded->DeviceHandle, cand);
+    if (s == EFI_SUCCESS) {
+      for (UINTN i = 0; i <= GU_DRIVER_UPDATE_SLOTS; i++) {
+        if (i) DriverUpdatePath(install_path, i);
+        const CHAR16 *file = install_path + sizeof(L"\\EFI\\Drivers\\") / sizeof(CHAR16) - 1;
+        s = CopyFileBetweenVolumes(bs, loaded->DeviceHandle, src_driver_path,
+                                   cand, L"\\EFI\\Drivers", file, FALSE);
+        if (s == EFI_INCOMPATIBLE_VERSION) continue;
+        if (s == EFI_SUCCESS) {
+          s = CopyFileBetweenVolumes(bs, loaded->DeviceHandle, src_driver_path,
+                                     cand, L"\\EFI\\Drivers", file, TRUE);
+          if (s == EFI_INCOMPATIBLE_VERSION) s = EFI_DEVICE_ERROR;
+        }
+        break;
+      }
       if (s == EFI_SUCCESS) {
         install_vol = cand;
         is_internal = TRUE;
@@ -603,22 +680,24 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
               (unsigned)ci, (fs_ok && label[0]) ? label : L"(ESP)");
         break;
       }
-    } else {
-      s = EFI_DEVICE_ERROR;
     }
     GuLog("GuInstallDriverOption: staging failed on volume #%u (s=%#llx)\n",
           (unsigned)ci, (unsigned long long)s);
+    if (s == EFI_INCOMPATIBLE_VERSION) {
+      GuLog("GuInstallDriverOption: existing assets differ or no matching or free DXE filename is available\n");
+      return s;
+    }
     if (existing_driver) {
-      GuLog("GuInstallDriverOption: existing installation preserved; use [R] before replacing it\n");
+      GuLog("GuInstallDriverOption: existing installation preserved\n");
       return s;
     }
   }
   if (!is_internal && cand_count > 0) {
     GuLog("GuInstallDriverOption: Falling back to USB medium.\n");
   }
+  if (!is_internal) memcpy(install_path, DriverFile, sizeof(install_path));
 
-  /* The entry always names \EFI\Drivers\AdaUnlockDxe.efi. On the USB drive that
-   * file must really exist there, not only under \EFI\BOOT. */
+  /* The USB fallback still requires the canonical file under EFI\\Drivers. */
   if (!is_internal && src_driver_path != DriverFile) {
     GuLog("GuInstallDriverOption: no internal ESP copy and no \\EFI\\Drivers\\AdaUnlockDxe.efi on the USB drive\n");
     return EFI_NOT_FOUND;
@@ -632,7 +711,7 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   if (vol_size < 4) return EFI_UNSUPPORTED;
   UINTN vol_nodes_size = vol_size - 4; // exclude end node
 
-  UINTN path_bytes = sizeof(DriverFile);
+  UINTN path_bytes = sizeof(install_path);
   UINTN file_node_len = 4 + path_bytes;
   UINTN total_dp_len = vol_nodes_size + file_node_len + 4; // plus end node
   UINTN desc_bytes = sizeof(DriverDescription);
@@ -660,15 +739,14 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   p[2] = (UINT8)(file_node_len & 0xff);
   p[3] = (UINT8)((file_node_len >> 8) & 0xff);
   p += 4;
-  for (UINTN i = 0; i < path_bytes; i++) p[i] = ((const UINT8 *)DriverFile)[i];
+  for (UINTN i = 0; i < path_bytes; i++) p[i] = ((const UINT8 *)install_path)[i];
   p += path_bytes;
 
   // End Node: Type=0x7f, SubType=0xff, Len=4
   p[0] = 0x7f; p[1] = 0xff; p[2] = 0x04; p[3] = 0x00;
 
-  CHAR16 name[] = L"Driver0000";
-  SetDriverSlot(name, slot);
   s = rs->SetVariable(name, &GlobalGuid, GU_DRIVER_VAR_ATTRS, load_opt_size, buf);
+  BOOLEAN entry_written = s == EFI_SUCCESS;
   if (s == EFI_SUCCESS) {
     UINTN readback_size = load_opt_size;
     UINT32 attrs = 0;
@@ -676,28 +754,37 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     if (s == EFI_SUCCESS &&
         (readback_size != load_opt_size || memcmp(buf, buf + load_opt_size, load_opt_size)))
       s = EFI_DEVICE_ERROR;
-    if (s != EFI_SUCCESS && !reinstall)
-      (VOID)rs->SetVariable(name, &GlobalGuid, GU_DRIVER_VAR_ATTRS, 0, NULL);
   }
   bs->FreePool(buf);
-  if (s != EFI_SUCCESS) return s;
 
   // Prepend our slot to DriverOrder unless it is already listed.
-  if (!listed) {
+  BOOLEAN order_written = FALSE;
+  if (s == EFI_SUCCESS && !listed) {
     UINT16 new_order[GU_DRIVER_ORDER_MAX + 1];
     new_order[0] = (UINT16)slot;
     for (UINTN i = 0; i < count; i++) new_order[i + 1] = order[i];
     s = rs->SetVariable(L"DriverOrder", &GlobalGuid, GU_DRIVER_VAR_ATTRS, (count + 1) * sizeof(UINT16), new_order);
-    if (s != EFI_SUCCESS && !reinstall) (VOID)rs->SetVariable(name, &GlobalGuid, GU_DRIVER_VAR_ATTRS, 0, NULL);
+    order_written = s == EFI_SUCCESS;
   }
 
   if (s == EFI_SUCCESS) {
-    s = ReadDriverOrder(rs, order, &count);
+    UINT16 verified_order[GU_DRIVER_ORDER_MAX];
+    UINTN verified_count;
+    s = ReadDriverOrder(rs, verified_order, &verified_count);
     if (s == EFI_SUCCESS) {
       listed = FALSE;
-      for (UINTN i = 0; i < count; i++) if (order[i] == slot) listed = TRUE;
+      for (UINTN i = 0; i < verified_count; i++) if (verified_order[i] == slot) listed = TRUE;
       if (!listed) s = EFI_DEVICE_ERROR;
     }
+  }
+  if (s != EFI_SUCCESS && entry_written) {
+    if (order_written &&
+        rs->SetVariable(L"DriverOrder", &GlobalGuid, GU_DRIVER_VAR_ATTRS,
+                        count * sizeof(UINT16), count ? order : NULL) != EFI_SUCCESS)
+      GuLog("GuInstallDriverOption: failed to restore previous DriverOrder\n");
+    if (rs->SetVariable(name, &GlobalGuid, previous_attrs, previous_size,
+                        previous_size ? previous_option : NULL) != EFI_SUCCESS)
+      GuLog("GuInstallDriverOption: failed to restore previous Driver entry\n");
   }
   if (s == EFI_SUCCESS) {
     LastInstallOnEsp = is_internal;

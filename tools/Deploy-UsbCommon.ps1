@@ -254,7 +254,10 @@ function Deploy-UniversalToUsb {
 
     foreach ($file in $manifest) {
         $destination = Join-Path $driveRoot $file.Destination
-        New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+        $destDir = Split-Path -Parent $destination
+        if ($destDir -and -not (Test-Path -LiteralPath $destDir -PathType Container)) {
+            New-Item -ItemType Directory -Path $destDir -Force | Out-Null
+        }
         $staged = "$destination.gu-new"
         try {
             Copy-Item -LiteralPath $file.Source -Destination $staged -Force

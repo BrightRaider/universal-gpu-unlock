@@ -67,6 +67,8 @@ typedef enum {
   GU_STR_INST_ESP_OK,
   GU_STR_INST_USB_OK,
   GU_STR_INST_ERR,
+  GU_STR_INST_DRIVER_CONFLICT,
+  GU_STR_INST_VOLUME_FULL,
   GU_STR_REM_OK,
   GU_STR_REM_NOTFOUND,
   GU_STR_REM_ERR,
@@ -620,6 +622,22 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
     L"\r\n[ERROR] Failed to install DXE Driver to NVRAM! Nothing changed.\r\nVerify EFI\\Drivers\\AdaUnlockDxe.efi exists on this USB drive.\r\nRebooting in 5 seconds...\r\n",
     L"\r\n[ERROR] " L"\x5199" L"\x5165" L" DXE " L"\x9A71" L"\x52A8" L"\x5230" L" NVRAM " L"\x5931" L"\x8D25" L"\xFF0C" L"\x672A" L"\x4F5C" L"\x66F4" L"\x6539" L"!\r\n" L"\x8BF7" L"\x68C0" L"\x67E5" L" U " L"\x76D8" L"\x4E2D" L"\x662F" L"\x5426" L"\x5B58" L"\x5728" L" EFI\\Drivers\\AdaUnlockDxe.efi" L"\x3002" L"\r\n" L"\x5C06" L"\x5728" L" 5 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
     L"\r\n[ERROR] Installation im UEFI NVRAM fehlgeschlagen!\r\nPr" L"\x00FC" L"fe ob EFI\\Drivers\\AdaUnlockDxe.efi auf dem USB-Stick liegt.\r\nNeustart in 5 Sekunden...\r\n"
+  },
+  /* INST_DRIVER_CONFLICT */
+  {
+    L"\r\nThe installed files differ or all DXE update slots are in use.\r\n"
+    L"The existing driver was kept. See the boot log for details.\r\n",
+    L"\r\n" L"\x73b0" L"\x6709" L"\x6587" L"\x4ef6" L"\x4e0d" L"\x540c" L"\xff0c" L"\x6216" L" DXE " L"\x66f4" L"\x65b0" L"\x69fd" L"\x5df2" L"\x6ee1" L"\x3002" L"\x539f" L"\x9a71" L"\x52a8" L"\x5df2" L"\x4fdd" L"\x7559" L"\x3002" L"\x8bf7" L"\x67e5" L"\x770b" L"\x542f" L"\x52a8" L"\x65e5" L"\x5fd7" L"\x3002" L"\r\n",
+    L"\r\nInstallierte Dateien weichen ab oder alle DXE-Update-Slots sind belegt.\r\n"
+    L"Der vorhandene Treiber bleibt erhalten. Details stehen im Boot-Log.\r\n"
+  },
+  /* INST_VOLUME_FULL */
+  {
+    L"\r\nNot enough free space on the EFI partition for the update.\r\n"
+    L"The existing driver file was kept.\r\n",
+    L"\r\nEFI " L"\x5206" L"\x533a" L"\x7a7a" L"\x95f4" L"\x4e0d" L"\x8db3" L"\xff0c" L"\x65e0" L"\x6cd5" L"\x66f4" L"\x65b0" L"\x3002" L"\x539f" L"\x9a71" L"\x52a8" L"\x5df2" L"\x4fdd" L"\x7559" L"\x3002" L"\r\n",
+    L"\r\nZu wenig freier Platz auf der EFI-Partition.\r\n"
+    L"Die vorhandene Treiberdatei bleibt erhalten.\r\n"
   },
   /* REM_OK */
   {

@@ -7,7 +7,7 @@
 Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RTX 20 (Turing) GPUs.
 
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Release Version](https://img.shields.io/badge/Release-v2.1.3-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.1.3)
+[![Release Version](https://img.shields.io/badge/Release-v2.1.4-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.1.4)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
 [![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#sicherheit--anti-cheat)
@@ -27,11 +27,13 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
 
 ## Schnellstart
 
-Version v2.1.3 bringt ein sichereres USB-Setup und Boot-Schutzmechanismen, ausgeschriebene Bestätigungen für die dauerhaften Aktionen `[I]` / `[R]` sowie erweiterte DXE-Startdiagnosen. Details stehen in den [Release-Notizen](../CHANGELOG.md#v213---2026-11-30) und der [DXE-Startdiagnose für MSI Z790](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27).
+Version v2.1.4 behebt den USB-Root-Pfadfehler in `Setup.bat` (`#30`), ergänzt direkte `[I]`-In-Place-Upgrades (`AdaUnlockDxe1..9.efi`) und korrigiert falsche `UNLOCKED`-Meldungen bei un-entsperrten Turing-Karten ohne aktuelles Boot-Log (`#31`). Details stehen in den [Release-Notizen](../CHANGELOG.md#v214---2026-12-02) und der [DXE-Startdiagnose für MSI Z790](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27).
 
-**Bestätigung ab v2.1.3:** Nach `[I]` `INSTALL` eingeben, nach `[R]` `REMOVE`. Enter bestätigt. Esc oder 30 Sekunden ohne Bestätigung führen zurück ins Menü. Beim normalen Countdown startet Stock Windows.
+**Bestätigung (`[I]` / `[R]`):** Nach `[I]` `INSTALL` eingeben, nach `[R]` `REMOVE`. Enter bestätigt. Esc oder 30 Sekunden ohne Bestätigung führen zurück ins Menü. Beim normalen Countdown startet Stock Windows.
 
-1. **Vorbereiten (`Setup.bat`):** **[Universal_GPU_Unlock_v2.1.3.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, einen FAT32-USB-Stick einstecken und `Setup.bat` starten:
+**Vorhandene Stickless-Installation aktualisieren:** Vom aktualisierten `v2.1.4`-USB-Stick starten, `[I]` wählen, `INSTALL` eingeben und Enter drücken — oder vorab `[R]` (`REMOVE`) ausführen, falls Assets abweichen bzw. alle Update-Slots belegt sind (`v2.1.3` erforderte vorheriges `[R]`).
+
+1. **Vorbereiten (`Setup.bat`):** **[Universal_GPU_Unlock_v2.1.4.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, einen FAT32-USB-Stick einstecken und `Setup.bat` starten:
    - `[1]` **USB-Stick neu einrichten** *(inkl. BitLocker-, Secure-Boot-, S0ix-, BIOS-CSM- und ReBAR-Vorabprüfung)*
    - `[2]` **Vorhandenen USB-Stick aktualisieren** *(aktualisiert Binaries/Tools und prüft BIOS CSM & ReBAR)*
    - `[3]` **Versteckte `512 MB` `GPU_UNLOCK`-Partition anlegen** *(optional — ermöglicht sticklosen Auto-Boot auch bei `100 MB` kleinen Windows-ESPs)*

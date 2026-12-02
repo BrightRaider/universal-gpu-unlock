@@ -27,6 +27,7 @@ from gu_system_info import (  # noqa: E402
     configure_wake_reapply_task,
     cuda_gpu_uuid,
     export_latest_boot_logs,
+    find_latest_run_log,
     find_nvidia_smi,
     get_clock_cap_info,
     get_firmware_mode,
@@ -35,6 +36,7 @@ from gu_system_info import (  # noqa: E402
     get_power_limit_info,
     get_rebar_info,
     get_s3_armed_status,
+    get_turing_gsp_enabled,
     load_benchmark_baseline,
     load_user_config,
     measure_fmla_ratio,
@@ -1404,7 +1406,8 @@ class GpuUnlockApp(tk.Tk):
                 if has_fmla_flag:
                     matmul.allow_fp16_reduced_precision_reduction = True
                 self.after(0, lambda: self.lbl_log.config(text=self._t("bench_step_fp16", idx=dev_idx)))
-                ms_fp16, tflops_fp16 = benchmark_gemm(torch, device, torch.float16, size=size, warmup=8, runs=25)
+                fp16_warmup = 16 if props.major == 7 else 8
+                ms_fp16, tflops_fp16 = benchmark_gemm(torch, device, torch.float16, size=size, warmup=fp16_warmup, runs=25)
 
                 if has_fmla_flag:
                     self.after(0, lambda: self.lbl_log.config(text=self._t("bench_step_fmla", idx=dev_idx)))
@@ -1435,8 +1438,18 @@ class GpuUnlockApp(tk.Tk):
                     matmul.allow_tf32 = orig_tf32
                 torch.cuda.empty_cache()
 
+            latest_log = find_latest_run_log()
+            gsp_enabled = get_turing_gsp_enabled() if props.major == 7 else None
             verdict = classify_unlock_status(
-                tflops_fp16, profile, util_info, fmla_info, props.major, props.minor, gpu_name=gpu_name
+                tflops_fp16,
+                profile,
+                util_info,
+                fmla_info,
+                props.major,
+                props.minor,
+                gpu_name=gpu_name,
+                boot_log=latest_log,
+                gsp_enabled=gsp_enabled,
             )
             ratio = tflops_fp16 / tflops_fp32 if tflops_fp32 > 0 else 1.0
 
@@ -1496,6 +1509,15 @@ class GpuUnlockApp(tk.Tk):
                 fmla=fmla_ratio,
                 fp16=fp16,
                 thresh=profile["threshold"],
+            )
+            self.lbl_log.config(text=log_text, fg=self.c_yellow)
+        elif code == "TURING_UNVERIFIED":
+            self.lbl_tflops_big.config(fg=self.c_yellow)
+            self.lbl_status_badge.config(text=self._t("badge_status_turing_unverified"), bg="#FFAB00", fg="#121212")
+            log_text = self._t(
+                "bench_verdict_turing_unverified",
+                fp16=fp16,
+                full=verdict.get("full_threshold") or profile.get("full_threshold") or profile["threshold"],
             )
             self.lbl_log.config(text=log_text, fg=self.c_yellow)
         elif code == "NO_TENSOR_CORES":

@@ -7,6 +7,20 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.1.4] - 2026-12-02
+
+### Fixed
+- **USB Drive-Root Directory Creation Error (`tools/Deploy-UsbCommon.ps1`, `tests/Run-WindowsHostTests.ps1`, refs #30):** Fixed `Deploy-UniversalToUsb()` throwing `System.ArgumentException` (*"The path is not of a legal form."*, e.g. Russian `"Путь имеет недопустимую форму."`) when preparing root-level files (`Setup.bat`, `Launch-Dashboard.bat`, `Check-GPU-Unlock.bat`, `AdaUnlock_SecureBoot.cer`), because `(Split-Path -Parent 'X:\Setup.bat')` returns `'X:\'` and `New-Item -ItemType Directory` rejects drive roots. Directory creation is now skipped whenever `$destDir` already exists, backed by drive-root and temp-target tests in `tests/Run-WindowsHostTests.ps1`.
+- **Turing (`sm_75`) False `[OK] FULLY UNLOCKED` Verdict on Stock RTX 2080 Ti (`tools/gu_system_info.py`, `tools/quick_check.py`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, `tests/test_clock_cap.py`, refs #31):**
+  - Added distinct `full_threshold` targets above the `512 ops/SM/cycle` factory ceiling (`72 TFLOPS` for RTX 2080 Ti, `78 TFLOPS` for TITAN RTX, plus explicit `cmp 40hx` profile) while requiring a verified current-boot `RUN*.TXT` unlock log before accepting scores inside the stock/FP32-accum overlap zone. Without a current-boot log, scores in that zone report `TURING_UNVERIFIED` (`[UNVERIFIED]`) with actionable `Toggle-Turing-GSP.bat` + USB boot guidance and exit status `1`.
+  - Bumped initial Turing GEMM warmup (`warmup=16`) to curb cold boost-ramp variance on initial benchmark runs, and renamed `-rgc` clock cap status from `Unlocked (-rgc)` to `Free (-rgc)` in CLI and Cockpit UI so clock caps are not mistaken for Tensor Core unlock status.
+
+### Added
+- **Direct In-Place Stickless `[I]` DXE Upgrades (`src/driver_nvram.c`, `src/app.c`, `src/uefi_lang.h`, `tests/test_driver_nvram.c`):** Added side-by-side update slots (`\EFI\Drivers\AdaUnlockDxe1..9.efi`) so confirming `[I]` (`INSTALL`) on an updated USB drive stages and readback-verifies the new DXE driver in place while preserving the previous file until `[R]` (`REMOVE`) is executed, with localized conflict and low-space error messages (`GU_STR_INST_DRIVER_CONFLICT`, `GU_STR_INST_VOLUME_FULL`).
+- **Issue Template Clarity (`.github/ISSUE_TEMPLATE/bug_report.md`):** Clarified mandatory `RUNxxxx.TXT` / *"No log generated"* reporting requirements for pre-boot and setup bug reports.
+
+---
+
 ## [v2.1.3] - 2026-11-30
 
 ### Fixed
