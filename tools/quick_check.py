@@ -40,6 +40,7 @@ from gu_system_info import (  # noqa: E402
     get_quick_check_badge_tag,
     get_rebar_info,
     get_s3_armed_status,
+    get_turing_gsp_enabled,
     is_gtx16_no_tensor,
     measure_fmla_ratio,
     read_dxe_boot_phase,
@@ -101,7 +102,8 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         # 1. Primary Benchmark: FP16 Tensor Cores (FMLA16 when supported)
         if has_fmla_flag:
             matmul.allow_fp16_reduced_precision_reduction = True
-        ms_fp16, tflops_fp16 = benchmark_gemm(torch, device, torch.float16, size=size, warmup=8, runs=25)
+        fp16_warmup = 16 if props.major == 7 else 8
+        ms_fp16, tflops_fp16 = benchmark_gemm(torch, device, torch.float16, size=size, warmup=fp16_warmup, runs=25)
 
         # 1b. Load-Independent Indicator: FMLA32 (reduced=False) vs FMLA16 (reduced=True)
         fmla_info = measure_fmla_ratio(torch, device, size=size, tflops_fmla16=tflops_fp16)
@@ -131,8 +133,18 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
             matmul.allow_tf32 = orig_tf32
         torch.cuda.empty_cache()
 
+    latest_log = find_latest_run_log()
+    gsp_enabled = get_turing_gsp_enabled() if props.major == 7 else None
     verdict = classify_unlock_status(
-        tflops_fp16, profile, util_info, fmla_info, props.major, props.minor, gpu_name=gpu_name
+        tflops_fp16,
+        profile,
+        util_info,
+        fmla_info,
+        props.major,
+        props.minor,
+        gpu_name=gpu_name,
+        boot_log=latest_log,
+        gsp_enabled=gsp_enabled,
     )
     is_unlocked = verdict["is_unlocked"]
     code = verdict["code"]
@@ -201,6 +213,8 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         print("  * Hardware Status       : Raw TFLOPS suppressed by concurrent GPU load (status inconclusive).")
     elif code == "UNLOCKED_LOW_TFLOPS":
         print("  * Hardware Status       : FMLA32/FMLA16 ratio looks unlocked; inspect power limit or clocks.")
+    elif code == "TURING_UNVERIFIED":
+        print("  * Hardware Status       : Matches stock / FP32-accum Turing range; no current-boot unlock verified.")
     elif code == "NO_TENSOR_CORES":
         print("  * Hardware Status       : GTX 16-series GPU lacks Tensor Cores (intentionally skipped at boot).")
     else:
@@ -211,6 +225,11 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         print(f"  {C_GREEN_BOLD}STATUS: [OK] FULLY UNLOCKED! ({tflops_fp16:.1f} TFLOPS){C_RESET}")
         print(f"  {C_GREEN}Hardware rate-limiter is INACTIVE.{C_RESET}")
         print(f"  {C_GREEN}GPU is running at 100% full unrestricted tensor compute capacity.{C_RESET}")
+        if props.major == 7 and verdict.get("full_threshold") and tflops_fp16 < verdict["full_threshold"]:
+            log_name = (latest_log or {}).get("name", "RUN*.TXT")
+            print(f"  {C_CYAN}[i] Turing Note: Verified from current-boot {log_name} (PyTorch ran in FP32-accum range).{C_RESET}")
+            if gsp_enabled is False:
+                print(f"  {C_YELLOW}[i] Run tools\\Toggle-Turing-GSP.bat as Administrator for EnableGpuFirmware = 1 (FMLA16 target > {verdict['full_threshold']:.0f} TFLOPS).{C_RESET}")
         if util_info.get("under_load"):
             print(f"  {C_YELLOW}[i] Note: GPU had {util_info['gpu_util']:.0f}% external load; pause apps for peak score.{C_RESET}")
         if props.major >= 8:
@@ -229,14 +248,22 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
     elif code == "UNLOCKED_LOW_TFLOPS":
         print(f"  {C_YELLOW}STATUS: [!] LIKELY UNLOCKED AT REDUCED CLOCKS/POWER ({tflops_fp16:.1f} TFLOPS | FMLA {fmla_ratio:.2f}x){C_RESET}")
         print(f"  Expected idle unrestricted throughput: > {profile['threshold']:.0f} TFLOPS. Check Power Limit / thermals.")
+    elif code == "TURING_UNVERIFIED":
+        full_thresh = verdict.get("full_threshold") or profile.get("full_threshold") or profile["threshold"]
+        gsp_txt = "Enabled" if gsp_enabled is True else ("Disabled / Not Set" if gsp_enabled is False else "Unknown")
+        print(f"  {C_YELLOW}STATUS: [!] UNLOCK NOT VERIFIED ({tflops_fp16:.1f} TFLOPS | Turing Stock / FP32-Accum Range){C_RESET}")
+        print(f"  Turing (sm_75) has no Windows-readable SS0/SS1 registers, and {tflops_fp16:.1f} TFLOPS overlaps factory stock speed.")
+        print(f"  Expected full FMLA16/GSP throughput: > {full_thresh:.0f} TFLOPS (EnableGpuFirmware: {gsp_txt}).")
+        print("  Next steps: 1) Run tools\\Toggle-Turing-GSP.bat as Admin (EnableGpuFirmware = 1);")
+        print("              2) Boot via USB [U]/[P]/[I] and keep RUN*.TXT mounted (or export via Setup.bat [5]).")
     elif code == "NO_TENSOR_CORES":
         print(f"  {C_CYAN}STATUS: [SKIPPED] NO TENSOR CORES (GTX 16xx TU116/TU117){C_RESET}")
         print("  GTX 16-series cards have no hardware Tensor Cores and are intentionally bypassed.")
     else:
+        expected_thresh = profile.get("full_threshold", profile["threshold"]) if props.major == 7 else profile["threshold"]
         print(f"  {C_RED_BOLD}STATUS: [WARNING] STOCK RATE-LIMITER ACTIVE! ({tflops_fp16:.1f} TFLOPS){C_RESET}")
-        print(f"  Expected unlocked performance: > {profile['threshold']:.0f} TFLOPS (typical ~{profile['min_unlocked']:.0f} TFLOPS).")
+        print(f"  Expected unlocked performance: > {expected_thresh:.0f} TFLOPS (typical ~{profile['min_unlocked']:.0f} TFLOPS).")
         print("  Recommendation: Boot via USB [U]/[P]/[I] (or S4 Hibernation without pre-boot ReBAR overrides).")
-        latest_log = find_latest_run_log()
         if latest_log and latest_log.get("relock_detected"):
             print(f"  Boot Log PLM State ({latest_log['name']}): {latest_log['plm_hex']} [{latest_log['plm_summary']}]")
         if props.major == 7:
@@ -317,7 +344,7 @@ def main():
         if clk_info.get("lock_enabled") and clk_info.get("locked_max_mhz"):
             cap_str = f"Locked {clk_info.get('locked_min_mhz')}-{clk_info.get('locked_max_mhz')} MHz (-lgc)"
         elif clk_info.get("adjustable"):
-            cap_str = f"Unlocked (-rgc | Range {clk_info['min_sm_mhz']}-{clk_info['max_sm_mhz']} MHz)"
+            cap_str = f"Free (-rgc | Range {clk_info['min_sm_mhz']}-{clk_info['max_sm_mhz']} MHz)"
         else:
             cap_str = "Default"
         sw_cap = " | SW Power Cap: ACTIVE" if clk_info.get("sw_power_cap") else ""
@@ -423,7 +450,7 @@ def main():
                 tag = f"{C_GREEN}[{label}]{C_RESET}"
             elif sc == "NO_TENSOR_CORES":
                 tag = f"{C_CYAN}[SKIPPED - NO TENSOR CORES]{C_RESET}"
-            elif sc in ("UNLOCKED_LOW_TFLOPS", "UNLOCKED_UNDER_LOAD", "EXTERNAL_LOAD"):
+            elif sc in ("UNLOCKED_LOW_TFLOPS", "UNLOCKED_UNDER_LOAD", "EXTERNAL_LOAD", "TURING_UNVERIFIED"):
                 tag = f"{C_YELLOW}[{label.replace('_', ' ')}]{C_RESET}"
             else:
                 tag = f"{C_RED_BOLD}[{label}]{C_RESET}"

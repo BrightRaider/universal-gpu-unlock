@@ -1,10 +1,16 @@
 ---
-name: Bug Report & Log Submission
-about: Report a pre-boot halt, crash, or unexpected behavior (RUNxxxx.TXT required)
+name: Bug Report (RUNxxxx.TXT required)
+about: Report a pre-boot halt, crash, or unexpected behavior. Include the diagnostic log from the affected run.
 title: "[BUG]: "
 labels: ["bug"]
 assignees: []
 ---
+
+## ⚠️ Before submitting: include your `RUNxxxx.TXT` log
+
+**For every bug report, attach the `RUNxxxx.TXT` from the affected run or paste its full contents in the Diagnostic Log section below.** For a USB boot, look in the root of the USB drive.
+
+If the affected run created no log, write **“No log generated”** and say which boot option you used and what happened. If a separate setup or installation run produced a log, attach it and label it accordingly.
 
 ### 🖥️ Hardware & Platform Information
 - **GPU Model:** (e.g. RTX 4090, RTX 3080 10GB, RTX 2080 Ti)
@@ -20,13 +26,12 @@ A clear and concise description of what happened (e.g. halted at pre-flight, scr
 
 ---
 
-### 📄 Mandatory Diagnostic Log (`RUNxxxx.TXT`)
-> [!IMPORTANT]
-> **Please paste the FULL contents of your latest `RUN000x.TXT` log from the root of your USB flash drive below.**  
-> We diagnose and resolve issues directly in code, but we require the exact MMIO register states, stage markers, and error return codes from your log to investigate!
+### 📄 Diagnostic Log (`RUNxxxx.TXT`)
+
+Attach the file here or replace the placeholder with the full log. If no log was generated, describe the affected boot as noted above.
 
 ```text
-PASTE FULL CONTENTS OF RUNxxxx.TXT HERE
+PASTE THE FULL RUNxxxx.TXT HERE, OR REPLACE THIS BLOCK WITH THE ATTACHMENT OR “NO LOG GENERATED” DETAILS.
 ```
 
 ---

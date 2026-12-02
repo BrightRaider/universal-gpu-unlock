@@ -1,11 +1,17 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.1.3<br>
+> **Version:** v2.1.4<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
+
+### v2.1.4 operations & fixes
+
+- **USB Drive-Root Directory Fix (`tools/Deploy-UsbCommon.ps1`, `tests/Run-WindowsHostTests.ps1`, refs #30):** `Deploy-UniversalToUsb()` previously called `New-Item -ItemType Directory -Path (Split-Path -Parent $destination)` unconditionally for root-level files (`Setup.bat`, `Launch-Dashboard.bat`, `Check-GPU-Unlock.bat`, `AdaUnlock_SecureBoot.cer`), causing PowerShell 5.1 to throw `ArgumentException` (*"The path is not of a legal form."*) on drive roots such as `I:\`. `Deploy-UniversalToUsb()` now skips directory creation when `$destDir` already exists, covered by mocked drive-root and temp-target tests in `tests/Run-WindowsHostTests.ps1`.
+- **Direct In-Place DXE Upgrades (`src/driver_nvram.c`, `src/app.c`, `src/uefi_lang.h`, `tests/test_driver_nvram.c`):** Stickless `[I]` upgrades now support up to 9 side-by-side driver update slots (`AdaUnlockDxe1..9.efi`), readback-verifying each image and `Driver####` / `DriverOrder` switch before dropping old slots during `[R]`, with localized error strings (`GU_STR_INST_DRIVER_CONFLICT`, `GU_STR_INST_VOLUME_FULL`).
+- **Turing (`sm_75`) Unverified Stock Guard & Clock Label Clarity (`tools/gu_system_info.py`, `tools/quick_check.py`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, refs #31):** Raised Turing `full_threshold` above the factory `512 ops/SM/cycle` ceiling (`72 TFLOPS` on RTX 2080 Ti, `78 TFLOPS` on TITAN RTX, added `cmp 40hx` profile), classified scores inside the stock/FP32-accum overlap zone as `TURING_UNVERIFIED` unless a current-boot `RUN*.TXT` unlock log confirms pre-boot execution, increased Turing cold-clock warmup (`warmup=16`) to reduce initial-run variance, and renamed `-rgc` clock cap status from `Unlocked (-rgc)` to `Free (-rgc)`.
 
 ### v2.1.3 operations
 
@@ -313,7 +319,7 @@ Inside `TU102-ASSETS/`, `v67-tu102-610.43.03.bin` is byte-identical (same SHA-25
    $$30 \text{ SMs} \times 512 \text{ Ops/clock} \times 1.68 \text{ GHz} = 25.8 \text{ TFLOPS}$$
    The **25.82 TFLOPS** measured by `@resYuto` in Issue #20 (with `v1.8.31`, a `4.21x` multiplier over the 6.13 TFLOPS FP32 CUDA baseline) matches **100% of theoretical hardware capacity**.
 2. **Threshold Calibration (`gu_system_info.py`):**
-   Earlier checks expected 35 TFLOPS on RTX 2060 (derived from FP16-accumulate math) and produced false stock warnings. All Turing profiles (`RTX 2060` through `TITAN RTX`) were recalibrated for realistic dense FP32-accumulate GEMM thresholds (RTX 2060: threshold 18 TFLOPS, `min_unlocked` 20 TFLOPS).
+   Earlier checks expected 35 TFLOPS on RTX 2060 (derived from FP16-accumulate math) and produced false stock warnings. Recalibrating every Turing entry solely down to `~0.7x` of FP32-accum peak later caused stock `RTX 2080 Ti` cards (`~43–55 TFLOPS` at factory default) to pass the `40 TFLOPS` check without booting Universal GPU Unlock (Issue `#31`). As of `v2.1.4`, Turing profiles distinguish `threshold` (FP32-accum baseline, verified only alongside a current-boot `RUN*.TXT` unlock log) from `full_threshold` (`> 72 TFLOPS` on `RTX 2080 Ti`, `> 78 TFLOPS` on `TITAN RTX`), reporting `TURING_UNVERIFIED` (`[UNVERIFIED]`) whenever a Turing GPU sits in the stock/FP32-accum overlap zone with no current-boot unlock log.
 3. **No Hardware BF16 on Turing:**
    Hardware BF16 Tensor Cores arrived with Ampere (`sm_80` / `sm_86`). On Turing (`sm_75`), BF16 falls back to slow CUDA emulation (~3.5 TFLOPS); the verification tools explicitly note this.
 4. **Driver GSP Version Independence:**

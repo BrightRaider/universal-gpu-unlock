@@ -63,6 +63,85 @@ Assert $operation 'The partition operation was not found.'
     Assert ($message -eq 'Mock partition creation failure') "Unexpected partition result: $message"
 }
 
+& {
+    function Get-GuUsbTarget([string]$Drive) {
+        [pscustomobject]@{
+            Root = 'Z:\'
+            Partition = [pscustomobject]@{ DiskNumber = 9 }
+            Volume = [pscustomobject]@{ FileSystem = 'FAT32' }
+            Identity = 'disk-9|1|2'
+        }
+    }
+    function Join-Path([string]$Path, [string]$ChildPath) {
+        if ($Path -like 'Z:*') { return [IO.Path]::Combine($Path, $ChildPath) }
+        return Microsoft.PowerShell.Management\Join-Path -Path $Path -ChildPath $ChildPath
+    }
+    function Test-Path([string]$LiteralPath, [string]$Path, [string]$PathType, [switch]$IsValid) {
+        $p = if ($LiteralPath) { $LiteralPath } else { $Path }
+        if ($p -like 'Z:\*') {
+            return ($p -eq 'Z:\' -or $script:guCreatedDirs -contains $p)
+        }
+        return Microsoft.PowerShell.Management\Test-Path @PSBoundParameters
+    }
+    function New-Item([string]$ItemType, [string]$Path, [switch]$Force) {
+        if ($ItemType -eq 'Directory' -and $Path -like 'Z:*') {
+            if ($Path -match '^[A-Za-z]:\\?$') {
+                throw [ArgumentException]::new('The path is not of a legal form.')
+            }
+            $script:guCreatedDirs += $Path
+            return
+        }
+        return Microsoft.PowerShell.Management\New-Item @PSBoundParameters
+    }
+    function Copy-Item([string]$LiteralPath, [string]$Destination, [switch]$Force) { }
+    function Move-Item([string]$LiteralPath, [string]$Destination, [switch]$Force) { }
+    function Set-Content([string]$LiteralPath, $Value, [string]$Encoding) { }
+    function Remove-Item([string]$LiteralPath, [switch]$Force) { }
+    function Get-FileHash([string]$LiteralPath, [string]$Algorithm) {
+        if ($LiteralPath -like 'Z:\*.gu-new') {
+            $orig = $LiteralPath.Substring(0, $LiteralPath.Length - 7)
+            $rel = $orig.Substring(3)
+            return [pscustomobject]@{ Hash = $script:guExpectedHashes[$rel] }
+        }
+        return Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $LiteralPath -Algorithm $Algorithm
+    }
+
+    $script:guCreatedDirs = @()
+    $script:guExpectedHashes = @{}
+    $ver = Get-GuVersion $root
+    foreach ($entry in (Get-GuDeploymentFiles $root $ver)) {
+        $script:guExpectedHashes[$entry.Destination] = $entry.Hash
+    }
+    $deployRes = Deploy-UniversalToUsb -Drive 'Z:' -RepoRoot $root -AppVersion $ver -TargetIdentity 'disk-9|1|2'
+    Assert ($deployRes.Drive -eq 'Z:\') 'Drive-root deploy returned unexpected target.'
+    Assert ($script:guCreatedDirs.Count -gt 0 -and -not ($script:guCreatedDirs | Where-Object { $_ -match '^[A-Za-z]:\\?$' })) 'New-Item targeted a drive root.'
+}
+
+$deployTemp = Join-Path ([IO.Path]::GetTempPath()) ('gu-usb-deploy-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force -Path $deployTemp | Out-Null
+try {
+    & {
+        function Get-GuUsbTarget([string]$Drive) {
+            [pscustomobject]@{
+                Root = ($deployTemp.TrimEnd('\') + '\')
+                Partition = [pscustomobject]@{ DiskNumber = 9 }
+                Volume = [pscustomobject]@{ FileSystem = 'FAT32' }
+                Identity = 'disk-9|1|2'
+            }
+        }
+        $ver = Get-GuVersion $root
+        $res = Deploy-UniversalToUsb -Drive 'F:' -RepoRoot $root -HideS3 $true -AppVersion $ver -TargetIdentity 'disk-9|1|2'
+        Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'Setup.bat') -PathType Leaf) 'Setup.bat missing from deployed target.'
+        Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'EFI\BOOT\BOOTX64.EFI') -PathType Leaf) 'BOOTX64.EFI missing.'
+        Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'EFI\BOOT\hide_s3.cfg') -PathType Leaf) 'hide_s3.cfg missing.'
+        Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'EFI\BOOT\lang.cfg') -PathType Leaf) 'lang.cfg missing.'
+        Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'README-USB.txt') -PathType Leaf) 'README-USB.txt missing.'
+        Assert ($res.AssetsCopied -eq 15) "Expected 15 assets copied, got $($res.AssetsCopied)."
+    }
+} finally {
+    Remove-Item -LiteralPath $deployTemp -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 $temp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('gu-test-' + [guid]::NewGuid().ToString('N')))
 Set-Content -LiteralPath (Join-Path $temp.FullName 'unrelated.txt') -Value 'not a capture'
 $result = Invoke-OfflineCompatibilityCheck -Folder $temp.FullName

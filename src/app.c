@@ -82,7 +82,9 @@ static EFI_STATUS RunInstall(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     GuBootSay(GuBootUiStr(GU_STR_INST_USB_OK));
   } else {
     GuLog("ERROR: Failed to install DXE Driver: %#llx\n", (unsigned long long)s);
-    GuBootSay(GuBootUiStr(GU_STR_INST_ERR));
+    GuBootSay(GuBootUiStr(s == EFI_INCOMPATIBLE_VERSION ? GU_STR_INST_DRIVER_CONFLICT
+                        : s == EFI_VOLUME_FULL ? GU_STR_INST_VOLUME_FULL
+                        : GU_STR_INST_ERR));
     if (t->BootServices->Stall)
       t->BootServices->Stall(2000000);
   }
