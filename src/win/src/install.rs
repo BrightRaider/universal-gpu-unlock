@@ -1,4 +1,4 @@
-use crate::logs::normalize_lang_code;
+use crate::logs::{self, normalize_lang_code};
 use crate::model::{load_user_config, FIRMWARE_ASSETS, USB_TOOL_FILES, VERSION_TAG};
 use crate::tweak;
 use crate::win32::{self, EFI_GLOBAL_VARIABLE_GUID};
@@ -1177,6 +1177,178 @@ pub fn filter_driver_order(order_bytes: &[u8], own_slots: &[u16]) -> Vec<u8> {
     out
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct DriverOrderStatus {
+    pub status: String,
+    pub adaunlock_in_driver_order: bool,
+    pub adaunlock_slots_in_order: Vec<String>,
+    pub driver_order_entries: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FirmwareBootDiagnostic {
+    pub boot_current: win32::UefiBootCurrentInfo,
+    pub driver_order: DriverOrderStatus,
+    pub has_current_boot_log_proof: bool,
+    pub has_dxe_boot_phase: bool,
+    pub driver_order_possibly_ignored: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diagnostic_hint: Option<String>,
+}
+
+pub fn read_driver_order_status_with_priv(priv_guard: &win32::SystemEnvPrivilege) -> DriverOrderStatus {
+    let raw = match win32::read_efi_variable(priv_guard, EFI_GLOBAL_VARIABLE_GUID, "DriverOrder") {
+        Ok(Some((bytes, _))) => bytes,
+        Ok(None) => {
+            return DriverOrderStatus {
+                status: "not_present".to_string(),
+                adaunlock_in_driver_order: false,
+                adaunlock_slots_in_order: Vec::new(),
+                driver_order_entries: Vec::new(),
+                error: None,
+            };
+        }
+        Err(err) => {
+            return DriverOrderStatus {
+                status: "read_error".to_string(),
+                adaunlock_in_driver_order: false,
+                adaunlock_slots_in_order: Vec::new(),
+                driver_order_entries: Vec::new(),
+                error: Some(err),
+            };
+        }
+    };
+
+    let slots = win32::parse_efi_u16_list(&raw);
+    let driver_order_entries: Vec<String> = slots.iter().map(|s| format!("Driver{s:04X}")).collect();
+    let mut adaunlock_slots_in_order = Vec::new();
+    for slot in &slots {
+        let name = format!("Driver{slot:04X}");
+        if let Ok(Some((data, _))) =
+            win32::read_efi_variable(priv_guard, EFI_GLOBAL_VARIABLE_GUID, &name)
+        {
+            if is_own_efi_load_option(&data) {
+                adaunlock_slots_in_order.push(name);
+            }
+        }
+    }
+    let adaunlock_in_driver_order = !adaunlock_slots_in_order.is_empty();
+    let status = if adaunlock_in_driver_order {
+        "present_in_order"
+    } else {
+        "not_in_order"
+    }
+    .to_string();
+
+    DriverOrderStatus {
+        status,
+        adaunlock_in_driver_order,
+        adaunlock_slots_in_order,
+        driver_order_entries,
+        error: None,
+    }
+}
+
+pub fn evaluate_firmware_boot_diagnostic(
+    boot_current: win32::UefiBootCurrentInfo,
+    driver_order: DriverOrderStatus,
+    has_dxe_boot_phase: bool,
+    run_logs: &[logs::RunLogCandidate],
+) -> FirmwareBootDiagnostic {
+    let has_current_boot_log_proof = run_logs
+        .iter()
+        .any(|log| log.from_current_boot && log.unlock_ok);
+    let driver_order_possibly_ignored =
+        driver_order.adaunlock_in_driver_order && !has_current_boot_log_proof && !has_dxe_boot_phase;
+
+    let diagnostic_hint = if driver_order_possibly_ignored {
+        let slots_txt = driver_order.adaunlock_slots_in_order.join(", ");
+        let boot_target = match (
+            boot_current.entry_name.as_deref(),
+            boot_current.description.as_deref().filter(|s| !s.is_empty()),
+        ) {
+            (Some(entry), Some(desc)) => format!("{entry} (\"{desc}\")"),
+            (Some(entry), None) => entry.to_string(),
+            _ => "an unknown Boot#### entry".to_string(),
+        };
+        Some(format!(
+            "AdaUnlock ({slots_txt}) is present in UEFI DriverOrder, but neither a current-boot RUN*.TXT unlock log nor AdaUnlockBootPhase was recorded; firmware booted {boot_target} instead and may have ignored DriverOrder (seen on some MSI/ASRock boards; see docs/OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)."
+        ))
+    } else {
+        None
+    };
+
+    FirmwareBootDiagnostic {
+        boot_current,
+        driver_order,
+        has_current_boot_log_proof,
+        has_dxe_boot_phase,
+        driver_order_possibly_ignored,
+        diagnostic_hint,
+    }
+}
+
+pub fn read_firmware_boot_diagnostic(
+    has_dxe_boot_phase: bool,
+    run_logs: &[logs::RunLogCandidate],
+) -> FirmwareBootDiagnostic {
+    let (boot_current, driver_order) = match win32::SystemEnvPrivilege::acquire() {
+        Ok(priv_guard) => (
+            win32::read_boot_current_with_priv(&priv_guard),
+            read_driver_order_status_with_priv(&priv_guard),
+        ),
+        Err(err) => (
+            win32::UefiBootCurrentInfo {
+                status: "privilege_required".to_string(),
+                boot_current_id: None,
+                entry_name: None,
+                description: None,
+                file_path: None,
+                error: Some(err.clone()),
+            },
+            DriverOrderStatus {
+                status: "privilege_required".to_string(),
+                adaunlock_in_driver_order: false,
+                adaunlock_slots_in_order: Vec::new(),
+                driver_order_entries: Vec::new(),
+                error: Some(err),
+            },
+        ),
+    };
+    evaluate_firmware_boot_diagnostic(boot_current, driver_order, has_dxe_boot_phase, run_logs)
+}
+
+pub fn format_boot_current_summary(info: &win32::UefiBootCurrentInfo) -> String {
+    match (&info.entry_name, &info.description, &info.file_path) {
+        (Some(entry), Some(desc), Some(path)) if !desc.is_empty() => {
+            format!("{entry} \"{desc}\" ({path})")
+        }
+        (Some(entry), Some(desc), _) if !desc.is_empty() => format!("{entry} \"{desc}\""),
+        (Some(entry), _, _) => entry.clone(),
+        _ => info.status.clone(),
+    }
+}
+
+pub fn format_driver_order_summary(order: &DriverOrderStatus) -> String {
+    if order.adaunlock_in_driver_order {
+        format!(
+            "present ({}; order=[{}])",
+            order.adaunlock_slots_in_order.join(", "),
+            order.driver_order_entries.join(", ")
+        )
+    } else if !order.driver_order_entries.is_empty() {
+        format!(
+            "{} (order=[{}])",
+            order.status,
+            order.driver_order_entries.join(", ")
+        )
+    } else {
+        order.status.clone()
+    }
+}
+
 fn collect_internal_uninstall_paths(
     root: &Path,
     files_out: &mut Vec<PathBuf>,
@@ -1314,5 +1486,94 @@ mod tests {
                 .count();
             assert_eq!(assets, 16);
         }
+    }
+
+    #[test]
+    fn evaluates_driver_order_ignored_diagnostic_matrix() {
+        let sample_boot = win32::UefiBootCurrentInfo {
+            status: "ok".into(),
+            boot_current_id: Some(0),
+            entry_name: Some("Boot0000".into()),
+            description: Some("Windows Boot Manager".into()),
+            file_path: Some(r"\EFI\Microsoft\Boot\bootmgfw.efi".into()),
+            error: None,
+        };
+        let in_order = DriverOrderStatus {
+            status: "present_in_order".into(),
+            adaunlock_in_driver_order: true,
+            adaunlock_slots_in_order: vec!["Driver0001".into()],
+            driver_order_entries: vec!["Driver0001".into(), "Driver0002".into()],
+            error: None,
+        };
+        let stale_log = logs::RunLogCandidate {
+            path: "C:\\Boot-Logs\\RUN0001.TXT".into(),
+            name: "RUN0001.TXT".into(),
+            folder: "C:\\Boot-Logs".into(),
+            volume_label: "GPU_UNLOCK".into(),
+            filesystem: "FAT32".into(),
+            is_hidden: true,
+            mtime_unix: 100.0,
+            from_current_boot: false,
+            attempt_flag_present: false,
+            s3_tier1: false,
+            s3_tier2: true,
+            unlock_ok: true,
+            stock_mode: false,
+            shadow_facs: Some(0x1234),
+            real_facs: Some(0x5678),
+            plm_hex: Some("0xffffffff".into()),
+            plm_summary: Some("OPEN".into()),
+            relock_detected: false,
+        };
+
+        // Case 1: AdaUnlock in DriverOrder, no current-boot log proof and no DXE BootPhase -> warning
+        let diag_ignored = evaluate_firmware_boot_diagnostic(
+            sample_boot.clone(),
+            in_order.clone(),
+            false,
+            std::slice::from_ref(&stale_log),
+        );
+        assert!(diag_ignored.driver_order_possibly_ignored);
+        let hint = diag_ignored.diagnostic_hint.expect("expected hint");
+        assert!(hint.contains("Boot0000"));
+        assert!(hint.contains("Windows Boot Manager"));
+        assert!(hint.contains("Driver0001"));
+        assert!(hint.contains("DriverOrder"));
+
+        // Case 2: Current-boot DXE BootPhase recorded -> NOT ignored
+        let diag_phase = evaluate_firmware_boot_diagnostic(
+            sample_boot.clone(),
+            in_order.clone(),
+            true,
+            std::slice::from_ref(&stale_log),
+        );
+        assert!(!diag_phase.driver_order_possibly_ignored);
+        assert!(diag_phase.diagnostic_hint.is_none());
+
+        // Case 3: Current-boot RUN*.TXT unlock_ok log recorded -> NOT ignored
+        let current_log = logs::RunLogCandidate {
+            from_current_boot: true,
+            ..stale_log
+        };
+        let diag_log = evaluate_firmware_boot_diagnostic(
+            sample_boot.clone(),
+            in_order,
+            false,
+            &[current_log],
+        );
+        assert!(!diag_log.driver_order_possibly_ignored);
+        assert!(diag_log.diagnostic_hint.is_none());
+
+        // Case 4: AdaUnlock not in DriverOrder -> NOT flagged
+        let not_in_order = DriverOrderStatus {
+            status: "not_in_order".into(),
+            adaunlock_in_driver_order: false,
+            adaunlock_slots_in_order: Vec::new(),
+            driver_order_entries: vec!["Driver0002".into()],
+            error: None,
+        };
+        let diag_none = evaluate_firmware_boot_diagnostic(sample_boot, not_in_order, false, &[]);
+        assert!(!diag_none.driver_order_possibly_ignored);
+        assert!(diag_none.diagnostic_hint.is_none());
     }
 }

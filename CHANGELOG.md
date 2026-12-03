@@ -1,4 +1,4 @@
-﻿# Changelog - Universal Multi-Gen GPU Unlock
+# Changelog - Universal Multi-Gen GPU Unlock
 
 All notable changes, architectural improvements, and device expansions for Universal GPU Unlock are documented here.
 Older history (`v1.5` - `v1.7.9`) has been archived in [docs/CHANGELOG_ARCHIVE.md](docs/CHANGELOG_ARCHIVE.md).
@@ -23,9 +23,12 @@ Native Windows companion CLI consolidation (`src/win/` -> `bin/gpu-unlock.exe`, 
 - **Laptop / Mobile VRAM Card Profile Coverage (`tools/gu_system_info.py`, `tests/test_clock_cap.py`):**
   - Added `"3050 4gb laptop"`, `"3050 6gb laptop"`, `"3050 mobile"`, `"3080 16gb laptop"`, `"3080 8gb laptop"`, `"3080 mobile"`, `"3080 max-q"`, and `"4060 mobile"` entries to `CARD_PROFILES` strictly ahead of desktop substrings so laptop variants with VRAM or `Max-Q`/`Mobile` suffixes (e.g. `NVIDIA GeForce RTX 3050 4GB Laptop GPU` / `10de:25e2` and `10de:24dc`) resolve to laptop thresholds instead of falling through to desktop `"3050"` / `"3080"`.
   - Expanded `tests/test_clock_cap.py` (`test_laptop_card_profiles_and_plm_decode`) to cover `RTX 3050 4GB Laptop GPU`, `RTX 3050 6GB Laptop GPU`, `RTX 3050 Mobile`, `RTX 3080 16GB Laptop GPU`, `RTX 3080 Max-Q`, and desktop `RTX 4060` (`0x2808`).
-- **Source Verification & Firmware Parity (`src/vendor/unlock_610.c`, `src/gpu_device_ids.h`, `src/version.h`):**
-  - Re-verified `wait_turing_dmactl_scrub()` (`DMACTL` `base + 0x10c`, bits `1:2 = 0x6u`, `1000` µs tolerated poll after `HWCFG2`) against `physicsdolphin/nv-uefi-unlocker` (`6c1d36b` & `8eced5c`), and cross-checked `0x25e2` (`RTX 3050 Laptop GPU`), `0x24dc` (`RTX 3080 Laptop GPU`), and `0x2808` (`RTX 4060`) against `NVIDIA/open-gpu-kernel-modules` (`g_nv_name_released.h`) and `pci-ids.ucw.cz`.
-  - Bumped `src/version.h` (and `src/win/Cargo.toml`) to `v2.2.0` and rebuilt `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi`, and `bin/gpu-unlock.exe`.
+- **Read-Only `BootCurrent` & `DriverOrder` NVRAM Diagnostics (`src/win/src/win32.rs`, `install.rs`, `verify.rs`, `main.rs`, `tests/Run-WindowsHostTests.ps1`):**
+  - Added strictly read-only parsing and inspection of UEFI `BootCurrent` (`EFI_GLOBAL_VARIABLE_GUID`, `Boot%04X` `EFI_LOAD_OPTION` Description & FilePath) alongside `DriverOrder` / `Driver%04X` in `gpu-unlock.exe preflight` and `verify` (human output + JSON fields, following `Zihao-Wu06/gpu-unlock-for-windows` commit `35c302f`), reporting which `Boot####` entry firmware launched and warning when `AdaUnlock` sits in `DriverOrder` without a current-boot `RUN*.TXT` proof or `AdaUnlockBootPhase`; covered by Rust unit tests and `tests/Run-WindowsHostTests.ps1`.
+- **Source Verification, Turing Mobile `0x1e91U` & Firmware Parity (`src/vendor/unlock_610.c`, `src/gpu_device_ids.h`, `tools/gu_system_info.py`, `src/version.h`, `tests/`):**
+  - Re-verified `wait_turing_dmactl_scrub()` (`DMACTL` `base + 0x10c`, bits `1:2 = 0x6u`, `1000` µs tolerated poll after `HWCFG2`) against `physicsdolphin/nv-uefi-unlocker` (`6c1d36b` & `8eced5c`), and cross-checked `0x25e2` (`RTX 3050 Laptop GPU`), `0x24dc` (`RTX 3080 Laptop GPU`), `0x2808` (`RTX 4060`), and **`0x1e91U` (`RTX 2070 SUPER Mobile / Max-Q`, `TU104M`, refs `Zagitta/gpu-unlock#315`)** against `NVIDIA/open-gpu-kernel-modules` (`src/nvidia/generated/g_nv_name_released.h`) and `pci.ids`/`devicehunt`.
+  - Added `0x1e91U` to `GU_TURING_DEVICE_IDS` (`src/gpu_device_ids.h`), added `"2070 super mobile"`, `"2070 super laptop"`, `"2070 super with max-q"`, and `"2070 super max-q"` `CARD_PROFILES` ahead of `"2070 super"` in `tools/gu_system_info.py`, and added unit coverage in `tests/test_turing_local.c`, `tests/test_clock_cap.py`, and `src/win/src/model.rs`.
+  - Bumped `src/version.h` (and `src/win/Cargo.toml`) to `v2.2.0` and rebuilt `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi`, and `bin/gpu-unlock.exe` (and streamlined trilingual `README`s + updated community benchmark tables per `#15`/`#31`).
 
 ---
 

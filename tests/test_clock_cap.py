@@ -197,6 +197,18 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(p_laptop_3050_6gb["threshold"], 20.0)
         self.assertEqual(p_mobile_3050["threshold"], 18.0)
 
+        p_desktop_2070s = gsi.resolve_card_profile("NVIDIA GeForce RTX 2070 SUPER", 7, 5, 40)
+        p_mobile_2070s = gsi.resolve_card_profile("NVIDIA GeForce RTX 2070 SUPER Mobile", 7, 5, 40)
+        p_maxq_2070s = gsi.resolve_card_profile("NVIDIA GeForce RTX 2070 SUPER Max-Q", 7, 5, 40)
+        p_with_maxq_2070s = gsi.resolve_card_profile("NVIDIA GeForce RTX 2070 Super with Max-Q Design", 7, 5, 40)
+        self.assertEqual(p_desktop_2070s["full_threshold"], 40.0)
+        self.assertEqual(p_mobile_2070s["full_threshold"], 34.0)
+        self.assertEqual(p_maxq_2070s["full_threshold"], 31.0)
+        self.assertEqual(p_with_maxq_2070s["full_threshold"], 31.0)
+        self.assertEqual(gsi.classify_unlock_status(26.1, p_maxq_2070s, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2070 SUPER Max-Q")["code"], "TURING_UNVERIFIED")
+        self.assertEqual(gsi.classify_unlock_status(37.9, p_maxq_2070s, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2070 SUPER Max-Q")["code"], "UNLOCKED")
+        self.assertEqual(gsi.classify_unlock_status(37.9, p_mobile_2070s, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2070 SUPER Mobile")["code"], "UNLOCKED")
+
         self.assertIn("OPEN", gsi.decode_plm_mask(0xFFFFFFFF))
         self.assertIn("STOCK-LOCK", gsi.decode_plm_mask(0xFFFFFF8F))
         self.assertIn("RELOCK-L0", gsi.decode_plm_mask(0xFFFFFFEF))
