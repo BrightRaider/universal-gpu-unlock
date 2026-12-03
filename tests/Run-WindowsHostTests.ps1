@@ -169,8 +169,15 @@ Assert ($LASTEXITCODE -eq 0 -and $partDry.ok -and $partDry.dry_run) 'install par
 $uninstDry = (& $cliExe uninstall --dry-run --json) -join "`n" | ConvertFrom-Json
 Assert ($LASTEXITCODE -eq 0 -and $uninstDry.ok -and $uninstDry.dry_run) 'uninstall --dry-run failed.'
 
+$gspDry = (& $cliExe tweak gsp --dry-run enable --json) -join "`n" | ConvertFrom-Json
+if ((@($preflightJson.display_adapters | Where-Object { $null -ne $_ })).Count -gt 0) {
+    Assert ($LASTEXITCODE -eq 0 -and $gspDry.ok -and $gspDry.dry_run -and $gspDry.target -eq 'gsp') "Tweak check failed: tweak gsp --dry-run enable --json"
+} else {
+    Assert ($LASTEXITCODE -eq 1 -and $gspDry.error -eq 'No NVIDIA display adapters found in registry.') "Expected no-adapter GSP error on GPU-less host, got exit=$LASTEXITCODE error=$($gspDry.error)"
+}
+
 foreach ($tweakCmd in @(
-    @('tweak', 'gsp', '--dry-run', 'enable', '--json'),
+    @('tweak', 'idle-guard', '--dry-run', 'enable', '--json'),
     @('tweak', 'idle-guard', 'status', '--json'),
     @('tweak', 'sleep-button', 'status', '--json'),
     @('tweak', 'hibernate', 'status', '--json'),
