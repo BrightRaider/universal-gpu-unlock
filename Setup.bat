@@ -7,6 +7,7 @@ if /i "%~1"=="--new" goto :new_usb
 if /i "%~1"=="--update" goto :update_usb
 if /i "%~1"=="--partition" goto :create_part
 if /i "%~1"=="--export-log" goto :export_log
+if /i "%~1"=="--uninstall" goto :uninstall
 
 :menu
 cls
@@ -60,8 +61,22 @@ call "%~dp0Launch-Dashboard.bat"
 exit /b %ERRORLEVEL%
 
 :export_log
+if exist "%~dp0bin\gpu-unlock.exe" (
+    "%~dp0bin\gpu-unlock.exe" logs export --dest "%~dp0Boot-Logs"
+    if not errorlevel 1 exit /b 0
+)
 set "EXP_PS1=%~dp0tools\Export-Boot-Log.ps1"
 if not exist "%EXP_PS1%" set "EXP_PS1=%~dp0Export-Boot-Log.ps1"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%EXP_PS1%" -Destination "%~dp0Boot-Logs"
+if errorlevel 1 pause
+exit /b %ERRORLEVEL%
+
+:uninstall
+if not exist "%~dp0bin\gpu-unlock.exe" (
+    echo [ERROR] bin\gpu-unlock.exe not found.
+    pause
+    exit /b 1
+)
+"%~dp0bin\gpu-unlock.exe" uninstall --include-esp %2 %3
 if errorlevel 1 pause
 exit /b %ERRORLEVEL%

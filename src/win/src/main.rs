@@ -1,7 +1,9 @@
+mod install;
 mod logs;
 mod model;
 mod nvml;
 mod topology;
+mod tweak;
 mod win32;
 
 use crate::model::{VERSION_STRING, VERSION_TAG};
@@ -52,11 +54,8 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let positional: Vec<&str> = raw_args
-        .iter()
-        .filter(|a| !a.starts_with('-'))
-        .map(String::as_str)
-        .collect();
+    let positional_owned = extract_positional_args(&raw_args);
+    let positional: Vec<&str> = positional_owned.iter().map(String::as_str).collect();
 
     if positional.is_empty() {
         print_help();
@@ -69,6 +68,9 @@ fn main() -> ExitCode {
         "power" => cmd_power(&raw_args, &positional[1..], dry_run, elevate, json_flag),
         "logs" => cmd_logs(&raw_args, &positional[1..], dry_run, include_esp, json_flag),
         "topology" => cmd_topology(&positional[1..], json_flag),
+        "install" => cmd_install(&raw_args, &positional[1..], dry_run, json_flag),
+        "uninstall" => cmd_uninstall(&raw_args, dry_run, include_esp, json_flag),
+        "tweak" => cmd_tweak(&raw_args, &positional[1..], dry_run, json_flag),
         other => emit_err(&format!("Unknown subcommand '{other}'. Run --help."), json_flag, 2),
     }
 }
@@ -476,6 +478,221 @@ fn cmd_topology(sub: &[&str], json_mode: bool) -> ExitCode {
     }
 }
 
+fn cmd_install(
+    raw_args: &[String],
+    sub: &[&str],
+    dry_run: bool,
+    json_mode: bool,
+) -> ExitCode {
+    let target = sub.first().copied().unwrap_or("usb");
+    let assume_yes = raw_args.iter().any(|a| a == "--yes" || a == "-y");
+    match target {
+        "usb" => {
+            let drive = flag_value(raw_args, "--drive").or_else(|| sub.get(1).map(|s| s.to_string()));
+            let repo = flag_value(raw_args, "--repo").map(PathBuf::from);
+            let hide_s3 = raw_args.iter().any(|a| a == "--hide-s3");
+            let format_fat32 = raw_args.iter().any(|a| a == "--format");
+            match install::install_usb(
+                drive.as_deref(),
+                repo.as_deref(),
+                hide_s3,
+                format_fat32,
+                assume_yes,
+                dry_run,
+            ) {
+                Ok(rep) => {
+                    if json_mode {
+                        print_json(&rep);
+                    } else {
+                        println!("{}", rep.message);
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => emit_err(&e, json_mode, 1),
+            }
+        }
+        "partition" => {
+            let target_drive = flag_value(raw_args, "--target-drive");
+            let hidden = !raw_args.iter().any(|a| a == "--visible");
+            match install::install_partition(
+                target_drive.as_deref(),
+                hidden,
+                assume_yes,
+                dry_run,
+            ) {
+                Ok(rep) => {
+                    if json_mode {
+                        print_json(&rep);
+                    } else {
+                        println!("{}", rep.message);
+                        if dry_run && !rep.candidates.is_empty() && rep.already_exists.is_none() {
+                            for c in &rep.candidates {
+                                println!(
+                                    "  Candidate {}:\\ [{}] - {:.1} GB free / {:.1} GB (Disk {}: {})",
+                                    c.drive_letter, c.label, c.free_gb, c.total_gb, c.disk_number, c.disk_name
+                                );
+                            }
+                        }
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => emit_err(&e, json_mode, 1),
+            }
+        }
+        other => emit_err(&format!("Unknown install target '{other}' (expected usb|partition)."), json_mode, 2),
+    }
+}
+
+fn cmd_uninstall(
+    raw_args: &[String],
+    dry_run: bool,
+    include_esp: bool,
+    json_mode: bool,
+) -> ExitCode {
+    let clean_windows = raw_args.iter().any(|a| a == "--clean-windows");
+    match install::uninstall(include_esp, clean_windows, dry_run) {
+        Ok(rep) => {
+            if json_mode {
+                print_json(&rep);
+            } else {
+                println!("{}", rep.message);
+                println!("  NVRAM status: {}", rep.nvram_status);
+                for slot in &rep.nvram_slots_removed {
+                    println!("  - NVRAM slot: {slot}");
+                }
+                for f in &rep.files_removed {
+                    println!("  - File: {f}");
+                }
+                for d in &rep.dirs_removed {
+                    println!("  - Dir : {d}");
+                }
+                for w in &rep.warnings {
+                    println!("  [WARN] {w}");
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => emit_err(&e, json_mode, 1),
+    }
+}
+
+fn cmd_tweak(
+    raw_args: &[String],
+    sub: &[&str],
+    dry_run: bool,
+    json_mode: bool,
+) -> ExitCode {
+    let Some(&area) = sub.first() else {
+        return emit_err(
+            "Missing tweak area (gsp|idle-guard|sleep-button|hibernate|wake-task).",
+            json_mode,
+            2,
+        );
+    };
+    let action = sub.get(1).copied().unwrap_or_else(|| {
+        if raw_args.iter().any(|a| a == "--enable" || a == "--on") {
+            "enable"
+        } else if raw_args.iter().any(|a| a == "--disable" || a == "--off" || a == "--revert") {
+            "disable"
+        } else if raw_args.iter().any(|a| a == "--hide") {
+            "hide"
+        } else if raw_args.iter().any(|a| a == "--show") {
+            "show"
+        } else {
+            "status"
+        }
+    });
+
+    let res = match area {
+        "gsp" => tweak::tweak_gsp(action, dry_run),
+        "idle-guard" => tweak::tweak_idle_guard(action, dry_run),
+        "sleep-button" => {
+            let restart = raw_args.iter().any(|a| a == "--restart-explorer");
+            tweak::tweak_sleep_button(action, restart, dry_run)
+        }
+        "hibernate" => {
+            let shortcut = raw_args.iter().any(|a| a == "--shortcut");
+            tweak::tweak_hibernate(action, shortcut, dry_run)
+        }
+        "wake-task" => {
+            let gpu = flag_value(raw_args, "--gpu");
+            let watts = match flag_value(raw_args, "--watts") {
+                Some(s) => match s.parse::<u32>() {
+                    Ok(w) => Some(w),
+                    Err(_) => return emit_err(&format!("Invalid --watts '{s}'."), json_mode, 2),
+                },
+                None => None,
+            };
+            let min_mhz = match flag_value(raw_args, "--min") {
+                Some(s) => match s.parse::<u32>() {
+                    Ok(m) => Some(m),
+                    Err(_) => return emit_err(&format!("Invalid --min '{s}'."), json_mode, 2),
+                },
+                None => None,
+            };
+            let max_mhz = match flag_value(raw_args, "--max") {
+                Some(s) => match s.parse::<u32>() {
+                    Ok(m) => Some(m),
+                    Err(_) => return emit_err(&format!("Invalid --max '{s}'."), json_mode, 2),
+                },
+                None => None,
+            };
+            tweak::tweak_wake_task(
+                action,
+                gpu.as_deref(),
+                watts,
+                min_mhz,
+                max_mhz,
+                dry_run,
+            )
+        }
+        other => Err(format!("Unknown tweak target '{other}'.")),
+    };
+
+    match res {
+        Ok(rep) => {
+            if json_mode {
+                print_json(&rep);
+            } else {
+                println!("{}", rep.message);
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => emit_err(&e, json_mode, 1),
+    }
+}
+
+fn extract_positional_args(args: &[String]) -> Vec<String> {
+    const VALUE_FLAGS: &[&str] = &[
+        "--gpu",
+        "--watts",
+        "--min",
+        "--max",
+        "--lang",
+        "--dest",
+        "--drive",
+        "--repo",
+        "--target-drive",
+    ];
+    let mut out = Vec::new();
+    let mut skip_next = false;
+    for arg in args {
+        if skip_next {
+            skip_next = false;
+            continue;
+        }
+        if VALUE_FLAGS.contains(&arg.as_str()) {
+            skip_next = true;
+            continue;
+        }
+        if arg.starts_with('-') {
+            continue;
+        }
+        out.push(arg.clone());
+    }
+    out
+}
+
 fn flag_value(args: &[String], flag: &str) -> Option<String> {
     let prefix = format!("{flag}=");
     for (idx, arg) in args.iter().enumerate() {
@@ -525,6 +742,28 @@ SUBCOMMANDS:
   logs sync-lang --lang <en|zh|de>         Sync EFI\\BOOT\\lang.cfg (--dry-run, --json)
   logs export [--dest DIR] [--max N]       Export RUN*.TXT logs (--include-esp, --dry-run, --json)
   topology <folder> [--json]               Parse GPU-TOPOLOGY-DIAGNOSTIC.TXT capture
+  install usb [--drive X:] [OPTIONS]       Transactional USB deployment (--hide-s3, --format --yes, --dry-run, --json)
+  install partition [OPTIONS]              512 MB hidden GPU_UNLOCK FAT32 partition (--target-drive C, --visible, --yes, --dry-run, --json)
+  uninstall [OPTIONS]                      Transactional removal of NVRAM Driver#### & internal GPU_UNLOCK/ESP artifacts (--include-esp, --clean-windows, --dry-run, --json)
+  tweak <area> <action> [OPTIONS]          Windows tweaks: gsp|idle-guard|sleep-button|hibernate|wake-task (--dry-run, --json)
 "
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn positional_parser_ignores_value_flag_arguments() {
+        let args: Vec<String> = vec![
+            "install".into(),
+            "--drive".into(),
+            "E:".into(),
+            "usb".into(),
+            "--dry-run".into(),
+            "--json".into(),
+        ];
+        assert_eq!(extract_positional_args(&args), vec!["install", "usb"]);
+    }
 }

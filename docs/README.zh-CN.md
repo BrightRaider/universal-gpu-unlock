@@ -27,7 +27,7 @@
 
 ## 快速开始
 
-v2.1.6 新增了第 1 阶段原生 Windows CLI 核心（[src/win/](../src/win/) → `bin\gpu-unlock.exe`，提供原生 `preflight`、`nvml.dll` `telemetry`/`power`、`logs` 与 `topology`）并移除旧版 WPF Control Center；同时在 `v2.1.5` 原生 **Turing（`RTX 20` / `TU102`–`TU106`）** 解锁、Turing `DMACTL` 擦除等待与已验证 `0x25e2`/`0x24dc`/`0x2808` PCI 设备 ID 的基础上，补全了笔记本/移动端后缀型号匹配（如 `RTX 3050 4GB/6GB Laptop`、`RTX 3050/3080/4060 Mobile/Max-Q`）。详见[更新日志](../CHANGELOG.md#v216---2026-12-03)和 [MSI Z790 DXE 启动诊断](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)。
+v2.1.6 新增了原生 Windows CLI 核心（[src/win/](../src/win/) → `bin\gpu-unlock.exe`，提供原生 `preflight`、`nvml.dll` `telemetry`/`power`、`logs`、`topology`、带 `--dry-run`/回滚的 `install`/`uninstall` 与 `tweak`）并移除旧版 WPF Control Center；同时在 `v2.1.5` 原生 **Turing（`RTX 20` / `TU102`–`TU106`）** 解锁、Turing `DMACTL` 擦除等待与已验证 `0x25e2`/`0x24dc`/`0x2808` PCI 设备 ID 的基础上，补全了笔记本/移动端后缀型号匹配（如 `RTX 3050 4GB/6GB Laptop`、`RTX 3050/3080/4060 Mobile/Max-Q`）。详见[更新日志](../CHANGELOG.md#v216---2026-12-03)和 [MSI Z790 DXE 启动诊断](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)。
 
 **启动菜单确认（`[I]` / `[R]`）：** 按 `[I]` 后输入 `INSTALL`，或按 `[R]` 后输入 `REMOVE`，再按 Enter 确认。按 Esc 或等待 30 秒可返回菜单。主菜单倒计时结束后以原厂模式启动 Windows。*（Turing 显卡已禁用 `[P]` S3 休眠唤醒钩子，请使用 `[U]` 或 `[I]`。）*
 
@@ -199,7 +199,7 @@ Ada Lovelace AD102 拥有 **72 MB 大容量 L2 缓存**。$4096 \times 4096$ 的
 | `src\Build-Experimental-MSVC.ps1` | 编译 `BOOTX64.EFI` 并**覆盖 `bin\BOOTX64.EFI`**（仅在本机存在维护者证书时自动签名）。 |
 | `src\Build-Dxe-Driver.ps1` | 编译 `AdaUnlockDxe.efi` 并**覆盖 `bin\AdaUnlockDxe.efi`**（同上签名规则）。 |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | 编译只读 PCIe 拓扑诊断 EFI 工具。 |
-| `src\Build-Gpu-Unlock-Cli.ps1` | 运行 `src\win` Rust 单元测试并编译更新 `bin\gpu-unlock.exe`（`preflight`、`telemetry`、`power`、`logs`、`topology`）。 |
+| `src\Build-Gpu-Unlock-Cli.ps1` | 运行 `src\win` Rust 单元测试并编译更新 `bin\gpu-unlock.exe`（`preflight`、`telemetry`、`power`、`logs`、`topology`、`install`、`uninstall`、`tweak`）。 |
 | `tests\Run-MsvcHostTests.ps1` | 运行全部 13 套 MSVC 主机单元测试（`driver_nvram`、`dxe_main`、`boot_select`、`csm_handover`、`gpu_inventory`、`gpu_topology`、`gpu_discovery`、`turing_local`、`s3_resume`、`multi_gpu_second_preflight`、`already_unlocked`、`bar0_guard`、`s3_non_identity`）。 |
 | `python -m unittest tests.test_clock_cap -v` | 运行 `-lgc` 锁频解析、Ada/Ampere 预设、笔记本阈值、唤醒重设、PLM 日志解码以及控制台三语 i18n 测试。 |
 

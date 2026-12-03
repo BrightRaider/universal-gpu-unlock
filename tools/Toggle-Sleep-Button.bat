@@ -13,6 +13,14 @@ if %errorlevel% neq 0 (
     exit /b
 )
 
+set "CLI_EXE=%~dp0..\bin\gpu-unlock.exe"
+if not exist "%CLI_EXE%" set "CLI_EXE=%~dp0bin\gpu-unlock.exe"
+if not exist "%CLI_EXE%" (
+    echo [ERROR] gpu-unlock.exe not found at %CLI_EXE%.
+    pause
+    exit /b 1
+)
+
 :menu
 cls
 echo ====================================================================
@@ -22,11 +30,8 @@ echo   Prevents accidental S3 Sleep when using Cold-Boot [U] mode (instead of [P
 echo   Does NOT modify power plans, timeouts, or system background tasks.
 echo --------------------------------------------------------------------
 
-reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FlyoutMenuSettings" /v ShowSleepOption 2>nul | findstr /i "0x0" >nul
-if %errorlevel% equ 0 (
-    echo   Current Status: [ HIDDEN / DISABLED ] (Protected from accidental sleep)
-) else (
-    echo   Current Status: [ VISIBLE / ENABLED ] (Default Windows)
+for /f "usebackq delims=" %%A in (`""%CLI_EXE%" tweak sleep-button status"`) do (
+    echo   %%A
 )
 
 echo --------------------------------------------------------------------
@@ -43,15 +48,23 @@ if "%CHOICE%"=="3" exit /b 0
 goto :menu
 
 :hide
-reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FlyoutMenuSettings" /v ShowSleepOption /t REG_DWORD /d 0 /f >nul
 echo.
-echo [OK] Sleep button has been HIDDEN from Start and Power menus.
+"%CLI_EXE%" tweak sleep-button hide
+if errorlevel 1 (
+    echo [ERROR] Failed to hide Sleep button.
+    pause
+    goto :menu
+)
 goto :restart_explorer
 
 :restore
-reg delete "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FlyoutMenuSettings" /v ShowSleepOption /f >nul 2>&1
 echo.
-echo [OK] Sleep button has been RESTORED in Start and Power menus.
+"%CLI_EXE%" tweak sleep-button show
+if errorlevel 1 (
+    echo [ERROR] Failed to restore Sleep button.
+    pause
+    goto :menu
+)
 goto :restart_explorer
 
 :restart_explorer

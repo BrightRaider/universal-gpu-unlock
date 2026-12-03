@@ -5,7 +5,6 @@ use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::UNIX_EPOCH;
 
 const LOG_SUBDIRS: [&str; 4] = [
@@ -518,84 +517,38 @@ pub fn export_boot_logs(
         };
     }
 
-    let Some(drive) = find_unused_drive_letter() else {
-        return LogExportReport {
-            ok: false,
-            dry_run,
-            destination: dest_dir.to_string_lossy().into_owned(),
-            source_tag: None,
-            attempt_flag_present: false,
-            exported_files: Vec::new(),
-            message: "No free drive letter (Z..M) available to temporarily mount the Windows ESP."
-                .to_string(),
-        };
-    };
-
     if dry_run {
+        let letter = win32::find_unused_drive_letter().unwrap_or_else(|| "Z:".to_string());
         return LogExportReport {
             ok: true,
             dry_run: true,
             destination: dest_dir.to_string_lossy().into_owned(),
-            source_tag: Some(format!("ESP ({drive})")),
+            source_tag: Some(format!("ESP ({letter})")),
             attempt_flag_present: false,
             exported_files: Vec::new(),
             message: format!(
-                "Dry-run: would temporarily mount Windows ESP on {drive} via mountvol, scan RUN*.TXT, and unmount."
+                "Dry-run: would temporarily mount Windows ESP on {letter} via mountvol, scan RUN*.TXT, and unmount."
             ),
         };
     }
 
-    let Some(mountvol) = win32::trusted_windows_exe("mountvol.exe") else {
-        return LogExportReport {
-            ok: false,
-            dry_run: false,
-            destination: dest_dir.to_string_lossy().into_owned(),
-            source_tag: None,
-            attempt_flag_present: false,
-            exported_files: Vec::new(),
-            message: "System32\\mountvol.exe not found.".to_string(),
-        };
-    };
-
-    let Ok(out) = Command::new(&mountvol).args([&drive, "/S"]).output() else {
-        return LogExportReport {
-            ok: false,
-            dry_run: false,
-            destination: dest_dir.to_string_lossy().into_owned(),
-            source_tag: None,
-            attempt_flag_present: false,
-            exported_files: Vec::new(),
-            message: "Failed to invoke mountvol.exe /S.".to_string(),
-        };
-    };
-    if !out.status.success() {
-        return LogExportReport {
-            ok: false,
-            dry_run: false,
-            destination: dest_dir.to_string_lossy().into_owned(),
-            source_tag: None,
-            attempt_flag_present: false,
-            exported_files: Vec::new(),
-            message: "mountvol.exe failed to mount the Windows ESP.".to_string(),
-        };
-    }
-
-    struct EspUnmountGuard {
-        exe: PathBuf,
-        drive: String,
-    }
-    impl Drop for EspUnmountGuard {
-        fn drop(&mut self) {
-            let _ = Command::new(&self.exe).args([&self.drive, "/D"]).output();
+    let esp_guard = match win32::mount_windows_esp() {
+        Ok(g) => g,
+        Err(msg) => {
+            return LogExportReport {
+                ok: false,
+                dry_run: false,
+                destination: dest_dir.to_string_lossy().into_owned(),
+                source_tag: None,
+                attempt_flag_present: false,
+                exported_files: Vec::new(),
+                message: msg,
+            };
         }
-    }
-    let _esp_guard = EspUnmountGuard {
-        exe: mountvol,
-        drive: drive.clone(),
     };
 
     let mut esp_logs = Vec::new();
-    let esp_root = format!("{drive}\\");
+    let esp_root = esp_guard.root_path();
     for sub in LOG_SUBDIRS {
         let folder = Path::new(&esp_root).join(sub);
         let Ok(rd) = fs::read_dir(&folder) else {
@@ -789,20 +742,6 @@ fn copy_candidates(
         exported_files: exported,
         message: msg,
     }
-}
-
-fn find_unused_drive_letter() -> Option<String> {
-    let used: HashSet<String> = win32::enumerate_drive_roots()
-        .into_iter()
-        .filter_map(|r| r.chars().next().map(|c| c.to_ascii_uppercase().to_string()))
-        .collect();
-    for ch in ('M'..='Z').rev() {
-        let s = ch.to_string();
-        if !used.contains(&s) {
-            return Some(format!("{s}:"));
-        }
-    }
-    None
 }
 
 #[cfg(test)]

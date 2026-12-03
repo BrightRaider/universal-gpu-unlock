@@ -153,6 +153,26 @@ Assert ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq 1) "Unexpected preflight exit 
 Assert ($preflightJson.version_tag -eq $repoVer -and $preflightJson.version -eq $repoVer.TrimStart('v')) "Preflight JSON version mismatch: $($preflightJson.version_tag)"
 Assert (-not [string]::IsNullOrWhiteSpace($preflightJson.firmware.mode)) 'Preflight JSON firmware mode missing.'
 
+$helpOut = (& $cliExe --help) -join "`n"
+Assert ($LASTEXITCODE -eq 0 -and $helpOut.Contains('install usb') -and $helpOut.Contains('uninstall') -and $helpOut.Contains('tweak')) 'gpu-unlock.exe --help missing Phase-2 commands.'
+
+$partDry = (& $cliExe install partition --dry-run --json) -join "`n" | ConvertFrom-Json
+Assert ($LASTEXITCODE -eq 0 -and $partDry.ok -and $partDry.dry_run) 'install partition --dry-run failed.'
+
+$uninstDry = (& $cliExe uninstall --dry-run --json) -join "`n" | ConvertFrom-Json
+Assert ($LASTEXITCODE -eq 0 -and $uninstDry.ok -and $uninstDry.dry_run) 'uninstall --dry-run failed.'
+
+foreach ($tweakCmd in @(
+    @('tweak', 'gsp', '--dry-run', 'enable', '--json'),
+    @('tweak', 'idle-guard', 'status', '--json'),
+    @('tweak', 'sleep-button', 'status', '--json'),
+    @('tweak', 'hibernate', 'status', '--json'),
+    @('tweak', 'wake-task', 'status', '--json')
+)) {
+    $tw = (& $cliExe @tweakCmd) -join "`n" | ConvertFrom-Json
+    Assert ($LASTEXITCODE -eq 0 -and $tw.ok) "Tweak check failed: $($tweakCmd -join ' ')"
+}
+
 $temp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('gu-test-' + [guid]::NewGuid().ToString('N')))
 try {
     Set-Content -LiteralPath (Join-Path $temp.FullName 'unrelated.txt') -Value 'not a capture'

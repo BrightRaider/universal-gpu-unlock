@@ -5,15 +5,18 @@ use std::path::PathBuf;
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let src_dir = manifest_dir.parent().expect("src/ parent");
+    let repo_dir = src_dir.parent().expect("repo root parent");
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
 
     let version_path = src_dir.join("version.h");
     let ids_path = src_dir.join("gpu_device_ids.h");
     let profile_path = src_dir.join("profile.c");
+    let deploy_common_path = repo_dir.join("tools").join("Deploy-UsbCommon.ps1");
 
     println!("cargo:rerun-if-changed={}", version_path.display());
     println!("cargo:rerun-if-changed={}", ids_path.display());
     println!("cargo:rerun-if-changed={}", profile_path.display());
+    println!("cargo:rerun-if-changed={}", deploy_common_path.display());
 
     // 1. Parse src/version.h
     let version_txt = fs::read_to_string(&version_path).expect("read src/version.h");
@@ -29,9 +32,12 @@ fn main() {
     let generated_ids = generate_device_ids(&ids_txt);
     fs::write(out_dir.join("generated_ids.rs"), generated_ids).expect("write generated_ids.rs");
 
-    // 3. Parse src/profile.c -> generated_assets.rs
+    // 3. Parse src/profile.c + tools/Deploy-UsbCommon.ps1 -> generated_assets.rs
     let profile_txt = fs::read_to_string(&profile_path).expect("read src/profile.c");
-    let generated_assets = generate_assets_manifest(&profile_txt);
+    let deploy_txt =
+        fs::read_to_string(&deploy_common_path).expect("read tools/Deploy-UsbCommon.ps1");
+    let mut generated_assets = generate_assets_manifest(&profile_txt);
+    generated_assets.push_str(&generate_usb_tool_files(&deploy_txt));
     fs::write(out_dir.join("generated_assets.rs"), generated_assets)
         .expect("write generated_assets.rs");
 }
@@ -206,6 +212,45 @@ fn generate_assets_manifest(src: &str) -> String {
         out.push_str(&format!(
             "    FirmwareAssetSpec {{ relative_path: \"{rel_esc}\", logical_name: \"{name}\", sha256: \"{sha}\", size_bytes: {size} }},\n"
         ));
+    }
+    out.push_str("];\n");
+    out
+}
+
+fn generate_usb_tool_files(src: &str) -> String {
+    let mut tools: Vec<String> = Vec::new();
+    let mut in_fn = false;
+    for raw_line in src.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.starts_with("function Get-GuUsbToolFiles") {
+            in_fn = true;
+            continue;
+        }
+        if in_fn {
+            if trimmed == ")" {
+                break;
+            }
+            if let Some(q1) = trimmed.find('\'') {
+                let rest = &trimmed[q1 + 1..];
+                if let Some(q2) = rest.find('\'') {
+                    let name = rest[..q2].trim();
+                    if !name.is_empty() {
+                        tools.push(name.to_string());
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        tools.len() >= 10,
+        "Expected >= 10 entries in Get-GuUsbToolFiles, found {}",
+        tools.len()
+    );
+    let mut out = String::new();
+    out.push_str("\n#[allow(dead_code)]\n");
+    out.push_str("pub const USB_TOOL_FILES: &[&str] = &[\n");
+    for t in &tools {
+        out.push_str(&format!("    \"{t}\",\n"));
     }
     out.push_str("];\n");
     out
