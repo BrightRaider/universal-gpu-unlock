@@ -32,7 +32,9 @@ from gu_system_info import (  # noqa: E402
     get_clock_cap_info,
     get_firmware_mode,
     get_gpu_utilization,
+    get_idle_guard_active,
     get_last_wake_time,
+    get_nvml_gpu_list,
     get_power_limit_info,
     get_rebar_info,
     get_s3_armed_status,
@@ -43,6 +45,7 @@ from gu_system_info import (  # noqa: E402
     reset_sm_clock_cap,
     resolve_card_profile,
     save_benchmark_baseline,
+    set_idle_guard,
     set_power_limit,
     set_sm_clock_cap,
     snap_clock_mhz,
@@ -76,35 +79,10 @@ def get_gpu_list():
     except Exception:
         pass
 
-    # Fallback to nvidia-smi if torch not imported
-    try:
-        smi_exe = find_nvidia_smi()
-        if not smi_exe:
-            raise RuntimeError("NVIDIA SMI is unavailable")
-        kwargs = {"text": True}
-        if os.name == "nt":
-            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        out = subprocess.check_output(
-            [smi_exe, "--query-gpu=index,name,memory.total,uuid", "--format=csv,noheader"],
-            **kwargs,
-        )
-        for line in out.strip().splitlines():
-            parts = [p.strip() for p in line.split(",")]
-            if len(parts) == 4:
-                gpus.append({
-                    "index": int(parts[0]),
-                    "smi_id": parts[3],
-                    "name": parts[1],
-                    "arch": "NVIDIA",
-                    "sm": 0,
-                    "vram": parts[2],
-                    "props": None,
-                    "torch_ok": False,
-                })
-        if gpus:
-            return gpus
-    except Exception:
-        pass
+    # Fallback to native gpu-unlock.exe NVML or nvidia-smi if torch not imported
+    nvml_gpus = get_nvml_gpu_list()
+    if nvml_gpus:
+        return nvml_gpus
 
     return [{
         "index": 0,
@@ -1291,38 +1269,40 @@ class GpuUnlockApp(tk.Tk):
         return lbl_val, lbl_title
 
     def check_idle_guard(self):
-        try:
-            import winreg
-            base_key = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
-            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base_key) as root:
-                for i in range(16):
-                    try:
-                        sub = winreg.EnumKey(root, i)
-                        with winreg.OpenKey(root, sub) as k:
-                            try:
-                                desc, _ = winreg.QueryValueEx(k, "DriverDesc")
-                                if "NVIDIA" in str(desc).upper():
-                                    val, _ = winreg.QueryValueEx(k, "RMDisableRtd3")
-                                    if val == 1:
-                                        return True
-                            except OSError:
-                                pass
-                    except OSError:
-                        break
-        except Exception:
-            pass
-        return False
+        return get_idle_guard_active()
 
     def toggle_idle_guard(self):
-        fast_resume = self.get_repo_path("tools/Setup-FastResume.bat")
-        target_arg = "--revert" if self.guard_active else "--yes"
-        cmd = f'powershell -NoProfile -Command "Start-Process cmd.exe -ArgumentList \'/c \"\"{fast_resume}\"\" {target_arg} --no-pause\' -Verb RunAs -Wait"'
-        try:
-            self.lbl_log.config(text=self._t("log_guard_applying"), fg=self.c_yellow)
-            subprocess.Popen(cmd, shell=True)
-            self.after(2500, self.refresh_all)
-        except Exception as e:
-            self.lbl_log.config(text=self._t("log_guard_failed", err=e), fg=self.c_red)
+        want_enable = not self.guard_active
+        self.lbl_log.config(text=self._t("log_guard_applying"), fg=self.c_yellow)
+        self.btn_guard.config(state="disabled")
+
+        def worker():
+            ok, msg = set_idle_guard(want_enable, allow_uac=True)
+            if not ok and "was not found" in msg:
+                fast_resume = self.get_repo_path("tools/Setup-FastResume.bat")
+                if os.path.exists(fast_resume):
+                    target_arg = "--yes" if want_enable else "--revert"
+                    cmd = (
+                        f'powershell -NoProfile -Command "Start-Process cmd.exe '
+                        f'-ArgumentList \'/c \"\"{fast_resume}\"\" {target_arg} --no-pause\' -Verb RunAs -Wait"'
+                    )
+                    try:
+                        proc = subprocess.run(cmd, shell=True)
+                        ok = proc.returncode == 0
+                        msg = "" if ok else f"Setup-FastResume.bat exited with {proc.returncode}"
+                    except Exception as e:
+                        ok = False
+                        msg = str(e)
+            self.after(0, lambda: self._finish_toggle_idle_guard(ok, msg))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _finish_toggle_idle_guard(self, ok, msg):
+        self.btn_guard.config(state="normal")
+        if ok:
+            self.refresh_all()
+        else:
+            self.lbl_log.config(text=self._t("log_guard_failed", err=msg), fg=self.c_red)
 
     def refresh_all(self, from_wake=False):
         self.gpus = get_gpu_list()

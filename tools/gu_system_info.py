@@ -73,6 +73,86 @@ def _run_hidden(cmd):
     return subprocess.check_output(cmd, **kwargs)
 
 
+_ORIG_HOOKS = {}
+
+
+def _is_hook_patched(name):
+    orig = _ORIG_HOOKS.get(name)
+    return orig is not None and globals().get(name) is not orig
+
+
+def _find_gpu_unlock_cli():
+    """Return path to native bin\\gpu-unlock.exe on Windows if present, else None."""
+    if os.name != "nt":
+        return None
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.path.join(os.path.dirname(here), "bin", "gpu-unlock.exe"),
+        os.path.join(here, "gpu-unlock.exe"),
+    ]
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def _run_cli_json(args, timeout=15):
+    """Run gpu-unlock.exe <args> --json hidden and return (returncode, parsed_json_or_none)."""
+    cli_exe = _find_gpu_unlock_cli()
+    if not cli_exe:
+        return None, None
+    kwargs = {"capture_output": True, "text": True, "timeout": timeout}
+    if os.name == "nt":
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        kwargs["startupinfo"] = si
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        proc = subprocess.run([cli_exe, *args, "--json"], **kwargs)
+    except Exception:
+        return None, None
+    out = (proc.stdout or "").strip()
+    if not out:
+        return proc.returncode, None
+    try:
+        return proc.returncode, json.loads(out)
+    except Exception:
+        return proc.returncode, None
+
+
+def _can_use_cli_for_smi():
+    return (
+        os.name == "nt"
+        and _find_gpu_unlock_cli() is not None
+        and not any(
+            _is_hook_patched(name)
+            for name in ("find_nvidia_smi", "_run_hidden", "_run_nvidia_smi_batch")
+        )
+    )
+
+
+def _can_use_cli_for_logs():
+    return (
+        os.name == "nt"
+        and _find_gpu_unlock_cli() is not None
+        and not any(
+            _is_hook_patched(name)
+            for name in ("_list_log_search_roots", "_run_hidden", "_run_elevated_exe")
+        )
+    )
+
+
+def _can_use_cli_for_win32():
+    return (
+        os.name == "nt"
+        and _find_gpu_unlock_cli() is not None
+        and not any(
+            _is_hook_patched(name)
+            for name in ("_run_hidden", "_trusted_windows_exe", "read_live_acpi_fadt", "get_s3_capabilities")
+        )
+    )
+
+
 def read_dxe_boot_phase():
     """Read the driver's current-boot UEFI diagnostic variable."""
     if os.name != "nt":
@@ -149,6 +229,15 @@ def get_firmware_mode():
 
 
 def get_rebar_info(gpu_index=0):
+    if gpu_index is not None and _can_use_cli_for_smi():
+        rc, data = _run_cli_json(["telemetry", "--gpu", str(gpu_index)])
+        if rc == 0 and isinstance(data, dict) and data.get("nvml_available"):
+            gpus = data.get("gpus") or []
+            if gpus:
+                g0 = gpus[0]
+                if g0.get("bar1_total_mib") is not None:
+                    return g0.get("bar1_total_mib"), g0.get("fb_total_mib"), g0.get("rebar_active")
+
     exe = find_nvidia_smi() if gpu_index is not None else None
     if not exe:
         return None, None, None
@@ -164,6 +253,82 @@ def get_rebar_info(gpu_index=0):
     except Exception:
         pass
     return None, None, None
+
+
+def get_pcie_info(gpu_index=0):
+    """Query max PCIe link generation and width via native NVML CLI or nvidia-smi."""
+    if gpu_index is not None and _can_use_cli_for_smi():
+        rc, data = _run_cli_json(["telemetry", "--gpu", str(gpu_index)])
+        if rc == 0 and isinstance(data, dict) and data.get("nvml_available"):
+            gpus = data.get("gpus") or []
+            if gpus:
+                g0 = gpus[0]
+                gen_max = g0.get("pcie_max_gen") if g0.get("pcie_max_gen") is not None else g0.get("pcie_gen")
+                width_max = g0.get("pcie_max_width") if g0.get("pcie_max_width") is not None else g0.get("pcie_width")
+                if gen_max is not None and width_max is not None:
+                    return gen_max, width_max, (width_max < 8 or gen_max < 3)
+
+    exe = find_nvidia_smi() if gpu_index is not None else None
+    if not exe:
+        return None, None, False
+    try:
+        out = _run_hidden([
+            exe, "-i", str(gpu_index),
+            "--query-gpu=pcie.link.gen.max,pcie.link.width.max",
+            "--format=csv,noheader,nounits",
+        ])
+        parts = [p.strip() for p in out.strip().splitlines()[0].split(",")]
+        if len(parts) >= 2:
+            gen_max = int(parts[0])
+            width_max = int(parts[1])
+            return gen_max, width_max, (width_max < 8 or gen_max < 3)
+    except Exception:
+        pass
+    return None, None, False
+
+
+def get_nvml_gpu_list():
+    """Fallback GPU list via native gpu-unlock.exe telemetry or nvidia-smi."""
+    gpus = []
+    if _can_use_cli_for_smi():
+        rc, data = _run_cli_json(["telemetry"])
+        if rc == 0 and isinstance(data, dict) and data.get("nvml_available"):
+            for g in data.get("gpus") or []:
+                fb_mib = g.get("fb_total_mib")
+                vram_txt = f"{fb_mib / 1024.0:.1f} GB" if fb_mib else "N/A"
+                gpus.append({
+                    "index": g.get("index", 0),
+                    "smi_id": g.get("uuid"),
+                    "name": g.get("name"),
+                    "arch": g.get("arch_family") or "NVIDIA",
+                    "sm": 0,
+                    "vram": vram_txt,
+                    "props": None,
+                    "torch_ok": False,
+                })
+            if gpus:
+                return gpus
+
+    try:
+        exe = find_nvidia_smi()
+        if exe:
+            out = _run_hidden([exe, "--query-gpu=index,name,memory.total,uuid", "--format=csv,noheader"])
+            for line in out.strip().splitlines():
+                parts = [p.strip() for p in line.split(",")]
+                if len(parts) == 4:
+                    gpus.append({
+                        "index": int(parts[0]),
+                        "smi_id": parts[3],
+                        "name": parts[1],
+                        "arch": "NVIDIA",
+                        "sm": 0,
+                        "vram": parts[2],
+                        "props": None,
+                        "torch_ok": False,
+                    })
+    except Exception:
+        pass
+    return gpus
 
 
 def _parse_float(val):
@@ -189,6 +354,19 @@ def get_power_limit_info(gpu_index=0):
         "adjustable": False,
         "error": None,
     }
+    if gpu_index is not None and _can_use_cli_for_smi():
+        rc, data = _run_cli_json(["power", "info", "--gpu", str(gpu_index)])
+        if rc == 0 and isinstance(data, dict) and "power_adjustable" in data:
+            result["draw_w"] = data.get("power_draw_w")
+            result["current_w"] = data.get("power_limit_w")
+            result["default_w"] = data.get("power_default_w")
+            result["min_w"] = data.get("power_min_w")
+            result["max_w"] = data.get("power_max_w")
+            result["eco_w"] = data.get("eco_w")
+            result["stock_w"] = data.get("stock_w")
+            result["adjustable"] = bool(data.get("power_adjustable"))
+            return result
+
     exe = find_nvidia_smi() if gpu_index is not None else None
     if not exe:
         result["error"] = "nvidia-smi not found"
@@ -394,6 +572,24 @@ def set_power_limit(gpu_index, watts, allow_uac=True):
     max_w = int(round(info["max_w"]))
     target_w = max(min_w, min(max_w, int(round(float(watts)))))
 
+    if _can_use_cli_for_smi():
+        cli_args = ["power", "set-limit", "--gpu", str(gpu_index), "--watts", str(target_w)]
+        if allow_uac:
+            cli_args.append("--elevate")
+        rc, data = _run_cli_json(cli_args, timeout=30)
+        if rc == 0 and isinstance(data, dict) and data.get("applied"):
+            readback = get_power_limit_info(gpu_index)
+            actual_w = readback.get("current_w")
+            if actual_w is not None and abs(actual_w - target_w) <= 2.0:
+                return True, readback, f"Power limit set to {actual_w:.0f} W (readback verified)."
+            return True, readback, data.get("message") or f"Power limit set to {target_w} W."
+        if isinstance(data, dict) and data.get("error"):
+            err = str(data["error"])
+            if "cancelled" in err.lower():
+                return False, info, err
+            if not allow_uac:
+                return False, get_power_limit_info(gpu_index), err
+
     applied, err_msg = _run_nvidia_smi_batch(
         [["-i", str(gpu_index), "-pl", str(target_w)]],
         allow_uac=allow_uac,
@@ -476,6 +672,40 @@ def get_clock_cap_info(gpu_index=0, gpu_name=""):
         "locked_max_mhz": None,
         "error": None,
     }
+    if gpu_index is not None and _can_use_cli_for_smi():
+        rc, data = _run_cli_json(["power", "info", "--gpu", str(gpu_index)])
+        if rc == 0 and isinstance(data, dict) and "clock_adjustable" in data:
+            if not info["name"] and data.get("name"):
+                info["name"] = data["name"]
+            info["current_sm_mhz"] = data.get("sm_clock_mhz")
+            info["max_sm_mhz"] = data.get("max_sm_clock_mhz")
+            info["min_sm_mhz"] = data.get("min_sm_clock_mhz")
+            info["sw_power_cap"] = data.get("sw_power_cap")
+            clocks = list(data.get("supported_graphics_clocks_mhz") or [])
+            info["supported_clocks"] = clocks
+            info["adjustable"] = bool(data.get("clock_adjustable"))
+            info["efficiency_mhz"] = data.get("efficiency_mhz")
+            info["sweetspot_mhz"] = data.get("sweetspot_mhz")
+            info["is_ada"] = bool(data.get("is_ada"))
+            if info["adjustable"] and gpu_name and info["min_sm_mhz"] is not None and info["max_sm_mhz"] is not None:
+                presets = resolve_clock_cap_presets(
+                    info["name"], info["min_sm_mhz"], info["max_sm_mhz"], clocks
+                )
+                info["efficiency_mhz"] = presets["efficiency_mhz"]
+                info["sweetspot_mhz"] = presets["sweetspot_mhz"]
+                info["is_ada"] = presets["is_ada"]
+            cfg = load_user_config()
+            clk_cfg = cfg.get("clock_lock", {})
+            if clk_cfg.get("enabled") and str(clk_cfg.get("gpu_index", 0)) == str(gpu_index):
+                info["lock_enabled"] = True
+                info["locked_min_mhz"] = clk_cfg.get("min_mhz")
+                info["locked_max_mhz"] = clk_cfg.get("max_mhz")
+            elif data.get("lock_enabled"):
+                info["lock_enabled"] = True
+                info["locked_min_mhz"] = data.get("locked_min_mhz")
+                info["locked_max_mhz"] = data.get("locked_max_mhz")
+            return info
+
     exe = find_nvidia_smi() if gpu_index is not None else None
     if not exe:
         info["error"] = "nvidia-smi not found"
@@ -563,6 +793,23 @@ def set_sm_clock_cap(gpu_index, max_mhz, min_mhz=None, allow_uac=True):
     floor_mhz = snap_clock_mhz(floor_mhz, info["supported_clocks"], info["min_sm_mhz"], info["max_sm_mhz"])
     ceil_mhz = snap_clock_mhz(max_mhz, info["supported_clocks"], floor_mhz, info["max_sm_mhz"])
 
+    if _can_use_cli_for_smi():
+        cli_args = [
+            "power", "set-clocks", "--gpu", str(gpu_index),
+            "--min", str(floor_mhz), "--max", str(ceil_mhz),
+        ]
+        if allow_uac:
+            cli_args.append("--elevate")
+        rc, data = _run_cli_json(cli_args, timeout=30)
+        if rc == 0 and isinstance(data, dict) and data.get("applied"):
+            _save_clock_lock_state(gpu_index, True, min_mhz=floor_mhz, max_mhz=ceil_mhz)
+            readback = get_clock_cap_info(gpu_index)
+            return True, readback, f"SM clock cap locked to {floor_mhz}-{ceil_mhz} MHz (-lgc)."
+        if isinstance(data, dict) and data.get("error"):
+            err = str(data["error"])
+            if "cancelled" in err.lower() or not allow_uac:
+                return False, get_clock_cap_info(gpu_index), err
+
     ok, err_msg = _run_nvidia_smi_batch(
         [["-i", str(gpu_index), "-lgc", f"{floor_mhz},{ceil_mhz}"]],
         allow_uac=allow_uac,
@@ -577,6 +824,20 @@ def set_sm_clock_cap(gpu_index, max_mhz, min_mhz=None, allow_uac=True):
 
 def reset_sm_clock_cap(gpu_index, allow_uac=True):
     """Reset any SM clock lock via nvidia-smi -rgc."""
+    if _can_use_cli_for_smi():
+        cli_args = ["power", "reset-clocks", "--gpu", str(gpu_index)]
+        if allow_uac:
+            cli_args.append("--elevate")
+        rc, data = _run_cli_json(cli_args, timeout=30)
+        if rc == 0 and isinstance(data, dict) and data.get("applied"):
+            _save_clock_lock_state(gpu_index, False)
+            readback = get_clock_cap_info(gpu_index)
+            return True, readback, "SM clock lock cleared (-rgc); full dynamic boost active."
+        if isinstance(data, dict) and data.get("error"):
+            err = str(data["error"])
+            if "cancelled" in err.lower() or not allow_uac:
+                return False, get_clock_cap_info(gpu_index), err
+
     ok, err_msg = _run_nvidia_smi_batch(
         [["-i", str(gpu_index), "-rgc"]],
         allow_uac=allow_uac,
@@ -1058,6 +1319,31 @@ def export_latest_boot_logs(repo_dir=None, max_files=10, allow_uac=True):
     Returns (ok, latest_exported_path, status_message).
     """
     dest_dir = get_boot_log_export_dir(repo_dir)
+    cli_exe = _find_gpu_unlock_cli() if _can_use_cli_for_logs() else None
+    if cli_exe:
+        rc, data = _run_cli_json(["logs", "export", "--dest", dest_dir, "--max", str(int(max_files))], timeout=20)
+        if rc == 0 and isinstance(data, dict) and data.get("ok") and data.get("exported_files"):
+            files = data["exported_files"]
+            return True, files[0], data.get("message") or f"Exported {len(files)} log(s) to Boot-Logs."
+        if allow_uac and not _is_windows_admin():
+            params = f'logs export --include-esp --dest "{dest_dir}" --max {int(max_files)} --json'
+            launched, exit_code, cancelled, uac_err = _run_elevated_exe(cli_exe, params, timeout_ms=30000)
+            if launched and exit_code == 0:
+                exported_files = []
+                try:
+                    for fn in os.listdir(dest_dir):
+                        if fn.upper().startswith("RUN") and fn.upper().endswith(".TXT"):
+                            full = os.path.join(dest_dir, fn)
+                            exported_files.append((os.stat(full).st_mtime, full))
+                except Exception:
+                    pass
+                if exported_files:
+                    exported_files.sort(key=lambda x: x[0], reverse=True)
+                    latest_path = exported_files[0][1]
+                    return True, latest_path, f"Exported {len(exported_files)} log(s) from EFI System Partition to Boot-Logs ({os.path.basename(latest_path)})."
+            if not launched and cancelled:
+                return False, None, uac_err or "Administrator elevation cancelled."
+
     candidates = _collect_run_log_candidates()
     if candidates:
         exported = []
@@ -1147,6 +1433,30 @@ def decode_plm_mask(plm_val):
 
 def find_latest_run_log():
     """Find the most recent RUN*.TXT log across mounted drives & hidden FAT32 volumes and parse S3 markers."""
+    if _can_use_cli_for_logs():
+        rc, data = _run_cli_json(["logs", "scan"])
+        if rc == 0 and isinstance(data, dict):
+            top = data.get("latest")
+            if not top:
+                return None
+            return {
+                "path": top.get("path"),
+                "name": top.get("name"),
+                "mtime": top.get("mtime_unix"),
+                "from_current_boot": bool(top.get("from_current_boot")),
+                "is_hidden": bool(top.get("is_hidden")),
+                "volume_label": top.get("volume_label") or "",
+                "s3_tier1": bool(top.get("s3_tier1")),
+                "s3_tier2": bool(top.get("s3_tier2")),
+                "unlock_ok": bool(top.get("unlock_ok")),
+                "stock_mode": bool(top.get("stock_mode")),
+                "shadow_facs": top.get("shadow_facs"),
+                "real_facs": top.get("real_facs"),
+                "plm_hex": top.get("plm_hex"),
+                "plm_summary": top.get("plm_summary"),
+                "relock_detected": bool(top.get("relock_detected")),
+            }
+
     boot_ts = _get_windows_boot_timestamp()
     candidates = _collect_run_log_candidates()
     if not candidates:
@@ -1208,6 +1518,13 @@ def find_latest_run_log():
 
 def get_s3_armed_status():
     """Determine live ACPI S3 capability and whether S3 Persistence is currently armed."""
+    if _can_use_cli_for_logs() and _can_use_cli_for_win32():
+        rc, data = _run_cli_json(["logs", "scan"])
+        if rc == 0 and isinstance(data, dict) and isinstance(data.get("s3_status"), dict):
+            s3 = data["s3_status"]
+            if "code" in s3 and "label" in s3 and "detail" in s3:
+                return s3
+
     caps = get_s3_capabilities()
     fadt = caps.get("fadt")
     fw_ctrl = fadt["firmware_ctrl"] if fadt else None
@@ -1412,6 +1729,65 @@ def get_turing_gsp_enabled():
     return False if saw_nvidia else None
 
 
+def get_idle_guard_active():
+    """Return True if RMDisableRtd3 == 1 on any NVIDIA Windows display key."""
+    if os.name != "nt":
+        return False
+    if _can_use_cli_for_win32():
+        rc, data = _run_cli_json(["tweak", "idle-guard", "status"])
+        if rc == 0 and isinstance(data, dict) and data.get("active") is not None:
+            return bool(data["active"])
+    try:
+        import winreg
+        base_key = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base_key) as root:
+            for i in range(32):
+                try:
+                    sub = winreg.EnumKey(root, i)
+                except OSError:
+                    break
+                if not sub.isdigit():
+                    continue
+                try:
+                    with winreg.OpenKey(root, sub) as k:
+                        desc, _ = winreg.QueryValueEx(k, "DriverDesc")
+                        if "NVIDIA" in str(desc).upper():
+                            val, _ = winreg.QueryValueEx(k, "RMDisableRtd3")
+                            if int(val) == 1:
+                                return True
+                except OSError:
+                    continue
+    except Exception:
+        pass
+    return False
+
+
+def set_idle_guard(enable, allow_uac=True):
+    """Toggle Idle Relock Guard (ASPM AC off + RMDisableRtd3=1) via native gpu-unlock.exe."""
+    if os.name != "nt":
+        return False, "Idle Relock Guard requires Windows."
+    cli_exe = _find_gpu_unlock_cli()
+    if not cli_exe:
+        return False, "gpu-unlock.exe CLI was not found."
+    action = "enable" if enable else "disable"
+    if _is_windows_admin():
+        rc, data = _run_cli_json(["tweak", "idle-guard", action], timeout=30)
+        if rc == 0 and isinstance(data, dict) and data.get("ok"):
+            return True, data.get("message") or f"Idle guard {action}d."
+        err = (data or {}).get("error") if isinstance(data, dict) else None
+        return False, err or f"Failed to {action} idle guard."
+    if not allow_uac:
+        return False, "Administrator permissions required for Idle Relock Guard."
+    launched, exit_code, cancelled, uac_err = _run_elevated_exe(
+        cli_exe, f"tweak idle-guard {action} --json", timeout_ms=30000
+    )
+    if launched and exit_code == 0:
+        return True, "Idle Relock Guard updated."
+    if cancelled:
+        return False, uac_err or "Administrator permission (UAC) was cancelled."
+    return False, uac_err or f"Elevated idle-guard {action} exited with code {exit_code}."
+
+
 def get_last_wake_time():
     """Time of the last wake from sleep or hibernation, or None.
 
@@ -1419,6 +1795,10 @@ def get_last_wake_time():
     GPU unlock survived the sleep."""
     if os.name != "nt":
         return None
+    if _can_use_cli_for_win32():
+        rc, data = _run_cli_json(["preflight"])
+        if rc in (0, 1) and isinstance(data, dict) and "last_wake_time" in data:
+            return data.get("last_wake_time")
     try:
         cmd = [
             "powershell", "-NoProfile", "-Command",
@@ -1431,8 +1811,23 @@ def get_last_wake_time():
 
 
 def get_gpu_utilization(gpu_index=0, threshold=EXTERNAL_LOAD_THRESHOLD):
-    """Query pre-benchmark GPU/memory utilization via nvidia-smi to detect external load."""
+    """Query pre-benchmark GPU/memory utilization via native NVML CLI or nvidia-smi."""
     result = {"gpu_util": None, "mem_util": None, "under_load": False}
+    if gpu_index is not None and _can_use_cli_for_smi():
+        rc, data = _run_cli_json(["telemetry", "--gpu", str(gpu_index)])
+        if rc == 0 and isinstance(data, dict) and data.get("nvml_available"):
+            gpus = data.get("gpus") or []
+            if gpus:
+                g0 = gpus[0]
+                u_gpu = g0.get("utilization_gpu_pct")
+                u_mem = g0.get("utilization_mem_pct")
+                if u_gpu is not None:
+                    result["gpu_util"] = float(u_gpu)
+                    result["under_load"] = result["gpu_util"] > float(threshold)
+                if u_mem is not None:
+                    result["mem_util"] = float(u_mem)
+                return result
+
     exe = find_nvidia_smi() if gpu_index is not None else None
     if not exe:
         return result
@@ -1694,6 +2089,18 @@ def classify_unlock_status(
         "fmla_ratio": fmla_ratio,
         "supports_fmla_verdict": supports_fmla_verdict,
     }
+
+
+_ORIG_HOOKS.update({
+    "find_nvidia_smi": find_nvidia_smi,
+    "_run_hidden": _run_hidden,
+    "_run_nvidia_smi_batch": _run_nvidia_smi_batch,
+    "_list_log_search_roots": _list_log_search_roots,
+    "_run_elevated_exe": _run_elevated_exe,
+    "_trusted_windows_exe": _trusted_windows_exe,
+    "read_live_acpi_fadt": read_live_acpi_fadt,
+    "get_s3_capabilities": get_s3_capabilities,
+})
 
 
 QUICK_CHECK_BADGE_TAGS = {

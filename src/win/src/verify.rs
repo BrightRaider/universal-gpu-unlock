@@ -1,0 +1,922 @@
+use crate::install::discover_repo_root;
+use crate::logs::{self, LogScanReport, RunLogCandidate, S3ArmedReport};
+use crate::model::{VERSION_STRING, VERSION_TAG};
+use crate::nvml::{NvmlSession, TelemetryReport};
+use crate::win32::{
+    self, DisplayAdapterInfo, DxeBootPhaseReport, FirmwareModeInfo, S3Capabilities,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::env;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerifyMode {
+    Auto,
+    BenchRequired,
+    NoBench,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct BenchProfile {
+    #[serde(default)]
+    pub min_unlocked: Option<f64>,
+    #[serde(default)]
+    pub threshold: Option<f64>,
+    #[serde(default)]
+    pub full_threshold: Option<f64>,
+    #[serde(default)]
+    pub stock_typical: Option<f64>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct BenchGpuResult {
+    pub dev_idx: u32,
+    #[serde(default)]
+    pub uuid: Option<String>,
+    pub name: String,
+    pub arch: String,
+    pub major: u32,
+    pub minor: u32,
+    pub sm_count: u32,
+    pub tflops: f64,
+    pub fp16_tflops: f64,
+    pub fp16_ms: f64,
+    #[serde(default)]
+    pub fmla32_tflops: Option<f64>,
+    #[serde(default)]
+    pub fmla32_ms: Option<f64>,
+    #[serde(default)]
+    pub fmla_ratio: Option<f64>,
+    #[serde(default)]
+    pub supports_fmla_verdict: bool,
+    #[serde(default)]
+    pub bf16_tflops: f64,
+    #[serde(default)]
+    pub bf16_ms: f64,
+    #[serde(default)]
+    pub tf32_tflops: f64,
+    #[serde(default)]
+    pub tf32_ms: f64,
+    pub fp32_tflops: f64,
+    pub fp32_ms: f64,
+    pub tensor_cuda_ratio: f64,
+    pub is_unlocked: bool,
+    pub status_code: String,
+    #[serde(default)]
+    pub inconclusive: bool,
+    #[serde(default)]
+    pub under_load: bool,
+    #[serde(default)]
+    pub gpu_util: Option<f64>,
+    #[serde(default)]
+    pub mem_util: Option<f64>,
+    #[serde(default)]
+    pub boot_verified: Option<bool>,
+    #[serde(default)]
+    pub boot_log_name: Option<String>,
+    #[serde(default)]
+    pub gsp_enabled: Option<bool>,
+    #[serde(default)]
+    pub relock_detected: bool,
+    #[serde(default)]
+    pub plm_hex: Option<String>,
+    #[serde(default)]
+    pub plm_summary: Option<String>,
+    #[serde(default)]
+    pub rebar_active: Option<bool>,
+    #[serde(default)]
+    pub bar1: Option<u64>,
+    #[serde(default)]
+    pub fb: Option<u64>,
+    #[serde(default)]
+    pub gen_max: Option<u32>,
+    #[serde(default)]
+    pub width_max: Option<u32>,
+    #[serde(default)]
+    pub is_throttled: bool,
+    #[serde(default)]
+    pub profile: Option<BenchProfile>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct PythonBenchReport {
+    pub ok: bool,
+    pub torch_available: bool,
+    pub cuda_available: bool,
+    pub bench_status: String,
+    #[serde(default)]
+    pub device_count: usize,
+    #[serde(default)]
+    pub all_unlocked: Option<bool>,
+    #[serde(default)]
+    pub summary_badge: Option<String>,
+    #[serde(default)]
+    pub error: Option<String>,
+    #[serde(default)]
+    pub gpus: Vec<BenchGpuResult>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct VerifyReport {
+    pub ok: bool,
+    pub mode: String,
+    pub version: String,
+    pub version_tag: String,
+    pub firmware: FirmwareModeInfo,
+    pub secure_boot_enabled: Option<bool>,
+    pub acpi_s3: S3Capabilities,
+    pub last_wake_time: Option<String>,
+    pub dxe_boot_phase: DxeBootPhaseReport,
+    pub s3_status: S3ArmedReport,
+    pub latest_boot_log: Option<RunLogCandidate>,
+    pub display_adapters: Vec<DisplayAdapterInfo>,
+    pub nvml: TelemetryReport,
+    pub turing_gsp_enabled: Option<bool>,
+    pub idle_guard_active: bool,
+    pub python_exe: Option<String>,
+    pub quick_check_script: Option<String>,
+    pub bench_status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bench_error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bench: Option<PythonBenchReport>,
+    pub unlocked: Option<bool>,
+    pub summary_badge: String,
+    pub recommendations: Vec<String>,
+}
+
+pub struct VerifyOutcome {
+    pub report: VerifyReport,
+    pub exit_code: u8,
+}
+
+struct BenchExecution {
+    mode_label: String,
+    bench_status: String,
+    bench_error: Option<String>,
+    python_exe: Option<String>,
+    script_path: Option<String>,
+    bench: Option<PythonBenchReport>,
+}
+
+pub fn run_verify(
+    selector: Option<&str>,
+    mode: VerifyMode,
+    repo_opt: Option<&Path>,
+) -> VerifyOutcome {
+    let firmware = win32::get_firmware_mode();
+    let secure_boot_enabled = win32::get_secure_boot_enabled();
+    let acpi_s3 = win32::get_s3_capabilities();
+    let last_wake_time = win32::get_last_wake_time();
+    let dxe_boot_phase = win32::read_dxe_boot_phase();
+    let display_adapters = win32::enumerate_nvidia_display_adapters();
+    let log_scan = logs::scan_run_logs(&acpi_s3);
+    let nvml = match NvmlSession::open() {
+        Ok(sess) => sess.query_all(selector),
+        Err(err) => TelemetryReport {
+            nvml_available: false,
+            nvml_path: None,
+            driver_version: None,
+            gpus: Vec::new(),
+            error: Some(err),
+        },
+    };
+
+    let turing_gsp_enabled = if display_adapters.is_empty() {
+        None
+    } else {
+        Some(
+            display_adapters
+                .iter()
+                .any(|a| a.enable_gpu_firmware == Some(1)),
+        )
+    };
+    let idle_guard_active = display_adapters
+        .iter()
+        .any(|a| a.rm_disable_rtd3 == Some(1));
+
+    let selector_missed = selector.is_some() && nvml.nvml_available && nvml.gpus.is_empty();
+
+    let exec = match mode {
+        VerifyMode::NoBench => BenchExecution {
+            mode_label: "native_only".to_string(),
+            bench_status: "skipped".to_string(),
+            bench_error: None,
+            python_exe: None,
+            script_path: None,
+            bench: None,
+        },
+        VerifyMode::Auto | VerifyMode::BenchRequired => run_python_benchmark(selector, repo_opt),
+    };
+
+    let unlocked = exec
+        .bench
+        .as_ref()
+        .and_then(|b| if b.ok { b.all_unlocked } else { None });
+
+    let (ok, exit_code) = evaluate_verify_exit(mode, selector_missed, &exec, unlocked);
+
+    let summary_badge = build_verify_summary_badge(
+        &firmware,
+        &nvml,
+        &log_scan,
+        exec.bench.as_ref(),
+    );
+    let recommendations = build_recommendations(
+        &firmware,
+        &acpi_s3,
+        &nvml,
+        &log_scan,
+        turing_gsp_enabled,
+        &exec.bench_status,
+    );
+
+    let report = VerifyReport {
+        ok,
+        mode: exec.mode_label,
+        version: VERSION_STRING.to_string(),
+        version_tag: VERSION_TAG.to_string(),
+        firmware,
+        secure_boot_enabled,
+        acpi_s3,
+        last_wake_time,
+        dxe_boot_phase,
+        s3_status: log_scan.s3_status,
+        latest_boot_log: log_scan.latest,
+        display_adapters,
+        nvml,
+        turing_gsp_enabled,
+        idle_guard_active,
+        python_exe: exec.python_exe,
+        quick_check_script: exec.script_path,
+        bench_status: exec.bench_status,
+        bench_error: exec.bench_error,
+        bench: exec.bench,
+        unlocked,
+        summary_badge,
+        recommendations,
+    };
+
+    VerifyOutcome { report, exit_code }
+}
+
+fn evaluate_verify_exit(
+    mode: VerifyMode,
+    selector_missed: bool,
+    exec: &BenchExecution,
+    unlocked: Option<bool>,
+) -> (bool, u8) {
+    if selector_missed {
+        return (false, 1);
+    }
+    match mode {
+        VerifyMode::NoBench => (true, 0),
+        VerifyMode::BenchRequired => match exec.bench_status.as_str() {
+            "ok" => {
+                let is_unlocked = unlocked == Some(true);
+                (is_unlocked, if is_unlocked { 0 } else { 1 })
+            }
+            "cuda_unavailable" => (false, 2),
+            "python_missing" | "torch_missing" => (false, 3),
+            _ => (false, 1),
+        },
+        VerifyMode::Auto => match exec.bench_status.as_str() {
+            "ok" => {
+                let is_unlocked = unlocked == Some(true);
+                (true, if is_unlocked { 0 } else { 1 })
+            }
+            "cuda_unavailable" => (false, 2),
+            "python_missing" | "torch_missing" | "script_missing" => (true, 0),
+            _ => (false, 1),
+        },
+    }
+}
+
+fn run_python_benchmark(selector: Option<&str>, repo_opt: Option<&Path>) -> BenchExecution {
+    let Some(script) = discover_quick_check_script(repo_opt) else {
+        return BenchExecution {
+            mode_label: "native_fallback".to_string(),
+            bench_status: "script_missing".to_string(),
+            bench_error: Some("tools\\quick_check.py was not found.".to_string()),
+            python_exe: None,
+            script_path: None,
+            bench: None,
+        };
+    };
+    let script_str = script.to_string_lossy().into_owned();
+
+    let candidates = discover_python_candidates();
+    if candidates.is_empty() {
+        return BenchExecution {
+            mode_label: "native_fallback".to_string(),
+            bench_status: "python_missing".to_string(),
+            bench_error: Some(
+                "No Python interpreter was found for Tensor/FMLA32 compute benchmarking.".to_string(),
+            ),
+            python_exe: None,
+            script_path: Some(script_str),
+            bench: None,
+        };
+    }
+
+    let mut fallback_torch_missing: Option<(String, PythonBenchReport)> = None;
+    let mut last_err: Option<String> = None;
+    let mut any_real_python = false;
+
+    for py in candidates {
+        let py_str = py.to_string_lossy().into_owned();
+        let mut cmd = Command::new(&py);
+        cmd.arg(&script).arg("--bench-only").arg("--json");
+        if let Some(sel) = selector {
+            cmd.arg("--gpu").arg(sel);
+        }
+        #[cfg(windows)]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+
+        let out = match cmd.output() {
+            Ok(o) => o,
+            Err(e) => {
+                last_err = Some(format!("Failed invoking {}: {e}", py.display()));
+                continue;
+            }
+        };
+
+        let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if let Ok(parsed) = serde_json::from_str::<PythonBenchReport>(&stdout) {
+            any_real_python = true;
+            if parsed.bench_status == "torch_missing" {
+                if fallback_torch_missing.is_none() {
+                    fallback_torch_missing = Some((py_str, parsed));
+                }
+                continue;
+            }
+            let status = parsed.bench_status.clone();
+            let err = parsed.error.clone();
+            return BenchExecution {
+                mode_label: if parsed.ok {
+                    "bench".to_string()
+                } else {
+                    "native_fallback".to_string()
+                },
+                bench_status: status,
+                bench_error: err,
+                python_exe: Some(py_str),
+                script_path: Some(script_str),
+                bench: Some(parsed),
+            };
+        }
+
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        if is_windows_store_stub(&py, &stderr) {
+            continue;
+        }
+        any_real_python = true;
+        let snippet = if !stderr.is_empty() { stderr } else { stdout };
+        last_err = Some(if snippet.is_empty() {
+            format!(
+                "{} exited with code {:?} without JSON output.",
+                py.display(),
+                out.status.code()
+            )
+        } else {
+            snippet
+        });
+    }
+
+    if let Some((py_str, parsed)) = fallback_torch_missing {
+        return BenchExecution {
+            mode_label: "native_fallback".to_string(),
+            bench_status: "torch_missing".to_string(),
+            bench_error: parsed.error.clone(),
+            python_exe: Some(py_str),
+            script_path: Some(script_str),
+            bench: Some(parsed),
+        };
+    }
+
+    BenchExecution {
+        mode_label: "native_fallback".to_string(),
+        bench_status: if any_real_python {
+            "error".to_string()
+        } else {
+            "python_missing".to_string()
+        },
+        bench_error: Some(last_err.unwrap_or_else(|| {
+            "No usable Python interpreter with CUDA PyTorch was found.".to_string()
+        })),
+        python_exe: None,
+        script_path: Some(script_str),
+        bench: None,
+    }
+}
+
+fn is_windows_store_stub(path: &Path, stderr: &str) -> bool {
+    let low_path = path.to_string_lossy().to_ascii_lowercase();
+    let low_err = stderr.to_ascii_lowercase();
+    low_path.contains("\\windowsapps\\")
+        && (low_err.contains("microsoft store")
+            || low_err.contains("app execution alias")
+            || stderr.is_empty())
+}
+
+pub fn discover_quick_check_script(explicit_repo: Option<&Path>) -> Option<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Some(p) = explicit_repo {
+        roots.push(p.to_path_buf());
+    }
+    if let Ok(repo) = discover_repo_root(explicit_repo) {
+        roots.push(repo);
+    }
+    if let Ok(cwd) = env::current_dir() {
+        roots.push(cwd);
+    }
+    if let Ok(exe) = env::current_exe() {
+        let mut cur = exe.parent().map(Path::to_path_buf);
+        while let Some(dir) = cur {
+            roots.push(dir.clone());
+            cur = dir.parent().map(Path::to_path_buf);
+        }
+    }
+
+    let mut seen = HashSet::new();
+    for root in roots {
+        for rel in [
+            root.join("tools").join("quick_check.py"),
+            root.join("quick_check.py"),
+        ] {
+            let key = rel.to_string_lossy().to_ascii_lowercase();
+            if seen.insert(key) && rel.is_file() {
+                return Some(rel);
+            }
+        }
+    }
+    None
+}
+
+pub fn discover_python_candidates() -> Vec<PathBuf> {
+    let userprofile = env::var("USERPROFILE").ok().or_else(|| {
+        let hd = env::var("HOMEDRIVE").ok()?;
+        let hp = env::var("HOMEPATH").ok()?;
+        Some(format!("{hd}{hp}"))
+    });
+    let conda_prefix = env::var("CONDA_PREFIX").ok();
+    let virtual_env = env::var("VIRTUAL_ENV").ok();
+    let path_var = env::var("PATH").ok();
+    let windir = env::var("SystemRoot").ok().or_else(|| env::var("WINDIR").ok());
+
+    discover_python_candidates_with(
+        userprofile.as_deref(),
+        conda_prefix.as_deref(),
+        virtual_env.as_deref(),
+        path_var.as_deref(),
+        windir.as_deref(),
+    )
+    .into_iter()
+    .filter(|p| is_real_executable(p))
+    .collect()
+}
+
+pub fn discover_python_candidates_with(
+    userprofile: Option<&str>,
+    conda_prefix: Option<&str>,
+    virtual_env: Option<&str>,
+    path_var: Option<&str>,
+    windir: Option<&str>,
+) -> Vec<PathBuf> {
+    let mut raw: Vec<PathBuf> = Vec::new();
+    if let Some(up) = userprofile {
+        if !up.trim().is_empty() {
+            raw.push(
+                Path::new(up)
+                    .join(".unsloth")
+                    .join("studio")
+                    .join("unsloth_studio")
+                    .join("Scripts")
+                    .join("python.exe"),
+            );
+        }
+    }
+    if let Some(conda) = conda_prefix {
+        if !conda.trim().is_empty() {
+            raw.push(Path::new(conda).join("python.exe"));
+        }
+    }
+    if let Some(venv) = virtual_env {
+        if !venv.trim().is_empty() {
+            raw.push(Path::new(venv).join("Scripts").join("python.exe"));
+        }
+    }
+    if let Some(paths) = path_var {
+        for dir in env::split_paths(paths) {
+            if !dir.as_os_str().is_empty() {
+                raw.push(dir.join("python.exe"));
+            }
+        }
+        for dir in env::split_paths(paths) {
+            if !dir.as_os_str().is_empty() {
+                raw.push(dir.join("py.exe"));
+            }
+        }
+    }
+    if let Some(wd) = windir {
+        if !wd.trim().is_empty() {
+            raw.push(Path::new(wd).join("py.exe"));
+        }
+    }
+
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for p in raw {
+        let key = p.to_string_lossy().to_ascii_lowercase();
+        if seen.insert(key) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+fn is_real_executable(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    match path.metadata() {
+        Ok(m) => m.len() > 0,
+        Err(_) => true,
+    }
+}
+
+pub fn build_verify_summary_badge(
+    firmware: &FirmwareModeInfo,
+    nvml: &TelemetryReport,
+    log_scan: &LogScanReport,
+    bench: Option<&PythonBenchReport>,
+) -> String {
+    if let Some(b) = bench {
+        if b.ok {
+            if let Some(ref badge) = b.summary_badge {
+                return badge.clone();
+            }
+        }
+    }
+
+    let s3_code = &log_scan.s3_status.code;
+    if nvml.gpus.is_empty() {
+        return format!(
+            "[NATIVE_ONLY] No NVIDIA GPU detected via NVML | S3: {s3_code} | BIOS: {}",
+            firmware.mode
+        );
+    }
+
+    if nvml.gpus.len() == 1 {
+        let g = &nvml.gpus[0];
+        let rebar_str = match (g.rebar_active, g.bar1_total_mib) {
+            (Some(true), Some(bar)) => format!("{bar}MB (Active)"),
+            (Some(false), _) => "Disabled".to_string(),
+            _ => "N/A".to_string(),
+        };
+        let pcie_str = match (g.pcie_max_gen.or(g.pcie_gen), g.pcie_max_width.or(g.pcie_width)) {
+            (Some(gen), Some(w)) => format!("Gen{gen} x{w}"),
+            _ => "N/A".to_string(),
+        };
+        let boot_tag = match &log_scan.latest {
+            Some(log) if log.from_current_boot && log.unlock_ok => "LOG_UNLOCK_OK",
+            Some(log) if log.from_current_boot && log.stock_mode => "LOG_STOCK",
+            _ => "NATIVE_ONLY",
+        };
+        return format!(
+            "[{boot_tag}] {}: ReBAR: {rebar_str} | PCIe: {pcie_str} | S3: {s3_code} | BIOS: {}",
+            g.name, firmware.mode
+        );
+    }
+
+    let snippets: Vec<String> = nvml
+        .gpus
+        .iter()
+        .map(|g| format!("GPU {}: {}", g.index, g.name))
+        .collect();
+    format!(
+        "[NATIVE_ONLY x{}] {} | S3: {s3_code} | BIOS: {}",
+        nvml.gpus.len(),
+        snippets.join(" | "),
+        firmware.mode
+    )
+}
+
+fn build_recommendations(
+    firmware: &FirmwareModeInfo,
+    acpi_s3: &S3Capabilities,
+    nvml: &TelemetryReport,
+    log_scan: &LogScanReport,
+    turing_gsp_enabled: Option<bool>,
+    bench_status: &str,
+) -> Vec<String> {
+    let mut rec = Vec::new();
+    if !firmware.is_uefi {
+        rec.push(format!(
+            "BIOS boots in {} mode; disable CSM (enable pure UEFI) for BOOTX64.EFI.",
+            firmware.mode
+        ));
+    }
+    if acpi_s3.s0ix_active {
+        rec.push(
+            "Modern Standby (S0ix) detected in ACPI FADT; switch BIOS Sleep State to classic ACPI S3 for [P].".to_string(),
+        );
+    }
+    for g in &nvml.gpus {
+        if !g.is_gtx16_no_tensor && g.rebar_active == Some(false) {
+            let bar_txt = g
+                .bar1_total_mib
+                .map(|b| format!("{b} MiB"))
+                .unwrap_or_else(|| "N/A".to_string());
+            rec.push(format!(
+                "Resizable BAR is disabled on {} (BAR1={bar_txt}); enable Above 4G Decoding + ReBAR in BIOS.",
+                g.name
+            ));
+        }
+        let max_gen = g.pcie_max_gen.or(g.pcie_gen);
+        let max_width = g.pcie_max_width.or(g.pcie_width);
+        if max_width.is_some_and(|w| w < 8) || max_gen.is_some_and(|gen| gen < 3) {
+            let gen_txt = max_gen.map(|v| v.to_string()).unwrap_or_else(|| "?".to_string());
+            let width_txt = max_width.map(|v| v.to_string()).unwrap_or_else(|| "?".to_string());
+            rec.push(format!(
+                "PCIe max link on {} is Gen{gen_txt} x{width_txt}; check riser cable or primary CPU PCIe slot.",
+                g.name
+            ));
+        }
+        if g.arch_family.as_deref() == Some("Turing")
+            && !g.is_gtx16_no_tensor
+            && turing_gsp_enabled != Some(true)
+        {
+            rec.push(
+                "Turing GPU detected without EnableGpuFirmware=1; run 'gpu-unlock tweak gsp enable' (or Toggle-Turing-GSP.bat) as Admin for full Tensor unlock.".to_string(),
+            );
+        }
+    }
+    if let Some(ref log) = log_scan.latest {
+        if log.relock_detected {
+            rec.push(format!(
+                "Boot log {} reported PLM lock ({}); inspect Idle Relock Guard ('gpu-unlock tweak idle-guard enable').",
+                log.name,
+                log.plm_summary.as_deref().unwrap_or("locked")
+            ));
+        }
+    }
+    match bench_status {
+        "python_missing" | "torch_missing" => {
+            rec.push(
+                "Install Python + CUDA PyTorch ('pip install torch --index-url https://download.pytorch.org/whl/cu121') to run live FP16 Tensor & FMLA32 benchmarks.".to_string(),
+            );
+        }
+        "cuda_unavailable" => {
+            rec.push(
+                "CUDA is unavailable in Python/PyTorch; verify Code 43 / CSM state or install a CUDA-enabled PyTorch wheel.".to_string(),
+            );
+        }
+        _ => {}
+    }
+    rec
+}
+
+pub fn print_verify_human(rep: &VerifyReport) {
+    println!("========================================================================");
+    println!(
+        "  UNIVERSAL GPU UNLOCK VERIFICATION {} ({})",
+        rep.version_tag, rep.mode
+    );
+    println!("========================================================================");
+    println!("  * Firmware Mode      : {}", rep.firmware.mode);
+    println!(
+        "  * Secure Boot        : {}",
+        match rep.secure_boot_enabled {
+            Some(true) => "ENABLED",
+            Some(false) => "DISABLED",
+            None => "Unknown",
+        }
+    );
+    println!(
+        "  * S3 Persistence     : {} ({})",
+        rep.s3_status.label, rep.s3_status.detail
+    );
+    if let Some(ref wake) = rep.last_wake_time {
+        println!("  * Last Wake (S3/S4)  : {wake}");
+    }
+    if rep.dxe_boot_phase.present {
+        println!(
+            "  * DXE BootPhase      : phase={:?} status=0x{:x}",
+            rep.dxe_boot_phase.phase.unwrap_or(0),
+            rep.dxe_boot_phase.status_code.unwrap_or(0)
+        );
+    }
+    if let Some(ref log) = rep.latest_boot_log {
+        println!(
+            "  * Latest Boot Log    : {} (current_boot={}, unlock_ok={}, plm={})",
+            log.name,
+            log.from_current_boot,
+            log.unlock_ok,
+            log.plm_hex.as_deref().unwrap_or("N/A")
+        );
+    }
+    println!(
+        "  * Driver / Registry  : Driver={} | TuringGSP={} | IdleGuard={}",
+        rep.nvml.driver_version.as_deref().unwrap_or("N/A"),
+        match rep.turing_gsp_enabled {
+            Some(true) => "ON",
+            Some(false) => "OFF",
+            None => "N/A",
+        },
+        if rep.idle_guard_active { "ON" } else { "OFF" }
+    );
+    for g in &rep.nvml.gpus {
+        let bar_txt = g
+            .bar1_total_mib
+            .map(|v| format!("{v} MiB"))
+            .unwrap_or_else(|| "N/A".into());
+        println!(
+            "  * GPU [{}] {} | PL={:.0}/{:.0} W | SM={} MHz | ReBAR={} ({bar_txt}) | PCIe=Gen{} x{}",
+            g.index,
+            g.name,
+            g.power_draw_w.unwrap_or(0.0),
+            g.power_limit_w.unwrap_or(0.0),
+            g.sm_clock_mhz
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "?".into()),
+            g.rebar_active
+                .map(|b| if b { "ON" } else { "OFF" })
+                .unwrap_or("?"),
+            g.pcie_max_gen
+                .or(g.pcie_gen)
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "?".into()),
+            g.pcie_max_width
+                .or(g.pcie_width)
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "?".into()),
+        );
+    }
+
+    if let Some(ref b) = rep.bench {
+        println!("------------------------------------------------------------------------");
+        if b.ok {
+            for bg in &b.gpus {
+                let fmla_txt = bg
+                    .fmla_ratio
+                    .map(|r| format!(" | FMLA32/16={r:.2}x"))
+                    .unwrap_or_default();
+                println!(
+                    "  * Compute [{}] {} ({}) : {:.2} TFLOPS FP16 ({:.2} ms) | {:.2} TFLOPS FP32{} -> {}",
+                    bg.dev_idx,
+                    bg.name,
+                    bg.arch,
+                    bg.fp16_tflops,
+                    bg.fp16_ms,
+                    bg.fp32_tflops,
+                    fmla_txt,
+                    bg.status_code
+                );
+            }
+        } else if let Some(ref err) = b.error {
+            println!("  [INFO] Tensor Benchmark ({}): {err}", b.bench_status);
+        }
+    } else if let Some(ref err) = rep.bench_error {
+        println!("------------------------------------------------------------------------");
+        println!("  [INFO] Tensor Benchmark ({}): {err}", rep.bench_status);
+    }
+
+    if !rep.recommendations.is_empty() {
+        println!("------------------------------------------------------------------------");
+        println!("  RECOMMENDATIONS:");
+        for r in &rep.recommendations {
+            println!("  - {r}");
+        }
+    }
+    println!("------------------------------------------------------------------------");
+    println!("  Summary: {}", rep.summary_badge);
+    println!("========================================================================");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn python_candidate_order_matches_batch_launcher_priority() {
+        let cands = discover_python_candidates_with(
+            Some(r"C:\Users\TestUser"),
+            Some(r"C:\CondaEnv"),
+            Some(r"C:\Venv"),
+            Some(r"C:\SysPy;C:\Tools"),
+            Some(r"C:\Windows"),
+        );
+        let strings: Vec<String> = cands
+            .iter()
+            .map(|p| p.to_string_lossy().replace('/', "\\"))
+            .collect();
+        assert_eq!(
+            strings[0],
+            r"C:\Users\TestUser\.unsloth\studio\unsloth_studio\Scripts\python.exe"
+        );
+        assert_eq!(strings[1], r"C:\CondaEnv\python.exe");
+        assert_eq!(strings[2], r"C:\Venv\Scripts\python.exe");
+        assert!(strings.iter().position(|s| s == r"C:\SysPy\python.exe")
+            < strings.iter().position(|s| s == r"C:\Windows\py.exe"));
+    }
+
+    #[test]
+    fn evaluate_exit_codes_distinguish_bench_required_and_auto() {
+        let missing_exec = BenchExecution {
+            mode_label: "native_fallback".into(),
+            bench_status: "torch_missing".into(),
+            bench_error: Some("no torch".into()),
+            python_exe: Some("python.exe".into()),
+            script_path: None,
+            bench: None,
+        };
+        assert_eq!(
+            evaluate_verify_exit(VerifyMode::Auto, false, &missing_exec, None),
+            (true, 0)
+        );
+        assert_eq!(
+            evaluate_verify_exit(VerifyMode::BenchRequired, false, &missing_exec, None),
+            (false, 3)
+        );
+
+        let unlocked_exec = BenchExecution {
+            mode_label: "bench".into(),
+            bench_status: "ok".into(),
+            bench_error: None,
+            python_exe: Some("python.exe".into()),
+            script_path: None,
+            bench: None,
+        };
+        assert_eq!(
+            evaluate_verify_exit(VerifyMode::Auto, false, &unlocked_exec, Some(true)),
+            (true, 0)
+        );
+        assert_eq!(
+            evaluate_verify_exit(VerifyMode::Auto, false, &unlocked_exec, Some(false)),
+            (true, 1)
+        );
+        assert_eq!(
+            evaluate_verify_exit(VerifyMode::NoBench, true, &missing_exec, None),
+            (false, 1)
+        );
+    }
+
+    #[test]
+    fn parses_python_bench_json_contract() {
+        let sample = r#"{
+          "ok": true,
+          "torch_available": true,
+          "cuda_available": true,
+          "bench_status": "ok",
+          "device_count": 1,
+          "all_unlocked": true,
+          "summary_badge": "[UNLOCKED] NVIDIA GeForce RTX 4090: 295.0 TFLOPS | ReBAR: 24576MB (Active) | PCIe: Gen4 x16 | BIOS: UEFI (Pure)",
+          "gpus": [{
+            "dev_idx": 0,
+            "uuid": "GPU-11111111-2222-3333-4444-555555555555",
+            "name": "NVIDIA GeForce RTX 4090",
+            "arch": "sm_89",
+            "major": 8,
+            "minor": 9,
+            "sm_count": 128,
+            "tflops": 295.0,
+            "fp16_tflops": 295.0,
+            "fp16_ms": 0.46,
+            "fmla32_tflops": 148.0,
+            "fmla32_ms": 0.92,
+            "fmla_ratio": 0.50,
+            "supports_fmla_verdict": false,
+            "bf16_tflops": 290.0,
+            "bf16_ms": 0.47,
+            "tf32_tflops": 150.0,
+            "tf32_ms": 0.91,
+            "fp32_tflops": 82.0,
+            "fp32_ms": 1.67,
+            "tensor_cuda_ratio": 3.6,
+            "is_unlocked": true,
+            "status_code": "UNLOCKED",
+            "inconclusive": false,
+            "under_load": false,
+            "gpu_util": 1.0,
+            "mem_util": 2.0,
+            "rebar_active": true,
+            "bar1": 24576,
+            "fb": 24576,
+            "gen_max": 4,
+            "width_max": 16,
+            "is_throttled": false
+          }]
+        }"#;
+        let parsed: PythonBenchReport = serde_json::from_str(sample).expect("valid bench JSON");
+        assert!(parsed.ok);
+        assert_eq!(parsed.all_unlocked, Some(true));
+        assert_eq!(parsed.gpus[0].status_code, "UNLOCKED");
+    }
+}

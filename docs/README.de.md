@@ -199,7 +199,7 @@ Benötigt Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps
 | `src\Build-Experimental-MSVC.ps1` | Baut `BOOTX64.EFI` und **überschreibt `bin\BOOTX64.EFI`** (signiert nur bei installiertem Maintainer-Zertifikat). |
 | `src\Build-Dxe-Driver.ps1` | Baut `AdaUnlockDxe.efi` und **überschreibt `bin\AdaUnlockDxe.efi`** (gleiche Signierregel). |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | Baut die schreibgeschützte PCIe-Topologie-Diagnose-EFI. |
-| `src\Build-Gpu-Unlock-Cli.ps1` | Führt Rust-Unit-Tests unter `src\win` aus und baut/aktualisiert `bin\gpu-unlock.exe` (`preflight`, `telemetry`, `power`, `logs`, `topology`, `install`, `uninstall`, `tweak`). |
+| `src\Build-Gpu-Unlock-Cli.ps1` | Führt Rust-Unit-Tests unter `src\win` aus und baut/aktualisiert `bin\gpu-unlock.exe` (`preflight`, `telemetry`, `power`, `verify`, `logs`, `topology`, `install`, `uninstall`, `tweak`). |
 | `tests\Run-MsvcHostTests.ps1` | Führt alle 13 MSVC-Host-Testsuiten aus (`driver_nvram`, `dxe_main`, `boot_select`, `csm_handover`, `gpu_inventory`, `gpu_topology`, `gpu_discovery`, `turing_local`, `s3_resume`, `multi_gpu_second_preflight`, `already_unlocked`, `bar0_guard`, `s3_non_identity`). |
 | `python -m unittest tests.test_clock_cap -v` | Testet `-lgc`-Takt-Parsing, Ada/Ampere-Presets, Laptop-Profile, S3-Wake-Re-Apply, PLM-Log-Decoding und dreisprachiges Dashboard-i18n. |
 
