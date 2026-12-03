@@ -1,6 +1,6 @@
 use crate::install::discover_repo_root;
 use crate::logs::{self, LogScanReport, RunLogCandidate, S3ArmedReport};
-use crate::model::{VERSION_STRING, VERSION_TAG};
+use crate::model::{is_gtx16_no_tensor, VERSION_STRING, VERSION_TAG};
 use crate::nvml::{NvmlSession, TelemetryReport};
 use crate::win32::{
     self, DisplayAdapterInfo, DxeBootPhaseReport, FirmwareModeInfo, S3Capabilities,
@@ -231,6 +231,7 @@ pub fn run_verify(
     let recommendations = build_recommendations(
         &firmware,
         &acpi_s3,
+        &display_adapters,
         &nvml,
         &log_scan,
         turing_gsp_enabled,
@@ -608,12 +609,35 @@ pub fn build_verify_summary_badge(
     )
 }
 
+pub fn turing_missing_gsp(
+    display_adapters: &[DisplayAdapterInfo],
+    nvml: &TelemetryReport,
+) -> bool {
+    let any_turing_adapter = display_adapters.iter().any(|a| {
+        a.arch_family.as_deref() == Some("Turing")
+            && !is_gtx16_no_tensor(&a.driver_desc)
+            && a.enable_gpu_firmware != Some(1)
+    });
+    if any_turing_adapter {
+        return true;
+    }
+    let any_turing_nvml = nvml
+        .gpus
+        .iter()
+        .any(|g| g.arch_family.as_deref() == Some("Turing") && !g.is_gtx16_no_tensor);
+    let any_gsp_enabled = display_adapters
+        .iter()
+        .any(|a| a.enable_gpu_firmware == Some(1));
+    any_turing_nvml && !any_gsp_enabled
+}
+
 fn build_recommendations(
     firmware: &FirmwareModeInfo,
     acpi_s3: &S3Capabilities,
+    display_adapters: &[DisplayAdapterInfo],
     nvml: &TelemetryReport,
     log_scan: &LogScanReport,
-    turing_gsp_enabled: Option<bool>,
+    _turing_gsp_enabled: Option<bool>,
     bench_status: &str,
 ) -> Vec<String> {
     let mut rec = Vec::new();
@@ -649,14 +673,12 @@ fn build_recommendations(
                 g.name
             ));
         }
-        if g.arch_family.as_deref() == Some("Turing")
-            && !g.is_gtx16_no_tensor
-            && turing_gsp_enabled != Some(true)
-        {
-            rec.push(
-                "Turing GPU detected without EnableGpuFirmware=1; run 'gpu-unlock tweak gsp enable' (or Toggle-Turing-GSP.bat) as Admin for full Tensor unlock.".to_string(),
-            );
-        }
+    }
+    if turing_missing_gsp(display_adapters, nvml) {
+        rec.push(
+            "Turing GPU detected without EnableGpuFirmware=1 (legacy CPU-RM causes Windows Error Code 43 after v2.1.5+ unlock); run 'gpu-unlock tweak gsp enable' (or Toggle-Turing-GSP.bat) as Admin before rebooting."
+                .to_string(),
+        );
     }
     if let Some(ref log) = log_scan.latest {
         if log.relock_detected {
@@ -918,5 +940,45 @@ mod tests {
         assert!(parsed.ok);
         assert_eq!(parsed.all_unlocked, Some(true));
         assert_eq!(parsed.gpus[0].status_code, "UNLOCKED");
+    }
+
+    #[test]
+    fn detects_missing_turing_gsp_even_when_nvml_fails_on_code43() {
+        let empty_nvml = TelemetryReport {
+            nvml_available: false,
+            nvml_path: None,
+            driver_version: None,
+            gpus: Vec::new(),
+            error: Some("nvml unavailable".into()),
+        };
+        let turing_no_gsp = DisplayAdapterInfo {
+            subkey: "0000".into(),
+            driver_desc: "NVIDIA GeForce RTX 2080 Ti".into(),
+            matching_device_id: Some("pci\\ven_10de&dev_1e04".into()),
+            pci_device_id: Some(0x1e04),
+            arch_family: Some("Turing".into()),
+            known_label: Some("RTX 2080 Ti (TU102)".into()),
+            enable_gpu_firmware: None,
+            rm_disable_rtd3: None,
+        };
+        assert!(turing_missing_gsp(&[turing_no_gsp.clone()], &empty_nvml));
+
+        let turing_with_gsp = DisplayAdapterInfo {
+            enable_gpu_firmware: Some(1),
+            ..turing_no_gsp
+        };
+        assert!(!turing_missing_gsp(&[turing_with_gsp], &empty_nvml));
+
+        let gtx1660 = DisplayAdapterInfo {
+            subkey: "0001".into(),
+            driver_desc: "NVIDIA GeForce GTX 1660 SUPER".into(),
+            matching_device_id: Some("pci\\ven_10de&dev_21c4".into()),
+            pci_device_id: Some(0x21c4),
+            arch_family: Some("Turing".into()),
+            known_label: None,
+            enable_gpu_firmware: None,
+            rm_disable_rtd3: None,
+        };
+        assert!(!turing_missing_gsp(&[gtx1660], &empty_nvml));
     }
 }

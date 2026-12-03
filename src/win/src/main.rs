@@ -128,11 +128,21 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
     }
     for gpu in &nvml.gpus {
         if gpu.rebar_active == Some(false) && gpu.arch_family.as_deref() != Some("Turing") {
+            let bar_txt = gpu
+                .bar1_total_mib
+                .map(|b| format!("{b} MiB"))
+                .unwrap_or_else(|| "N/A".to_string());
             warnings.push(format!(
-                "Resizable BAR is OFF on {} (BAR1={:?} MiB).",
-                gpu.name, gpu.bar1_total_mib
+                "Resizable BAR is OFF on {} (BAR1={bar_txt}).",
+                gpu.name
             ));
         }
+    }
+    if verify::turing_missing_gsp(&display_adapters, &nvml) {
+        warnings.push(
+            "Turing GPU detected without EnableGpuFirmware=1: legacy CPU-RM causes Windows Error Code 43 after v2.1.5+ unlock. Run 'gpu-unlock tweak gsp enable' (or tools\\Toggle-Turing-GSP.bat) as Admin before rebooting."
+                .to_string(),
+        );
     }
 
     let report = PreflightReport {

@@ -94,7 +94,7 @@ Version v2.2.0 introduces the native Windows companion CLI ([src/win/](src/win/)
   - **USB4 / Thunderbolt eGPUs (e.g., `ASM2464PD`):** Built for internal PCIe slots. Tunneled USB4/Thunderbolt eGPUs are unsupported/experimental due to pre-`ExitBootServices` `ConnectController` / ACPI power-chain hangs (`_PR0`/D3Cold) and OS Connection Manager tunnel resets (`Usb4DeviceRouter` / Linux `thunderbolt`).
   - **Laptops: `dGPU-Direct` (MUX Switch) vs. Hybrid / MSHybrid Mode:** Reports on mobile GPUs such as `RTX 4060 Laptop` (`0x28e0`) confirm that Windows `RTD3` (`D3cold`) power gating in **Hybrid / MSHybrid (Optimus)** mode frequently resets the unlock while idle, whereas **dGPU-Direct (MUX)** retains it reliably. Use BIOS **dGPU-Direct / MUX** when available, or activate the **Idle Relock Guard** (`tools\Setup-FastResume.bat` / Dashboard **Idle Guard**) on Hybrid-only laptops.
 - **ESP Space for Stickless `[I]`:** **Turing** needs ~28 MB (fits standard `100 MB` Windows ESPs). **Ada & Ampere** need ~85 MB — run `Setup.bat [3]` to create a hidden `512 MB` `GPU_UNLOCK` partition, leave the USB drive plugged in as storage (`bootmgfw.efi` still boots Windows), or use `[P]` S3 Sleep.
-- **Turing GSP Mode (`RTX 20` / `CMP 40HX`):** After pre-boot unlock, run `tools\Toggle-Turing-GSP.bat` once as Administrator in Windows to enable full compute throughput ([#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
+- **Turing GSP Mode (`RTX 20` / `CMP 40HX`):** Run `tools\Toggle-Turing-GSP.bat` (or `bin\gpu-unlock.exe tweak gsp enable`) as Administrator in Windows (`EnableGpuFirmware = 1`) **before** (or right after, followed by a reboot) booting unlocked on Turing — legacy CPU-RM hits **Windows Error Code 43** after the genuine `v2.1.5+` pre-boot unlock until GSP mode is enabled ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
 - **Boot-Loop Safeguard:** Stages a temporary `ATTEMPT.FLG` before hardware writes and reverts to stock Windows boot automatically if an unlock attempt is interrupted.
 
 <details>
@@ -103,7 +103,7 @@ Version v2.2.0 introduces the native Windows companion CLI ([src/win/](src/win/)
 
 | Verified GPU | Architecture & Silicon | Motherboard & Platform | Measured Throughput | Reference |
 | :--- | :--- | :--- | :--- | :--- |
-| **NVIDIA GeForce RTX 2080 Ti 11GB** | Turing (TU102) | Intel Z390 / AMD AM4 | **105.4 TFLOPS** (GSP Compute Mode) | [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15) |
+| **NVIDIA GeForce RTX 2080 Ti 11GB (`10DE:1E04`)** | Turing (TU102) | Pure UEFI (`v2.1.5+` + GSP Mode) | **84.82–96.0 TFLOPS FP16** (`FMLA32 81.28`, `6.73x` over FP32, SDXL `42s -> 33s`) | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
 | **NVIDIA CMP 40HX 8GB** | Turing (TU106) | AMD AM4 / Intel Platform | **54.2 TFLOPS** (Headless Compute) | [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18) |
 | **NVIDIA GeForce RTX 2060 6GB (TU104-150)** | Turing (TU104) | ASUS TUF B450-PLUS GAMING (AM4) | **25.82 TFLOPS** (Dense GEMM, 4.21x over FP32) | [@resYuto in #20](https://github.com/BrightRaider/universal-gpu-unlock/issues/20) |
 | **Palit GeForce RTX 3060 12GB** | Ampere (GA106 LHR) | MSI MPG Z390 GAMING PLUS | **46.08 TFLOPS** (~45% ComfyUI speedup) | [#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11) |

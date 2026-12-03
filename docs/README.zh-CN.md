@@ -94,7 +94,7 @@ v2.2.0 推出了原生 Windows CLI 核心（[src/win/](../src/win/) → `bin\gpu
   - **USB4 / 雷电外置显卡坞（如 `ASM2464PD`）：** 本工具面向直连主板 PCIe 插槽的显卡。经过隧道的 USB4/雷电显卡坞不在保证范围内（属于实验性质），存在 `ExitBootServices` 前 `ConnectController` / 平台 ACPI 电源链路（`_PR0`/D3Cold）卡死的风险，以及系统连接管理器（Windows `Usb4DeviceRouter` / Linux `thunderbolt`）重建隧道时重置寄存器的情况。
   - **笔记本：独显直连（`dGPU-Direct` / MUX）与混合输出（Hybrid / MSHybrid）：** 近期在 `RTX 4060 Laptop`（`0x28e0`）上的反馈再次确认：在 Hybrid / MSHybrid（Optimus）模式下，Windows 空闲时的 `RTD3`（`D3cold`）下电会频繁将解锁重置；**独显直连（MUX 开关）**则能稳定保持解锁。建议有 MUX 的笔记本优先切到独显直连，无 MUX 时务必运行 `tools\Setup-FastResume.bat` 或点击面板 **Idle Guard** 开启空闲防重锁保护。
 - **免 U 盘 `[I]` 的 ESP 空间需求：** **Turing** 仅需约 28 MB（可直接放入 `100 MB` 默认 ESP）；**Ada 与 Ampere** 需要约 85 MB，可运行 `Setup.bat [3]` 分出隐藏 `512 MB` `GPU_UNLOCK` 分区、保留 U 盘仅作固件存放（仍从内置 `bootmgfw.efi` 启动 Windows），或使用 `[P]` S3 睡眠模式。
-- **Turing GSP 模式（`RTX 20` / `CMP 40HX`）：** 预引导解锁后，请在 Windows 中以管理员身份运行一次 `tools\Toggle-Turing-GSP.bat` 以开启驱动 GSP 模式并释放算力（见 [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)）。
+- **Turing GSP 模式（`RTX 20` / `CMP 40HX`）：** 请在 Turing 解锁引导**之前**（或之后执行并重启），在 Windows 中以管理员身份运行一次 `tools\Toggle-Turing-GSP.bat`（或 `bin\gpu-unlock.exe tweak gsp enable`，写入 `EnableGpuFirmware = 1`）——在 `v2.1.5+` 真正解锁后，若仍处于旧版 CPU-RM 模式，Windows 驱动会报 **Error Code 43**，开启 GSP 模式重启后即可恢复正常并释放全速算力（见 [#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)）。
 - **防无限重启保护（Boot-Loop Safeguard）：** 写入硬件寄存器前会生成临时 `ATTEMPT.FLG`；若上次解锁在启动途中异常中断，下次开机会自动跳过解锁并原厂引导进入 Windows。
 
 <details>
@@ -103,7 +103,7 @@ v2.2.0 推出了原生 Windows CLI 核心（[src/win/](../src/win/) → `bin\gpu
 
 | 已验证显卡 | 架构与核心 | 主板与平台 | 实测吞吐量 | 验证 Issue |
 | :--- | :--- | :--- | :--- | :--- |
-| **NVIDIA GeForce RTX 2080 Ti 11GB** | Turing (TU102) | Intel Z390 / AMD AM4 | **105.4 TFLOPS**（GSP 固件计算模式） | [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15) |
+| **NVIDIA GeForce RTX 2080 Ti 11GB (`10DE:1E04`)** | Turing (TU102) | 纯 UEFI（`v2.1.5+` + GSP 模式） | **84.82–96.0 TFLOPS FP16**（`FMLA32 81.28`，FP32 基准的 `6.73x`，SDXL `42s -> 33s`） | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
 | **NVIDIA CMP 40HX 8GB** | Turing (TU106) | AMD AM4 / Intel 平台 | **54.2 TFLOPS**（无头计算卡） | [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18) |
 | **NVIDIA GeForce RTX 2060 6GB (TU104-150)** | Turing (TU104) | ASUS TUF B450-PLUS GAMING (AM4) | **25.82 TFLOPS**（Dense GEMM，FP32 基准的 4.21 倍） | [@resYuto in #20](https://github.com/BrightRaider/universal-gpu-unlock/issues/20) |
 | **Palit GeForce RTX 3060 12GB** | Ampere (GA106 LHR) | MSI MPG Z390 GAMING PLUS | **46.08 TFLOPS**（ComfyUI 提速约 45%） | [#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11) |

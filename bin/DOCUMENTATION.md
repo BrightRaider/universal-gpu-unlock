@@ -332,14 +332,15 @@ Unlike Ada (`AD102`, 5 files) and Ampere (`GA102`, 5 files), Turing requires **6
    NVIDIA placed Turing's FEAT protection and speed-selector registers at **`0x00409650`** (`TU_FEAT_PLM`), **`0x00409664`** (`TU_FEAT_SS0`), **`0x00409668`** (`TU_FEAT_READOUT`), and **`0x0040966c`** (`TU_FEAT_SS1`) rather than Ampere/Ada's `0x008238xx` range. Attempting to access `0x0082381c`/`0x00823820` on Turing returns `0xbadf5040`.
 2. **PIO Execution & `vDesc Version 2`:**
    `vbios_610.c` parses Turing's `60`-byte `vDesc v2` layout with separate NS and secure IMEM regions (`imem_ns_size`, `imem_sec_pa`, `imem_sec_size`) without applying Ampere/Ada V3 PKC copying. GSP executes `FWSEC-FRTS` via PIO DMEM/IMEM using `sec2_bl_tu102.bin` (`BOOTVEC=0xfd00`) to initialize `WPR2`, then SEC2 executes `v67-tu102` via PIO IMEM/DMEM (`BOOTVEC=0`) after `DMACTL` scrub polling (`0x0084010c` bits `1:2 == 0`).
-3. **No Post-Unlock PCIe FLR & GSP Requirement:**
-   Once SEC2 halts cleanly (`TU_FEAT_PLM == 0xffffffff`, `mailbox0 == 0`), `unlock_610.c` writes `TU_FEAT_SS0 = 0x88888888` and `TU_FEAT_SS1 = 0x8`, verifies `TU_FEAT_READOUT == 0` and `WPR2_HI == 0`, and **skips post-unlock PCIe FLR** (since FLR resets `TU_FEAT_*` on Turing). Windows must also have NVIDIA's GSP firmware mode enabled in the driver (`EnableGpuFirmware = 1`, automated across all NVIDIA display adapters by `tools/Toggle-Turing-GSP.bat`, fixed in `v2.1.5`):
+3. **No Post-Unlock PCIe FLR & Mandatory GSP Requirement (`EnableGpuFirmware = 1`):**
+   Once SEC2 halts cleanly (`TU_FEAT_PLM == 0xffffffff`, `mailbox0 == 0`), `unlock_610.c` writes `TU_FEAT_SS0 = 0x88888888` and `TU_FEAT_SS1 = 0x8`, verifies `TU_FEAT_READOUT == 0` and `WPR2_HI == 0`, and **skips post-unlock PCIe FLR** (since FLR resets `TU_FEAT_*` on Turing). Windows must also have NVIDIA's GSP firmware mode enabled (`EnableGpuFirmware = 1`, automated across all NVIDIA display adapters by `tools/Toggle-Turing-GSP.bat` or `bin/gpu-unlock.exe tweak gsp enable`) — leaving legacy CPU-RM active after the genuine `v2.1.5+` unlock produces **Windows Error Code 43** until `EnableGpuFirmware = 1` is enabled and rebooted:
    ```cmd
    reg add "HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000" /v EnableGpuFirmware /t REG_DWORD /d 1 /f
    ```
-4. **Known Caveats (`10de:1e04` Code 43 & No S3 `[P]`):**
+   **Hardware Proof (`@tesintest` in `#31`, `v2.1.5` on RTX 2080 Ti `10de:1e04`):** With GSP disabled (`EnableGpuFirmware` unset), Windows reported Error Code 43; immediately after enabling GSP and rebooting, `RUN0002.TXT` (`PLM=0xffffffff [OPEN]`, `SS0=0x88888888`, `SS1=0x8`, `flrs=0`) held across handoff, boosting `Check-GPU-Unlock.bat` from **~52 TFLOPS** stock to **84.82 TFLOPS FP16** (`96 TFLOPS` peak in Dashboard, `81.28 TFLOPS FMLA32`, `6.73x` over FP32 CUDA) and cutting real SDXL render time from **42s to 33s**.
+4. **Known Caveats (`10de:1e04` Code 43 Without GSP & No S3 `[P]`):**
    - ACPI S3 persistence (`[P]`) is intentionally disabled on Turing (`GuS3PrepareAndRegister` returns `EFI_UNSUPPORTED`, and the `82 MB` S3 arena is skipped) — use `[U]` or `[I]` on Turing systems and cold-reboot cleanly after full power-off.
-   - `10de:1e04` (RTX 2080 Ti 11 GB Rev. A) boards can hit Windows Code 43 if `WPR2` is left active (`wpr2_hi != 0`) or GSP RM handoff fails; pre-boot verification strictly checks `WPR2_HI == 0` after SEC2 completes.
+   - If Turing boots unlocked without `EnableGpuFirmware = 1` (legacy CPU-RM), Windows `nvlddmkm` raises **Error Code 43**; `gpu-unlock.exe preflight` and `verify` warn cleanly from the registry adapter check even while Code 43 is active (`#31`). Pre-boot verification also enforces `WPR2_HI == 0` after SEC2 completes.
 
 ### 10.4 Turing Threshold Calibration & BF16 Clarification (Issue #20 & #31)
 1. **cuBLAS FP32 Accumulation on Turing (`sm_75`):**
