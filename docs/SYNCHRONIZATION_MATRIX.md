@@ -88,12 +88,13 @@ flowchart TD
 - [ ] **2. Binaries:** Are `bin/BOOTX64.EFI` and `bin/AdaUnlockDxe.efi` compiled with the current version and Authenticode-signed, and is `bin/gpu-unlock.exe` rebuilt via `src/Build-Gpu-Unlock-Cli.ps1`?
 - [ ] **3. Toolchain in Sync:**
   - Are Launcher & Setup (`Setup.bat`, `tools/Setup-AdaUnlock.ps1`, `tools/Update-USB.bat`, `tools/Create-Unlock-Partition.bat`), native CLI (`src/win/` -> `bin/gpu-unlock.exe`), and Cockpit (`Launch-Dashboard.bat`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, `tools/gu_system_info.py`) on the same revision and registered in `Get-GuDeploymentFiles` / `Get-GuUsbToolFiles`?
-- [ ] **4. Test Suite:** Do all 13 MSVC host test suites (`tests/Run-MsvcHostTests.ps1`), Rust tests (`cargo test --locked`), Python tests (`python -m unittest tests.test_clock_cap -v`), and Windows host checks (`tests/Run-WindowsHostTests.ps1`) pass?
+- [ ] **4. Test Suite:** Do all 15 MSVC host test suites (`tests/Run-MsvcHostTests.ps1`), Rust tests (`cargo test --locked`), Python tests (`python -m unittest tests.test_clock_cap -v`), and Windows host checks (`tests/Run-WindowsHostTests.ps1`) pass?
 - [ ] **5. Doc Copies:** Are `bin/README.md`, `bin/DOCUMENTATION.md`, and `bin/CHANGELOG.md` bit-identical to their root counterparts?
 - [ ] **7. Release Package:** Was the all-in-one archive `Universal_GPU_Unlock_v<VERSION>.zip` packaged cleanly from `HEAD` via `src/Build-Release-Zip.ps1` (`git archive` + `.gitattributes` `export-ignore`, excluding `.github/`, `.gitignore`, `.gitattributes`, `REDDIT_POST.md`, `scratch/`, `*.obj`)?
 - [ ] **8. Privacy & Security:** No local usernames, local paths, or private details in commit messages or files?
 - [ ] **9. Git Rules:** No auto-closing keywords (`fixes #X`), only non-closing references (`refs #X`)?
 - [ ] **10. Issue Closing Standard Reply:** Always confirm issues explicitly with the user before closing, and include the standard `> [!TIP]` closing block asking for **unlocked GPU screenshots** (`Check-GPU-Unlock.bat` / `Launch-Dashboard.bat` results, plus before/after or post-S3 benchmarks) alongside the **[Ko-fi support link](https://ko-fi.com/brightraider)** (strict first-person singular `"I"`/`"me"`/`"my"`, never `"we"`/`"us"`/`"our"`).
+- [ ] **11. GitHub Release Notes Style:** Keep the top section user-friendly and plain-language (`What's New` + `Quick Upgrade / Setup`, avoiding internal code/register jargon), and place deep technical details, verification outputs, and `SHA-256` checksums inside a collapsible `<details><summary><b>Technical Notes, Verification &amp; SHA-256 Checksums (Click to expand)</b></summary>` block at the bottom (see Section 5). Never use `--clobber` or overwrite assets on already published releases.
 
 ---
 
@@ -110,3 +111,59 @@ flowchart TD
 Cheers,
 **BrightRaider**
 ```
+
+---
+
+## 5. Standard GitHub Release Notes Template
+
+````markdown
+<div align="center">
+
+# Universal GPU Unlock `vX.Y.Z`
+
+Short plain-language highlights separated by ·
+
+</div>
+
+---
+
+1–2 plain sentences summarizing what this release improves for end users.
+
+*(0 permanent VBIOS writes · 0% gaming difference · Official signed NVIDIA drivers & Secure Boot compatible)*
+
+---
+
+## What's New in `vX.Y.Z`
+
+### 1. User-Facing Highlight
+- Plain-language explanation without register/struct/internal symbol jargon.
+
+---
+
+## Quick Upgrade / Setup
+
+1. Download **`Universal_GPU_Unlock_vX.Y.Z.zip`**, extract cleanly, and run **`Setup.bat`**.
+2. Stickless `[I]` upgrade note (if applicable).
+3. Verify in Windows (`Launch-Dashboard.bat` / `Check-GPU-Unlock.bat`).
+
+---
+
+<details>
+<summary><b>Technical Notes, Verification &amp; SHA-256 Checksums (Click to expand)</b></summary>
+
+### Technical Changelog
+- Module/symbol-level changes, device IDs, and issue refs (`refs #X`).
+
+### Verification Scope
+- Exact local and CI test counts and commands.
+
+### SHA-256 Checksums
+```text
+Universal_GPU_Unlock_vX.Y.Z.zip : ...
+bin/BOOTX64.EFI                 : ...
+bin/AdaUnlockDxe.efi            : ...
+bin/gpu-unlock.exe              : ...
+```
+
+</details>
+````
