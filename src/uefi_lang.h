@@ -626,10 +626,10 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
   /* INST_DRIVER_CONFLICT */
   {
     L"\r\nThe installed files differ or all DXE update slots are in use.\r\n"
-    L"The existing driver was kept. See the boot log for details.\r\n",
-    L"\r\n" L"\x73b0" L"\x6709" L"\x6587" L"\x4ef6" L"\x4e0d" L"\x540c" L"\xff0c" L"\x6216" L" DXE " L"\x66f4" L"\x65b0" L"\x69fd" L"\x5df2" L"\x6ee1" L"\x3002" L"\x539f" L"\x9a71" L"\x52a8" L"\x5df2" L"\x4fdd" L"\x7559" L"\x3002" L"\x8bf7" L"\x67e5" L"\x770b" L"\x542f" L"\x52a8" L"\x65e5" L"\x5fd7" L"\x3002" L"\r\n",
+    L"The existing driver was kept. Press [R] (REMOVE), reboot, then [I] (INSTALL).\r\n",
+    L"\r\n" L"\x73b0" L"\x6709" L"\x6587" L"\x4ef6" L"\x4e0d" L"\x540c" L"\xff0c" L"\x6216" L" DXE " L"\x66f4" L"\x65b0" L"\x69fd" L"\x5df2" L"\x6ee1" L"\x3002" L"\x539f" L"\x9a71" L"\x52a8" L"\x5df2" L"\x4fdd" L"\x7559" L"\x3002" L"\x8bf7" L"\x6309" L" [R] " L"\x79fb" L"\x9664" L"\x5e76" L"\x91cd" L"\x542f" L"\xff0c" L"\x540e" L"\x6309" L" [I] " L"\x5b89" L"\x88c5" L"\x3002" L"\r\n",
     L"\r\nInstallierte Dateien weichen ab oder alle DXE-Update-Slots sind belegt.\r\n"
-    L"Der vorhandene Treiber bleibt erhalten. Details stehen im Boot-Log.\r\n"
+    L"Vorhandener Treiber behalten. F" L"\x00FC" L"r Neuinstall: [R] REMOVE, Neustart, dann [I] INSTALL.\r\n"
   },
   /* INST_VOLUME_FULL */
   {

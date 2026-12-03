@@ -1,11 +1,21 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.2.0<br>
+> **Version:** v2.2.1<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
+
+### v2.2.1 operations & fixes
+
+- **Windows CLI Safety & Rollback Fixes (`src/win/src/win32.rs`, `src/win/src/install.rs`):**
+  - `uninstall()` filters `enumerate_log_roots()` with `should_include_uninstall_volume()` (`DRIVE_FIXED_TYPE`, confirmed `bus_type != Some(BusTypeUsb)`, no `Setup.bat`), preventing deletion on `GPU_UNLOCK`-labeled or hidden USB sticks.
+  - `TxJournal::rollback()` returns structured `RollbackOutcome` (`target_root` accessibility check, error aggregation across `staged_temps`/`created_files`/`backed_up_files`/`created_dirs`, `Drop` backup preservation on failed rollback) and `deploy_manifest_transactional()` reports `DeployFailure`.
+  - `install_usb()` runs `validate_usb_install_preflight()` (with `partition_bytes` RAW fallback and `\\?\`-normalized `path_is_on_drive_root()`) before `Format-Volume`.
+- **UEFI Stickless DXE Slot Naming & Asset Cleanup (`src/driver_nvram.c`, `src/uefi_lang.h`, `src/win/src/install.rs`, `tests/test_driver_nvram.c`):**
+  - Fixed `DriverUpdatePath()` off-by-one (`AdaUnlockDx1..9.efi` -> `AdaUnlockDxe1..9.efi`) with backward-compatible recognition/removal of legacy `AdaUnlockDx1..9.efi` in both `src/driver_nvram.c` and Windows `gpu-unlock.exe` (`is_own_efi_load_option()`, `collect_internal_uninstall_paths()`).
+  - Updated `[R]` (`GuRemoveDriverOption()`) to clean `\AD102-ASSETS`, `\GA102-ASSETS`, and `\TU102-ASSETS` trees via `DeleteAssetDirTree()` (`GU_MIN_EFI_FILE_INFO_BYTES` `offsetof`-safe directory reads across real `FatDxe` `.`/`..` entries, `EFI_FILE_READ_ONLY` clearing, spec-compliant `DeleteOpenedFile()`), including orphan cleanups when NVRAM is empty; enabled orphan asset replacement in `[I]` when `!reinstall`, and updated `GU_STR_INST_DRIVER_CONFLICT` (EN/ZH/DE) to direct active-conflict upgrades to `[R]` -> reboot -> `[I]`.
 
 ### v2.2.0 operations & fixes
 

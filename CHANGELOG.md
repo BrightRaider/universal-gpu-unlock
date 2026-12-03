@@ -7,6 +7,26 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.2.1] - 2026-12-03
+
+Reliability patch release fixing Windows USB uninstallation target safety, transactional `TxJournal` rollback & pre-format checks, UEFI DXE update slot filenames (`AdaUnlockDxe1..9.efi`), and Stickless `[R]`/`[I]` divergent or orphaned asset cleanup:
+
+### Key Changes
+- **Windows `uninstall` USB Safety Guard (`src/win/src/win32.rs`, `src/win/src/install.rs`):**
+  - Populated `drive_type` (`GetDriveTypeW`) and `bus_type` (`IOCTL_STORAGE_QUERY_PROPERTY`) on `VolumeRoot` in `enumerate_log_roots()` and gated `uninstall()` volume selection through `should_include_uninstall_volume()`, requiring `DRIVE_FIXED_TYPE`, a confirmed non-USB bus (`bus_type != Some(BusTypeUsb)`), and absence of `Setup.bat` so plugged-in `GPU_UNLOCK`-labeled or hidden USB flash/UASP drives are never touched by internal uninstallation.
+- **Transactional `TxJournal::rollback` Error Checking & Backup Preservation (`src/win/src/install.rs`):**
+  - Replaced `let _ = ...` rollback handling with verified `RollbackOutcome { ok, errors, preserved_backup_dir }` and `target_root` accessibility checks (catching unplugged/unwritable USB volumes during rollback), moved `created_files` tracking strictly after `fs::rename`, and updated `Drop` so `backup_dir` is preserved intact on disk whenever rollback fails instead of deleting backups or falsely reporting a safe rollback.
+- **Pre-Format USB Validation (`src/win/src/win32.rs`, `src/win/src/install.rs`):**
+  - Extracted `validate_usb_install_preflight()` (with `partition_bytes` `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` fallback for RAW drives and `\\?\`-safe `path_is_on_drive_root()` checks) and executed elevation, self-run (`current_exe`), source-repo-on-target (`repo_root`), active CWD, and capacity checks strictly *before* `Format-Volume` runs in `install_usb()` (plus fixed `total_bytes > 0 && free_bytes < ...` so `0`-free-byte FAT32 targets are caught).
+- **DXE Slot Filename Fix & Legacy Compatibility (`src/driver_nvram.c`, `src/win/src/install.rs`):**
+  - Fixed `DriverUpdatePath()` in `src/driver_nvram.c` to use a 31-`CHAR16` template generating `\EFI\Drivers\AdaUnlockDxe1..9.efi` instead of truncating `'e'` into `AdaUnlockDx1..9.efi`, using exact `StrSize16()` wire length inside `EFI_LOAD_OPTION`.
+  - Kept backward compatibility in `IsOwnOption()`, `HasAnyOwnDriverOnVolume()`, `DeleteDriverFilesAndAssetsIfPresent()`, `is_own_efi_load_option()`, and `collect_internal_uninstall_paths()` so already-installed `v2.1.4`–`v2.2.0` `AdaUnlockDx1..9.efi` entries are still recognized in `BootCurrent`/`DriverOrder` diagnostics and cleanly uninstalled from NVRAM and disk.
+- **Turing Stickless `[I]`/`[R]` Divergent & Orphaned Asset Handling (`src/driver_nvram.c`, `src/uefi_lang.h`, `docs/OPERATIONS_AND_PERSISTENCE.md`):**
+  - Extended `[R]` (`GuRemoveDriverOption` -> `CleanupAllInternalDriverArtifacts()`) to delete driver files (`AdaUnlockDxe.efi`, `AdaUnlockDxe1..9.efi`, legacy `AdaUnlockDx1..9.efi`, `\EFI\BOOT\AdaUnlockDxe.efi`) **and** recursively empty/delete `\AD102-ASSETS`, `\GA102-ASSETS`, and `\TU102-ASSETS` via `DeleteAssetDirTree()` (checking `GU_MIN_EFI_FILE_INFO_BYTES` via `offsetof(EFI_FILE_INFO, FileName)` so real `FatDxe` `.`/`..` directory entries don't abort enumeration, clearing `EFI_FILE_READ_ONLY`, and avoiding `Close()` after `Delete()`), including when NVRAM `Driver####` slots were already cleared (`v2.1.4` `[R]` leftovers or BIOS reset).
+  - Enabled `StageArchAssetsToVolume(..., allow_replace = !reinstall)` with `CalcNetAdditionalBytes()` so `[I]` replaces orphaned stale assets cleanly when no active `AdaUnlock` NVRAM entry exists, while preserving active `reinstall == TRUE` setups and guiding users (`GU_STR_INST_DRIVER_CONFLICT` updated across EN/ZH/DE) to run `[R]` -> reboot -> `[I]` when active assets differ.
+
+---
+
 ## [v2.2.0] - 2026-12-03
 
 Native Windows companion CLI consolidation (`src/win/` -> `bin/gpu-unlock.exe`, Phases 1–3), Cockpit/PyTorch integration, and mobile `CARD_PROFILES` refinement on top of `v2.1.5` (preserving pre-boot `BOOTX64.EFI` / `AdaUnlockDxe.efi` architecture, bumped header to `v2.2.0`).
