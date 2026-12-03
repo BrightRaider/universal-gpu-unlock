@@ -38,8 +38,8 @@ flowchart TD
     end
 
     subgraph WIN_CORE["Native Windows Companion CLI (Rust / Win32 / NVML)"]
-        RUST_WIN["src/win/ (build.rs, main.rs, win32.rs, nvml.rs, logs.rs, topology.rs, install.rs, tweak.rs)"]
-        BIN_WIN["bin/gpu-unlock.exe<br/>(preflight, telemetry, power, logs, topology, install, uninstall, tweak)"]
+        RUST_WIN["src/win/ (build.rs, main.rs, win32.rs, nvml.rs, logs.rs, topology.rs, install.rs, tweak.rs, verify.rs)"]
+        BIN_WIN["bin/gpu-unlock.exe<br/>(preflight, telemetry, power, verify, logs, topology, install, uninstall, tweak)"]
     end
 
     subgraph TESTS["Test Harness (MSVC / Cargo / Python)"]

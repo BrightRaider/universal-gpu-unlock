@@ -4,6 +4,7 @@ mod model;
 mod nvml;
 mod topology;
 mod tweak;
+mod verify;
 mod win32;
 
 use crate::model::{VERSION_STRING, VERSION_TAG};
@@ -71,6 +72,7 @@ fn main() -> ExitCode {
         "install" => cmd_install(&raw_args, &positional[1..], dry_run, json_flag),
         "uninstall" => cmd_uninstall(&raw_args, dry_run, include_esp, json_flag),
         "tweak" => cmd_tweak(&raw_args, &positional[1..], dry_run, json_flag),
+        "verify" => cmd_verify(&raw_args, json_flag),
         other => emit_err(&format!("Unknown subcommand '{other}'. Run --help."), json_flag, 2),
     }
 }
@@ -662,6 +664,30 @@ fn cmd_tweak(
     }
 }
 
+fn cmd_verify(raw_args: &[String], json_mode: bool) -> ExitCode {
+    let want_bench = raw_args.iter().any(|a| a == "--bench");
+    let want_no_bench = raw_args.iter().any(|a| a == "--no-bench");
+    if want_bench && want_no_bench {
+        return emit_err("Pass either --bench or --no-bench, not both.", json_mode, 2);
+    }
+    let mode = if want_bench {
+        verify::VerifyMode::BenchRequired
+    } else if want_no_bench {
+        verify::VerifyMode::NoBench
+    } else {
+        verify::VerifyMode::Auto
+    };
+    let selector = flag_value(raw_args, "--gpu");
+    let repo_opt = flag_value(raw_args, "--repo").map(PathBuf::from);
+    let outcome = verify::run_verify(selector.as_deref(), mode, repo_opt.as_deref());
+    if json_mode {
+        print_json(&outcome.report);
+    } else {
+        verify::print_verify_human(&outcome.report);
+    }
+    ExitCode::from(outcome.exit_code)
+}
+
 fn extract_positional_args(args: &[String]) -> Vec<String> {
     const VALUE_FLAGS: &[&str] = &[
         "--gpu",
@@ -746,6 +772,7 @@ SUBCOMMANDS:
   install partition [OPTIONS]              512 MB hidden GPU_UNLOCK FAT32 partition (--target-drive C, --visible, --yes, --dry-run, --json)
   uninstall [OPTIONS]                      Transactional removal of NVRAM Driver#### & internal GPU_UNLOCK/ESP artifacts (--include-esp, --clean-windows, --dry-run, --json)
   tweak <area> <action> [OPTIONS]          Windows tweaks: gsp|idle-guard|sleep-button|hibernate|wake-task (--dry-run, --json)
+  verify [OPTIONS]                         Native hardware/boot/NVML check + optional PyTorch Tensor/FMLA32 benchmark (--gpu, --bench, --no-bench, --repo, --json)
 "
     );
 }

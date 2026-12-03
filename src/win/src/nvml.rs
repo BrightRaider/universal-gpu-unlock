@@ -91,6 +91,8 @@ pub struct GpuTelemetry {
     pub temp_c: Option<u32>,
     pub pcie_gen: Option<u32>,
     pub pcie_width: Option<u32>,
+    pub pcie_max_gen: Option<u32>,
+    pub pcie_max_width: Option<u32>,
     pub power_draw_w: Option<f64>,
     pub power_limit_w: Option<f64>,
     pub power_default_w: Option<f64>,
@@ -295,6 +297,8 @@ impl NvmlSession {
         let temp_c = self.get_temperature(dev);
         let pcie_gen = self.get_u32_query(dev, b"nvmlDeviceGetCurrPcieLinkGeneration\0");
         let pcie_width = self.get_u32_query(dev, b"nvmlDeviceGetCurrPcieLinkWidth\0");
+        let pcie_max_gen = self.get_u32_query(dev, b"nvmlDeviceGetMaxPcieLinkGeneration\0");
+        let pcie_max_width = self.get_u32_query(dev, b"nvmlDeviceGetMaxPcieLinkWidth\0");
 
         let power_draw_w = self
             .get_u32_query(dev, b"nvmlDeviceGetPowerUsage\0")
@@ -374,6 +378,8 @@ impl NvmlSession {
             temp_c,
             pcie_gen,
             pcie_width,
+            pcie_max_gen,
+            pcie_max_width,
             power_draw_w,
             power_limit_w,
             power_default_w,

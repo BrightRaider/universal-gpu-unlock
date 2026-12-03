@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Unit tests for SM clock-cap parsing, Ada/Ampere/Turing presets, and wake reapply."""
+import io
+import json
 import os
 import re
 import string
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest import mock
 
 TOOLS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "tools"))
@@ -434,6 +437,127 @@ class ClockCapTests(unittest.TestCase):
         v_40hx = gsi.classify_unlock_status(54.2, prof_40hx, {}, None, 7, 5, gpu_name="NVIDIA CMP 40HX")
         self.assertEqual(v_40hx["code"], "UNLOCKED")
         self.assertTrue(v_40hx["is_unlocked"])
+
+    def test_cli_json_bridge_routes_telemetry_power_clocks_and_wake_when_unmocked(self):
+        fake_telem = {
+            "nvml_available": True,
+            "gpus": [{
+                "index": 0,
+                "uuid": "GPU-11111111-2222-3333-4444-555555555555",
+                "name": "NVIDIA GeForce RTX 4090",
+                "arch_family": "Ada",
+                "fb_total_mib": 24564,
+                "bar1_total_mib": 32768,
+                "rebar_active": True,
+                "utilization_gpu_pct": 12,
+                "utilization_mem_pct": 4,
+                "pcie_gen": 1,
+                "pcie_width": 16,
+                "pcie_max_gen": 4,
+                "pcie_max_width": 16,
+            }],
+        }
+        fake_power = {
+            "name": "NVIDIA GeForce RTX 4090",
+            "power_draw_w": 28.5,
+            "power_limit_w": 450.0,
+            "power_default_w": 450.0,
+            "power_min_w": 150.0,
+            "power_max_w": 479.0,
+            "eco_w": 351,
+            "stock_w": 450,
+            "power_adjustable": True,
+            "sm_clock_mhz": 2445,
+            "max_sm_clock_mhz": 3105,
+            "min_sm_clock_mhz": 210,
+            "sw_power_cap": False,
+            "supported_graphics_clocks_mhz": [210, 2295, 2445, 3105],
+            "clock_adjustable": True,
+            "efficiency_mhz": 2295,
+            "sweetspot_mhz": 2445,
+            "is_ada": True,
+            "lock_enabled": False,
+        }
+
+        def fake_cli(args, timeout=15):
+            if args[:1] == ["telemetry"]:
+                return 0, fake_telem
+            if args[:2] == ["power", "info"]:
+                return 0, fake_power
+            if args[:3] == ["tweak", "idle-guard", "status"]:
+                return 0, {"ok": True, "active": True}
+            if args[:1] == ["preflight"]:
+                return 0, {"last_wake_time": "2026-12-03 09:47:39"}
+            return 1, None
+
+        with mock.patch.object(gsi.os, "name", "nt"), \
+             mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=r"C:\fake\gpu-unlock.exe"), \
+             mock.patch.object(gsi, "_run_cli_json", side_effect=fake_cli):
+            self.assertEqual(gsi.get_rebar_info(0), (32768, 24564, True))
+            # Prefer pcie_max_gen=4 over idle ASPM current gen=1.
+            self.assertEqual(gsi.get_pcie_info(0), (4, 16, False))
+            self.assertEqual(gsi.get_gpu_utilization(0)["gpu_util"], 12.0)
+            pl = gsi.get_power_limit_info(0)
+            self.assertTrue(pl["adjustable"])
+            self.assertEqual(pl["eco_w"], 351)
+            clk = gsi.get_clock_cap_info(0)
+            self.assertEqual(clk["sweetspot_mhz"], 2445)
+            self.assertTrue(gsi.get_idle_guard_active())
+            self.assertEqual(gsi.get_last_wake_time(), "2026-12-03 09:47:39")
+
+    def test_quick_check_bench_only_json_contract(self):
+        import quick_check as qc
+
+        fake_props = mock.Mock(major=8, minor=9, multi_processor_count=128, uuid="11111111-2222-3333-4444-555555555555")
+        fake_torch = mock.Mock()
+        fake_torch.float16 = "fp16"
+        fake_torch.bfloat16 = "bf16"
+        fake_torch.float32 = "fp32"
+        fake_torch.device.return_value = "cuda:0"
+        fake_torch.cuda.is_available.return_value = True
+        fake_torch.cuda.device_count.return_value = 1
+        fake_torch.cuda.is_bf16_supported.return_value = True
+        fake_torch.cuda.get_device_name.return_value = "NVIDIA GeForce RTX 4090"
+        fake_torch.cuda.get_device_properties.return_value = fake_props
+        fake_torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = True
+        fake_torch.backends.cuda.matmul.allow_tf32 = True
+
+        buf = io.StringIO()
+        with mock.patch.dict(sys.modules, {"torch": fake_torch}), \
+             mock.patch.object(qc, "get_firmware_mode", return_value=("UEFI (Pure)", True)), \
+             mock.patch.object(qc, "get_gpu_utilization", return_value={"gpu_util": 1.0, "mem_util": 2.0, "under_load": False}), \
+             mock.patch.object(qc, "benchmark_gemm", side_effect=[(0.46, 298.0), (0.47, 290.0), (0.91, 150.0), (1.67, 82.0)]), \
+             mock.patch.object(qc, "measure_fmla_ratio", return_value={"supported": True, "fmla16_tflops": 298.0, "fmla32_tflops": 149.0, "fmla32_ms": 0.92, "ratio": 0.50}), \
+             mock.patch.object(qc, "find_latest_run_log", return_value=None), \
+             mock.patch.object(qc, "get_rebar_info", return_value=(32768, 24564, True)), \
+             mock.patch.object(qc, "get_pcie_info", return_value=(4, 16, False)), \
+             redirect_stdout(buf):
+            rc = qc._run_bench_only_json(gpu_selector="0")
+
+        self.assertEqual(rc, 0)
+        parsed = json.loads(buf.getvalue())
+        self.assertTrue(parsed["ok"])
+        self.assertTrue(parsed["all_unlocked"])
+        self.assertEqual(parsed["bench_status"], "ok")
+        self.assertEqual(parsed["gpus"][0]["status_code"], "UNLOCKED")
+        self.assertEqual(parsed["gpus"][0]["fp16_tflops"], 298.0)
+        self.assertNotIn("\033[", buf.getvalue())
+
+        # Verify clean torch_missing JSON payload and exit code 3.
+        real_import = __import__
+
+        def fail_torch(name, *args, **kwargs):
+            if name == "torch":
+                raise ImportError("No module named torch")
+            return real_import(name, *args, **kwargs)
+
+        buf2 = io.StringIO()
+        with mock.patch("builtins.__import__", side_effect=fail_torch), redirect_stdout(buf2):
+            rc2 = qc._run_bench_only_json()
+        self.assertEqual(rc2, 3)
+        parsed2 = json.loads(buf2.getvalue())
+        self.assertFalse(parsed2["ok"])
+        self.assertEqual(parsed2["bench_status"], "torch_missing")
 
 
 if __name__ == "__main__":

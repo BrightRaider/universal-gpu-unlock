@@ -4,6 +4,10 @@ title Universal GPU Unlock Status Check
 color 0F
 cls
 
+set "CLI_EXE="
+if exist "%~dp0bin\gpu-unlock.exe" set "CLI_EXE=%~dp0bin\gpu-unlock.exe"
+if not defined CLI_EXE if exist "%~dp0gpu-unlock.exe" set "CLI_EXE=%~dp0gpu-unlock.exe"
+
 set "PYTHON_EXE="
 
 :: 1. Check known unsloth studio environment
@@ -32,6 +36,24 @@ where py.exe >nul 2>&1
 if %ERRORLEVEL% equ 0 (
     set "PYTHON_EXE=py.exe"
     goto :RunCheck
+)
+
+if defined CLI_EXE (
+    "%CLI_EXE%" verify --no-bench
+    set "BENCH_ERR=%ERRORLEVEL%"
+    echo.
+    echo ====================================================================
+    echo   [INFO] Python was not found on this system.
+    echo   Native hardware, NVML, S3 & boot-log checks ran via gpu-unlock.exe.
+    echo   Install Python + CUDA PyTorch for live Tensor TFLOPS / FMLA32 scores.
+    echo ====================================================================
+    if %BENCH_ERR% equ 0 (
+        color 0A
+    ) else (
+        color 0C
+    )
+    if not "%~1"=="--no-pause" pause
+    exit /b %BENCH_ERR%
 )
 
 echo ====================================================================

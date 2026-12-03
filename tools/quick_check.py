@@ -2,6 +2,7 @@
 Universal GPU Rate-Limiter Hardware Status Checker (Ada Lovelace, Ampere & Turing)
 SPDX-License-Identifier: GPL-2.0-only
 """
+import json
 import sys
 import time
 import os
@@ -9,23 +10,10 @@ import re
 import subprocess
 import ctypes
 
-# Enable ANSI escape sequences on Windows consoles
-if os.name == "nt":
-    try:
-        os.system("")
-    except Exception:
-        pass
-
-C_GREEN = "\033[92m"
-C_GREEN_BOLD = "\033[92;1m"
-C_RED_BOLD = "\033[91;1m"
-C_YELLOW = "\033[93m"
-C_CYAN = "\033[96m"
-C_RESET = "\033[0m"
-
 # Shared helpers live next to this script (tools/gu_system_info.py).
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gu_system_info import (  # noqa: E402
+    _normalize_gpu_uuid,
     cuda_gpu_uuid,
     benchmark_gemm,
     build_quick_check_summary_badge,
@@ -36,6 +24,7 @@ from gu_system_info import (  # noqa: E402
     get_firmware_mode,
     get_gpu_utilization,
     get_last_wake_time,
+    get_pcie_info,
     get_power_limit_info,
     get_quick_check_badge_tag,
     get_rebar_info,
@@ -47,27 +36,44 @@ from gu_system_info import (  # noqa: E402
     resolve_card_profile,
 )
 
+C_GREEN = "\033[92m"
+C_GREEN_BOLD = "\033[92;1m"
+C_RED_BOLD = "\033[91;1m"
+C_YELLOW = "\033[93m"
+C_CYAN = "\033[96m"
+C_RESET = "\033[0m"
 
-def get_pcie_info(gpu_index=0):
-    exe = find_nvidia_smi() if gpu_index is not None else None
-    if not exe:
-        return None, None, False
-    try:
-        cmd = [
-            exe, "-i", str(gpu_index),
-            "--query-gpu=pcie.link.gen.max,pcie.link.width.max",
-            "--format=csv,noheader,nounits"
-        ]
-        out = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL)
-        parts = [p.strip() for p in out.strip().split(",")]
-        if len(parts) >= 2:
-            gen_max = int(parts[0])
-            width_max = int(parts[1])
-            is_throttled = width_max < 8 or gen_max < 3
-            return gen_max, width_max, is_throttled
-    except Exception:
-        pass
-    return None, None, False
+
+def _enable_windows_ansi():
+    if os.name == "nt":
+        try:
+            os.system("")
+        except Exception:
+            pass
+
+
+def _flag_value(argv, flag):
+    prefix = f"{flag}="
+    for idx, arg in enumerate(argv):
+        if arg.startswith(prefix):
+            return arg[len(prefix):]
+        if arg == flag and idx + 1 < len(argv):
+            return argv[idx + 1]
+    return None
+
+
+def _matches_gpu_selector(dev_idx, props, selector):
+    if selector is None or str(selector).strip() == "":
+        return True
+    sel = str(selector).strip()
+    if sel.isdigit():
+        return int(sel) == int(dev_idx)
+    norm_sel = _normalize_gpu_uuid(sel)
+    norm_dev = cuda_gpu_uuid(props)
+    if norm_sel and norm_dev:
+        return norm_sel.lower() == norm_dev.lower()
+    return False
+
 
 def copy_to_clipboard(text):
     if os.name == "nt":
@@ -79,20 +85,20 @@ def copy_to_clipboard(text):
             pass
     return False
 
-def evaluate_gpu(dev_idx, dev_count, fw_str):
-    device = torch.device(f"cuda:{dev_idx}")
-    gpu_name = torch.cuda.get_device_name(dev_idx)
-    props = torch.cuda.get_device_properties(dev_idx)
+def run_gpu_benchmark(torch_mod, dev_idx):
+    """Execute silent CUDA Tensor/FMLA32 benchmarks for dev_idx and return structured metrics."""
+    device = torch_mod.device(f"cuda:{dev_idx}")
+    gpu_name = torch_mod.cuda.get_device_name(dev_idx)
+    props = torch_mod.cuda.get_device_properties(dev_idx)
     sm_count = props.multi_processor_count
     arch = f"sm_{props.major}{props.minor}"
 
     gpu_uuid = cuda_gpu_uuid(props)
-    # Sample pre-benchmark GPU load before allocating CUDA tensors.
     util_info = get_gpu_utilization(gpu_uuid)
     profile = resolve_card_profile(gpu_name, props.major, props.minor, sm_count)
     size = 4096
 
-    matmul = getattr(getattr(torch.backends, "cuda", None), "matmul", None)
+    matmul = getattr(getattr(torch_mod.backends, "cuda", None), "matmul", None)
     has_fmla_flag = matmul is not None and hasattr(matmul, "allow_fp16_reduced_precision_reduction")
     has_tf32 = props.major >= 8 and matmul is not None and hasattr(matmul, "allow_tf32")
     orig_fmla = getattr(matmul, "allow_fp16_reduced_precision_reduction", True) if matmul else True
@@ -103,35 +109,35 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         if has_fmla_flag:
             matmul.allow_fp16_reduced_precision_reduction = True
         fp16_warmup = 24 if props.major == 7 else 8
-        ms_fp16, tflops_fp16 = benchmark_gemm(torch, device, torch.float16, size=size, warmup=fp16_warmup, runs=25)
+        ms_fp16, tflops_fp16 = benchmark_gemm(torch_mod, device, torch_mod.float16, size=size, warmup=fp16_warmup, runs=25)
 
         # 1b. Load-Independent Indicator: FMLA32 (reduced=False) vs FMLA16 (reduced=True)
-        fmla_info = measure_fmla_ratio(torch, device, size=size, tflops_fmla16=tflops_fp16)
+        fmla_info = measure_fmla_ratio(torch_mod, device, size=size, tflops_fmla16=tflops_fp16)
 
         # 2. Secondary Benchmark: BF16 Tensor Cores (Ampere / Ada sm_80+ only; Turing sm_75 lacks hardware BF16)
-        has_bf16 = props.major >= 8 and hasattr(torch.cuda, "is_bf16_supported") and torch.cuda.is_bf16_supported()
+        has_bf16 = props.major >= 8 and hasattr(torch_mod.cuda, "is_bf16_supported") and torch_mod.cuda.is_bf16_supported()
         if has_bf16:
-            ms_bf16, tflops_bf16 = benchmark_gemm(torch, device, torch.bfloat16, size=size, warmup=4, runs=15)
+            ms_bf16, tflops_bf16 = benchmark_gemm(torch_mod, device, torch_mod.bfloat16, size=size, warmup=4, runs=15)
         else:
             ms_bf16, tflops_bf16 = 0.0, 0.0
 
         # 3. TF32 Tensor Cores (Ampere / Ada, allow_tf32=True)
         if has_tf32:
             matmul.allow_tf32 = True
-            ms_tf32, tflops_tf32 = benchmark_gemm(torch, device, torch.float32, size=size, warmup=4, runs=15)
+            ms_tf32, tflops_tf32 = benchmark_gemm(torch_mod, device, torch_mod.float32, size=size, warmup=4, runs=15)
         else:
             ms_tf32, tflops_tf32 = 0.0, 0.0
 
         # 4. Physical Negative Control: Standard FP32 CUDA Cores (allow_tf32=False)
         if has_tf32:
             matmul.allow_tf32 = False
-        ms_fp32, tflops_fp32 = benchmark_gemm(torch, device, torch.float32, size=size, warmup=4, runs=15)
+        ms_fp32, tflops_fp32 = benchmark_gemm(torch_mod, device, torch_mod.float32, size=size, warmup=4, runs=15)
     finally:
         if has_fmla_flag:
             matmul.allow_fp16_reduced_precision_reduction = orig_fmla
         if has_tf32:
             matmul.allow_tf32 = orig_tf32
-        torch.cuda.empty_cache()
+        torch_mod.cuda.empty_cache()
 
     latest_log = find_latest_run_log()
     gsp_enabled = get_turing_gsp_enabled() if props.major == 7 else None
@@ -146,13 +152,97 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         boot_log=latest_log,
         gsp_enabled=gsp_enabled,
     )
-    is_unlocked = verdict["is_unlocked"]
-    code = verdict["code"]
     ratio = tflops_fp16 / tflops_fp32 if tflops_fp32 > 0 else 1.0
-    fmla_ratio = verdict["fmla_ratio"]
-
     bar1, fb, rebar_active = get_rebar_info(gpu_uuid)
     gen_max, width_max, is_throttled = get_pcie_info(gpu_uuid)
+
+    return {
+        "dev_idx": dev_idx,
+        "uuid": gpu_uuid,
+        "name": gpu_name,
+        "arch": arch,
+        "major": props.major,
+        "minor": props.minor,
+        "sm_count": sm_count,
+        "size": size,
+        "tflops": tflops_fp16,
+        "fp16_tflops": tflops_fp16,
+        "fp16_ms": ms_fp16,
+        "fmla32_tflops": fmla_info.get("fmla32_tflops"),
+        "fmla32_ms": fmla_info.get("fmla32_ms"),
+        "fmla_ratio": verdict["fmla_ratio"],
+        "supports_fmla_verdict": verdict["supports_fmla_verdict"],
+        "has_bf16": has_bf16,
+        "bf16_tflops": tflops_bf16,
+        "bf16_ms": ms_bf16,
+        "has_tf32": has_tf32,
+        "tf32_tflops": tflops_tf32,
+        "tf32_ms": ms_tf32,
+        "fp32_tflops": tflops_fp32,
+        "fp32_ms": ms_fp32,
+        "tensor_cuda_ratio": ratio,
+        "is_unlocked": verdict["is_unlocked"],
+        "status_code": verdict["code"],
+        "inconclusive": verdict["inconclusive"],
+        "under_load": verdict["under_load"],
+        "gpu_util": verdict["gpu_util"],
+        "mem_util": util_info.get("mem_util"),
+        "boot_verified": verdict.get("boot_verified"),
+        "boot_log_name": verdict.get("boot_log_name") or (latest_log.get("name") if latest_log else None),
+        "gsp_enabled": gsp_enabled,
+        "relock_detected": bool(latest_log and latest_log.get("relock_detected")),
+        "plm_hex": latest_log.get("plm_hex") if latest_log else None,
+        "plm_summary": latest_log.get("plm_summary") if latest_log else None,
+        "rebar_active": rebar_active,
+        "bar1": bar1,
+        "fb": fb,
+        "gen_max": gen_max,
+        "width_max": width_max,
+        "is_throttled": is_throttled,
+        "profile": profile,
+        "_verdict": verdict,
+        "_util_info": util_info,
+        "_fmla_info": fmla_info,
+        "_latest_log": latest_log,
+    }
+
+
+def evaluate_gpu(dev_idx, dev_count, fw_str):
+    torch_mod = globals().get("torch")
+    if torch_mod is None:
+        import torch as torch_mod
+    res = run_gpu_benchmark(torch_mod, dev_idx)
+    gpu_name = res["name"]
+    arch = res["arch"]
+    major = res["major"]
+    sm_count = res["sm_count"]
+    size = res["size"]
+    ms_fp16 = res["fp16_ms"]
+    tflops_fp16 = res["fp16_tflops"]
+    ms_bf16 = res["bf16_ms"]
+    tflops_bf16 = res["bf16_tflops"]
+    ms_tf32 = res["tf32_ms"]
+    tflops_tf32 = res["tf32_tflops"]
+    ms_fp32 = res["fp32_ms"]
+    tflops_fp32 = res["fp32_tflops"]
+    has_bf16 = res["has_bf16"]
+    has_tf32 = res["has_tf32"]
+    verdict = res["_verdict"]
+    util_info = res["_util_info"]
+    fmla_info = res["_fmla_info"]
+    latest_log = res["_latest_log"]
+    gsp_enabled = res["gsp_enabled"]
+    profile = res["profile"]
+    is_unlocked = res["is_unlocked"]
+    code = res["status_code"]
+    ratio = res["tensor_cuda_ratio"]
+    fmla_ratio = res["fmla_ratio"]
+    bar1 = res["bar1"]
+    fb = res["fb"]
+    rebar_active = res["rebar_active"]
+    gen_max = res["gen_max"]
+    width_max = res["width_max"]
+    is_throttled = res["is_throttled"]
 
     prefix = f"GPU [{dev_idx + 1}/{dev_count}]: " if dev_count > 1 else ""
     print(f"  {prefix}Hardware        : {gpu_name}")
@@ -190,7 +280,7 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         )
     if has_bf16:
         print(f"  [2] BF16 Tensor Cores   : {tflops_bf16:>6.2f} TFLOPS ({ms_bf16:.3f} ms)  -> Bfloat16 AI Training Format")
-    elif props.major == 7:
+    elif major == 7:
         print(f"  [2] BF16 Tensor Cores   :    N/A (Turing {arch} lacks hardware BF16; Ampere/Ada sm_80+ only)")
     if has_tf32:
         print(f"  [3] TF32 Tensor Cores   : {tflops_tf32:>6.2f} TFLOPS ({ms_tf32:.3f} ms)  -> Ampere/Ada 19-bit Format")
@@ -227,7 +317,7 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         print(f"  {C_GREEN}GPU is running at 100% full unrestricted tensor compute capacity.{C_RESET}")
         if util_info.get("under_load"):
             print(f"  {C_YELLOW}[i] Note: GPU had {util_info['gpu_util']:.0f}% external load; pause apps for peak score.{C_RESET}")
-        if props.major >= 8:
+        if major >= 8:
             print(f"  {C_CYAN}[i] AI PERFORMANCE PRO-TIP (cuBLASLt Kernel Heuristics):{C_RESET}")
             print(f"      cuBLASLt defaults to stock-calibrated kernels on GeForce cards.")
             print(f"      In PyTorch & ComfyUI, enable autotuning for maximum throughput (+15% to +35%):")
@@ -259,13 +349,13 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         print(f"  {C_CYAN}STATUS: [SKIPPED] NO TENSOR CORES (GTX 16xx TU116/TU117){C_RESET}")
         print("  GTX 16-series cards have no hardware Tensor Cores and are intentionally bypassed.")
     else:
-        expected_thresh = profile.get("full_threshold", profile["threshold"]) if props.major == 7 else profile["threshold"]
+        expected_thresh = profile.get("full_threshold", profile["threshold"]) if major == 7 else profile["threshold"]
         print(f"  {C_RED_BOLD}STATUS: [WARNING] STOCK RATE-LIMITER ACTIVE! ({tflops_fp16:.1f} TFLOPS){C_RESET}")
         print(f"  Expected unlocked performance: > {expected_thresh:.0f} TFLOPS (typical ~{profile['min_unlocked']:.0f} TFLOPS).")
         print("  Recommendation: Boot via USB [U]/[P]/[I] (or S4 Hibernation without pre-boot ReBAR overrides).")
         if latest_log and latest_log.get("relock_detected"):
             print(f"  Boot Log PLM State ({latest_log['name']}): {latest_log['plm_hex']} [{latest_log['plm_summary']}]")
-        if props.major == 7:
+        if major == 7:
             print("  Note for Turing: Verify EnableGpuFirmware = 1 is configured in Windows Registry.")
 
     if rebar_active is False and code != "NO_TENSOR_CORES":
@@ -298,6 +388,85 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         "profile": profile,
     }
 
+def _run_bench_only_json(gpu_selector=None):
+    """Run silent PyTorch Tensor/FMLA32 benchmark and emit structured JSON for gpu-unlock.exe verify."""
+    try:
+        import torch as torch_mod
+    except ImportError:
+        payload = {
+            "ok": False,
+            "torch_available": False,
+            "cuda_available": False,
+            "bench_status": "torch_missing",
+            "device_count": 0,
+            "all_unlocked": None,
+            "summary_badge": None,
+            "error": "PyTorch is not installed in this Python environment.",
+            "gpus": [],
+        }
+        print(json.dumps(payload, indent=2))
+        return 3
+
+    if not torch_mod.cuda.is_available():
+        payload = {
+            "ok": False,
+            "torch_available": True,
+            "cuda_available": False,
+            "bench_status": "cuda_unavailable",
+            "device_count": 0,
+            "all_unlocked": None,
+            "summary_badge": None,
+            "error": "CUDA is not available in PyTorch (check CSM/Error Code 43 or install CUDA-enabled torch).",
+            "gpus": [],
+        }
+        print(json.dumps(payload, indent=2))
+        return 2
+
+    dev_count = torch_mod.cuda.device_count()
+    selected_indices = [
+        idx
+        for idx in range(dev_count)
+        if _matches_gpu_selector(idx, torch_mod.cuda.get_device_properties(idx), gpu_selector)
+    ]
+    if not selected_indices:
+        payload = {
+            "ok": False,
+            "torch_available": True,
+            "cuda_available": True,
+            "bench_status": "gpu_not_found",
+            "device_count": dev_count,
+            "all_unlocked": None,
+            "summary_badge": None,
+            "error": f"No matching CUDA GPU found for selector '{gpu_selector}'.",
+            "gpus": [],
+        }
+        print(json.dumps(payload, indent=2))
+        return 1
+
+    fw_str, _ = get_firmware_mode()
+    raw_results = [run_gpu_benchmark(torch_mod, idx) for idx in selected_indices]
+    clean_results = [
+        {k: v for k, v in item.items() if not k.startswith("_")}
+        for item in raw_results
+    ]
+    supported = [r for r in clean_results if r.get("status_code") != "NO_TENSOR_CORES"]
+    all_unlocked = bool(supported) and all(r["is_unlocked"] for r in supported)
+    summary_badge = build_quick_check_summary_badge(clean_results, fw_str)
+    payload = {
+        "ok": True,
+        "torch_available": True,
+        "cuda_available": True,
+        "bench_status": "ok",
+        "device_count": len(clean_results),
+        "all_unlocked": all_unlocked,
+        "summary_badge": summary_badge,
+        "error": None,
+        "gpus": clean_results,
+    }
+    print(json.dumps(payload, indent=2))
+    return 0 if all_unlocked else 1
+
+
 def main():
     if "--dxe-phase" in sys.argv:
         try:
@@ -314,6 +483,17 @@ def main():
     if "--reapply-pl" in sys.argv:
         print("Re-enable wake tuning in the dashboard to update the legacy scheduled task.")
         sys.exit(1)
+
+    json_mode = "--json" in sys.argv
+    bench_only = "--bench-only" in sys.argv
+    gpu_selector = _flag_value(sys.argv[1:], "--gpu")
+
+    if json_mode or bench_only:
+        if json_mode:
+            sys.exit(_run_bench_only_json(gpu_selector))
+        _enable_windows_ansi()
+    else:
+        _enable_windows_ansi()
 
     fw_str, fw_is_uefi = get_firmware_mode()
     wake_time = get_last_wake_time()
@@ -428,11 +608,20 @@ def main():
     print(f"  * NVIDIA CUDA GPUs   : {dev_count} device(s) detected")
     print("-" * 72)
 
+    selected_indices = [
+        i
+        for i in range(dev_count)
+        if _matches_gpu_selector(i, torch.cuda.get_device_properties(i), gpu_selector)
+    ]
+    if not selected_indices:
+        print(f"  {C_RED_BOLD}[ERROR] No matching CUDA GPU found for selector '{gpu_selector}'.{C_RESET}")
+        sys.exit(1)
+
     results = []
-    for i in range(dev_count):
-        if i > 0:
+    for pos, i in enumerate(selected_indices):
+        if pos > 0:
             print("\n" + "=" * 72)
-        res = evaluate_gpu(i, dev_count, fw_str)
+        res = evaluate_gpu(i, len(selected_indices), fw_str)
         results.append(res)
 
     supported_results = [r for r in results if r.get("status_code") != "NO_TENSOR_CORES"]
