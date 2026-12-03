@@ -7,7 +7,7 @@
 面向 NVIDIA RTX 40 (Ada)、RTX 30 (Ampere) 与 RTX 20 (Turing) 显卡的 UEFI 预引导 Tensor Core 解锁工具。
 
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Release Version](https://img.shields.io/badge/Release-v2.1.6-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.1.6)
+[![Release Version](https://img.shields.io/badge/Release-v2.2.0-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.2.0)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
 [![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#安全模式与反作弊)
@@ -27,13 +27,13 @@
 
 ## 快速开始
 
-v2.1.6 新增了原生 Windows CLI 核心（[src/win/](../src/win/) → `bin\gpu-unlock.exe`，提供原生 `preflight`、`nvml.dll` `telemetry`/`power`、`logs`、`topology`、带 `--dry-run`/回滚的 `install`/`uninstall` 与 `tweak`）并移除旧版 WPF Control Center；同时在 `v2.1.5` 原生 **Turing（`RTX 20` / `TU102`–`TU106`）** 解锁、Turing `DMACTL` 擦除等待与已验证 `0x25e2`/`0x24dc`/`0x2808` PCI 设备 ID 的基础上，补全了笔记本/移动端后缀型号匹配（如 `RTX 3050 4GB/6GB Laptop`、`RTX 3050/3080/4060 Mobile/Max-Q`）。详见[更新日志](../CHANGELOG.md#v216---2026-12-03)和 [MSI Z790 DXE 启动诊断](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)。
+v2.2.0 推出了原生 Windows CLI 核心（[src/win/](../src/win/) → `bin\gpu-unlock.exe`，提供原生 `preflight`、`nvml.dll` `telemetry`/`power`、`verify`、`logs`、`topology`、带 `--dry-run`/回滚的 `install`/`uninstall` 与 `tweak`），移除旧版 WPF Control Center 并将 `tools/gu_system_info.py`、`tools/gpu_dashboard.py` 与 `tools/quick_check.py --bench-only --json` 统一接入原生 CLI；同时在 `v2.1.5` 原生 **Turing（`RTX 20` / `TU102`–`TU106`）** 解锁、Turing `DMACTL` 擦除等待与已验证 `0x25e2`/`0x24dc`/`0x2808` PCI 设备 ID 的基础上，补全了笔记本/移动端后缀型号匹配（如 `RTX 3050 4GB/6GB Laptop`、`RTX 3050/3080/4060 Mobile/Max-Q`）。详见[更新日志](../CHANGELOG.md#v220---2026-12-03)和 [MSI Z790 DXE 启动诊断](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)。
 
 **启动菜单确认（`[I]` / `[R]`）：** 按 `[I]` 后输入 `INSTALL`，或按 `[R]` 后输入 `REMOVE`，再按 Enter 确认。按 Esc 或等待 30 秒可返回菜单。主菜单倒计时结束后以原厂模式启动 Windows。*（Turing 显卡已禁用 `[P]` S3 休眠唤醒钩子，请使用 `[U]` 或 `[I]`。）*
 
-**升级现有免 U 盘安装：** 从更新后的 `v2.1.6` U 盘启动，选择 `[I]`、输入 `INSTALL` 并按 Enter 即可在不删除原驱动的情况下直接切换新版；若从 `<= v2.1.4` 升级 **Turing（RTX 20）** 安装（固件资源包已更新为 6 个文件）或更新槽位已满，请先执行 `[R]`（`REMOVE`）清理后再 `[I]`（旧版 `v2.1.3` 须先 `[R]` 再 `[I]`）。
+**升级现有免 U 盘安装：** 从更新后的 `v2.2.0` U 盘启动，选择 `[I]`、输入 `INSTALL` 并按 Enter 即可在不删除原驱动的情况下直接切换新版；若从 `<= v2.1.4` 升级 **Turing（RTX 20）** 安装（固件资源包已更新为 6 个文件）或更新槽位已满，请先执行 `[R]`（`REMOVE`）清理后再 `[I]`（旧版 `v2.1.3` 须先 `[R]` 再 `[I]`）。
 
-1. **制作启动环境（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.1.6.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入一个 FAT32 格式的 U 盘，然后运行 `Setup.bat`：
+1. **制作启动环境（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.2.0.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入一个 FAT32 格式的 U 盘，然后运行 `Setup.bat`：
    - `[1]` **全新制作启动 U 盘** *（自动检查 BitLocker / Secure Boot / 现代待机 S0ix / BIOS CSM 与 ReBAR）*
    - `[2]` **更新现有启动 U 盘** *（更新程序并在末尾检测 BIOS CSM 与 ReBAR 状态）*
    - `[3]` **创建隐藏的 `512 MB` `GPU_UNLOCK` 分区** *（可选——当 Windows 默认 ESP 只有 `100 MB` 时，用于实现免 U 盘启动）*

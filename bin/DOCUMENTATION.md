@@ -1,14 +1,17 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.1.6<br>
+> **Version:** v2.2.0<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
 
-### v2.1.6 operations & fixes
+### v2.2.0 operations & fixes
 
+- **Native Windows Companion CLI Consolidation (`src/win/` → `bin/gpu-unlock.exe`, Phases 1–3):**
+  - Replaced fragile PowerShell/WPF/`nvidia-smi` duplication (`Universal-Control-Center*`, `Launch-Utility.ps1`, `benchmark_4090.py`) with a single statically linked Rust Win32 + dynamic `nvml.dll` CLI (`preflight`, `telemetry`, `power`, `verify`, `logs`, `topology`, transactional `install`/`uninstall` with `--dry-run`/rollback, and `tweak`), compile-time synced from `src/version.h`, `src/gpu_device_ids.h`, `src/profile.c`, and `tools/Deploy-UsbCommon.ps1`.
+  - Connected `Setup.bat`, `Check-GPU-Unlock.bat` (with native `verify --no-bench` fallback when Python is missing), `tools/Update-USB.bat`, `tools/Toggle-Turing-GSP.bat`, `tools/Toggle-Sleep-Button.bat`, `tools/Setup-FastResume.bat`, `tools/gu_system_info.py`, `tools/gpu_dashboard.py`, and `tools/quick_check.py --bench-only --json` cleanly to `bin/gpu-unlock.exe`.
 - **Laptop / Mobile VRAM `CARD_PROFILES` Matching & Source Audit (`tools/gu_system_info.py`, `tests/test_clock_cap.py`, `src/vendor/unlock_610.c`, `src/gpu_device_ids.h`):**
   - Added `"3050 4gb laptop"`, `"3050 6gb laptop"`, `"3050 mobile"`, `"3080 16gb laptop"`, `"3080 8gb laptop"`, `"3080 mobile"`, `"3080 max-q"`, and `"4060 mobile"` entries ahead of desktop substrings in `CARD_PROFILES` (preventing strings such as `NVIDIA GeForce RTX 3050 4GB Laptop GPU` from falling through to desktop `"3050"`), covered by expanded assertions in `tests/test_clock_cap.py`.
   - Audited `wait_turing_dmactl_scrub()` (`DMACTL` `base + 0x10c`, mask `0x6u`, `1000` µs budget) against `physicsdolphin/nv-uefi-unlocker` (`6c1d36b`, `8eced5c`) and verified `0x25e2` / `0x24dc` / `0x2808` against `NVIDIA/open-gpu-kernel-modules` (`g_nv_name_released.h`) and `pci-ids.ucw.cz`.
