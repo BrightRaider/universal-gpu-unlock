@@ -260,8 +260,12 @@ fn cmd_telemetry(raw_args: &[String], json_mode: bool) -> ExitCode {
             report.nvml_path.as_deref().unwrap_or("nvml.dll")
         );
         for g in &report.gpus {
+            let bar1_str = g
+                .bar1_total_mib
+                .map(|v| format!("{v} MiB"))
+                .unwrap_or_else(|| "N/A".into());
             println!(
-                "[{}] {} | UUID={} | Temp={}C | Util={}% | Power={:.1}/{:.0}W | SM={} MHz (max {}) | ReBAR={} ({:?} MiB)",
+                "[{}] {} | UUID={} | Temp={}C | Util={}% | Power={:.1}/{:.0}W | SM={} MHz (max {}) | ReBAR={} ({})",
                 g.index,
                 g.name,
                 g.uuid,
@@ -272,7 +276,7 @@ fn cmd_telemetry(raw_args: &[String], json_mode: bool) -> ExitCode {
                 g.sm_clock_mhz.map(|v| v.to_string()).unwrap_or_else(|| "?".into()),
                 g.max_sm_clock_mhz.map(|v| v.to_string()).unwrap_or_else(|| "?".into()),
                 g.rebar_active.map(|b| if b { "ON" } else { "OFF" }).unwrap_or("?"),
-                g.bar1_total_mib
+                bar1_str
             );
         }
     }
@@ -304,17 +308,25 @@ fn cmd_power(
                 if json_mode {
                     print_json(&gpu);
                 } else {
+                    let fmt_opt = |v: Option<f64>| {
+                        v.map(|x| format!("{x:.0}"))
+                            .unwrap_or_else(|| "?".into())
+                    };
+                    let fmt_u32 = |v: Option<u32>| {
+                        v.map(|x| x.to_string())
+                            .unwrap_or_else(|| "?".into())
+                    };
                     println!(
-                        "{} | Power: {:?}..{:?} W (default {:?}, current {:?}) | SM Clocks: {:?}..{:?} MHz (Eff={:?}, Sweetspot={:?})",
+                        "{} | Power: {}..{} W (default {} W, current {} W) | SM Clocks: {}..{} MHz (Eff={}, Sweetspot={})",
                         gpu.name,
-                        gpu.power_min_w,
-                        gpu.power_max_w,
-                        gpu.power_default_w,
-                        gpu.power_limit_w,
-                        gpu.min_sm_clock_mhz,
-                        gpu.max_sm_clock_mhz,
-                        gpu.efficiency_mhz,
-                        gpu.sweetspot_mhz
+                        fmt_opt(gpu.power_min_w),
+                        fmt_opt(gpu.power_max_w),
+                        fmt_opt(gpu.power_default_w),
+                        fmt_opt(gpu.power_limit_w),
+                        fmt_u32(gpu.min_sm_clock_mhz),
+                        fmt_u32(gpu.max_sm_clock_mhz),
+                        fmt_u32(gpu.efficiency_mhz),
+                        fmt_u32(gpu.sweetspot_mhz)
                     );
                 }
                 ExitCode::SUCCESS
