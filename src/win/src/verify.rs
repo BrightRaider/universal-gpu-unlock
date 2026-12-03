@@ -1,4 +1,7 @@
-use crate::install::discover_repo_root;
+use crate::install::{
+    discover_repo_root, format_boot_current_summary, format_driver_order_summary,
+    read_firmware_boot_diagnostic, FirmwareBootDiagnostic,
+};
 use crate::logs::{self, LogScanReport, RunLogCandidate, S3ArmedReport};
 use crate::model::{is_gtx16_no_tensor, VERSION_STRING, VERSION_TAG};
 use crate::nvml::{NvmlSession, TelemetryReport};
@@ -133,6 +136,8 @@ pub struct VerifyReport {
     pub acpi_s3: S3Capabilities,
     pub last_wake_time: Option<String>,
     pub dxe_boot_phase: DxeBootPhaseReport,
+    #[serde(flatten)]
+    pub firmware_boot: FirmwareBootDiagnostic,
     pub s3_status: S3ArmedReport,
     pub latest_boot_log: Option<RunLogCandidate>,
     pub display_adapters: Vec<DisplayAdapterInfo>,
@@ -177,6 +182,7 @@ pub fn run_verify(
     let dxe_boot_phase = win32::read_dxe_boot_phase();
     let display_adapters = win32::enumerate_nvidia_display_adapters();
     let log_scan = logs::scan_run_logs(&acpi_s3);
+    let firmware_boot = read_firmware_boot_diagnostic(dxe_boot_phase.present, &log_scan.logs);
     let nvml = match NvmlSession::open() {
         Ok(sess) => sess.query_all(selector),
         Err(err) => TelemetryReport {
@@ -234,6 +240,7 @@ pub fn run_verify(
         &display_adapters,
         &nvml,
         &log_scan,
+        &firmware_boot,
         turing_gsp_enabled,
         &exec.bench_status,
     );
@@ -248,6 +255,7 @@ pub fn run_verify(
         acpi_s3,
         last_wake_time,
         dxe_boot_phase,
+        firmware_boot,
         s3_status: log_scan.s3_status,
         latest_boot_log: log_scan.latest,
         display_adapters,
@@ -637,10 +645,14 @@ fn build_recommendations(
     display_adapters: &[DisplayAdapterInfo],
     nvml: &TelemetryReport,
     log_scan: &LogScanReport,
+    firmware_boot: &FirmwareBootDiagnostic,
     _turing_gsp_enabled: Option<bool>,
     bench_status: &str,
 ) -> Vec<String> {
     let mut rec = Vec::new();
+    if let Some(ref hint) = firmware_boot.diagnostic_hint {
+        rec.push(hint.clone());
+    }
     if !firmware.is_uefi {
         rec.push(format!(
             "BIOS boots in {} mode; disable CSM (enable pure UEFI) for BOOTX64.EFI.",
@@ -735,6 +747,14 @@ pub fn print_verify_human(rep: &VerifyReport) {
             rep.dxe_boot_phase.status_code.unwrap_or(0)
         );
     }
+    println!(
+        "  * BootCurrent        : {}",
+        format_boot_current_summary(&rep.firmware_boot.boot_current)
+    );
+    println!(
+        "  * DriverOrder        : {}",
+        format_driver_order_summary(&rep.firmware_boot.driver_order)
+    );
     if let Some(ref log) = rep.latest_boot_log {
         println!(
             "  * Latest Boot Log    : {} (current_boot={}, unlock_ok={}, plm={})",
@@ -980,5 +1000,65 @@ mod tests {
             rm_disable_rtd3: None,
         };
         assert!(!turing_missing_gsp(&[gtx1660], &empty_nvml));
+    }
+
+    #[test]
+    fn recommendations_include_boot_current_driver_order_hint() {
+        let empty_nvml = TelemetryReport {
+            nvml_available: false,
+            nvml_path: None,
+            driver_version: None,
+            gpus: Vec::new(),
+            error: Some("nvml unavailable".into()),
+        };
+        let fw = FirmwareModeInfo {
+            mode: "UEFI (Pure)".into(),
+            is_uefi: true,
+            source: "GetFirmwareType".into(),
+        };
+        let s3 = S3Capabilities {
+            s3_supported: Some(true),
+            s4_supported: Some(true),
+            s0ix_active: false,
+            fadt: None,
+        };
+        let log_scan = LogScanReport {
+            total_found: 0,
+            latest: None,
+            logs: Vec::new(),
+            s3_status: S3ArmedReport {
+                code: "NOT_ARMED".into(),
+                label: "Not Armed".into(),
+                detail: "no log".into(),
+                s3_supported: Some(true),
+                s0ix_active: false,
+                firmware_ctrl: None,
+                shadow_facs: None,
+                log_name: None,
+            },
+        };
+        let diag = crate::install::evaluate_firmware_boot_diagnostic(
+            win32::UefiBootCurrentInfo {
+                status: "ok".into(),
+                boot_current_id: Some(0),
+                entry_name: Some("Boot0000".into()),
+                description: Some("Windows Boot Manager".into()),
+                file_path: None,
+                error: None,
+            },
+            crate::install::DriverOrderStatus {
+                status: "present_in_order".into(),
+                adaunlock_in_driver_order: true,
+                adaunlock_slots_in_order: vec!["Driver0001".into()],
+                driver_order_entries: vec!["Driver0001".into()],
+                error: None,
+            },
+            false,
+            &[],
+        );
+        let rec = build_recommendations(&fw, &s3, &[], &empty_nvml, &log_scan, &diag, None, "skipped");
+        assert!(rec
+            .iter()
+            .any(|r| r.contains("Boot0000") && r.contains("Windows Boot Manager") && r.contains("DriverOrder")));
     }
 }

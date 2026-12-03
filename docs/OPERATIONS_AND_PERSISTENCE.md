@@ -84,7 +84,7 @@ python tools\quick_check.py --dxe-phase
 | 4 | The safeguard blocked this boot |
 | 5 | Driver processing finished with the reported EFI status |
 
-If there is no phase, send the installation `RUN*.TXT` and the output from that cold boot. A missing phase is inconclusive if runtime variable writes were unavailable. Use the same image build when comparing the manual and automatic starts. The diagnostic does not change Windows Boot Manager or firmware dispatch policy. The MSI Z790 case remains unverified on hardware. [Issue #27](https://github.com/BrightRaider/universal-gpu-unlock/issues/27)
+If there is no phase, send the installation `RUN*.TXT` and the output from that cold boot. Running `bin\gpu-unlock.exe preflight` or `bin\gpu-unlock.exe verify --no-bench` as Administrator also inspects `BootCurrent` (`EFI_GLOBAL_VARIABLE_GUID`, `Boot%04X` description) and `DriverOrder` read-only and reports which `Boot####` entry firmware launched when `AdaUnlock` is in `DriverOrder` without a current-boot `RUN*.TXT` proof or `AdaUnlockBootPhase`. A missing phase is inconclusive if runtime variable writes were unavailable. Use the same image build when comparing the manual and automatic starts. The diagnostic does not change Windows Boot Manager or firmware dispatch policy. The MSI Z790 case remains unverified on hardware. [Issue #27](https://github.com/BrightRaider/universal-gpu-unlock/issues/27)
 
 ### Boot Behavior
 - **Windows selection:** A volume with `bootmgfw.efi` always beats a generic `bootx64.efi`. If several qualify, the first active matching entry in the firmware's `BootOrder` wins. USB volumes are never selected.

@@ -1680,6 +1680,11 @@ CARD_PROFILES = {
     "2080 ti": {"min_unlocked": 85.0, "threshold": 40.0, "full_threshold": 72.0, "stock_typical": 50.0},
     "2080 super": {"min_unlocked": 65.0, "threshold": 31.0, "full_threshold": 52.0, "stock_typical": 36.0},
     "2080": {"min_unlocked": 60.0, "threshold": 28.0, "full_threshold": 46.0, "stock_typical": 32.0},
+    # Mobile Turing variants must appear before desktop substrings.
+    "2070 super mobile": {"min_unlocked": 42.0, "threshold": 20.0, "full_threshold": 34.0, "stock_typical": 22.0},
+    "2070 super laptop": {"min_unlocked": 42.0, "threshold": 20.0, "full_threshold": 34.0, "stock_typical": 22.0},
+    "2070 super with max-q": {"min_unlocked": 36.0, "threshold": 18.0, "full_threshold": 31.0, "stock_typical": 20.0},
+    "2070 super max-q": {"min_unlocked": 36.0, "threshold": 18.0, "full_threshold": 31.0, "stock_typical": 20.0},
     "2070 super": {"min_unlocked": 52.0, "threshold": 25.0, "full_threshold": 40.0, "stock_typical": 28.0},
     "2070": {"min_unlocked": 45.0, "threshold": 21.0, "full_threshold": 35.0, "stock_typical": 24.0},
     "2060 super": {"min_unlocked": 42.0, "threshold": 20.0, "full_threshold": 34.0, "stock_typical": 22.0},

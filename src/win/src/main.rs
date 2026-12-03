@@ -25,6 +25,8 @@ struct PreflightReport {
     acpi_s3: win32::S3Capabilities,
     last_wake_time: Option<String>,
     dxe_boot_phase: win32::DxeBootPhaseReport,
+    #[serde(flatten)]
+    firmware_boot: install::FirmwareBootDiagnostic,
     display_adapters: Vec<win32::DisplayAdapterInfo>,
     nvml: nvml::TelemetryReport,
     s3_status: logs::S3ArmedReport,
@@ -96,9 +98,14 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
         },
     };
     let log_scan = logs::scan_run_logs(&acpi_s3);
+    let firmware_boot =
+        install::read_firmware_boot_diagnostic(dxe_boot_phase.present, &log_scan.logs);
 
     let mut blockers = Vec::new();
     let mut warnings = Vec::new();
+    if let Some(ref hint) = firmware_boot.diagnostic_hint {
+        warnings.push(hint.clone());
+    }
     if !firmware.is_uefi {
         blockers.push(format!(
             "System booted in {} mode; UEFI boot is required for BOOTX64.EFI.",
@@ -155,6 +162,7 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
         acpi_s3,
         last_wake_time,
         dxe_boot_phase,
+        firmware_boot,
         display_adapters,
         nvml,
         s3_status: log_scan.s3_status,
@@ -203,6 +211,14 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
         } else {
             println!("DXE BootPhase : {}", report.dxe_boot_phase.status);
         }
+        println!(
+            "BootCurrent   : {}",
+            install::format_boot_current_summary(&report.firmware_boot.boot_current)
+        );
+        println!(
+            "DriverOrder   : {}",
+            install::format_driver_order_summary(&report.firmware_boot.driver_order)
+        );
         println!(
             "Driver        : {}",
             report.nvml.driver_version.as_deref().unwrap_or("N/A")

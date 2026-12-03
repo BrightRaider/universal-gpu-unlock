@@ -73,6 +73,8 @@ int main(void) {
   CHECK(GuIsTuringDeviceId(0x1e81U), "RTX 2080 SUPER (1e81) must match Turing");
   CHECK(GuIsTuringDeviceId(0x1e82U), "RTX 2080 (1e82) must match Turing");
   CHECK(GuIsTuringDeviceId(0x1e84U), "RTX 2070 SUPER (1e84) must match Turing");
+  CHECK(GuIsTuringDeviceId(0x1e91U), "RTX 2070 SUPER Mobile / Max-Q (1e91) must match Turing");
+  CHECK(!GuIsAdaDeviceId(0x1e91U) && !GuIsAmpereDeviceId(0x1e91U), "RTX 2070 SUPER Mobile (1e91) must not match Ada/Ampere");
   CHECK(GuIsTuringDeviceId(0x1e89U), "RTX 2060 TU104 (1e89) must match Turing");
   CHECK(GuIsTuringDeviceId(0x1f02U), "RTX 2070 (1f02) must match Turing");
   CHECK(GuIsTuringDeviceId(0x1f06U), "RTX 2060 SUPER (1f06) must match Turing");
@@ -121,6 +123,7 @@ int main(void) {
 
   /* Full PCI ID matching */
   CHECK(GuIsSupportedPciId(0x1e0410deU), "RTX 2080 Ti 0x1e0410de must be supported");
+  CHECK(GuIsSupportedPciId(0x1e9110deU), "RTX 2070 SUPER Mobile / Max-Q 0x1e9110de must be supported");
   CHECK(GuIsSupportedPciId(0x1e8910deU), "RTX 2060 TU104 0x1e8910de must be supported");
   CHECK(GuIsSupportedPciId(0x1f1510deU), "RTX 2060 Mobile / Max-Q 0x1f1510de must be supported");
   CHECK(GuIsSupportedPciId(0x1f0b10deU), "CMP 40HX 0x1f0b10de must be supported");

@@ -165,6 +165,28 @@ pub struct DxeBootPhaseReport {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EfiLoadOption {
+    pub attributes: u32,
+    pub description: String,
+    pub file_path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UefiBootCurrentInfo {
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub boot_current_id: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entry_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct BitLockerStatus {
     pub volume: String,
@@ -1478,30 +1500,186 @@ pub fn read_efi_variable(
     guid: &str,
     name: &str,
 ) -> Result<Option<(Vec<u8>, u32)>, String> {
+    const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
     let name_w = to_wide_null(name);
     let guid_w = to_wide_null(guid);
-    let mut buf = vec![0u8; 4096];
     let mut attrs = 0u32;
-    let read = unsafe {
-        GetFirmwareEnvironmentVariableExW(
-            name_w.as_ptr(),
-            guid_w.as_ptr(),
-            buf.as_mut_ptr() as *mut c_void,
-            buf.len() as u32,
-            &mut attrs,
-        )
-    };
-    if read == 0 {
+    for cap in [4096usize, 65536usize] {
+        let mut buf = vec![0u8; cap];
+        let read = unsafe {
+            GetFirmwareEnvironmentVariableExW(
+                name_w.as_ptr(),
+                guid_w.as_ptr(),
+                buf.as_mut_ptr() as *mut c_void,
+                buf.len() as u32,
+                &mut attrs,
+            )
+        };
+        if read > 0 {
+            buf.truncate(read as usize);
+            return Ok(Some((buf, attrs)));
+        }
         let err = unsafe { GetLastError() };
         if err == ERROR_ENVVAR_NOT_FOUND {
             return Ok(None);
+        }
+        if err == ERROR_INSUFFICIENT_BUFFER && cap < 65536 {
+            continue;
         }
         return Err(format!(
             "GetFirmwareEnvironmentVariableExW('{name}') failed (WinError {err})."
         ));
     }
-    buf.truncate(read as usize);
-    Ok(Some((buf, attrs)))
+    unreachable!()
+}
+
+pub fn parse_efi_boot_current(data: &[u8]) -> Option<u16> {
+    if data.len() < 2 {
+        return None;
+    }
+    Some(u16::from_le_bytes([data[0], data[1]]))
+}
+
+pub fn parse_efi_u16_list(data: &[u8]) -> Vec<u16> {
+    data.chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect()
+}
+
+pub fn parse_efi_load_option(data: &[u8]) -> Option<EfiLoadOption> {
+    if data.len() < 8 {
+        return None;
+    }
+    let attributes = u32::from_le_bytes(data[0..4].try_into().ok()?);
+    let file_path_list_len = u16::from_le_bytes(data[4..6].try_into().ok()?) as usize;
+
+    let mut offset = 6usize;
+    let mut desc_units = Vec::new();
+    let mut found_nul = false;
+    while offset + 1 < data.len() {
+        let cu = u16::from_le_bytes([data[offset], data[offset + 1]]);
+        offset += 2;
+        if cu == 0 {
+            found_nul = true;
+            break;
+        }
+        desc_units.push(cu);
+    }
+    if !found_nul {
+        return None;
+    }
+    let description = String::from_utf16_lossy(&desc_units);
+
+    let dp_end = offset.saturating_add(file_path_list_len).min(data.len());
+    let mut file_path = String::new();
+    let mut dp = offset;
+    while dp + 4 <= dp_end {
+        let node_type = data[dp];
+        let node_subtype = data[dp + 1];
+        let node_len = u16::from_le_bytes([data[dp + 2], data[dp + 3]]) as usize;
+        if node_len < 4 || dp + node_len > dp_end || node_type == 0x7f {
+            break;
+        }
+        if node_type == 4 && node_subtype == 4 && node_len > 4 {
+            let mut units = Vec::with_capacity((node_len - 4) / 2);
+            let mut p = dp + 4;
+            while p + 1 < dp + node_len {
+                let cu = u16::from_le_bytes([data[p], data[p + 1]]);
+                if cu == 0 {
+                    break;
+                }
+                units.push(cu);
+                p += 2;
+            }
+            file_path.push_str(&String::from_utf16_lossy(&units));
+        }
+        dp += node_len;
+    }
+
+    Some(EfiLoadOption {
+        attributes,
+        description,
+        file_path,
+    })
+}
+
+pub fn read_boot_current_with_priv(priv_guard: &SystemEnvPrivilege) -> UefiBootCurrentInfo {
+    let raw = match read_efi_variable(priv_guard, EFI_GLOBAL_VARIABLE_GUID, "BootCurrent") {
+        Ok(Some((bytes, _))) => bytes,
+        Ok(None) => {
+            return UefiBootCurrentInfo {
+                status: "not_present".to_string(),
+                boot_current_id: None,
+                entry_name: None,
+                description: None,
+                file_path: None,
+                error: None,
+            };
+        }
+        Err(err) => {
+            return UefiBootCurrentInfo {
+                status: "read_error".to_string(),
+                boot_current_id: None,
+                entry_name: None,
+                description: None,
+                file_path: None,
+                error: Some(err),
+            };
+        }
+    };
+
+    let Some(id) = parse_efi_boot_current(&raw) else {
+        return UefiBootCurrentInfo {
+            status: "read_error".to_string(),
+            boot_current_id: None,
+            entry_name: None,
+            description: None,
+            file_path: None,
+            error: Some(format!("Unexpected BootCurrent size: {} byte(s).", raw.len())),
+        };
+    };
+
+    let entry_name = format!("Boot{id:04X}");
+    match read_efi_variable(priv_guard, EFI_GLOBAL_VARIABLE_GUID, &entry_name) {
+        Ok(Some((opt_bytes, _))) => match parse_efi_load_option(&opt_bytes) {
+            Some(opt) => UefiBootCurrentInfo {
+                status: "ok".to_string(),
+                boot_current_id: Some(id),
+                entry_name: Some(entry_name),
+                description: Some(opt.description),
+                file_path: if opt.file_path.is_empty() {
+                    None
+                } else {
+                    Some(opt.file_path)
+                },
+                error: None,
+            },
+            None => UefiBootCurrentInfo {
+                status: "ok".to_string(),
+                boot_current_id: Some(id),
+                entry_name: Some(entry_name),
+                description: None,
+                file_path: None,
+                error: Some("Failed to parse EFI_LOAD_OPTION payload.".to_string()),
+            },
+        },
+        Ok(None) => UefiBootCurrentInfo {
+            status: "ok".to_string(),
+            boot_current_id: Some(id),
+            entry_name: Some(entry_name.clone()),
+            description: None,
+            file_path: None,
+            error: Some(format!("{entry_name} variable is not present.")),
+        },
+        Err(err) => UefiBootCurrentInfo {
+            status: "ok".to_string(),
+            boot_current_id: Some(id),
+            entry_name: Some(entry_name),
+            description: None,
+            file_path: None,
+            error: Some(err),
+        },
+    }
 }
 
 pub fn write_efi_variable(
@@ -1675,5 +1853,50 @@ mod tests {
     #[test]
     fn parses_live_or_sample_firmware_mode_and_boot_timestamp() {
         assert!(windows_boot_timestamp_unix().is_some());
+    }
+
+    #[test]
+    fn parses_boot_current_u16_list_and_efi_load_option() {
+        assert_eq!(parse_efi_boot_current(&[0x03, 0x00]), Some(0x0003));
+        assert_eq!(parse_efi_boot_current(&[0x03]), None);
+        assert_eq!(parse_efi_boot_current(&[]), None);
+        assert_eq!(
+            parse_efi_u16_list(&[0x01, 0x00, 0x05, 0x00, 0x02, 0x00]),
+            vec![0x0001, 0x0005, 0x0002]
+        );
+
+        let desc_bytes: Vec<u8> = "Windows Boot Manager\0"
+            .encode_utf16()
+            .flat_map(|u| u.to_le_bytes())
+            .collect();
+        let file_utf16: Vec<u8> = "\\EFI\\Microsoft\\Boot\\bootmgfw.efi\0"
+            .encode_utf16()
+            .flat_map(|u| u.to_le_bytes())
+            .collect();
+        let mut dp = Vec::new();
+        let node_len = (4 + file_utf16.len()) as u16;
+        dp.push(0x04);
+        dp.push(0x04);
+        dp.extend_from_slice(&node_len.to_le_bytes());
+        dp.extend_from_slice(&file_utf16);
+        dp.extend_from_slice(&[0x7f, 0xff, 0x04, 0x00]); // End Entire Device Path
+
+        let mut opt = Vec::new();
+        opt.extend_from_slice(&1u32.to_le_bytes());
+        opt.extend_from_slice(&(dp.len() as u16).to_le_bytes());
+        opt.extend_from_slice(&desc_bytes);
+        opt.extend_from_slice(&dp);
+
+        let parsed = parse_efi_load_option(&opt).expect("valid EFI_LOAD_OPTION");
+        assert_eq!(parsed.attributes, 1);
+        assert_eq!(parsed.description, "Windows Boot Manager");
+        assert_eq!(parsed.file_path, r"\EFI\Microsoft\Boot\bootmgfw.efi");
+
+        // Truncated or missing NUL terminator should cleanly yield None
+        assert_eq!(parse_efi_load_option(&opt[..7]), None);
+        assert_eq!(
+            parse_efi_load_option(&[1, 0, 0, 0, 0, 0, b'A', 0, b'B', 0]),
+            None
+        );
     }
 }

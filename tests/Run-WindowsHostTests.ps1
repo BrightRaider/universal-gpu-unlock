@@ -152,12 +152,16 @@ $preflightJson = (& $cliExe preflight --json) -join "`n" | ConvertFrom-Json
 Assert ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq 1) "Unexpected preflight exit code: $LASTEXITCODE"
 Assert ($preflightJson.version_tag -eq $repoVer -and $preflightJson.version -eq $repoVer.TrimStart('v')) "Preflight JSON version mismatch: $($preflightJson.version_tag)"
 Assert (-not [string]::IsNullOrWhiteSpace($preflightJson.firmware.mode)) 'Preflight JSON firmware mode missing.'
+Assert (-not [string]::IsNullOrWhiteSpace($preflightJson.boot_current.status)) 'Preflight JSON boot_current status missing.'
+Assert (-not [string]::IsNullOrWhiteSpace($preflightJson.driver_order.status)) 'Preflight JSON driver_order status missing.'
 
 $helpOut = (& $cliExe --help) -join "`n"
 Assert ($LASTEXITCODE -eq 0 -and $helpOut.Contains('install usb') -and $helpOut.Contains('uninstall') -and $helpOut.Contains('tweak') -and $helpOut.Contains('verify')) 'gpu-unlock.exe --help missing expected subcommands.'
 
 $verifyDry = (& $cliExe verify --no-bench --json) -join "`n" | ConvertFrom-Json
 Assert ($LASTEXITCODE -eq 0 -and $verifyDry.ok -and $verifyDry.mode -eq 'native_only' -and $verifyDry.bench_status -eq 'skipped') 'verify --no-bench --json failed.'
+Assert (-not [string]::IsNullOrWhiteSpace($verifyDry.boot_current.status)) 'verify JSON boot_current status missing.'
+Assert (-not [string]::IsNullOrWhiteSpace($verifyDry.driver_order.status)) 'verify JSON driver_order status missing.'
 
 $partDry = (& $cliExe install partition --dry-run --json) -join "`n" | ConvertFrom-Json
 Assert ($LASTEXITCODE -eq 0 -and $partDry.ok -and $partDry.dry_run) 'install partition --dry-run failed.'
