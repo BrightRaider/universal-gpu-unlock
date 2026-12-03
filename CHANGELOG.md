@@ -7,9 +7,9 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
-## [v2.1.6] - 2026-12-03
+## [v2.2.0] - 2026-12-03
 
-Windows companion CLI consolidation (`src/win/` -> `bin/gpu-unlock.exe`, Phases 1–3) and mobile `CARD_PROFILES` refinement on top of `v2.1.5` (leaving pre-boot `BOOTX64.EFI` / `AdaUnlockDxe.efi` untouched).
+Native Windows companion CLI consolidation (`src/win/` -> `bin/gpu-unlock.exe`, Phases 1–3), Cockpit/PyTorch integration, and mobile `CARD_PROFILES` refinement on top of `v2.1.5` (preserving pre-boot `BOOTX64.EFI` / `AdaUnlockDxe.efi` architecture, bumped header to `v2.2.0`).
 
 ### Key Changes
 - **Native Windows Companion CLI Core (`src/win/`, `bin/gpu-unlock.exe`, `src/Build-Gpu-Unlock-Cli.ps1`):**
@@ -23,7 +23,7 @@ Windows companion CLI consolidation (`src/win/` -> `bin/gpu-unlock.exe`, Phases 
   - Expanded `tests/test_clock_cap.py` (`test_laptop_card_profiles_and_plm_decode`) to cover `RTX 3050 4GB Laptop GPU`, `RTX 3050 6GB Laptop GPU`, `RTX 3050 Mobile`, `RTX 3080 16GB Laptop GPU`, `RTX 3080 Max-Q`, and desktop `RTX 4060` (`0x2808`).
 - **Source Verification & Firmware Parity (`src/vendor/unlock_610.c`, `src/gpu_device_ids.h`, `src/version.h`):**
   - Re-verified `wait_turing_dmactl_scrub()` (`DMACTL` `base + 0x10c`, bits `1:2 = 0x6u`, `1000` µs tolerated poll after `HWCFG2`) against `physicsdolphin/nv-uefi-unlocker` (`6c1d36b` & `8eced5c`), and cross-checked `0x25e2` (`RTX 3050 Laptop GPU`), `0x24dc` (`RTX 3080 Laptop GPU`), and `0x2808` (`RTX 4060`) against `NVIDIA/open-gpu-kernel-modules` (`g_nv_name_released.h`) and `pci-ids.ucw.cz`.
-  - Bumped `src/version.h` to `v2.1.6` and rebuilt Authenticode-signed `bin/BOOTX64.EFI` and `bin/AdaUnlockDxe.efi`.
+  - Bumped `src/version.h` (and `src/win/Cargo.toml`) to `v2.2.0` and rebuilt `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi`, and `bin/gpu-unlock.exe`.
 
 ---
 
