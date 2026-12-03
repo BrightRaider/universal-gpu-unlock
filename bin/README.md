@@ -27,7 +27,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 
 ## Quick Start
 
-Version v2.1.6 adds the Phase-1 native Windows companion CLI ([src/win/](src/win/) → `bin\gpu-unlock.exe` for native `preflight`, `nvml.dll` `telemetry`/`power`, `logs`, and `topology`) while retiring the legacy WPF Control Center, and refines laptop/mobile `CARD_PROFILES` matching (`RTX 3050 4GB/6GB Laptop`, `RTX 3050/3080/4060 Mobile/Max-Q`) on top of `v2.1.5`'s genuine **Turing (`RTX 20` / `TU102`–`TU106`)** pre-boot unlock path, `Toggle-Turing-GSP.bat` fix, Turing `DMACTL` scrub polling, and verified `0x25e2` / `0x24dc` / `0x2808` PCI IDs. See the [changelog](CHANGELOG.md#v216---2026-12-03) and the [MSI Z790 diagnostic guide](docs/OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27).
+Version v2.1.6 adds the native Windows companion CLI ([src/win/](src/win/) → `bin\gpu-unlock.exe` for native `preflight`, `nvml.dll` `telemetry`/`power`, `logs`, `topology`, transactional `install`/`uninstall` with `--dry-run`/rollback, and `tweak` controls) while retiring the legacy WPF Control Center, and refines laptop/mobile `CARD_PROFILES` matching (`RTX 3050 4GB/6GB Laptop`, `RTX 3050/3080/4060 Mobile/Max-Q`) on top of `v2.1.5`'s genuine **Turing (`RTX 20` / `TU102`–`TU106`)** pre-boot unlock path, `Toggle-Turing-GSP.bat` fix, Turing `DMACTL` scrub polling, and verified `0x25e2` / `0x24dc` / `0x2808` PCI IDs. See the [changelog](CHANGELOG.md#v216---2026-12-03) and the [MSI Z790 diagnostic guide](docs/OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27).
 
 1. **Prepare (`Setup.bat`):** Download and extract **[Universal_GPU_Unlock_v2.1.6.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**, plug in a FAT32 USB flash drive, and run `Setup.bat`:
    - `[1]` **New USB setup** *(runs BitLocker / Secure Boot / S0ix / BIOS CSM & ReBAR pre-flight checks)*
@@ -199,7 +199,7 @@ Requires Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps1
 | `src\Build-Experimental-MSVC.ps1` | Builds the boot app under `src\build`. Updates `bin\BOOTX64.EFI` when the registered signing key is available. |
 | `src\Build-Dxe-Driver.ps1` | Builds under `src\build_dxe` and uses the same signing rule for `bin\AdaUnlockDxe.efi`. |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | Builds the read-only topology diagnostic EFI. |
-| `src\Build-Gpu-Unlock-Cli.ps1` | Runs Rust unit tests in `src\win` and builds/stages `bin\gpu-unlock.exe` (`preflight`, `telemetry`, `power`, `logs`, `topology`). |
+| `src\Build-Gpu-Unlock-Cli.ps1` | Runs Rust unit tests in `src\win` and builds/stages `bin\gpu-unlock.exe` (`preflight`, `telemetry`, `power`, `logs`, `topology`, `install`, `uninstall`, `tweak`). |
 | `tests\Run-MsvcHostTests.ps1` | Runs all 13 MSVC host test suites (`driver_nvram`, `dxe_main`, `boot_select` PE32+ & rotation, `csm_handover`, `gpu_inventory`, `gpu_topology`, `gpu_discovery`, `turing_local`, `s3_resume`, `multi_gpu_second_preflight`, `already_unlocked`, `bar0_guard`, `s3_non_identity`). |
 | `python -m unittest tests.test_clock_cap -v` | Runs unit tests for `nvidia-smi -lgc` parsing, Ada/Ampere presets, laptop thresholds, wake reapply, PLM log decoding, and trilingual dashboard i18n. |
 

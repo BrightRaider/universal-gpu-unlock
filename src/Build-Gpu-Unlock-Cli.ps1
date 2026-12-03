@@ -20,6 +20,18 @@ $cargo = Find-CargoExe
 $cargoArgsBase = @('--locked')
 if ($Offline) { $cargoArgsBase += '--offline' }
 
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$prevEncodedFlags = $env:CARGO_ENCODED_RUSTFLAGS
+$remapFlags = @(
+    "--remap-path-prefix=$repoRoot=/gu-repo",
+    "--remap-path-prefix=$cargoHome=/cargo"
+)
+if ($env:USERPROFILE) {
+    $remapFlags += "--remap-path-prefix=$($env:USERPROFILE)=/user"
+}
+$remapFlags += @('-C', 'link-arg=/PDBALTPATH:gpu-unlock.pdb')
+$env:CARGO_ENCODED_RUSTFLAGS = ($remapFlags -join [char]0x1f)
+
 Push-Location -LiteralPath $srcWin
 try {
     if (-not $SkipTests) {
@@ -35,6 +47,11 @@ try {
     $builtExe = Join-Path $srcWin 'target\release\gpu-unlock.exe'
     if (-not (Test-Path -LiteralPath $builtExe -PathType Leaf)) {
         throw "Expected release binary missing: $builtExe"
+    }
+
+    $rawAscii = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($builtExe))
+    if ($env:USERNAME -and $env:USERNAME.Length -ge 3 -and $rawAscii -match [regex]::Escape("Users\$($env:USERNAME)")) {
+        throw "Privacy check failed: local username path leaked into $builtExe"
     }
 
     $verOut = & $builtExe --version
@@ -53,5 +70,6 @@ try {
         Write-Output "Staged: $dstExe ($bytes bytes, SHA256=$hash)"
     }
 } finally {
+    $env:CARGO_ENCODED_RUSTFLAGS = $prevEncodedFlags
     Pop-Location
 }

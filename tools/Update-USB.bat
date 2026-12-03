@@ -30,7 +30,7 @@ if not defined TARGET_DRIVE (
 
 if not defined TARGET_DRIVE (
     echo [ERROR] No drive specified. Exiting.
-    if not "%~2"=="--no-pause" pause
+    if /i not "%~2"=="--no-pause" pause
     exit /b 1
 )
 
@@ -51,11 +51,11 @@ if defined ASK_CONFIRM (
     )
 )
 
-set "DEPLOY_PS1=%~dp0Deploy-UsbCommon.ps1"
 set "REPO_ROOT=%~dp0.."
-if not exist "%DEPLOY_PS1%" (
-    set "DEPLOY_PS1=%~dp0tools\Deploy-UsbCommon.ps1"
+set "CLI_EXE=%~dp0..\bin\gpu-unlock.exe"
+if not exist "%CLI_EXE%" (
     set "REPO_ROOT=%~dp0"
+    set "CLI_EXE=%~dp0bin\gpu-unlock.exe"
 )
 
 echo.
@@ -63,8 +63,29 @@ echo  Target USB drive: !CLEAN_DRIVE!
 echo  Deploying latest binaries, assets, and tools...
 echo.
 
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& { try { . $env:DEPLOY_PS1; Deploy-UniversalToUsb -Drive $env:CLEAN_DRIVE -RepoRoot $env:REPO_ROOT -OnLog { param($m, $c) if ($c) { Write-Host $m -ForegroundColor $c } else { Write-Host $m } }; Write-Host ''; Write-Host 'Pre-Flight Hardware Check (CSM & ReBAR):' -ForegroundColor Cyan; Show-GuCsmAndRebarPreFlight -OnLog { param($m, $c) if ($c) { Write-Host $m -ForegroundColor $c } else { Write-Host $m } } } catch { Write-Host ('[ERROR] ' + $_.Exception.Message) -ForegroundColor Red; exit 1 } }"
-set "RC=%ERRORLEVEL%"
+set "TMP_CLI="
+if exist "%CLI_EXE%" (
+    if /i "%~d0"=="!CLEAN_DRIVE!" (
+        set "TMP_CLI=%TEMP%\gpu-unlock-updater-%RANDOM%.exe"
+        copy /y "%CLI_EXE%" "!TMP_CLI!" >nul
+        set "RUN_CLI=!TMP_CLI!"
+    ) else (
+        set "RUN_CLI=%CLI_EXE%"
+    )
+    "!RUN_CLI!" install usb --drive "!CLEAN_DRIVE!" --repo "%REPO_ROOT%"
+    set "RC=!ERRORLEVEL!"
+    if "!RC!"=="0" (
+        echo.
+        "!RUN_CLI!" preflight
+        set "RC=!ERRORLEVEL!"
+    )
+    if defined TMP_CLI if exist "!TMP_CLI!" del /f /q "!TMP_CLI!" >nul 2>&1
+) else (
+    set "DEPLOY_PS1=%~dp0Deploy-UsbCommon.ps1"
+    if not exist "!DEPLOY_PS1!" set "DEPLOY_PS1=%~dp0tools\Deploy-UsbCommon.ps1"
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& { try { . $env:DEPLOY_PS1; Deploy-UniversalToUsb -Drive $env:CLEAN_DRIVE -RepoRoot $env:REPO_ROOT -OnLog { param($m, $c) if ($c) { Write-Host $m -ForegroundColor $c } else { Write-Host $m } }; Write-Host ''; Write-Host 'Pre-Flight Hardware Check (CSM & ReBAR):' -ForegroundColor Cyan; Show-GuCsmAndRebarPreFlight -OnLog { param($m, $c) if ($c) { Write-Host $m -ForegroundColor $c } else { Write-Host $m } } } catch { Write-Host ('[ERROR] ' + $_.Exception.Message) -ForegroundColor Red; exit 1 } }"
+    set "RC=!ERRORLEVEL!"
+)
 
 echo.
 echo ====================================================================
@@ -75,10 +96,10 @@ if "%RC%"=="0" (
 )
 echo ====================================================================
 
-if not "%~2"=="--no-pause" pause
+if /i not "%~2"=="--no-pause" pause
 exit /b %RC%
 
 :cancelled
 echo Cancelled. Nothing was changed.
-if not "%~2"=="--no-pause" pause
+if /i not "%~2"=="--no-pause" pause
 exit /b 1

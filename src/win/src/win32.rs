@@ -3,35 +3,45 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::ptr::{null, null_mut};
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::{
-    CloseHandle, GetLastError, ERROR_ENVVAR_NOT_FOUND, ERROR_NO_MORE_ITEMS,
-    ERROR_NOT_ALL_ASSIGNED, HANDLE, INVALID_HANDLE_VALUE, LUID, S_FALSE, S_OK, SYSTEMTIME,
+    CloseHandle, GetLastError, ERROR_ENVVAR_NOT_FOUND, ERROR_FILE_NOT_FOUND,
+    ERROR_NO_MORE_ITEMS, ERROR_NOT_ALL_ASSIGNED, HANDLE, INVALID_HANDLE_VALUE, LUID, S_FALSE,
+    S_OK, SYSTEMTIME,
 };
+use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 use windows_sys::Win32::Security::{
     AdjustTokenPrivileges, GetTokenInformation, LookupPrivilegeValueW, TokenElevation,
     LUID_AND_ATTRIBUTES, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_ELEVATION,
     TOKEN_PRIVILEGES, TOKEN_QUERY,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    FindFirstVolumeW, FindNextVolumeW, FindVolumeClose, GetDriveTypeW, GetLogicalDrives,
-    GetVolumeInformationW, GetVolumeNameForVolumeMountPointW,
+    BusTypeUsb, CreateFileW, FindFirstVolumeW, FindNextVolumeW, FindVolumeClose,
+    GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
+    GetVolumeNameForVolumeMountPointW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows_sys::Win32::System::Com::StructuredStorage::{PropVariantClear, PROPVARIANT};
 use windows_sys::Win32::System::Com::{
-    CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+    CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED,
+    COINIT_DISABLE_OLE1DDE,
 };
 use windows_sys::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS};
 use windows_sys::Win32::System::EventLog::{
     EvtClose, EvtNext, EvtQuery, EvtQueryChannelPath, EvtQueryReverseDirection, EvtRender,
     EvtRenderEventXml, EVT_HANDLE,
 };
+use windows_sys::Win32::System::Ioctl::{
+    PropertyStandardQuery, StorageDeviceProperty, IOCTL_STORAGE_QUERY_PROPERTY,
+    STORAGE_DEVICE_DESCRIPTOR, STORAGE_PROPERTY_QUERY, VOLUME_DISK_EXTENTS,
+};
 use windows_sys::Win32::System::Power::{GetPwrCapabilities, SYSTEM_POWER_CAPABILITIES};
 use windows_sys::Win32::System::Registry::{
-    RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE,
-    KEY_READ, REG_BINARY, REG_DWORD, REG_SZ,
+    RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW,
+    RegSetValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_BINARY, REG_DWORD,
+    REG_OPTION_NON_VOLATILE, REG_SZ,
 };
 use windows_sys::Win32::System::SystemInformation::{
     GetFirmwareType, GetSystemDirectoryW, GetTickCount64,
@@ -40,18 +50,32 @@ use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetExitCodeProcess, OpenProcessToken, WaitForSingleObject,
 };
 use windows_sys::Win32::System::Time::SystemTimeToTzSpecificLocalTime;
+use windows_sys::Win32::System::WindowsProgramming::{
+    GetFirmwareEnvironmentVariableExW, SetFirmwareEnvironmentVariableExW,
+};
+use windows_sys::Win32::System::IO::DeviceIoControl;
 use windows_sys::Win32::UI::Shell::PropertiesSystem::{
     PSGetPropertyKeyFromName, SHGetPropertyStoreFromParsingName, GPS_DEFAULT, PROPERTYKEY,
 };
-use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+use windows_sys::Win32::UI::Shell::{
+    FOLDERID_Desktop, SHGetKnownFolderPath, ShellExecuteExW, SEE_MASK_FLAG_NO_UI,
+    SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+};
 
 const DRIVE_REMOVABLE_TYPE: u32 = 2;
 const DRIVE_FIXED_TYPE: u32 = 3;
 const ERROR_CANCELLED_CODE: u32 = 1223;
 const VT_I4_CODE: u16 = 3;
 const VT_UI4_CODE: u16 = 19;
+const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS_CODE: u32 = 0x0056_0000;
+const FILE_READ_ONLY_VOLUME_FLAG: u32 = 0x0008_0000;
 
 const ADA_UNLOCK_BOOT_PHASE_GUID: &str = "{454a4dea-df8b-4766-8a38-2e12ab24a2d0}";
+pub const EFI_GLOBAL_VARIABLE_GUID: &str = "{8be4df61-93ca-11d2-aa0d-00e098032b8c}";
+pub const NVIDIA_DISPLAY_CLASS_KEY: &str =
+    r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+pub const SLEEP_FLYOUT_KEY: &str =
+    r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FlyoutMenuSettings";
 
 struct OwnedHandle(HANDLE);
 impl Drop for OwnedHandle {
@@ -1064,6 +1088,569 @@ fn reg_read_binary(root: HKEY, subkey: &str, value_name: &str) -> Option<Vec<u8>
     } else {
         None
     }
+}
+
+pub fn get_os_ui_language() -> &'static str {
+    let primary = unsafe { GetUserDefaultUILanguage() } & 0x03FF;
+    match primary {
+        0x04 => "zh",
+        0x07 => "de",
+        _ => "en",
+    }
+}
+
+pub fn get_desktop_dir() -> Option<PathBuf> {
+    unsafe {
+        let mut raw_ptr: *mut u16 = null_mut();
+        let hr = SHGetKnownFolderPath(&FOLDERID_Desktop, 0, null_mut(), &mut raw_ptr);
+        if hr >= 0 && !raw_ptr.is_null() {
+            let mut len = 0usize;
+            while *raw_ptr.add(len) != 0 && len < 32768 {
+                len += 1;
+            }
+            let path = String::from_utf16_lossy(std::slice::from_raw_parts(raw_ptr, len));
+            CoTaskMemFree(raw_ptr as *const c_void);
+            if !path.is_empty() {
+                return Some(PathBuf::from(path));
+            }
+        }
+    }
+    std::env::var("USERPROFILE")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .map(|p| PathBuf::from(p).join("Desktop"))
+}
+
+pub fn reg_read_hklm_dword(subkey: &str, value_name: &str) -> Option<u32> {
+    reg_read_dword(HKEY_LOCAL_MACHINE, subkey, value_name)
+}
+
+pub fn reg_write_hklm_dword(subkey: &str, value_name: &str, value: u32) -> Result<(), String> {
+    let sub_w = to_wide_null(subkey);
+    let mut handle: HKEY = null_mut();
+    let rc = unsafe {
+        RegCreateKeyExW(
+            HKEY_LOCAL_MACHINE,
+            sub_w.as_ptr(),
+            0,
+            null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_READ | KEY_SET_VALUE,
+            null(),
+            &mut handle,
+            null_mut(),
+        )
+    };
+    if rc != 0 || handle.is_null() {
+        return Err(format!("Failed to open registry key HKLM\\{subkey} (WinError {rc})."));
+    }
+    let _key = OwnedRegKey(handle);
+    let name_w = to_wide_null(value_name);
+    let bytes = value.to_le_bytes();
+    let wrc = unsafe {
+        RegSetValueExW(
+            handle,
+            name_w.as_ptr(),
+            0,
+            REG_DWORD,
+            bytes.as_ptr(),
+            bytes.len() as u32,
+        )
+    };
+    if wrc != 0 {
+        return Err(format!(
+            "Failed to write HKLM\\{subkey}\\{value_name} (WinError {wrc})."
+        ));
+    }
+    Ok(())
+}
+
+pub fn reg_delete_hklm_value(subkey: &str, value_name: &str) -> Result<bool, String> {
+    let sub_w = to_wide_null(subkey);
+    let mut handle: HKEY = null_mut();
+    let rc = unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, sub_w.as_ptr(), 0, KEY_SET_VALUE, &mut handle) };
+    if rc == ERROR_FILE_NOT_FOUND {
+        return Ok(false);
+    }
+    if rc != 0 || handle.is_null() {
+        return Err(format!("Failed to open registry key HKLM\\{subkey} (WinError {rc})."));
+    }
+    let _key = OwnedRegKey(handle);
+    let name_w = to_wide_null(value_name);
+    let drc = unsafe { RegDeleteValueW(handle, name_w.as_ptr()) };
+    if drc == ERROR_FILE_NOT_FOUND {
+        return Ok(false);
+    }
+    if drc != 0 {
+        return Err(format!(
+            "Failed to delete HKLM\\{subkey}\\{value_name} (WinError {drc})."
+        ));
+    }
+    Ok(true)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UsbTargetInfo {
+    pub letter: String,
+    pub root: String,
+    pub label: String,
+    pub filesystem: String,
+    pub read_only: bool,
+    pub total_bytes: u64,
+    pub free_bytes: u64,
+    pub bus_type: i32,
+    pub disk_number: Option<u32>,
+    pub identity: String,
+}
+
+pub fn system_drive_letter() -> Option<char> {
+    let dir = system_directory()?;
+    let ch = dir.to_string_lossy().chars().next()?;
+    if ch.is_ascii_alphabetic() {
+        Some(ch.to_ascii_uppercase())
+    } else {
+        None
+    }
+}
+
+pub fn parse_drive_letter(input: &str) -> Result<char, String> {
+    let trimmed = input.trim();
+    let stripped = trimmed.trim_end_matches([':', '\\', '/']);
+    if stripped.len() != 1 {
+        return Err("Enter a single USB drive letter (e.g. E:).".to_string());
+    }
+    let ch = stripped.chars().next().unwrap();
+    if !ch.is_ascii_alphabetic() {
+        return Err("Enter a valid USB drive letter (e.g. E:).".to_string());
+    }
+    Ok(ch.to_ascii_uppercase())
+}
+
+pub fn query_usb_target(drive: &str) -> Result<UsbTargetInfo, String> {
+    let letter_ch = parse_drive_letter(drive)?;
+    if Some(letter_ch) == system_drive_letter() {
+        return Err(format!(
+            "Refusing system drive {letter_ch}: as USB deployment target."
+        ));
+    }
+    let root = format!("{letter_ch}:\\");
+    let root_w = to_wide_null(&root);
+    let dtype = unsafe { GetDriveTypeW(root_w.as_ptr()) };
+    if dtype != DRIVE_REMOVABLE_TYPE && dtype != DRIVE_FIXED_TYPE {
+        return Err(format!(
+            "Drive {letter_ch}: is not a local removable or fixed disk (DriveType={dtype})."
+        ));
+    }
+
+    let dev_path = format!(r"\\.\{letter_ch}:");
+    let dev_w = to_wide_null(&dev_path);
+    let dev_handle = unsafe {
+        CreateFileW(
+            dev_w.as_ptr(),
+            0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            null(),
+            OPEN_EXISTING,
+            0,
+            null_mut(),
+        )
+    };
+    if dev_handle == INVALID_HANDLE_VALUE || dev_handle.is_null() {
+        let err = unsafe { GetLastError() };
+        return Err(format!("Cannot inspect volume {letter_ch}: (WinError {err})."));
+    }
+    let _dev_guard = OwnedHandle(dev_handle);
+
+    let bus_type = query_storage_bus_type(dev_handle).ok_or_else(|| {
+        format!("Could not verify storage BusType for drive {letter_ch}:.")
+    })?;
+    if bus_type != BusTypeUsb {
+        return Err(format!(
+            "Drive {letter_ch}: is not on a USB bus (BusType={bus_type}). Internal disks are blocked."
+        ));
+    }
+
+    let extent = query_first_disk_extent(dev_handle);
+    let (disk_number, identity) = match extent {
+        Some((disk_num, offset, length)) => {
+            (Some(disk_num), format!("disk-{disk_num}|{offset}|{length}"))
+        }
+        None => (None, format!("usb-letter-{letter_ch}")),
+    };
+
+    let mut lbl = vec![0u16; 256];
+    let mut fs_buf = vec![0u16; 64];
+    let mut flags = 0u32;
+    let info_ok = unsafe {
+        GetVolumeInformationW(
+            root_w.as_ptr(),
+            lbl.as_mut_ptr(),
+            lbl.len() as u32,
+            null_mut(),
+            null_mut(),
+            &mut flags,
+            fs_buf.as_mut_ptr(),
+            fs_buf.len() as u32,
+        )
+    };
+    let (label, filesystem, read_only) = if info_ok != 0 {
+        (
+            from_wide_slice(&lbl),
+            from_wide_slice(&fs_buf),
+            (flags & FILE_READ_ONLY_VOLUME_FLAG) != 0,
+        )
+    } else {
+        (String::new(), String::from("RAW/Unformatted"), false)
+    };
+
+    if read_only {
+        return Err(format!("USB drive {letter_ch}: is write-protected (read-only)."));
+    }
+
+    let mut free_avail = 0u64;
+    let mut total_bytes = 0u64;
+    let mut total_free = 0u64;
+    unsafe {
+        let _ = GetDiskFreeSpaceExW(
+            root_w.as_ptr(),
+            &mut free_avail,
+            &mut total_bytes,
+            &mut total_free,
+        );
+    }
+
+    Ok(UsbTargetInfo {
+        letter: format!("{letter_ch}:"),
+        root,
+        label,
+        filesystem,
+        read_only,
+        total_bytes,
+        free_bytes: free_avail,
+        bus_type,
+        disk_number,
+        identity,
+    })
+}
+
+pub fn enumerate_usb_targets() -> Vec<UsbTargetInfo> {
+    let mut out = Vec::new();
+    for root in enumerate_drive_roots() {
+        let drive = root.trim_end_matches('\\');
+        if let Ok(info) = query_usb_target(drive) {
+            out.push(info);
+        }
+    }
+    out
+}
+
+fn query_storage_bus_type(handle: HANDLE) -> Option<i32> {
+    let mut query: STORAGE_PROPERTY_QUERY = unsafe { std::mem::zeroed() };
+    query.PropertyId = StorageDeviceProperty;
+    query.QueryType = PropertyStandardQuery;
+    let mut out_buf = [0u8; 1024];
+    let mut returned = 0u32;
+    let ok = unsafe {
+        DeviceIoControl(
+            handle,
+            IOCTL_STORAGE_QUERY_PROPERTY,
+            &query as *const _ as *const c_void,
+            std::mem::size_of::<STORAGE_PROPERTY_QUERY>() as u32,
+            out_buf.as_mut_ptr() as *mut c_void,
+            out_buf.len() as u32,
+            &mut returned,
+            null_mut(),
+        )
+    };
+    if ok == 0 || (returned as usize) < std::mem::size_of::<STORAGE_DEVICE_DESCRIPTOR>() {
+        return None;
+    }
+    let desc = unsafe { &*(out_buf.as_ptr() as *const STORAGE_DEVICE_DESCRIPTOR) };
+    Some(desc.BusType)
+}
+
+fn query_first_disk_extent(handle: HANDLE) -> Option<(u32, i64, i64)> {
+    let mut extents: VOLUME_DISK_EXTENTS = unsafe { std::mem::zeroed() };
+    let mut returned = 0u32;
+    let ok = unsafe {
+        DeviceIoControl(
+            handle,
+            IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS_CODE,
+            null(),
+            0,
+            &mut extents as *mut _ as *mut c_void,
+            std::mem::size_of::<VOLUME_DISK_EXTENTS>() as u32,
+            &mut returned,
+            null_mut(),
+        )
+    };
+    if ok == 0 || extents.NumberOfDiskExtents == 0 {
+        return None;
+    }
+    let first = extents.Extents[0];
+    Some((first.DiskNumber, first.StartingOffset, first.ExtentLength))
+}
+
+pub struct SystemEnvPrivilege {
+    token: HANDLE,
+    previous: TOKEN_PRIVILEGES,
+    previous_len: u32,
+}
+
+impl SystemEnvPrivilege {
+    pub fn acquire() -> Result<Self, String> {
+        unsafe {
+            let mut token: HANDLE = null_mut();
+            if OpenProcessToken(
+                GetCurrentProcess(),
+                TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
+                &mut token,
+            ) == 0
+            {
+                let err = GetLastError();
+                return Err(format!("OpenProcessToken failed (WinError {err})."));
+            }
+            let priv_name = to_wide_null("SeSystemEnvironmentPrivilege");
+            let mut luid = LUID {
+                LowPart: 0,
+                HighPart: 0,
+            };
+            if LookupPrivilegeValueW(null(), priv_name.as_ptr(), &mut luid) == 0 {
+                let err = GetLastError();
+                CloseHandle(token);
+                return Err(format!("LookupPrivilegeValueW failed (WinError {err})."));
+            }
+            let new_priv = TOKEN_PRIVILEGES {
+                PrivilegeCount: 1,
+                Privileges: [LUID_AND_ATTRIBUTES {
+                    Luid: luid,
+                    Attributes: SE_PRIVILEGE_ENABLED,
+                }],
+            };
+            let mut prev_priv = TOKEN_PRIVILEGES {
+                PrivilegeCount: 0,
+                Privileges: [LUID_AND_ATTRIBUTES {
+                    Luid: LUID {
+                        LowPart: 0,
+                        HighPart: 0,
+                    },
+                    Attributes: 0,
+                }],
+            };
+            let mut prev_len = 0u32;
+            let adjusted = AdjustTokenPrivileges(
+                token,
+                0,
+                &new_priv,
+                std::mem::size_of::<TOKEN_PRIVILEGES>() as u32,
+                &mut prev_priv,
+                &mut prev_len,
+            );
+            let adj_err = GetLastError();
+            if adjusted == 0 || adj_err == ERROR_NOT_ALL_ASSIGNED || adj_err != 0 {
+                CloseHandle(token);
+                return Err(format!(
+                    "SeSystemEnvironmentPrivilege unavailable (run as Administrator; WinError {adj_err})."
+                ));
+            }
+            Ok(Self {
+                token,
+                previous: prev_priv,
+                previous_len: prev_len,
+            })
+        }
+    }
+}
+
+impl Drop for SystemEnvPrivilege {
+    fn drop(&mut self) {
+        unsafe {
+            if self.previous_len > 0 && self.previous.PrivilegeCount > 0 {
+                AdjustTokenPrivileges(self.token, 0, &self.previous, 0, null_mut(), null_mut());
+            }
+            CloseHandle(self.token);
+        }
+    }
+}
+
+pub fn read_efi_variable(
+    _priv: &SystemEnvPrivilege,
+    guid: &str,
+    name: &str,
+) -> Result<Option<(Vec<u8>, u32)>, String> {
+    let name_w = to_wide_null(name);
+    let guid_w = to_wide_null(guid);
+    let mut buf = vec![0u8; 4096];
+    let mut attrs = 0u32;
+    let read = unsafe {
+        GetFirmwareEnvironmentVariableExW(
+            name_w.as_ptr(),
+            guid_w.as_ptr(),
+            buf.as_mut_ptr() as *mut c_void,
+            buf.len() as u32,
+            &mut attrs,
+        )
+    };
+    if read == 0 {
+        let err = unsafe { GetLastError() };
+        if err == ERROR_ENVVAR_NOT_FOUND {
+            return Ok(None);
+        }
+        return Err(format!(
+            "GetFirmwareEnvironmentVariableExW('{name}') failed (WinError {err})."
+        ));
+    }
+    buf.truncate(read as usize);
+    Ok(Some((buf, attrs)))
+}
+
+pub fn write_efi_variable(
+    _priv: &SystemEnvPrivilege,
+    guid: &str,
+    name: &str,
+    attrs: u32,
+    data: &[u8],
+) -> Result<(), String> {
+    let name_w = to_wide_null(name);
+    let guid_w = to_wide_null(guid);
+    let ptr = if data.is_empty() {
+        null()
+    } else {
+        data.as_ptr() as *const c_void
+    };
+    let ok = unsafe {
+        SetFirmwareEnvironmentVariableExW(
+            name_w.as_ptr(),
+            guid_w.as_ptr(),
+            ptr,
+            data.len() as u32,
+            attrs,
+        )
+    };
+    if ok == 0 {
+        let err = unsafe { GetLastError() };
+        return Err(format!(
+            "SetFirmwareEnvironmentVariableExW('{name}') failed (WinError {err})."
+        ));
+    }
+    Ok(())
+}
+
+pub fn delete_efi_variable(
+    priv_guard: &SystemEnvPrivilege,
+    guid: &str,
+    name: &str,
+    attrs: u32,
+) -> Result<(), String> {
+    write_efi_variable(priv_guard, guid, name, attrs, &[])
+}
+
+pub struct MountedEspGuard {
+    mountvol_exe: PathBuf,
+    drive: String,
+}
+
+impl MountedEspGuard {
+    pub fn root_path(&self) -> String {
+        format!("{}\\", self.drive)
+    }
+}
+
+impl Drop for MountedEspGuard {
+    fn drop(&mut self) {
+        let _ = Command::new(&self.mountvol_exe)
+            .args([&self.drive, "/D"])
+            .output();
+    }
+}
+
+pub fn find_unused_drive_letter() -> Option<String> {
+    let used: HashSet<String> = enumerate_drive_roots()
+        .into_iter()
+        .filter_map(|r| r.chars().next().map(|c| c.to_ascii_uppercase().to_string()))
+        .collect();
+    for ch in ('M'..='Z').rev() {
+        let s = ch.to_string();
+        if !used.contains(&s) {
+            return Some(format!("{s}:"));
+        }
+    }
+    None
+}
+
+pub fn mount_windows_esp() -> Result<MountedEspGuard, String> {
+    if !is_elevated() {
+        return Err("Mounting the protected Windows ESP requires Administrator privileges.".into());
+    }
+    let drive = find_unused_drive_letter().ok_or_else(|| {
+        "No free drive letter (Z..M) available to temporarily mount the Windows ESP.".to_string()
+    })?;
+    let mountvol = trusted_windows_exe("mountvol.exe")
+        .ok_or_else(|| "System32\\mountvol.exe not found.".to_string())?;
+    let out = Command::new(&mountvol)
+        .args([&drive, "/S"])
+        .output()
+        .map_err(|e| format!("Failed to invoke mountvol.exe /S: {e}"))?;
+    if !out.status.success() {
+        return Err("mountvol.exe failed to mount the Windows ESP.".to_string());
+    }
+    Ok(MountedEspGuard {
+        mountvol_exe: mountvol,
+        drive,
+    })
+}
+
+pub fn encode_utf16le_base64(script: &str) -> String {
+    let mut bytes = Vec::with_capacity(script.len() * 2);
+    for unit in script.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    base64_encode(&bytes)
+}
+
+fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((triple >> 6) & 0x3F) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(triple & 0x3F) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+pub fn run_powershell_encoded(script: &str) -> Result<String, String> {
+    let ps = trusted_windows_exe(r"WindowsPowerShell\v1.0\powershell.exe")
+        .unwrap_or_else(|| PathBuf::from("powershell.exe"));
+    let encoded = encode_utf16le_base64(script);
+    let out = Command::new(&ps)
+        .args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded])
+        .output()
+        .map_err(|e| format!("Failed to invoke powershell.exe: {e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    if !out.status.success() {
+        let detail = if !stderr.is_empty() { stderr } else { stdout };
+        return Err(if detail.is_empty() {
+            format!("PowerShell exited with code {:?}", out.status.code())
+        } else {
+            detail
+        });
+    }
+    Ok(stdout)
 }
 
 #[cfg(test)]
