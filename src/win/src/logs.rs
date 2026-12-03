@@ -1,0 +1,874 @@
+use crate::model::{decode_plm_mask, get_config_dir, load_user_config_from, save_user_config_to};
+use crate::win32::{self, S3Capabilities};
+use serde::Serialize;
+use std::collections::HashSet;
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::UNIX_EPOCH;
+
+const LOG_SUBDIRS: [&str; 4] = [
+    "GPU-UNLOCK",
+    "AD102-UNLOCK",
+    "GA102-UNLOCK",
+    "RTX3090-UNLOCK",
+];
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RunLogCandidate {
+    pub path: String,
+    pub name: String,
+    pub folder: String,
+    pub volume_label: String,
+    pub filesystem: String,
+    pub is_hidden: bool,
+    pub mtime_unix: f64,
+    pub from_current_boot: bool,
+    pub attempt_flag_present: bool,
+    pub s3_tier1: bool,
+    pub s3_tier2: bool,
+    pub unlock_ok: bool,
+    pub stock_mode: bool,
+    pub shadow_facs: Option<u64>,
+    pub real_facs: Option<u64>,
+    pub plm_hex: Option<String>,
+    pub plm_summary: Option<String>,
+    pub relock_detected: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct S3ArmedReport {
+    pub code: String,
+    pub label: String,
+    pub detail: String,
+    pub s3_supported: Option<bool>,
+    pub s0ix_active: bool,
+    pub firmware_ctrl: Option<u32>,
+    pub shadow_facs: Option<u64>,
+    pub log_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LogScanReport {
+    pub total_found: usize,
+    pub latest: Option<RunLogCandidate>,
+    pub logs: Vec<RunLogCandidate>,
+    pub s3_status: S3ArmedReport,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LangSyncReport {
+    pub lang: String,
+    pub dry_run: bool,
+    pub updated_paths: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LogExportReport {
+    pub ok: bool,
+    pub dry_run: bool,
+    pub destination: String,
+    pub source_tag: Option<String>,
+    pub attempt_flag_present: bool,
+    pub exported_files: Vec<String>,
+    pub message: String,
+}
+
+pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
+    let boot_ts = win32::windows_boot_timestamp_unix();
+    let logs = collect_run_log_candidates(boot_ts);
+    let latest = logs.first().cloned();
+    let s3_status = evaluate_s3_status(s3_caps, latest.as_ref());
+    LogScanReport {
+        total_found: logs.len(),
+        latest,
+        logs,
+        s3_status,
+    }
+}
+
+pub fn collect_run_log_candidates(boot_ts: Option<f64>) -> Vec<RunLogCandidate> {
+    let mut candidates = Vec::new();
+    for vol in win32::enumerate_log_roots() {
+        for sub in LOG_SUBDIRS {
+            let folder = Path::new(&vol.root_path).join(sub);
+            let Ok(read_dir) = fs::read_dir(&folder) else {
+                continue;
+            };
+            let attempt_flag_present = folder.join("ATTEMPT.FLG").exists();
+            for entry in read_dir.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let upper = name.to_ascii_uppercase();
+                if !upper.starts_with("RUN") || !upper.ends_with(".TXT") {
+                    continue;
+                }
+                let full_path = entry.path();
+                let Ok(meta) = entry.metadata() else {
+                    continue;
+                };
+                if !meta.is_file() {
+                    continue;
+                }
+                let mtime_unix = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs_f64())
+                    .unwrap_or(0.0);
+                let parsed = fs::read(&full_path)
+                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                    .map(|txt| parse_run_log_text(&txt))
+                    .unwrap_or_default();
+                let from_current_boot =
+                    boot_ts.map(|b| mtime_unix >= b - 600.0).unwrap_or(true);
+                candidates.push(RunLogCandidate {
+                    path: full_path.to_string_lossy().into_owned(),
+                    name,
+                    folder: folder.to_string_lossy().into_owned(),
+                    volume_label: vol.volume_label.clone(),
+                    filesystem: vol.filesystem.clone(),
+                    is_hidden: vol.is_hidden,
+                    mtime_unix,
+                    from_current_boot,
+                    attempt_flag_present,
+                    s3_tier1: parsed.s3_tier1,
+                    s3_tier2: parsed.s3_tier2,
+                    unlock_ok: parsed.unlock_ok,
+                    stock_mode: parsed.stock_mode,
+                    shadow_facs: parsed.shadow_facs,
+                    real_facs: parsed.real_facs,
+                    plm_hex: parsed.plm_hex,
+                    plm_summary: parsed.plm_summary,
+                    relock_detected: parsed.relock_detected,
+                });
+            }
+        }
+    }
+
+    candidates.sort_by(|a, b| {
+        b.mtime_unix
+            .partial_cmp(&a.mtime_unix)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| b.name.cmp(&a.name))
+    });
+    candidates
+}
+
+#[derive(Default)]
+struct ParsedLogFields {
+    s3_tier1: bool,
+    s3_tier2: bool,
+    unlock_ok: bool,
+    stock_mode: bool,
+    shadow_facs: Option<u64>,
+    real_facs: Option<u64>,
+    plm_hex: Option<String>,
+    plm_summary: Option<String>,
+    relock_detected: bool,
+}
+
+fn parse_run_log_text(txt: &str) -> ParsedLogFields {
+    let s3_tier1 = txt.contains("Registered via UEFI Boot Script Protocol");
+    let s3_tier2 = txt.contains("Universal ACPI FACS Trampoline armed successfully")
+        || txt.contains("GuAcpiRefreshShadowChain")
+        || txt.contains("ShadowFACS=");
+    let unlock_ok = txt.contains("100% UNLOCKED")
+        || txt.contains("Fully Unlocked")
+        || txt.contains("TRANSACTION OK")
+        || txt.contains("post-FLR SEC2 reset released");
+    let low = txt.to_ascii_lowercase();
+    let stock_mode = txt.contains("Stock Windows") || low.contains("skipping unlock");
+
+    let shadow_facs = find_hex_field(txt, "ShadowFACS=");
+    let real_facs = find_hex_field(txt, "RealFACS=");
+    let last_plm = find_last_plm(txt);
+    let (plm_hex, plm_summary, relock_detected) = if let Some(val) = last_plm {
+        let summary = decode_plm_mask(val);
+        let relock = matches!(val, 0xFFFF_FFEF | 0xFFFF_FF8F | 0xFFFF_FFCF);
+        (Some(format!("0x{val:08x}")), Some(summary), relock)
+    } else {
+        (None, None, false)
+    };
+
+    ParsedLogFields {
+        s3_tier1,
+        s3_tier2,
+        unlock_ok,
+        stock_mode,
+        shadow_facs,
+        real_facs,
+        plm_hex,
+        plm_summary,
+        relock_detected,
+    }
+}
+
+fn find_hex_field(txt: &str, key: &str) -> Option<u64> {
+    let pos = txt.find(key)?;
+    let rest = &txt[pos + key.len()..];
+    let hex_str = rest
+        .strip_prefix("0x")
+        .or_else(|| rest.strip_prefix("0X"))?;
+    let len = hex_str.bytes().take_while(|b| b.is_ascii_hexdigit()).count();
+    if len == 0 {
+        return None;
+    }
+    u64::from_str_radix(&hex_str[..len], 16).ok()
+}
+
+fn find_last_plm(txt: &str) -> Option<u32> {
+    let mut last = None;
+    for key in ["PLM=0x", "PLM=0X", "plm=0x", "plm=0X"] {
+        let mut search = txt;
+        let mut offset = 0usize;
+        while let Some(pos) = search.find(key) {
+            let abs = offset + pos;
+            let boundary_ok = abs == 0 || !txt.as_bytes()[abs - 1].is_ascii_alphanumeric();
+            let after = &search[pos + key.len()..];
+            let len = after.bytes().take_while(|b| b.is_ascii_hexdigit()).count();
+            if boundary_ok && len > 0 {
+                if let Ok(val) = u32::from_str_radix(&after[..len], 16) {
+                    last = Some((abs, val));
+                }
+            }
+            let step = pos + key.len();
+            offset += step;
+            search = &search[step..];
+        }
+    }
+    let _ = &last;
+    // Re-scan cleanly in forward order so last chronological occurrence wins across mixed cases
+    let bytes = txt.as_bytes();
+    let mut best: Option<u32> = None;
+    let mut i = 0usize;
+    while i + 6 <= bytes.len() {
+        let boundary_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
+        if boundary_ok
+            && (bytes[i] == b'P' || bytes[i] == b'p')
+            && (bytes[i + 1] == b'L' || bytes[i + 1] == b'l')
+            && (bytes[i + 2] == b'M' || bytes[i + 2] == b'm')
+            && bytes[i + 3] == b'='
+            && bytes[i + 4] == b'0'
+            && (bytes[i + 5] == b'x' || bytes[i + 5] == b'X')
+        {
+            let rest = &txt[i + 6..];
+            let len = rest.bytes().take_while(|b| b.is_ascii_hexdigit()).count();
+            let end_ok = len > 0
+                && rest
+                    .as_bytes()
+                    .get(len)
+                    .is_none_or(|b| !b.is_ascii_alphanumeric());
+            if end_ok {
+                if let Ok(val) = u32::from_str_radix(&rest[..len], 16) {
+                    best = Some(val);
+                }
+            }
+        }
+        i += 1;
+    }
+    best
+}
+
+pub fn evaluate_s3_status(
+    caps: &S3Capabilities,
+    log: Option<&RunLogCandidate>,
+) -> S3ArmedReport {
+    let fw_ctrl = caps.fadt.as_ref().map(|f| f.firmware_ctrl);
+    let cfg_dir = get_config_dir();
+    let mut cfg = load_user_config_from(&cfg_dir);
+    let mut known_real_facs = cfg.acpi.real_facs;
+    if let Some(rf) = log.and_then(|l| l.real_facs) {
+        if known_real_facs != Some(rf) {
+            cfg.acpi.real_facs = Some(rf);
+            let _ = save_user_config_to(&cfg_dir, &cfg);
+            known_real_facs = Some(rf);
+        }
+    }
+
+    classify_s3_status_pure(caps, log, known_real_facs, fw_ctrl)
+}
+
+pub fn classify_s3_status_pure(
+    caps: &S3Capabilities,
+    log: Option<&RunLogCandidate>,
+    known_real_facs: Option<u64>,
+    fw_ctrl: Option<u32>,
+) -> S3ArmedReport {
+    if caps.s0ix_active || caps.s3_supported == Some(false) {
+        return S3ArmedReport {
+            code: "S0IX_WARN".to_string(),
+            label: "S3 WARN (Modern Standby S0ix)".to_string(),
+            detail: "BIOS/Windows uses Modern Standby (S0ix); switch BIOS to classic ACPI S3 for [P]."
+                .to_string(),
+            s3_supported: caps.s3_supported,
+            s0ix_active: true,
+            firmware_ctrl: fw_ctrl,
+            shadow_facs: log.and_then(|l| l.shadow_facs),
+            log_name: log.map(|l| l.name.clone()),
+        };
+    }
+
+    if let Some(l) = log.filter(|l| l.from_current_boot) {
+        if l.s3_tier2 {
+            if let (Some(fc), Some(sf)) = (fw_ctrl, l.shadow_facs) {
+                if fc as u64 == sf {
+                    return S3ArmedReport {
+                        code: "ARMED".to_string(),
+                        label: "S3 ARMED (ShadowFACS Active)".to_string(),
+                        detail: format!(
+                            "Tier 2 ShadowFACS 0x{fc:08X} active in kernel FADT ({}).",
+                            l.name
+                        ),
+                        s3_supported: caps.s3_supported,
+                        s0ix_active: false,
+                        firmware_ctrl: fw_ctrl,
+                        shadow_facs: l.shadow_facs,
+                        log_name: Some(l.name.clone()),
+                    };
+                }
+            }
+            if let (Some(fc), Some(rf)) = (fw_ctrl, known_real_facs) {
+                if fc as u64 == rf {
+                    return S3ArmedReport {
+                        code: "NOT_ARMED".to_string(),
+                        label: "S3 NOT ARMED (RealFACS)".to_string(),
+                        detail: format!(
+                            "Kernel FADT points to RealFACS 0x{fc:08X}. Boot [P] or [I] via UEFI."
+                        ),
+                        s3_supported: caps.s3_supported,
+                        s0ix_active: false,
+                        firmware_ctrl: fw_ctrl,
+                        shadow_facs: l.shadow_facs,
+                        log_name: Some(l.name.clone()),
+                    };
+                }
+            }
+            return S3ArmedReport {
+                code: "ARMED".to_string(),
+                label: "S3 ARMED (Plan C Logged)".to_string(),
+                detail: match fw_ctrl {
+                    Some(fc) => format!(
+                        "S3 Trampoline armed in {} (FADT FirmwareCtrl=0x{fc:08X}).",
+                        l.name
+                    ),
+                    None => format!("S3 Trampoline armed in {}.", l.name),
+                },
+                s3_supported: caps.s3_supported,
+                s0ix_active: false,
+                firmware_ctrl: fw_ctrl,
+                shadow_facs: l.shadow_facs,
+                log_name: Some(l.name.clone()),
+            };
+        }
+        if l.s3_tier1 {
+            return S3ArmedReport {
+                code: "ARMED".to_string(),
+                label: "S3 ARMED (Boot-Script Tier 1)".to_string(),
+                detail: format!("UEFI Boot-Script Dispatch armed in {}.", l.name),
+                s3_supported: caps.s3_supported,
+                s0ix_active: false,
+                firmware_ctrl: fw_ctrl,
+                shadow_facs: None,
+                log_name: Some(l.name.clone()),
+            };
+        }
+        if l.unlock_ok || l.stock_mode {
+            return S3ArmedReport {
+                code: "NOT_ARMED".to_string(),
+                label: "COLD-BOOT ONLY ([U] / Stock)".to_string(),
+                detail: format!("Current session ({}) booted without S3 persistence.", l.name),
+                s3_supported: caps.s3_supported,
+                s0ix_active: false,
+                firmware_ctrl: fw_ctrl,
+                shadow_facs: None,
+                log_name: Some(l.name.clone()),
+            };
+        }
+    }
+
+    if let (Some(fc), Some(rf)) = (fw_ctrl, known_real_facs) {
+        if fc as u64 != rf {
+            return S3ArmedReport {
+                code: "ARMED".to_string(),
+                label: "S3 ARMED (ShadowFACS in FADT)".to_string(),
+                detail: format!(
+                    "Kernel FADT FirmwareCtrl=0x{fc:08X} differs from RealFACS 0x{rf:08X}."
+                ),
+                s3_supported: caps.s3_supported,
+                s0ix_active: false,
+                firmware_ctrl: fw_ctrl,
+                shadow_facs: Some(fc as u64),
+                log_name: None,
+            };
+        }
+    }
+
+    S3ArmedReport {
+        code: "UNVERIFIED".to_string(),
+        label: "S3 READY (Log Not Mounted)".to_string(),
+        detail: match fw_ctrl {
+            Some(fc) => format!(
+                "ACPI S3 supported (FADT FirmwareCtrl=0x{fc:08X}); current-boot RUN*.TXT not mounted."
+            ),
+            None => "ACPI S3 supported; current-boot RUN*.TXT not mounted.".to_string(),
+        },
+        s3_supported: caps.s3_supported,
+        s0ix_active: false,
+        firmware_ctrl: fw_ctrl,
+        shadow_facs: None,
+        log_name: None,
+    }
+}
+
+pub fn normalize_lang_code(lang: &str) -> &'static str {
+    let low = lang.trim().to_ascii_lowercase();
+    if low.starts_with("zh") || low.contains("chinese") {
+        "zh"
+    } else if low.starts_with("de") || low.contains("german") || low.contains("deutsch") {
+        "de"
+    } else {
+        "en"
+    }
+}
+
+pub fn sync_boot_lang_cfg(lang: &str, dry_run: bool) -> LangSyncReport {
+    let code = normalize_lang_code(lang);
+    let mut updated = Vec::new();
+    let mut errors = Vec::new();
+    let mut seen = HashSet::new();
+
+    for vol in win32::enumerate_log_roots() {
+        let norm = vol
+            .root_path
+            .trim_end_matches('\\')
+            .to_ascii_lowercase();
+        if !seen.insert(norm) {
+            continue;
+        }
+        let boot_dir = Path::new(&vol.root_path).join("EFI").join("BOOT");
+        if !boot_dir.join("BOOTX64.EFI").is_file() {
+            continue;
+        }
+        let cfg_path = boot_dir.join("lang.cfg");
+        if dry_run {
+            updated.push(cfg_path.to_string_lossy().into_owned());
+            continue;
+        }
+        match fs::write(&cfg_path, format!("{code}\n")) {
+            Ok(()) => updated.push(cfg_path.to_string_lossy().into_owned()),
+            Err(e) => errors.push(format!("{}: {e}", cfg_path.display())),
+        }
+    }
+
+    LangSyncReport {
+        lang: code.to_string(),
+        dry_run,
+        updated_paths: updated,
+        errors,
+    }
+}
+
+pub fn default_export_dir() -> PathBuf {
+    if let Ok(cwd) = env::current_dir() {
+        let candidate = cwd.join("Boot-Logs");
+        if fs::create_dir_all(&candidate).is_ok() {
+            return candidate;
+        }
+    }
+    get_config_dir().join("Boot-Logs")
+}
+
+pub fn export_boot_logs(
+    dest_dir: &Path,
+    max_files: usize,
+    include_esp: bool,
+    dry_run: bool,
+) -> LogExportReport {
+    let boot_ts = win32::windows_boot_timestamp_unix();
+    let candidates = collect_run_log_candidates(boot_ts);
+    if !candidates.is_empty() {
+        return copy_candidates(dest_dir, &candidates, max_files, dry_run, None);
+    }
+
+    if !include_esp {
+        return LogExportReport {
+            ok: false,
+            dry_run,
+            destination: dest_dir.to_string_lossy().into_owned(),
+            source_tag: None,
+            attempt_flag_present: false,
+            exported_files: Vec::new(),
+            message: "No RUN*.TXT logs found on mounted drives or hidden FAT32 volumes (pass --include-esp as Administrator to scan the Windows ESP)."
+                .to_string(),
+        };
+    }
+
+    if !win32::is_elevated() {
+        return LogExportReport {
+            ok: false,
+            dry_run,
+            destination: dest_dir.to_string_lossy().into_owned(),
+            source_tag: None,
+            attempt_flag_present: false,
+            exported_files: Vec::new(),
+            message: "Mounting the protected Windows ESP requires Administrator privileges."
+                .to_string(),
+        };
+    }
+
+    let Some(drive) = find_unused_drive_letter() else {
+        return LogExportReport {
+            ok: false,
+            dry_run,
+            destination: dest_dir.to_string_lossy().into_owned(),
+            source_tag: None,
+            attempt_flag_present: false,
+            exported_files: Vec::new(),
+            message: "No free drive letter (Z..M) available to temporarily mount the Windows ESP."
+                .to_string(),
+        };
+    };
+
+    if dry_run {
+        return LogExportReport {
+            ok: true,
+            dry_run: true,
+            destination: dest_dir.to_string_lossy().into_owned(),
+            source_tag: Some(format!("ESP ({drive})")),
+            attempt_flag_present: false,
+            exported_files: Vec::new(),
+            message: format!(
+                "Dry-run: would temporarily mount Windows ESP on {drive} via mountvol, scan RUN*.TXT, and unmount."
+            ),
+        };
+    }
+
+    let Some(mountvol) = win32::trusted_windows_exe("mountvol.exe") else {
+        return LogExportReport {
+            ok: false,
+            dry_run: false,
+            destination: dest_dir.to_string_lossy().into_owned(),
+            source_tag: None,
+            attempt_flag_present: false,
+            exported_files: Vec::new(),
+            message: "System32\\mountvol.exe not found.".to_string(),
+        };
+    };
+
+    let Ok(out) = Command::new(&mountvol).args([&drive, "/S"]).output() else {
+        return LogExportReport {
+            ok: false,
+            dry_run: false,
+            destination: dest_dir.to_string_lossy().into_owned(),
+            source_tag: None,
+            attempt_flag_present: false,
+            exported_files: Vec::new(),
+            message: "Failed to invoke mountvol.exe /S.".to_string(),
+        };
+    };
+    if !out.status.success() {
+        return LogExportReport {
+            ok: false,
+            dry_run: false,
+            destination: dest_dir.to_string_lossy().into_owned(),
+            source_tag: None,
+            attempt_flag_present: false,
+            exported_files: Vec::new(),
+            message: "mountvol.exe failed to mount the Windows ESP.".to_string(),
+        };
+    }
+
+    struct EspUnmountGuard {
+        exe: PathBuf,
+        drive: String,
+    }
+    impl Drop for EspUnmountGuard {
+        fn drop(&mut self) {
+            let _ = Command::new(&self.exe).args([&self.drive, "/D"]).output();
+        }
+    }
+    let _esp_guard = EspUnmountGuard {
+        exe: mountvol,
+        drive: drive.clone(),
+    };
+
+    let mut esp_logs = Vec::new();
+    let esp_root = format!("{drive}\\");
+    for sub in LOG_SUBDIRS {
+        let folder = Path::new(&esp_root).join(sub);
+        let Ok(rd) = fs::read_dir(&folder) else {
+            continue;
+        };
+        let attempt_flag_present = folder.join("ATTEMPT.FLG").exists();
+        for entry in rd.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let up = name.to_ascii_uppercase();
+            if !up.starts_with("RUN") || !up.ends_with(".TXT") {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if !meta.is_file() {
+                continue;
+            }
+            let mtime_unix = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs_f64())
+                .unwrap_or(0.0);
+            esp_logs.push(RunLogCandidate {
+                path: entry.path().to_string_lossy().into_owned(),
+                name,
+                folder: folder.to_string_lossy().into_owned(),
+                volume_label: "EFI System Partition".to_string(),
+                filesystem: "FAT32".to_string(),
+                is_hidden: true,
+                mtime_unix,
+                from_current_boot: true,
+                attempt_flag_present,
+                s3_tier1: false,
+                s3_tier2: false,
+                unlock_ok: false,
+                stock_mode: false,
+                shadow_facs: None,
+                real_facs: None,
+                plm_hex: None,
+                plm_summary: None,
+                relock_detected: false,
+            });
+        }
+    }
+    esp_logs.sort_by(|a, b| {
+        b.mtime_unix
+            .partial_cmp(&a.mtime_unix)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| b.name.cmp(&a.name))
+    });
+
+    if esp_logs.is_empty() {
+        return LogExportReport {
+            ok: false,
+            dry_run: false,
+            destination: dest_dir.to_string_lossy().into_owned(),
+            source_tag: Some("EFI System Partition".to_string()),
+            attempt_flag_present: false,
+            exported_files: Vec::new(),
+            message: "No RUN*.TXT logs were found on USB, hidden GPU_UNLOCK, or Windows ESP."
+                .to_string(),
+        };
+    }
+
+    copy_candidates(
+        dest_dir,
+        &esp_logs,
+        max_files,
+        false,
+        Some("EFI System Partition"),
+    )
+}
+
+fn copy_candidates(
+    dest_dir: &Path,
+    candidates: &[RunLogCandidate],
+    max_files: usize,
+    dry_run: bool,
+    override_tag: Option<&str>,
+) -> LogExportReport {
+    let limit = max_files.max(1);
+    let mut exported = Vec::new();
+    let mut attempt_found = false;
+
+    if !dry_run {
+        if let Err(e) = fs::create_dir_all(dest_dir) {
+            return LogExportReport {
+                ok: false,
+                dry_run,
+                destination: dest_dir.to_string_lossy().into_owned(),
+                source_tag: None,
+                attempt_flag_present: false,
+                exported_files: Vec::new(),
+                message: format!("Failed to create destination {}: {e}", dest_dir.display()),
+            };
+        }
+    }
+
+    for item in candidates.iter().take(limit) {
+        let mut target = dest_dir.join(&item.name);
+        if target.exists() {
+            let src_meta = fs::metadata(&item.path).ok();
+            let dst_meta = fs::metadata(&target).ok();
+            let differs = match (src_meta, dst_meta) {
+                (Some(s), Some(d)) => s.len() != d.len(),
+                _ => true,
+            };
+            if differs {
+                let p = Path::new(&item.name);
+                let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("RUN");
+                let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("TXT");
+                target = dest_dir.join(format!("{}_{}.{}", stem, item.mtime_unix as u64, ext));
+            }
+        }
+        if item.attempt_flag_present {
+            attempt_found = true;
+        }
+        if dry_run {
+            exported.push(target.to_string_lossy().into_owned());
+            continue;
+        }
+        if let Err(e) = fs::copy(&item.path, &target) {
+            return LogExportReport {
+                ok: false,
+                dry_run,
+                destination: dest_dir.to_string_lossy().into_owned(),
+                source_tag: None,
+                attempt_flag_present: attempt_found,
+                exported_files: exported,
+                message: format!("Failed to copy {} -> {}: {e}", item.path, target.display()),
+            };
+        }
+        exported.push(target.to_string_lossy().into_owned());
+    }
+
+    let first = &candidates[0];
+    let source_tag = override_tag.map(str::to_string).unwrap_or_else(|| {
+        if first.is_hidden {
+            let lbl = if first.volume_label.is_empty() {
+                "FAT32"
+            } else {
+                &first.volume_label
+            };
+            format!("hidden partition ({lbl})")
+        } else {
+            first.folder.clone()
+        }
+    });
+
+    if !dry_run && !exported.is_empty() {
+        let info = format!(
+            "Source: {source_tag}\nLatestFile: {}\nAttemptFlagPresent: {attempt_found}\nExportedCount: {}\n",
+            Path::new(&exported[0])
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(""),
+            exported.len()
+        );
+        let _ = fs::write(dest_dir.join("BOOT_LOG_INFO.txt"), info);
+    }
+
+    let mut msg = if dry_run {
+        format!(
+            "Dry-run: would export {} log(s) from {source_tag} to {}.",
+            exported.len(),
+            dest_dir.display()
+        )
+    } else {
+        format!(
+            "Exported {} log(s) from {source_tag} to Boot-Logs ({}).",
+            exported.len(),
+            exported
+                .first()
+                .and_then(|p| Path::new(p).file_name())
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+        )
+    };
+    if attempt_found {
+        msg.push_str(" [ATTEMPT.FLG present]");
+    }
+
+    LogExportReport {
+        ok: true,
+        dry_run,
+        destination: dest_dir.to_string_lossy().into_owned(),
+        source_tag: Some(source_tag),
+        attempt_flag_present: attempt_found,
+        exported_files: exported,
+        message: msg,
+    }
+}
+
+fn find_unused_drive_letter() -> Option<String> {
+    let used: HashSet<String> = win32::enumerate_drive_roots()
+        .into_iter()
+        .filter_map(|r| r.chars().next().map(|c| c.to_ascii_uppercase().to_string()))
+        .collect();
+    for ch in ('M'..='Z').rev() {
+        let s = ch.to_string();
+        if !used.contains(&s) {
+            return Some(format!("{s}:"));
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_run_log_markers_and_last_plm() {
+        let log_txt = "\
+RealFACS=0x12345000\n\
+ShadowFACS=0x12349000\n\
+GuAcpiRefreshShadowChain: Universal ACPI FACS Trampoline armed successfully\n\
+PLM=0xffffff8f before\n\
+TRANSACTION OK PLM=0xffffffff\n";
+        let parsed = parse_run_log_text(log_txt);
+        assert!(parsed.s3_tier2);
+        assert!(!parsed.s3_tier1);
+        assert!(parsed.unlock_ok);
+        assert_eq!(parsed.real_facs, Some(0x1234_5000));
+        assert_eq!(parsed.shadow_facs, Some(0x1234_9000));
+        assert_eq!(parsed.plm_hex.as_deref(), Some("0xffffffff"));
+        assert!(!parsed.relock_detected);
+    }
+
+    #[test]
+    fn classifies_s3_armed_vs_not_armed_and_s0ix() {
+        let caps_s3 = S3Capabilities {
+            s3_supported: Some(true),
+            s4_supported: Some(true),
+            s0ix_active: false,
+            fadt: None,
+        };
+        let log = RunLogCandidate {
+            path: "U:\\GPU-UNLOCK\\RUN0001.TXT".into(),
+            name: "RUN0001.TXT".into(),
+            folder: "U:\\GPU-UNLOCK".into(),
+            volume_label: "GPU_UNLOCK".into(),
+            filesystem: "FAT32".into(),
+            is_hidden: true,
+            mtime_unix: 100.0,
+            from_current_boot: true,
+            attempt_flag_present: false,
+            s3_tier1: false,
+            s3_tier2: true,
+            unlock_ok: true,
+            stock_mode: false,
+            shadow_facs: Some(0xDC63_7400),
+            real_facs: Some(0xDC60_0000),
+            plm_hex: Some("0xffffffff".into()),
+            plm_summary: Some("OPEN (L0-3 write)".into()),
+            relock_detected: false,
+        };
+
+        let armed = classify_s3_status_pure(&caps_s3, Some(&log), Some(0xDC60_0000), Some(0xDC63_7400));
+        assert_eq!(armed.code, "ARMED");
+
+        let real = classify_s3_status_pure(&caps_s3, Some(&log), Some(0xDC60_0000), Some(0xDC60_0000));
+        assert_eq!(real.code, "NOT_ARMED");
+
+        let caps_s0ix = S3Capabilities {
+            s3_supported: Some(false),
+            s4_supported: Some(true),
+            s0ix_active: true,
+            fadt: None,
+        };
+        let s0ix = classify_s3_status_pure(&caps_s0ix, Some(&log), Some(0xDC60_0000), Some(0xDC63_7400));
+        assert_eq!(s0ix.code, "S0IX_WARN");
+    }
+}

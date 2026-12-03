@@ -1,7 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'tools\Deploy-UsbCommon.ps1')
-. (Join-Path $root 'tools\Universal-Control-Center-Diagnostics.ps1')
 
 function Assert($Condition, [string]$Message) {
     if (-not $Condition) { throw $Message }
@@ -132,6 +131,7 @@ try {
         $ver = Get-GuVersion $root
         $res = Deploy-UniversalToUsb -Drive 'F:' -RepoRoot $root -HideS3 $true -AppVersion $ver -TargetIdentity 'disk-9|1|2'
         Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'Setup.bat') -PathType Leaf) 'Setup.bat missing from deployed target.'
+        Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'bin\gpu-unlock.exe') -PathType Leaf) 'gpu-unlock.exe missing from deployed target.'
         Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'EFI\BOOT\BOOTX64.EFI') -PathType Leaf) 'BOOTX64.EFI missing.'
         Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'EFI\BOOT\hide_s3.cfg') -PathType Leaf) 'hide_s3.cfg missing.'
         Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'EFI\BOOT\lang.cfg') -PathType Leaf) 'lang.cfg missing.'
@@ -142,17 +142,32 @@ try {
     Remove-Item -LiteralPath $deployTemp -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-$temp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('gu-test-' + [guid]::NewGuid().ToString('N')))
-Set-Content -LiteralPath (Join-Path $temp.FullName 'unrelated.txt') -Value 'not a capture'
-$result = Invoke-OfflineCompatibilityCheck -Folder $temp.FullName
-Assert ($result.CaptureCount -eq 0 -and $result.Status -eq 'invalid_data') 'An unrelated file passed as a topology capture.'
+$repoVer = Get-GuVersion $root
+$cliExe = Join-Path $root 'bin\gpu-unlock.exe'
+Assert (Test-Path -LiteralPath $cliExe -PathType Leaf) 'Missing bin\gpu-unlock.exe companion CLI.'
+$cliVerOut = (& $cliExe --version) -join "`n"
+Assert ($LASTEXITCODE -eq 0 -and $cliVerOut.Contains($repoVer)) "gpu-unlock.exe version mismatch (expected $repoVer, got '$cliVerOut')."
 
-Set-Content -LiteralPath (Join-Path $temp.FullName 'GPU-TOPOLOGY-DIAGNOSTIC.TXT') -Value @(
-    'READ_ONLY=1 CAN_DETACH=0 CAN_UNLOCK=0 CAN_FLR=0',
-    'PCI_CAPTURE=1 GOP_CAPTURE=1 CONOUT_CAPTURE=1 PCI_NODES=3 GOP_NODES=2 CONOUT_PATHS=1',
-    'STATUS=COMPLETE TOPOLOGY=0 EXACT_PAIR=1 HARDWARE_TESTED=0 PHYSICAL_DISPLAY_OWNER=UNKNOWN',
-    'DIAGNOSTIC FINISHED; GPU hardware untouched.'
-)
-$result = Invoke-OfflineCompatibilityCheck -Folder $temp.FullName
-Assert ($result.CaptureCount -eq 1 -and $result.Status -eq 'needs_data') 'Topology should be shown without an unlock compatibility claim.'
+$preflightJson = (& $cliExe preflight --json) -join "`n" | ConvertFrom-Json
+Assert ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq 1) "Unexpected preflight exit code: $LASTEXITCODE"
+Assert ($preflightJson.version_tag -eq $repoVer -and $preflightJson.version -eq $repoVer.TrimStart('v')) "Preflight JSON version mismatch: $($preflightJson.version_tag)"
+Assert (-not [string]::IsNullOrWhiteSpace($preflightJson.firmware.mode)) 'Preflight JSON firmware mode missing.'
+
+$temp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('gu-test-' + [guid]::NewGuid().ToString('N')))
+try {
+    Set-Content -LiteralPath (Join-Path $temp.FullName 'unrelated.txt') -Value 'not a capture'
+    $result = (& $cliExe topology $temp.FullName --json) -join "`n" | ConvertFrom-Json
+    Assert ($LASTEXITCODE -eq 0 -and $result.capture_count -eq 0 -and $result.status -eq 'invalid_data') 'An unrelated file passed as a topology capture.'
+
+    Set-Content -LiteralPath (Join-Path $temp.FullName 'GPU-TOPOLOGY-DIAGNOSTIC.TXT') -Value @(
+        'READ_ONLY=1 CAN_DETACH=0 CAN_UNLOCK=0 CAN_FLR=0',
+        'PCI_CAPTURE=1 GOP_CAPTURE=1 CONOUT_CAPTURE=1 PCI_NODES=3 GOP_NODES=2 CONOUT_PATHS=1',
+        'STATUS=COMPLETE TOPOLOGY=0 EXACT_PAIR=1 HARDWARE_TESTED=0 PHYSICAL_DISPLAY_OWNER=UNKNOWN',
+        'DIAGNOSTIC FINISHED; GPU hardware untouched.'
+    )
+    $result = (& $cliExe topology $temp.FullName --json) -join "`n" | ConvertFrom-Json
+    Assert ($LASTEXITCODE -eq 0 -and $result.capture_count -eq 1 -and $result.status -eq 'needs_data' -and $result.pci_nodes -eq 3 -and $result.gop_nodes -eq 2 -and $result.conout_paths -eq 1) 'Topology should be shown without an unlock compatibility claim.'
+} finally {
+    Remove-Item -LiteralPath $temp.FullName -Recurse -Force -ErrorAction SilentlyContinue
+}
 Write-Output 'WINDOWS_HOST_TESTS=PASS'

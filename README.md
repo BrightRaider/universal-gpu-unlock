@@ -27,7 +27,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 
 ## Quick Start
 
-Version v2.1.6 refines laptop/mobile `CARD_PROFILES` matching (`RTX 3050 4GB/6GB Laptop`, `RTX 3050/3080/4060 Mobile/Max-Q`) on top of `v2.1.5`'s genuine **Turing (`RTX 20` / `TU102`–`TU106`)** pre-boot unlock path, `Toggle-Turing-GSP.bat` fix, Turing `DMACTL` scrub polling, and verified `0x25e2` / `0x24dc` / `0x2808` PCI IDs. See the [changelog](CHANGELOG.md#v216---2026-12-03) and the [MSI Z790 diagnostic guide](docs/OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27).
+Version v2.1.6 adds the Phase-1 native Windows companion CLI ([src/win/](src/win/) → `bin\gpu-unlock.exe` for native `preflight`, `nvml.dll` `telemetry`/`power`, `logs`, and `topology`) while retiring the legacy WPF Control Center, and refines laptop/mobile `CARD_PROFILES` matching (`RTX 3050 4GB/6GB Laptop`, `RTX 3050/3080/4060 Mobile/Max-Q`) on top of `v2.1.5`'s genuine **Turing (`RTX 20` / `TU102`–`TU106`)** pre-boot unlock path, `Toggle-Turing-GSP.bat` fix, Turing `DMACTL` scrub polling, and verified `0x25e2` / `0x24dc` / `0x2808` PCI IDs. See the [changelog](CHANGELOG.md#v216---2026-12-03) and the [MSI Z790 diagnostic guide](docs/OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27).
 
 1. **Prepare (`Setup.bat`):** Download and extract **[Universal_GPU_Unlock_v2.1.6.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**, plug in a FAT32 USB flash drive, and run `Setup.bat`:
    - `[1]` **New USB setup** *(runs BitLocker / Secure Boot / S0ix / BIOS CSM & ReBAR pre-flight checks)*
@@ -192,17 +192,18 @@ Single-stream quantized LLM decode (**`Q4` / `Q4_K_M` / `MoE` decode**) — as w
 
 ## Build & Tests
 
-Requires Visual Studio 2022 C++ Build Tools (x64).
+Requires Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps1` additionally requires Rust MSVC (`cargo`).
 
 | Command | What it does |
 | :--- | :--- |
 | `src\Build-Experimental-MSVC.ps1` | Builds the boot app under `src\build`. Updates `bin\BOOTX64.EFI` when the registered signing key is available. |
 | `src\Build-Dxe-Driver.ps1` | Builds under `src\build_dxe` and uses the same signing rule for `bin\AdaUnlockDxe.efi`. |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | Builds the read-only topology diagnostic EFI. |
+| `src\Build-Gpu-Unlock-Cli.ps1` | Runs Rust unit tests in `src\win` and builds/stages `bin\gpu-unlock.exe` (`preflight`, `telemetry`, `power`, `logs`, `topology`). |
 | `tests\Run-MsvcHostTests.ps1` | Runs all 13 MSVC host test suites (`driver_nvram`, `dxe_main`, `boot_select` PE32+ & rotation, `csm_handover`, `gpu_inventory`, `gpu_topology`, `gpu_discovery`, `turing_local`, `s3_resume`, `multi_gpu_second_preflight`, `already_unlocked`, `bar0_guard`, `s3_non_identity`). |
 | `python -m unittest tests.test_clock_cap -v` | Runs unit tests for `nvidia-smi -lgc` parsing, Ada/Ampere presets, laptop thresholds, wake reapply, PLM log decoding, and trilingual dashboard i18n. |
 
-The host tests use mocks for UEFI services, Windows storage operations and NVIDIA SMI. Run `tests\Run-WindowsHostTests.ps1` for the setup and diagnosis regressions. CI runs when source, tests, Windows tools, firmware assets or root launchers change.
+The host tests use mocks for UEFI services, Windows storage operations and NVIDIA SMI. Run `tests\Run-WindowsHostTests.ps1` for setup, USB deployment, and native `gpu-unlock.exe` CLI regressions (`--version`, `preflight`, `topology`). CI runs when source, tests, Windows tools, firmware assets or root launchers change.
 
 ---
 
@@ -215,13 +216,13 @@ Full release history and device additions are tracked in **[CHANGELOG.md](CHANGE
 ## Repository Structure
 
 ```text
-├── bin/                         <- Signed BOOTX64.EFI, AdaUnlockDxe.efi & co-located docs
+├── bin/                         <- Signed BOOTX64.EFI, AdaUnlockDxe.efi, gpu-unlock.exe & co-located docs
 ├── assets/
 │   ├── AD102-ASSETS/            <- Ada Lovelace microcode payloads (RTX 40 series)
 │   ├── GA102-ASSETS/            <- Ampere microcode payloads (RTX 30 series)
 │   └── TU102-ASSETS/            <- Turing microcode staging payloads (RTX 20 / CMP series)
-├── src/                         <- C/ASM source code, MSVC EFI build scripts & Build-Release-Zip.ps1
-├── tests/                       <- Host C tests (mocked UEFI) & Python unit tests
+├── src/                         <- C/ASM firmware source, src\win\ Rust CLI crate, build scripts & Build-Release-Zip.ps1
+├── tests/                       <- Host C tests (mocked UEFI), PowerShell & Python unit tests
 ├── docs/                        <- Translations (README.zh-CN.md, README.de.md), whitepapers, archive & images/
 ├── Setup.bat                    <- Launcher (1: USB Setup, 2: Update USB, 3: Hidden Partition, 4: Dashboard, 5: Export Log)
 ├── Launch-Dashboard.bat         <- Primary GUI Cockpit (Benchmarks, S3 Armed, PL / -lgc Controls, Log export)
@@ -238,7 +239,7 @@ Full release history and device additions are tracked in **[CHANGELOG.md](CHANGE
 
 * **[geodnb](https://github.com/geodnb) / [Ablation Lab](https://github.com/Ablation-Lab):** Pioneering research, cold-state analysis, and register architecture insights that made this universal Windows port possible ([Ablation Lab on GitHub](https://github.com/Ablation-Lab) · [YouTube @AblationLab](https://www.youtube.com/@AblationLab)).
 * **Zagitta & WildFlash1st:** Linux `gpu-unlock` research and `cmp90hx-unlock` work.
-* **[Ahsan Umair (@ahsanumair)](https://github.com/ahsanumair):** Initial Windows WPF UI layout groundwork adapted into `tools/Universal-Control-Center.cmd`.
+* **[Ahsan Umair (@ahsanumair)](https://github.com/ahsanumair):** Initial Windows WPF UI layout groundwork (later superseded by the Python Cockpit and native `gpu-unlock.exe` CLI).
 * **TOTORONG & JustAResearcher:** Early proof-of-concept Windows UEFI implementations.
 * **Igor Wallossek (Igor'sLAB):** Technical analysis, power verification, and community discussion.
 

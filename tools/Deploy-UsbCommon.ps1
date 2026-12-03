@@ -59,7 +59,7 @@ function Get-GuSupportedGpuIds([string]$RepoRoot) {
     return $table
 }
 
-# Everything the Control Center, Dashboard, Setup and Benchmark need on the USB drive under tools\.
+# Everything the Dashboard, Setup, and Benchmark need on the USB drive under tools\.
 function Get-GuUsbToolFiles {
     return @(
         'quick_check.py',
@@ -73,12 +73,6 @@ function Get-GuUsbToolFiles {
         'Create-Unlock-Partition.ps1',
         'Setup-FastResume.bat',
         'Export-Boot-Log.ps1',
-        'Universal-Control-Center.ps1',
-        'Universal-Control-Center.xaml',
-        'Universal-Control-Center-Detection.ps1',
-        'Universal-Control-Center-Deployment.ps1',
-        'Universal-Control-Center-Diagnostics.ps1',
-        'Universal-Control-Center.cmd',
         'Toggle-Turing-GSP.bat',
         'Toggle-Sleep-Button.bat'
     )
@@ -171,6 +165,7 @@ function Get-GuDeploymentFiles([string]$RepoRoot, [string]$Version) {
     $files = [ordered]@{
         'EFI\Drivers\AdaUnlockDxe.efi' = 'bin\AdaUnlockDxe.efi'
         'EFI\BOOT\AdaUnlockDxe.efi' = 'bin\AdaUnlockDxe.efi'
+        'bin\gpu-unlock.exe' = 'bin\gpu-unlock.exe'
         'Setup.bat' = 'Setup.bat'
         'Launch-Dashboard.bat' = 'Launch-Dashboard.bat'
         'Check-GPU-Unlock.bat' = 'Check-GPU-Unlock.bat'

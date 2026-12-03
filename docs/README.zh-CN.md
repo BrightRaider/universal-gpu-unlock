@@ -27,7 +27,7 @@
 
 ## 快速开始
 
-v2.1.6 在 `v2.1.5` 原生 **Turing（`RTX 20` / `TU102`–`TU106`）** 解锁、Turing `DMACTL` 擦除等待与已验证 `0x25e2`/`0x24dc`/`0x2808` PCI 设备 ID 的基础上，补全了笔记本/移动端后缀型号匹配（如 `RTX 3050 4GB/6GB Laptop`、`RTX 3050/3080/4060 Mobile/Max-Q`）。详见[更新日志](../CHANGELOG.md#v216---2026-12-03)和 [MSI Z790 DXE 启动诊断](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)。
+v2.1.6 新增了第 1 阶段原生 Windows CLI 核心（[src/win/](../src/win/) → `bin\gpu-unlock.exe`，提供原生 `preflight`、`nvml.dll` `telemetry`/`power`、`logs` 与 `topology`）并移除旧版 WPF Control Center；同时在 `v2.1.5` 原生 **Turing（`RTX 20` / `TU102`–`TU106`）** 解锁、Turing `DMACTL` 擦除等待与已验证 `0x25e2`/`0x24dc`/`0x2808` PCI 设备 ID 的基础上，补全了笔记本/移动端后缀型号匹配（如 `RTX 3050 4GB/6GB Laptop`、`RTX 3050/3080/4060 Mobile/Max-Q`）。详见[更新日志](../CHANGELOG.md#v216---2026-12-03)和 [MSI Z790 DXE 启动诊断](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)。
 
 **启动菜单确认（`[I]` / `[R]`）：** 按 `[I]` 后输入 `INSTALL`，或按 `[R]` 后输入 `REMOVE`，再按 Enter 确认。按 Esc 或等待 30 秒可返回菜单。主菜单倒计时结束后以原厂模式启动 Windows。*（Turing 显卡已禁用 `[P]` S3 休眠唤醒钩子，请使用 `[U]` 或 `[I]`。）*
 
@@ -192,17 +192,18 @@ Ada Lovelace AD102 拥有 **72 MB 大容量 L2 缓存**。$4096 \times 4096$ 的
 
 ## 编译与测试
 
-需要安装 Visual Studio 2022 C++ Build Tools (x64)。
+需要安装 Visual Studio 2022 C++ Build Tools (x64)；`src\Build-Gpu-Unlock-Cli.ps1` 另需安装 Rust MSVC 工具链（`cargo`）。
 
 | 命令 | 说明 |
 | :--- | :--- |
 | `src\Build-Experimental-MSVC.ps1` | 编译 `BOOTX64.EFI` 并**覆盖 `bin\BOOTX64.EFI`**（仅在本机存在维护者证书时自动签名）。 |
 | `src\Build-Dxe-Driver.ps1` | 编译 `AdaUnlockDxe.efi` 并**覆盖 `bin\AdaUnlockDxe.efi`**（同上签名规则）。 |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | 编译只读 PCIe 拓扑诊断 EFI 工具。 |
+| `src\Build-Gpu-Unlock-Cli.ps1` | 运行 `src\win` Rust 单元测试并编译更新 `bin\gpu-unlock.exe`（`preflight`、`telemetry`、`power`、`logs`、`topology`）。 |
 | `tests\Run-MsvcHostTests.ps1` | 运行全部 13 套 MSVC 主机单元测试（`driver_nvram`、`dxe_main`、`boot_select`、`csm_handover`、`gpu_inventory`、`gpu_topology`、`gpu_discovery`、`turing_local`、`s3_resume`、`multi_gpu_second_preflight`、`already_unlocked`、`bar0_guard`、`s3_non_identity`）。 |
 | `python -m unittest tests.test_clock_cap -v` | 运行 `-lgc` 锁频解析、Ada/Ampere 预设、笔记本阈值、唤醒重设、PLM 日志解码以及控制台三语 i18n 测试。 |
 
-其余基于 gcc/clang 的拓扑、库存与枚举主机测试位于 `tests/`。每次向 `src/` 或 `tests/` 提交推送时，GitHub Actions（`.github/workflows/gpu-topology-diagnostic.yml`）均会自动执行全部主机测试与 EFI 编译。所有自动化测试均模拟固件与 `nvidia-smi` 接口，不会直接在真实显卡上执行。
+其余基于 gcc/clang 的拓扑、库存与枚举主机测试位于 `tests/`，另有 `tests\Run-WindowsHostTests.ps1` 负责覆盖 U 盘部署模拟与原生 `gpu-unlock.exe` CLI 测试。每次向 `src/`、`tools/` 或 `tests/` 提交推送时，GitHub Actions（`.github/workflows/gpu-topology-diagnostic.yml`）均会自动执行全部主机测试与 EFI 编译。所有自动化测试均模拟固件与 `nvidia-smi` 接口，不会直接在真实显卡上执行。
 
 ---
 
@@ -215,13 +216,13 @@ Ada Lovelace AD102 拥有 **72 MB 大容量 L2 缓存**。$4096 \times 4096$ 的
 ## 仓库目录结构
 
 ```text
-├── bin/                         <- 已签名的 BOOTX64.EFI、AdaUnlockDxe.efi 及随附文档
+├── bin/                         <- 已签名的 BOOTX64.EFI、AdaUnlockDxe.efi、gpu-unlock.exe 及随附文档
 ├── assets/
 │   ├── AD102-ASSETS/            <- Ada Lovelace 固件负载（RTX 40 系列）
 │   ├── GA102-ASSETS/            <- Ampere 固件负载（RTX 30 系列）
 │   └── TU102-ASSETS/            <- Turing 固件负载（RTX 20 / CMP 系列）
-├── src/                         <- C/汇编源码、MSVC EFI 编译脚本与 Build-Release-Zip.ps1
-├── tests/                       <- 模拟 UEFI 的 C 主机测试与 Python 单元测试
+├── src/                         <- C/汇编固件源码、src\win\ Rust CLI、编译脚本与 Build-Release-Zip.ps1
+├── tests/                       <- 模拟 UEFI 的 C 主机测试、PowerShell 与 Python 单元测试
 ├── docs/                        <- 多语言 README、架构文档、历史更新归档与截图
 ├── Setup.bat                    <- 统一启动器（1: 制作 U 盘, 2: 更新 U 盘, 3: 隐藏分区, 4: 面板, 5: 导出日志）
 ├── Launch-Dashboard.bat         <- 主图形控制面板（跑分, S3 状态, 功耗墙 / -lgc 锁频, 日志导出）
@@ -238,7 +239,7 @@ Ada Lovelace AD102 拥有 **72 MB 大容量 L2 缓存**。$4096 \times 4096$ 的
 
 * **[geodnb](https://github.com/geodnb) / [Ablation Lab](https://github.com/Ablation-Lab)：** 感谢其对显卡冷启动状态及寄存器架构的开创性研究与开源洞察，促成了这一通用 Windows 移植项目（[Ablation Lab GitHub](https://github.com/Ablation-Lab) · [YouTube @AblationLab](https://www.youtube.com/@AblationLab)）。
 * **Zagitta & WildFlash1st：** 感谢在 Linux `gpu-unlock` 与 `cmp90hx-unlock` 方面的早期研究工作。
-* **[Ahsan Umair (@ahsanumair)](https://github.com/ahsanumair)：** 感谢提供早期 Windows WPF 界面基础框架，已整合为可选诊断工具 `tools/Universal-Control-Center.cmd`。
+* **[Ahsan Umair (@ahsanumair)](https://github.com/ahsanumair)：** 感谢早期 Windows WPF 界面框架探索（现已由 Python 控制面板及原生 `gpu-unlock.exe` CLI 接替）。
 * **TOTORONG & JustAResearcher：** 感谢早期的 Windows UEFI 概念验证实现。
 * **Igor Wallossek (Igor'sLAB)：** 感谢深入的技术剖析、功耗测试及社区交流。
 

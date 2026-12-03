@@ -33,10 +33,10 @@ try {
     }
 
     # Verify bin/ binaries and co-located docs match root before archiving
-    foreach ($efi in @('bin\BOOTX64.EFI', 'bin\AdaUnlockDxe.efi')) {
-        if (-not (Test-Path -LiteralPath $efi)) { throw "Missing binary: $efi" }
-        $hit = Select-String -Path $efi -Pattern ([regex]::Escape($ver)) -Quiet
-        if (-not $hit) { throw "$efi does not contain version string '$ver'" }
+    foreach ($binFile in @('bin\BOOTX64.EFI', 'bin\AdaUnlockDxe.efi', 'bin\gpu-unlock.exe')) {
+        if (-not (Test-Path -LiteralPath $binFile)) { throw "Missing binary: $binFile" }
+        $hit = Select-String -Path $binFile -Pattern ([regex]::Escape($ver)) -Quiet
+        if (-not $hit) { throw "$binFile does not contain version string '$ver'" }
     }
     foreach ($pair in @(
         @('README.md', 'bin\README.md'),

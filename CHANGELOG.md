@@ -9,9 +9,15 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ## [v2.1.6] - 2026-12-03
 
-Verification & mobile `CARD_PROFILES` refinement on top of `v2.1.5` (including source cross-verification of Turing `DMACTL` scrub polling and Ada/Ampere PCI IDs).
+Windows companion CLI Phase-1 consolidation (`src/win/` -> `bin/gpu-unlock.exe`) and mobile `CARD_PROFILES` refinement on top of `v2.1.5` (leaving pre-boot `BOOTX64.EFI` / `AdaUnlockDxe.efi` untouched).
 
 ### Key Changes
+- **Phase-1 Native Windows Companion CLI Core (`src/win/`, `bin/gpu-unlock.exe`, `src/Build-Gpu-Unlock-Cli.ps1`):**
+  - Implemented `gpu-unlock.exe` in Rust (`src/win/`: `main.rs`, `model.rs`, `win32.rs`, `nvml.rs`, `logs.rs`, `topology.rs`) with `build.rs` compiling directly from `src/version.h`, `src/gpu_device_ids.h`, and `src/profile.c`.
+  - Exposed native subcommands with `--json` and `--dry-run`: `preflight` (UEFI/CSM, Secure Boot, non-admin BitLocker Shell check, `GetPwrCapabilities` + live `HKLM\HARDWARE\ACPI\FADT`, `EvtQuery` last wake time, `AdaUnlockBootPhase` NVRAM, registry + NVML GPU inventory), `telemetry` & `power` (dynamic `nvml.dll` for live BAR1/ReBAR, power limits, supported clocks, presets, limit/clock mutations with constrained `System32\nvidia-smi.exe` `--elevate` fallback), `logs` (`FindFirstVolumeW` hidden FAT32 scanning/export with optional `--include-esp` `mountvol /S` guard and `lang.cfg` sync), and `topology` (`GPU-TOPOLOGY-DIAGNOSTIC.TXT` parser).
+  - Updated `tools/Deploy-UsbCommon.ps1`, `tests/Run-WindowsHostTests.ps1`, `src/Build-Release-Zip.ps1`, and `.github/workflows/gpu-topology-diagnostic.yml` (`firmware` job runs `Build-Gpu-Unlock-Cli.ps1` & uploads `gpu-unlock.exe`).
+- **Legacy WPF Control Center & Duplicate Benchmark Cleanup:**
+  - Retired the broken legacy WPF Control Center (`tools/Universal-Control-Center*`, `tools/Launch-Utility.ps1`) and duplicate `tools/benchmark_4090.py`, and removed the dead Control Center button from `tools/gpu_dashboard.py` & `tools/dashboard_i18n.py` (`btn_adv_cc`).
 - **Laptop / Mobile VRAM Card Profile Coverage (`tools/gu_system_info.py`, `tests/test_clock_cap.py`):**
   - Added `"3050 4gb laptop"`, `"3050 6gb laptop"`, `"3050 mobile"`, `"3080 16gb laptop"`, `"3080 8gb laptop"`, `"3080 mobile"`, `"3080 max-q"`, and `"4060 mobile"` entries to `CARD_PROFILES` strictly ahead of desktop substrings so laptop variants with VRAM or `Max-Q`/`Mobile` suffixes (e.g. `NVIDIA GeForce RTX 3050 4GB Laptop GPU` / `10de:25e2` and `10de:24dc`) resolve to laptop thresholds instead of falling through to desktop `"3050"` / `"3080"`.
   - Expanded `tests/test_clock_cap.py` (`test_laptop_card_profiles_and_plm_decode`) to cover `RTX 3050 4GB Laptop GPU`, `RTX 3050 6GB Laptop GPU`, `RTX 3050 Mobile`, `RTX 3080 16GB Laptop GPU`, `RTX 3080 Max-Q`, and desktop `RTX 4060` (`0x2808`).
