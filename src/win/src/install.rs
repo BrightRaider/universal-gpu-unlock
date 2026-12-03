@@ -92,30 +92,51 @@ pub struct UninstallReport {
     pub message: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RollbackOutcome {
+    pub ok: bool,
+    pub errors: Vec<String>,
+    pub preserved_backup_dir: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone)]
+pub struct DeployFailure {
+    pub message: String,
+    pub rollback: RollbackOutcome,
+}
+
 pub struct TxJournal {
     backup_dir: PathBuf,
+    target_root: Option<PathBuf>,
     backed_up_files: Vec<(PathBuf, PathBuf)>,
     created_files: Vec<PathBuf>,
     created_dirs: Vec<PathBuf>,
     staged_temps: Vec<PathBuf>,
     committed: bool,
     rolled_back: bool,
+    rollback_outcome: Option<RollbackOutcome>,
 }
 
 impl TxJournal {
     pub fn new(prefix: &str) -> Result<Self, String> {
+        Self::new_with_root(prefix, None)
+    }
+
+    pub fn new_with_root(prefix: &str, target_root: Option<PathBuf>) -> Result<Self, String> {
         let seq = TX_COUNTER.fetch_add(1, Ordering::Relaxed);
         let dir = env::temp_dir().join(format!("gu-tx-{prefix}-{}-{seq}", std::process::id()));
         fs::create_dir_all(&dir)
             .map_err(|e| format!("Failed to create transaction backup directory: {e}"))?;
         Ok(Self {
             backup_dir: dir,
+            target_root,
             backed_up_files: Vec::new(),
             created_files: Vec::new(),
             created_dirs: Vec::new(),
             staged_temps: Vec::new(),
             committed: false,
             rolled_back: false,
+            rollback_outcome: None,
         })
     }
 
@@ -204,8 +225,6 @@ impl TxJournal {
                     dest.display()
                 )
             })?;
-        } else {
-            self.created_files.push(dest.to_path_buf());
         }
         fs::rename(&staged, dest).map_err(|e| {
             format!(
@@ -214,6 +233,9 @@ impl TxJournal {
                 dest.display()
             )
         })?;
+        if !existed {
+            self.created_files.push(dest.to_path_buf());
+        }
         self.staged_temps.pop();
         Ok(())
     }
@@ -233,8 +255,6 @@ impl TxJournal {
             fs::remove_file(dest).map_err(|e| {
                 format!("Failed to replace existing file {}: {e}", dest.display())
             })?;
-        } else {
-            self.created_files.push(dest.to_path_buf());
         }
         fs::rename(&staged, dest).map_err(|e| {
             format!(
@@ -243,6 +263,9 @@ impl TxJournal {
                 dest.display()
             )
         })?;
+        if !existed {
+            self.created_files.push(dest.to_path_buf());
+        }
         self.staged_temps.pop();
         Ok(())
     }
@@ -257,27 +280,145 @@ impl TxJournal {
         Ok(true)
     }
 
-    pub fn rollback(&mut self) -> bool {
-        if self.committed || self.rolled_back {
-            return self.rolled_back;
+    pub fn rollback(&mut self) -> RollbackOutcome {
+        if self.committed {
+            return RollbackOutcome {
+                ok: true,
+                errors: Vec::new(),
+                preserved_backup_dir: None,
+            };
         }
-        for tmp in self.staged_temps.drain(..) {
-            let _ = fs::remove_file(tmp);
+        if let Some(ref existing) = self.rollback_outcome {
+            return existing.clone();
         }
-        for created in self.created_files.drain(..).rev() {
-            let _ = fs::remove_file(created);
-        }
-        for (orig, bak) in self.backed_up_files.drain(..).rev() {
-            if let Some(parent) = orig.parent() {
-                let _ = fs::create_dir_all(parent);
+
+        let mut errors = Vec::new();
+        let target_root_accessible = self
+            .target_root
+            .as_ref()
+            .map(|r| r.is_dir())
+            .unwrap_or(true);
+        let had_mutations = !self.staged_temps.is_empty()
+            || !self.created_files.is_empty()
+            || !self.backed_up_files.is_empty()
+            || !self.created_dirs.is_empty();
+
+        if !target_root_accessible && had_mutations {
+            if let Some(ref root) = self.target_root {
+                errors.push(format!(
+                    "Target root {} is no longer accessible (device may have been disconnected or unmounted).",
+                    root.display()
+                ));
             }
-            let _ = fs::copy(&bak, &orig);
         }
+
+        for tmp in self.staged_temps.drain(..) {
+            if let Err(e) = fs::remove_file(&tmp) {
+                if e.kind() != std::io::ErrorKind::NotFound || !target_root_accessible {
+                    errors.push(format!(
+                        "Failed to clean staged temp {}: {e}",
+                        tmp.display()
+                    ));
+                }
+            }
+        }
+
+        for created in self.created_files.drain(..).rev() {
+            let parent_accessible = created
+                .parent()
+                .map(|p| p.is_dir())
+                .unwrap_or(target_root_accessible);
+            if let Err(e) = fs::remove_file(&created) {
+                if e.kind() != std::io::ErrorKind::NotFound
+                    || !target_root_accessible
+                    || !parent_accessible
+                {
+                    errors.push(format!(
+                        "Failed to remove newly created file {}: {e}",
+                        created.display()
+                    ));
+                }
+            }
+        }
+
+        for (orig, bak) in self.backed_up_files.drain(..).rev() {
+            let expected_len = match fs::metadata(&bak) {
+                Ok(m) if m.is_file() => m.len(),
+                Ok(_) => {
+                    errors.push(format!(
+                        "Backup entry is not a file: {} (for {}).",
+                        bak.display(),
+                        orig.display()
+                    ));
+                    continue;
+                }
+                Err(e) => {
+                    errors.push(format!(
+                        "Missing backup file {} (for {}): {e}",
+                        bak.display(),
+                        orig.display()
+                    ));
+                    continue;
+                }
+            };
+            if let Some(parent) = orig.parent() {
+                if let Err(e) = fs::create_dir_all(parent) {
+                    errors.push(format!(
+                        "Failed to ensure parent directory {} for {}: {e}",
+                        parent.display(),
+                        orig.display()
+                    ));
+                    continue;
+                }
+            }
+            match fs::copy(&bak, &orig) {
+                Ok(copied) if copied == expected_len => {}
+                Ok(copied) => {
+                    errors.push(format!(
+                        "Incomplete backup restore {} -> {}: copied {copied}/{expected_len} bytes.",
+                        bak.display(),
+                        orig.display()
+                    ));
+                }
+                Err(e) => {
+                    errors.push(format!(
+                        "Failed to restore backup {} -> {}: {e}",
+                        bak.display(),
+                        orig.display()
+                    ));
+                }
+            }
+        }
+
         for dir in self.created_dirs.drain(..).rev() {
-            let _ = fs::remove_dir(dir);
+            if let Err(e) = fs::remove_dir(&dir) {
+                let not_empty = e.raw_os_error() == Some(145);
+                if (e.kind() != std::io::ErrorKind::NotFound && !not_empty)
+                    || !target_root_accessible
+                {
+                    errors.push(format!(
+                        "Failed to remove created directory {}: {e}",
+                        dir.display()
+                    ));
+                }
+            }
         }
+
+        let ok = errors.is_empty();
+        let preserved_backup_dir = if ok {
+            let _ = fs::remove_dir_all(&self.backup_dir);
+            None
+        } else {
+            Some(self.backup_dir.clone())
+        };
+        let outcome = RollbackOutcome {
+            ok,
+            errors,
+            preserved_backup_dir,
+        };
         self.rolled_back = true;
-        true
+        self.rollback_outcome = Some(outcome.clone());
+        outcome
     }
 
     pub fn commit(mut self) {
@@ -291,7 +432,14 @@ impl Drop for TxJournal {
         if !self.committed && !self.rolled_back {
             let _ = self.rollback();
         }
-        let _ = fs::remove_dir_all(&self.backup_dir);
+        let can_cleanup = self.committed
+            || self
+                .rollback_outcome
+                .as_ref()
+                .is_some_and(|o| o.ok);
+        if can_cleanup {
+            let _ = fs::remove_dir_all(&self.backup_dir);
+        }
     }
 }
 
@@ -468,23 +616,32 @@ pub fn install_usb(
         }
     };
 
-    if format_fat32 && !assume_yes && !dry_run {
-        return Err("Formatting a USB volume non-interactively requires --yes.".to_string());
-    }
-
-    if !target.filesystem.eq_ignore_ascii_case("FAT32") && !format_fat32 {
-        return Err(format!(
-            "UEFI deployment requires a FAT32 target (drive {} is {}). Pass --format --yes to quick-format FAT32.",
-            target.letter, target.filesystem
-        ));
-    }
-
     let assets_count = manifest
         .iter()
         .filter(|m| m.destination.contains("-ASSETS\\"))
         .count();
     let total_bytes: u64 = manifest.iter().map(|m| m.size_bytes).sum();
     let lang = resolve_boot_lang_preset().to_string();
+    let pre_root = PathBuf::from(&target.root);
+    let net_needed_pre = if format_fat32 {
+        total_bytes
+    } else {
+        compute_net_required_bytes(&pre_root, &manifest)
+    };
+    let cur_exe = env::current_exe().ok();
+    let cur_dir = env::current_dir().ok();
+    validate_usb_install_preflight(
+        &target,
+        total_bytes,
+        net_needed_pre,
+        format_fat32,
+        assume_yes,
+        dry_run,
+        cur_exe.as_deref(),
+        &repo_root,
+        cur_dir.as_deref(),
+        win32::is_elevated(),
+    )?;
 
     if format_fat32 && !dry_run {
         let before = win32::query_usb_target(&target.letter)?;
@@ -510,37 +667,20 @@ pub fn install_usb(
                 recheck.filesystem
             ));
         }
+        if recheck.total_bytes > 0 && recheck.free_bytes < total_bytes.saturating_add(65_536) {
+            return Err(format!(
+                "Insufficient free space on {} after formatting (need ~{} MB, free {} MB).",
+                recheck.letter,
+                total_bytes / (1024 * 1024),
+                recheck.free_bytes / (1024 * 1024)
+            ));
+        }
         recheck
     } else {
         target.clone()
     };
 
     let target_root = PathBuf::from(&live_target.root);
-    if !dry_run {
-        if let Ok(cur_exe) = env::current_exe() {
-            let cur_low = cur_exe.to_string_lossy().to_ascii_lowercase();
-            let root_low = live_target.root.to_ascii_lowercase();
-            if cur_low.starts_with(&root_low) {
-                return Err(format!(
-                    "Running gpu-unlock.exe from target drive {} cannot overwrite itself in-place on FAT32; run from a temp copy or extracted release folder.",
-                    live_target.letter
-                ));
-            }
-        }
-    }
-    let net_needed = if format_fat32 {
-        total_bytes
-    } else {
-        compute_net_required_bytes(&target_root, &manifest)
-    };
-    if live_target.free_bytes > 0 && live_target.free_bytes < net_needed + 65536 {
-        return Err(format!(
-            "Insufficient free space on {} (need ~{} MB, free {} MB).",
-            live_target.letter,
-            net_needed / (1024 * 1024),
-            live_target.free_bytes / (1024 * 1024)
-        ));
-    }
 
     if dry_run {
         let mut planned: Vec<String> = manifest.iter().map(|m| m.destination.clone()).collect();
@@ -610,12 +750,136 @@ pub fn install_usb(
             ),
             planned_files: Vec::new(),
         }),
-        Err((err_msg, rolled_back)) => Err(if rolled_back {
-            format!("{err_msg} (rolled back partial USB changes safely).")
-        } else {
-            err_msg
-        }),
+        Err(fail) => Err(format_deploy_failure(&fail)),
     }
+}
+
+fn format_rollback_details(msg: &str, rb: &RollbackOutcome) -> String {
+    if rb.ok {
+        format!("{msg} (rolled back partial changes safely).")
+    } else {
+        let mut details = vec![format!(
+            "{msg} (WARNING: rollback incomplete — device may have been unplugged or write-protected"
+        )];
+        if let Some(ref bak_dir) = rb.preserved_backup_dir {
+            details.push(format!("backups preserved at {}", bak_dir.display()));
+        }
+        if !rb.errors.is_empty() {
+            details.push(format!("details: {})", rb.errors.join("; ")));
+        } else {
+            details.push(")".to_string());
+        }
+        details.join("; ")
+    }
+}
+
+fn format_deploy_failure(fail: &DeployFailure) -> String {
+    format_rollback_details(&fail.message, &fail.rollback)
+}
+
+fn normalize_win_path_str(path: &Path) -> String {
+    let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let s = resolved.to_string_lossy().to_ascii_lowercase();
+    s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
+}
+
+pub fn path_is_on_drive_root(path: &Path, drive_root: &str) -> bool {
+    let norm = normalize_win_path_str(path);
+    let root_trim = drive_root.trim_end_matches(['\\', '/']).to_ascii_lowercase();
+    if root_trim.is_empty() {
+        return false;
+    }
+    norm == root_trim || norm.starts_with(&format!(r"{root_trim}\"))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn validate_usb_install_preflight(
+    target: &win32::UsbTargetInfo,
+    total_bytes: u64,
+    net_needed: u64,
+    format_fat32: bool,
+    assume_yes: bool,
+    dry_run: bool,
+    exe_path: Option<&Path>,
+    repo_root: &Path,
+    cwd_path: Option<&Path>,
+    is_elevated: bool,
+) -> Result<(), String> {
+    const FAT32_FORMAT_OVERHEAD_BYTES: u64 = 4 * 1024 * 1024;
+    const NON_FORMAT_MARGIN_BYTES: u64 = 65_536;
+
+    if format_fat32 && !assume_yes && !dry_run {
+        return Err("Formatting a USB volume non-interactively requires --yes.".to_string());
+    }
+
+    if !target.filesystem.eq_ignore_ascii_case("FAT32") && !format_fat32 {
+        return Err(format!(
+            "UEFI deployment requires a FAT32 target (drive {} is {}). Pass --format --yes to quick-format FAT32.",
+            target.letter, target.filesystem
+        ));
+    }
+
+    if !dry_run {
+        if let Some(cur_exe) = exe_path {
+            if path_is_on_drive_root(cur_exe, &target.root) {
+                return Err(format!(
+                    "Running gpu-unlock.exe from target drive {} cannot overwrite or format itself in-place on FAT32; run from a temp copy or extracted release folder.",
+                    target.letter
+                ));
+            }
+        }
+    }
+
+    if format_fat32 {
+        if path_is_on_drive_root(repo_root, &target.root) {
+            return Err(format!(
+                "Cannot format target drive {}: source repository / firmware assets reside on that drive and would be erased before deployment.",
+                target.letter
+            ));
+        }
+        if !dry_run {
+            if let Some(cwd) = cwd_path {
+                if path_is_on_drive_root(cwd, &target.root) {
+                    return Err(format!(
+                        "Cannot format target drive {} while current working directory is inside it; switch to another drive first.",
+                        target.letter
+                    ));
+                }
+            }
+            if !is_elevated {
+                return Err(format!(
+                    "Formatting USB drive {} requires Administrator privileges.",
+                    target.letter
+                ));
+            }
+        }
+        let cap_bytes = if target.total_bytes > 0 {
+            target.total_bytes
+        } else {
+            target.partition_bytes
+        };
+        if cap_bytes > 0
+            && cap_bytes < total_bytes.saturating_add(FAT32_FORMAT_OVERHEAD_BYTES)
+        {
+            return Err(format!(
+                "Insufficient capacity on {} to format & deploy (need ~{} MB + FAT32 overhead, capacity {} MB).",
+                target.letter,
+                total_bytes / (1024 * 1024),
+                cap_bytes / (1024 * 1024)
+            ));
+        }
+    } else if target.total_bytes > 0
+        && target.free_bytes < net_needed.saturating_add(NON_FORMAT_MARGIN_BYTES)
+    {
+        return Err(format!(
+            "Insufficient free space on {} (need ~{} MB, free {} MB).",
+            target.letter,
+            net_needed / (1024 * 1024),
+            target.free_bytes / (1024 * 1024)
+        ));
+    }
+
+    Ok(())
 }
 
 fn compute_net_required_bytes(target_root: &Path, manifest: &[ManifestEntry]) -> u64 {
@@ -637,8 +901,17 @@ pub fn deploy_manifest_transactional(
     lang: &str,
     identity_check: Option<(&str, &str)>,
     fail_after_count: Option<usize>,
-) -> Result<(), (String, bool)> {
-    let mut tx = TxJournal::new("usb").map_err(|e| (e, false))?;
+) -> Result<(), DeployFailure> {
+    let mut tx = TxJournal::new_with_root("usb", Some(target_root.to_path_buf())).map_err(|e| {
+        DeployFailure {
+            message: e,
+            rollback: RollbackOutcome {
+                ok: false,
+                errors: Vec::new(),
+                preserved_backup_dir: None,
+            },
+        }
+    })?;
     let res: Result<(), String> = (|| {
         for (idx, item) in manifest.iter().enumerate() {
             if let Some(limit) = fail_after_count {
@@ -678,8 +951,11 @@ pub fn deploy_manifest_transactional(
     })();
 
     if let Err(err) = res {
-        let rolled = tx.rollback();
-        return Err((err, rolled));
+        let rollback = tx.rollback();
+        return Err(DeployFailure {
+            message: err,
+            rollback,
+        });
     }
     tx.commit();
     Ok(())
@@ -1027,12 +1303,13 @@ pub fn uninstall(
     let mut internal_roots: Vec<(PathBuf, bool)> = Vec::new();
     let mut seen_roots = HashSet::new();
     for vol in win32::enumerate_log_roots() {
-        let upper_lbl = vol.volume_label.to_ascii_uppercase();
-        let is_dedicated_part = upper_lbl == "GPU_UNLOCK" || upper_lbl == "UNLOCK_ESP";
-        if is_dedicated_part || vol.is_hidden {
+        let root_path = Path::new(&vol.root_path);
+        if should_include_uninstall_volume(&vol, root_path) {
+            let upper_lbl = vol.volume_label.to_ascii_uppercase();
+            let is_dedicated_part = upper_lbl == "GPU_UNLOCK" || upper_lbl == "UNLOCK_ESP";
             let norm = vol.root_path.to_ascii_lowercase();
             if seen_roots.insert(norm) {
-                internal_roots.push((PathBuf::from(&vol.root_path), is_dedicated_part));
+                internal_roots.push((root_path.to_path_buf(), is_dedicated_part));
             }
         }
     }
@@ -1062,9 +1339,10 @@ pub fn uninstall(
         let mut tx = TxJournal::new("uninstall")?;
         for file in &candidate_files {
             if let Err(e) = tx.remove_file_backed(file) {
-                let rolled = tx.rollback();
-                return Err(format!(
-                    "File removal failed during uninstall (rolled_back={rolled}): {e}"
+                let rb = tx.rollback();
+                return Err(format_rollback_details(
+                    &format!("File removal failed during uninstall: {e}"),
+                    &rb,
                 ));
             }
             files_removed.push(file.to_string_lossy().into_owned());
@@ -1072,8 +1350,14 @@ pub fn uninstall(
         tx.commit();
 
         for dir in &candidate_asset_dirs {
-            if dir.is_dir() && fs::remove_dir_all(dir).is_ok() {
-                dirs_removed.push(dir.to_string_lossy().into_owned());
+            if dir.is_dir() {
+                match fs::remove_dir_all(dir) {
+                    Ok(()) => dirs_removed.push(dir.to_string_lossy().into_owned()),
+                    Err(e) => warnings.push(format!(
+                        "Failed to remove asset directory {}: {e}",
+                        dir.display()
+                    )),
+                }
             }
         }
     }
@@ -1135,6 +1419,24 @@ fn scan_own_driver_slots(
     own
 }
 
+pub fn should_include_uninstall_volume(vol: &win32::VolumeRoot, root_path: &Path) -> bool {
+    let upper_lbl = vol.volume_label.trim().to_ascii_uppercase();
+    let is_dedicated_part = upper_lbl == "GPU_UNLOCK" || upper_lbl == "UNLOCK_ESP";
+    if !is_dedicated_part && !vol.is_hidden {
+        return false;
+    }
+    if vol.drive_type != win32::DRIVE_FIXED_TYPE {
+        return false;
+    }
+    if !matches!(vol.bus_type, Some(bus) if bus != win32::BUS_TYPE_USB) {
+        return false;
+    }
+    if root_path.join("Setup.bat").is_file() {
+        return false;
+    }
+    true
+}
+
 pub fn is_own_efi_load_option(option: &[u8]) -> bool {
     let header_len = 6usize;
     let desc_utf16: Vec<u8> = "AdaUnlock\0"
@@ -1156,6 +1458,7 @@ pub fn is_own_efi_load_option(option: &[u8]) -> bool {
     let mut candidates = vec!["\\EFI\\Drivers\\AdaUnlockDxe.efi\0".to_string()];
     for slot in 1..=9 {
         candidates.push(format!("\\EFI\\Drivers\\AdaUnlockDxe{slot}.efi\0"));
+        candidates.push(format!("\\EFI\\Drivers\\AdaUnlockDx{slot}.efi\0"));
     }
     for cand in candidates {
         let pattern: Vec<u8> = cand.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
@@ -1364,6 +1667,10 @@ fn collect_internal_uninstall_paths(
         if upd.is_file() {
             files_out.push(upd);
         }
+        let legacy_upd = drivers_dir.join(format!("AdaUnlockDx{slot}.efi"));
+        if legacy_upd.is_file() {
+            files_out.push(legacy_upd);
+        }
     }
     let boot_dxe = root.join("EFI").join("BOOT").join("AdaUnlockDxe.efi");
     if boot_dxe.is_file() {
@@ -1383,24 +1690,31 @@ mod tests {
 
     #[test]
     fn recognizes_adaunlock_efi_load_option_and_filters_driver_order() {
-        let mut opt = Vec::new();
-        opt.extend_from_slice(&1u32.to_le_bytes()); // LOAD_OPTION_ACTIVE
-        let dp_bytes: Vec<u8> = [
-            vec![0x04, 0x04, 0, 0], // dummy media dp header
-            "\\EFI\\Drivers\\AdaUnlockDxe2.efi\0"
-                .encode_utf16()
-                .flat_map(|u| u.to_le_bytes())
-                .collect(),
-        ]
-        .concat();
-        opt.extend_from_slice(&(dp_bytes.len() as u16).to_le_bytes());
-        opt.extend(
-            "AdaUnlock\0"
-                .encode_utf16()
-                .flat_map(|u| u.to_le_bytes()),
-        );
-        opt.extend_from_slice(&dp_bytes);
-        assert!(is_own_efi_load_option(&opt));
+        let make_opt = |rel_path: &str| -> Vec<u8> {
+            let mut opt = Vec::new();
+            opt.extend_from_slice(&1u32.to_le_bytes()); // LOAD_OPTION_ACTIVE
+            let dp_bytes: Vec<u8> = [
+                vec![0x04, 0x04, 0, 0], // dummy media dp header
+                format!("{rel_path}\0")
+                    .encode_utf16()
+                    .flat_map(|u| u.to_le_bytes())
+                    .collect(),
+            ]
+            .concat();
+            opt.extend_from_slice(&(dp_bytes.len() as u16).to_le_bytes());
+            opt.extend(
+                "AdaUnlock\0"
+                    .encode_utf16()
+                    .flat_map(|u| u.to_le_bytes()),
+            );
+            opt.extend_from_slice(&dp_bytes);
+            opt
+        };
+
+        assert!(is_own_efi_load_option(&make_opt("\\EFI\\Drivers\\AdaUnlockDxe.efi")));
+        assert!(is_own_efi_load_option(&make_opt("\\EFI\\Drivers\\AdaUnlockDxe2.efi")));
+        assert!(is_own_efi_load_option(&make_opt("\\EFI\\Drivers\\AdaUnlockDx3.efi")));
+        assert!(!is_own_efi_load_option(&make_opt("\\EFI\\Other\\Driver.efi")));
 
         let order = [0x0001u16, 0x0005u16, 0x0002u16]
             .into_iter()
@@ -1412,6 +1726,21 @@ mod tests {
             .map(|c| u16::from_le_bytes([c[0], c[1]]))
             .collect();
         assert_eq!(decoded, vec![0x0001u16, 0x0002u16]);
+
+        let seq = TX_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let tmp = env::temp_dir().join(format!("gu-test-collect-{}-{seq}", std::process::id()));
+        let drv_dir = tmp.join("EFI").join("Drivers");
+        fs::create_dir_all(&drv_dir).unwrap();
+        fs::write(drv_dir.join("AdaUnlockDxe.efi"), b"main").unwrap();
+        fs::write(drv_dir.join("AdaUnlockDxe2.efi"), b"new-upd").unwrap();
+        fs::write(drv_dir.join("AdaUnlockDx3.efi"), b"legacy-upd").unwrap();
+        let mut files = Vec::new();
+        let mut dirs = Vec::new();
+        collect_internal_uninstall_paths(&tmp, &mut files, &mut dirs);
+        assert!(files.contains(&drv_dir.join("AdaUnlockDxe.efi")));
+        assert!(files.contains(&drv_dir.join("AdaUnlockDxe2.efi")));
+        assert!(files.contains(&drv_dir.join("AdaUnlockDx3.efi")));
+        let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]
@@ -1452,7 +1781,8 @@ mod tests {
 
         let err = deploy_manifest_transactional(&usb_dir, &manifest, false, "de", None, Some(1))
             .unwrap_err();
-        assert!(err.1, "expected rollback flag");
+        assert!(err.rollback.ok, "expected clean rollback: {:?}", err.rollback.errors);
+        assert!(err.rollback.preserved_backup_dir.is_none());
         assert_eq!(fs::read(usb_dir.join("a.bin")).unwrap(), b"original-a");
         assert!(!usb_dir.join("sub").join("b.bin").exists());
         assert!(!usb_dir.join("a.bin.gu-new").exists());
@@ -1470,6 +1800,298 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn tx_rollback_failure_preserves_backups_and_reports_incomplete() {
+        let seq = TX_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let root = env::temp_dir().join(format!("gu-test-rb-fail-{}-{seq}", std::process::id()));
+        let usb_dir = root.join("usb_unplugged");
+        let src_dir = root.join("src");
+        fs::create_dir_all(&usb_dir).unwrap();
+        fs::create_dir_all(&src_dir).unwrap();
+
+        let orig = usb_dir.join("orig.bin");
+        fs::write(&orig, b"precious-original").unwrap();
+        let replacement = src_dir.join("new.bin");
+        fs::write(&replacement, b"replacement-data").unwrap();
+        let (rep_sha, _) = sha256_file(&replacement).unwrap();
+
+        let preserved_dir: PathBuf;
+        {
+            let mut tx = TxJournal::new_with_root("usb-unplug", Some(usb_dir.clone())).unwrap();
+            tx.stage_verified_copy(&replacement, &rep_sha, &orig).unwrap();
+            // Simulate unplugging/losing the USB volume mid-transaction before rollback.
+            let _ = fs::remove_dir_all(&usb_dir);
+
+            let outcome = tx.rollback();
+            assert!(!outcome.ok, "rollback must report failure when USB target vanishes");
+            assert!(!outcome.errors.is_empty());
+            preserved_dir = outcome
+                .preserved_backup_dir
+                .clone()
+                .expect("backup directory must be preserved when rollback fails");
+            assert!(preserved_dir.join("0000_orig.bin").is_file());
+        }
+        // Even after TxJournal::drop runs, preserved backup must STILL survive on disk.
+        assert!(preserved_dir.join("0000_orig.bin").is_file());
+        assert_eq!(
+            fs::read(preserved_dir.join("0000_orig.bin")).unwrap(),
+            b"precious-original"
+        );
+
+        // Also simulate non-writable destination during rollback on an existing root.
+        let ro_root = root.join("usb_readonly");
+        fs::create_dir_all(&ro_root).unwrap();
+        let ro_orig = ro_root.join("lock.bin");
+        fs::write(&ro_orig, b"before-lock").unwrap();
+        let preserved_ro: PathBuf;
+        {
+            let mut tx = TxJournal::new_with_root("usb-ro", Some(ro_root.clone())).unwrap();
+            assert!(tx.remove_file_backed(&ro_orig).unwrap());
+            // Block restoring ro_orig by making a directory with the exact destination name.
+            fs::create_dir(&ro_orig).unwrap();
+            let outcome = tx.rollback();
+            assert!(!outcome.ok, "rollback must fail when destination restore is blocked");
+            assert!(!outcome.errors.is_empty());
+            preserved_ro = outcome.preserved_backup_dir.clone().unwrap();
+            assert!(preserved_ro.join("0000_lock.bin").is_file());
+        }
+        assert!(preserved_ro.join("0000_lock.bin").is_file());
+
+        let _ = fs::remove_dir_all(&preserved_dir);
+        let _ = fs::remove_dir_all(&preserved_ro);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn uninstall_volume_filter_excludes_usb_sticks_with_gpu_unlock_label() {
+        let seq = TX_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let base = env::temp_dir().join(format!("gu-test-vol-{}-{seq}", std::process::id()));
+        let clean_dir = base.join("clean");
+        let setup_dir = base.join("usb_setup");
+        fs::create_dir_all(&clean_dir).unwrap();
+        fs::create_dir_all(&setup_dir).unwrap();
+        fs::write(setup_dir.join("Setup.bat"), b"@echo off\r\n").unwrap();
+
+        let usb_stick = win32::VolumeRoot {
+            root_path: "F:\\".into(),
+            volume_label: "GPU_UNLOCK".into(),
+            filesystem: "FAT32".into(),
+            is_hidden: false,
+            drive_type: win32::DRIVE_REMOVABLE_TYPE,
+            bus_type: Some(win32::BUS_TYPE_USB),
+        };
+        assert!(!should_include_uninstall_volume(&usb_stick, &clean_dir));
+
+        let usb_uasp_fixed = win32::VolumeRoot {
+            root_path: "G:\\".into(),
+            volume_label: "GPU_UNLOCK".into(),
+            filesystem: "FAT32".into(),
+            is_hidden: false,
+            drive_type: win32::DRIVE_FIXED_TYPE,
+            bus_type: Some(win32::BUS_TYPE_USB),
+        };
+        assert!(!should_include_uninstall_volume(&usb_uasp_fixed, &clean_dir));
+
+        let usb_hidden = win32::VolumeRoot {
+            root_path: r"\\?\Volume{1111}\".into(),
+            volume_label: "".into(),
+            filesystem: "FAT32".into(),
+            is_hidden: true,
+            drive_type: win32::DRIVE_REMOVABLE_TYPE,
+            bus_type: Some(win32::BUS_TYPE_USB),
+        };
+        assert!(!should_include_uninstall_volume(&usb_hidden, &clean_dir));
+
+        let unknown_bus = win32::VolumeRoot {
+            root_path: "H:\\".into(),
+            volume_label: "GPU_UNLOCK".into(),
+            filesystem: "FAT32".into(),
+            is_hidden: false,
+            drive_type: win32::DRIVE_FIXED_TYPE,
+            bus_type: None,
+        };
+        assert!(!should_include_uninstall_volume(&unknown_bus, &clean_dir));
+
+        let nvme_with_setup_bat = win32::VolumeRoot {
+            root_path: "I:\\".into(),
+            volume_label: "GPU_UNLOCK".into(),
+            filesystem: "FAT32".into(),
+            is_hidden: false,
+            drive_type: win32::DRIVE_FIXED_TYPE,
+            bus_type: Some(17),
+        };
+        assert!(!should_include_uninstall_volume(&nvme_with_setup_bat, &setup_dir));
+
+        let internal_gpu_unlock = win32::VolumeRoot {
+            root_path: r"\\?\Volume{2222}\".into(),
+            volume_label: "GPU_UNLOCK".into(),
+            filesystem: "FAT32".into(),
+            is_hidden: true,
+            drive_type: win32::DRIVE_FIXED_TYPE,
+            bus_type: Some(17),
+        };
+        assert!(should_include_uninstall_volume(&internal_gpu_unlock, &clean_dir));
+
+        let internal_visible_unlock_esp = win32::VolumeRoot {
+            root_path: "Z:\\".into(),
+            volume_label: "UNLOCK_ESP".into(),
+            filesystem: "FAT32".into(),
+            is_hidden: false,
+            drive_type: win32::DRIVE_FIXED_TYPE,
+            bus_type: Some(11),
+        };
+        assert!(should_include_uninstall_volume(&internal_visible_unlock_esp, &clean_dir));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn usb_format_preflight_checks_self_run_repo_and_capacity_before_format() {
+        let base_target = win32::UsbTargetInfo {
+            letter: "E:".into(),
+            root: "E:\\".into(),
+            label: "MY_USB".into(),
+            filesystem: "NTFS".into(),
+            read_only: false,
+            total_bytes: 2 * 1024 * 1024 * 1024,
+            partition_bytes: 2 * 1024 * 1024 * 1024,
+            free_bytes: 1024 * 1024 * 1024,
+            bus_type: win32::BUS_TYPE_USB,
+            disk_number: Some(2),
+            identity: "disk-2|0|2147483648".into(),
+        };
+        let need = 190 * 1024 * 1024u64;
+        let safe_exe = Path::new(r"C:\Tools\bin\gpu-unlock.exe");
+        let safe_repo = Path::new(r"C:\Tools");
+        let safe_cwd = Path::new(r"C:\Tools");
+
+        // Running exe from target drive must fail BEFORE formatting
+        let err_self = validate_usb_install_preflight(
+            &base_target,
+            need,
+            need,
+            true,
+            true,
+            false,
+            Some(Path::new(r"E:\bin\gpu-unlock.exe")),
+            safe_repo,
+            Some(safe_cwd),
+            true,
+        )
+        .unwrap_err();
+        assert!(err_self.contains("cannot overwrite or format itself"));
+
+        // Source repo on target drive must fail BEFORE formatting (including dry-run!)
+        let err_repo = validate_usb_install_preflight(
+            &base_target,
+            need,
+            need,
+            true,
+            true,
+            true,
+            Some(safe_exe),
+            Path::new(r"E:\release"),
+            Some(safe_cwd),
+            true,
+        )
+        .unwrap_err();
+        assert!(err_repo.contains("source repository"));
+
+        // CWD inside target drive must fail BEFORE formatting
+        let err_cwd = validate_usb_install_preflight(
+            &base_target,
+            need,
+            need,
+            true,
+            true,
+            false,
+            Some(safe_exe),
+            safe_repo,
+            Some(Path::new(r"E:\EFI")),
+            true,
+        )
+        .unwrap_err();
+        assert!(err_cwd.contains("current working directory"));
+
+        // Small RAW partition (using partition_bytes fallback when total_bytes == 0) must fail BEFORE format
+        let small_raw = win32::UsbTargetInfo {
+            filesystem: "RAW/Unformatted".into(),
+            total_bytes: 0,
+            partition_bytes: 128 * 1024 * 1024,
+            free_bytes: 0,
+            ..base_target.clone()
+        };
+        let err_cap = validate_usb_install_preflight(
+            &small_raw,
+            need,
+            need,
+            true,
+            true,
+            false,
+            Some(safe_exe),
+            safe_repo,
+            Some(safe_cwd),
+            true,
+        )
+        .unwrap_err();
+        assert!(err_cap.contains("Insufficient capacity"));
+
+        // Non-format FAT32 full stick (total_bytes > 0, free_bytes == 0) must fail
+        let full_fat32 = win32::UsbTargetInfo {
+            filesystem: "FAT32".into(),
+            total_bytes: 2 * 1024 * 1024 * 1024,
+            free_bytes: 0,
+            ..base_target.clone()
+        };
+        let err_free = validate_usb_install_preflight(
+            &full_fat32,
+            need,
+            need,
+            false,
+            false,
+            false,
+            Some(safe_exe),
+            safe_repo,
+            Some(safe_cwd),
+            false,
+        )
+        .unwrap_err();
+        assert!(err_free.contains("Insufficient free space"));
+
+        // Non-format self-update from temp exe (Update-USB.bat) with repo on target drive succeeds
+        assert!(validate_usb_install_preflight(
+            &win32::UsbTargetInfo {
+                filesystem: "FAT32".into(),
+                ..base_target.clone()
+            },
+            need,
+            0,
+            false,
+            false,
+            false,
+            Some(Path::new(r"C:\Temp\gpu-unlock.exe")),
+            Path::new(r"E:\"),
+            Some(safe_cwd),
+            false,
+        )
+        .is_ok());
+
+        // Valid format preflight succeeds
+        assert!(validate_usb_install_preflight(
+            &base_target,
+            need,
+            need,
+            true,
+            true,
+            false,
+            Some(safe_exe),
+            safe_repo,
+            Some(safe_cwd),
+            true,
+        )
+        .is_ok());
     }
 
     #[test]

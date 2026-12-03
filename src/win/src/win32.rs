@@ -62,8 +62,9 @@ use windows_sys::Win32::UI::Shell::{
     SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
 };
 
-const DRIVE_REMOVABLE_TYPE: u32 = 2;
-const DRIVE_FIXED_TYPE: u32 = 3;
+pub const DRIVE_REMOVABLE_TYPE: u32 = 2;
+pub const DRIVE_FIXED_TYPE: u32 = 3;
+pub const BUS_TYPE_USB: i32 = BusTypeUsb;
 const ERROR_CANCELLED_CODE: u32 = 1223;
 const VT_I4_CODE: u16 = 3;
 const VT_UI4_CODE: u16 = 19;
@@ -213,6 +214,8 @@ pub struct VolumeRoot {
     pub volume_label: String,
     pub filesystem: String,
     pub is_hidden: bool,
+    pub drive_type: u32,
+    pub bus_type: Option<i32>,
 }
 
 pub fn to_wide_null(s: &str) -> Vec<u16> {
@@ -816,11 +819,40 @@ pub fn enumerate_drive_roots() -> Vec<String> {
     roots
 }
 
+pub fn query_volume_bus_type(root_path: &str) -> Option<i32> {
+    let trimmed = root_path.trim_end_matches(['\\', '/']);
+    let dev_path = if trimmed.len() == 2 && trimmed.ends_with(':') {
+        format!(r"\\.\{trimmed}")
+    } else if !trimmed.is_empty() {
+        trimmed.to_string()
+    } else {
+        return None;
+    };
+    let dev_w = to_wide_null(&dev_path);
+    let dev_handle = unsafe {
+        CreateFileW(
+            dev_w.as_ptr(),
+            0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            null(),
+            OPEN_EXISTING,
+            0,
+            null_mut(),
+        )
+    };
+    if dev_handle == INVALID_HANDLE_VALUE || dev_handle.is_null() {
+        return None;
+    }
+    let _dev_guard = OwnedHandle(dev_handle);
+    query_storage_bus_type(dev_handle)
+}
+
 pub fn enumerate_log_roots() -> Vec<VolumeRoot> {
     let mut out = Vec::new();
     let mut mounted_guids = HashSet::new();
     for drv in enumerate_drive_roots() {
         let drv_w = to_wide_null(&drv);
+        let drive_type = unsafe { GetDriveTypeW(drv_w.as_ptr()) };
         let mut vbuf = vec![0u16; 256];
         let ok = unsafe {
             GetVolumeNameForVolumeMountPointW(drv_w.as_ptr(), vbuf.as_mut_ptr(), vbuf.len() as u32)
@@ -829,11 +861,14 @@ pub fn enumerate_log_roots() -> Vec<VolumeRoot> {
             mounted_guids.insert(from_wide_slice(&vbuf).to_ascii_uppercase());
         }
         let (label, fs) = query_volume_label_and_fs(&drv_w).unwrap_or_default();
+        let bus_type = query_volume_bus_type(&drv);
         out.push(VolumeRoot {
             root_path: drv,
             volume_label: label,
             filesystem: fs,
             is_hidden: false,
+            drive_type,
+            bus_type,
         });
     }
 
@@ -853,11 +888,14 @@ pub fn enumerate_log_roots() -> Vec<VolumeRoot> {
             if dtype == DRIVE_REMOVABLE_TYPE || dtype == DRIVE_FIXED_TYPE {
                 if let Some((label, fs)) = query_volume_label_and_fs(&vol_w) {
                     if matches!(fs.to_ascii_uppercase().as_str(), "FAT32" | "FAT" | "EXFAT") {
+                        let bus_type = query_volume_bus_type(&vol);
                         out.push(VolumeRoot {
                             root_path: vol,
                             volume_label: label,
                             filesystem: fs,
                             is_hidden: true,
+                            drive_type: dtype,
+                            bus_type,
                         });
                     }
                 }
@@ -1219,6 +1257,7 @@ pub struct UsbTargetInfo {
     pub filesystem: String,
     pub read_only: bool,
     pub total_bytes: u64,
+    pub partition_bytes: u64,
     pub free_bytes: u64,
     pub bus_type: i32,
     pub disk_number: Option<u32>,
@@ -1293,11 +1332,13 @@ pub fn query_usb_target(drive: &str) -> Result<UsbTargetInfo, String> {
     }
 
     let extent = query_first_disk_extent(dev_handle);
-    let (disk_number, identity) = match extent {
-        Some((disk_num, offset, length)) => {
-            (Some(disk_num), format!("disk-{disk_num}|{offset}|{length}"))
-        }
-        None => (None, format!("usb-letter-{letter_ch}")),
+    let (disk_number, partition_bytes, identity) = match extent {
+        Some((disk_num, offset, length)) => (
+            Some(disk_num),
+            u64::try_from(length).unwrap_or(0),
+            format!("disk-{disk_num}|{offset}|{length}"),
+        ),
+        None => (None, 0, format!("usb-letter-{letter_ch}")),
     };
 
     let mut lbl = vec![0u16; 256];
@@ -1348,6 +1389,7 @@ pub fn query_usb_target(drive: &str) -> Result<UsbTargetInfo, String> {
         filesystem,
         read_only,
         total_bytes,
+        partition_bytes,
         free_bytes: free_avail,
         bus_type,
         disk_number,

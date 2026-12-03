@@ -72,21 +72,26 @@ static EFI_STATUS EFIAPI SetVar(CHAR16 *n, EFI_GUID *g, UINT32 a, UINTN s, VOID 
 #define SMALLFAT_HANDLE ((EFI_HANDLE)(UINTN)5)
 #define DATAFAT_HANDLE  ((EFI_HANDLE)(UINTN)6)
 typedef struct VOL VOL;
-typedef struct { EFI_FILE_PROTOCOL p; VOL *v; int kind; UINTN slot; } MFILE;
-enum { MF_ROOT = 0, MF_EFI_DIR, MF_DRIVERS_DIR, MF_ASSETS_DIR, MF_RFILE, MF_WDRIVER, MF_WASSET };
+typedef struct { EFI_FILE_PROTOCOL p; VOL *v; int kind; UINTN slot; int is_legacy; } MFILE;
+enum { MF_ROOT = 0, MF_EFI_DIR, MF_DRIVERS_DIR, MF_ASSETS_DIR, MF_RFILE, MF_WDRIVER, MF_WASSET, MF_TU_ASSET };
 struct VOL {
   EFI_SIMPLE_FILE_SYSTEM_PROTOCOL fs; /* must stay first */
   UINT8 path[64];
   const CHAR16 *files[8];
   int has_bootmgfw, has_fs_info, read_only, fail_write, short_write, deleted, fail_after_writes;
   int has_efi_dir, has_drivers_dir, has_assets_dir, driver_present, asset_present;
-  UINT64 vol_size, free_space, asset_written_bytes, src_file_size;
+  int tu_dir_present, tu_asset_present, tu_asset_deleted, tu_dir_deleted;
+  UINT8 file_fill_byte, tu_asset_fill_byte;
+  UINT64 dir_cursor, src_pos;
+  UINT64 vol_size, free_space, asset_written_bytes, src_file_size, tu_asset_bytes;
   CHAR16 label[32];
   UINTN written, total_writes, write_calls;
   CHAR16 written_name[64];
-  MFILE root, dir, sub_efi, sub_assets, rfile, wfile, wasset;
+  MFILE root, dir, sub_efi, sub_assets, sub_tu_assets, rfile, wfile, wasset, tu_asset;
   MFILE updates[GU_DRIVER_UPDATE_SLOTS];
+  MFILE legacy_updates[GU_DRIVER_UPDATE_SLOTS];
   UINTN update_bytes[GU_DRIVER_UPDATE_SLOTS];
+  UINTN legacy_update_bytes[GU_DRIVER_UPDATE_SLOTS];
   int corrupt_update;
 };
 static VOL Usb, Esp, UnlockVol, SmallFatVol, DataFatVol;
@@ -115,6 +120,11 @@ static EFI_STATUS EFIAPI FOpen(EFI_FILE_PROTOCOL *This, EFI_FILE_PROTOCOL **New,
         *New = &v->sub_assets.p;
         return EFI_SUCCESS;
       }
+      if (weq(Name, L"TU102-ASSETS") || weq(Name, L"\\TU102-ASSETS")) {
+        v->tu_dir_present = 1;
+        *New = &v->sub_tu_assets.p;
+        return EFI_SUCCESS;
+      }
       if (weq(Name, L"Drivers")) return EFI_NOT_FOUND;
     } else if (mf->kind == MF_EFI_DIR) {
       if (weq(Name, L"Drivers")) {
@@ -126,12 +136,50 @@ static EFI_STATUS EFIAPI FOpen(EFI_FILE_PROTOCOL *This, EFI_FILE_PROTOCOL **New,
     }
     return EFI_NOT_FOUND;
   }
+  if ((mf->kind == MF_ROOT) && (weq(Name, L"\\TU102-ASSETS") || weq(Name, L"TU102-ASSETS"))) {
+    if (!v->tu_dir_present) return EFI_NOT_FOUND;
+    v->dir_cursor = 0;
+    *New = &v->sub_tu_assets.p;
+    return EFI_SUCCESS;
+  }
+  if (!(Mode & EFI_FILE_MODE_CREATE)) {
+    for (int i = 0; i < 8; i++) {
+      if (v->files[i] && weq(Name, v->files[i])) {
+        if (weq(Name, L"\\TU102-ASSETS\\booter_load_tu102.bin")) {
+          v->src_pos = 0;
+          *New = &v->tu_asset.p;
+        } else {
+          *New = &v->rfile.p;
+        }
+        return EFI_SUCCESS;
+      }
+    }
+  }
+  if ((mf->kind == MF_ASSETS_DIR && (weq(Name, L"booter_load_tu102.bin"))) ||
+      (mf->kind == MF_ROOT && weq(Name, L"\\TU102-ASSETS\\booter_load_tu102.bin"))) {
+    if (!(Mode & EFI_FILE_MODE_CREATE) && !v->tu_asset_present) return EFI_NOT_FOUND;
+    if (Mode & EFI_FILE_MODE_CREATE) {
+      v->tu_dir_present = 1;
+      v->tu_asset_present = 1;
+      v->tu_asset_bytes = 0;
+      v->tu_asset_fill_byte = v->file_fill_byte ? v->file_fill_byte : 0xab;
+    }
+    *New = &v->tu_asset.p;
+    return EFI_SUCCESS;
+  }
   for (UINTN i = 1; i <= GU_DRIVER_UPDATE_SLOTS; i++) {
-    CHAR16 path[sizeof(DriverFile) / sizeof(CHAR16)];
+    CHAR16 path[GU_DRIVER_UPDATE_MAX_CHARS];
     DriverUpdatePath(path, i);
     if (weq(Name, path) || weq(Name, path + sizeof(L"\\EFI\\Drivers\\") / sizeof(CHAR16) - 1)) {
       if (!(Mode & EFI_FILE_MODE_CREATE) && !v->update_bytes[i - 1]) return EFI_NOT_FOUND;
       *New = &v->updates[i - 1].p;
+      return EFI_SUCCESS;
+    }
+    CHAR16 leg_path[sizeof(DriverLegacyUpdateTemplate) / sizeof(CHAR16)];
+    DriverLegacyUpdatePath(leg_path, i);
+    if (weq(Name, leg_path) || weq(Name, leg_path + sizeof(L"\\EFI\\Drivers\\") / sizeof(CHAR16) - 1)) {
+      if (!(Mode & EFI_FILE_MODE_CREATE) && !v->legacy_update_bytes[i - 1]) return EFI_NOT_FOUND;
+      *New = &v->legacy_updates[i - 1].p;
       return EFI_SUCCESS;
     }
   }
@@ -147,8 +195,6 @@ static EFI_STATUS EFIAPI FOpen(EFI_FILE_PROTOCOL *This, EFI_FILE_PROTOCOL **New,
     return EFI_SUCCESS;
   }
   if (v->has_bootmgfw && weq(Name, L"\\EFI\\Microsoft\\Boot\\bootmgfw.efi")) { *New = &v->rfile.p; return EFI_SUCCESS; }
-  for (int i = 0; i < 8; i++)
-    if (v->files[i] && weq(Name, v->files[i])) { *New = &v->rfile.p; return EFI_SUCCESS; }
   /* An existing copy, opened by full path ([R]) or relative to \EFI\Drivers (copy). */
   if (v->driver_present && (weq(Name, L"\\EFI\\Drivers\\AdaUnlockDxe.efi") || weq(Name, L"AdaUnlockDxe.efi"))) {
     *New = &v->wfile.p;
@@ -158,38 +204,103 @@ static EFI_STATUS EFIAPI FOpen(EFI_FILE_PROTOCOL *This, EFI_FILE_PROTOCOL **New,
 }
 static EFI_STATUS EFIAPI FClose(EFI_FILE_PROTOCOL *This) { (void)This; return EFI_SUCCESS; }
 static EFI_STATUS EFIAPI FFlush(EFI_FILE_PROTOCOL *This) { (void)This; return EFI_SUCCESS; }
+static EFI_STATUS EFIAPI FSetPosition(EFI_FILE_PROTOCOL *This, UINT64 Position) {
+  MFILE *mf = (MFILE *)This;
+  if (mf->kind == MF_ASSETS_DIR) mf->v->dir_cursor = Position;
+  else mf->v->src_pos = Position;
+  return EFI_SUCCESS;
+}
 static EFI_STATUS EFIAPI FDelete(EFI_FILE_PROTOCOL *This) {
   MFILE *mf = (MFILE *)This;
   VOL *v = mf->v;
   if (mf->slot) {
-    v->update_bytes[mf->slot - 1] = 0;
+    if (mf->is_legacy) v->legacy_update_bytes[mf->slot - 1] = 0;
+    else v->update_bytes[mf->slot - 1] = 0;
   } else if (mf->kind == MF_WDRIVER) {
     v->deleted++;
     v->written = 0;
     v->driver_present = 0;
   } else if (mf->kind == MF_WASSET) {
     v->asset_present = 0;
+  } else if (mf->kind == MF_TU_ASSET) {
+    v->tu_asset_present = 0;
+    v->tu_asset_bytes = 0;
+    v->tu_asset_deleted++;
+  } else if (mf->kind == MF_ASSETS_DIR) {
+    if (v->tu_asset_present) return EFI_WARN_DELETE_FAILURE;
+    v->tu_dir_present = 0;
+    v->tu_dir_deleted++;
   }
   return EFI_SUCCESS;
 }
 static EFI_STATUS EFIAPI FRead(EFI_FILE_PROTOCOL *This, UINTN *Size, VOID *Buffer) {
   MFILE *mf = (MFILE *)This;
-  memset(Buffer, mf->slot && mf->v->corrupt_update ? 0xcd : 0xab, *Size);
+  VOL *v = mf->v;
+  if (mf->kind == MF_ASSETS_DIR) {
+    if (!v->tu_dir_present) {
+      *Size = 0;
+      return EFI_SUCCESS;
+    }
+    /* Emulate real EDK2 FatDxe returning "." (84 B) and ".." (86 B) before child files
+     * using offsetof(EFI_FILE_INFO, FileName) + string bytes (strictly < 88 B sizeof(EFI_FILE_INFO)). */
+    const CHAR16 *entry_name = NULL;
+    UINTN name_bytes = 0;
+    UINT64 attr = 0;
+    UINT64 fsz = 0;
+    if (v->dir_cursor == 0) {
+      entry_name = L".";
+      name_bytes = sizeof(L".");
+      attr = EFI_FILE_DIRECTORY;
+    } else if (v->dir_cursor == 1) {
+      entry_name = L"..";
+      name_bytes = sizeof(L"..");
+      attr = EFI_FILE_DIRECTORY;
+    } else if (v->dir_cursor == 2 && v->tu_asset_present) {
+      entry_name = L"booter_load_tu102.bin";
+      name_bytes = sizeof(L"booter_load_tu102.bin");
+      fsz = v->tu_asset_bytes ? v->tu_asset_bytes : FILE_BYTES;
+    } else {
+      *Size = 0;
+      return EFI_SUCCESS;
+    }
+    UINTN need = (UINTN)offsetof(EFI_FILE_INFO, FileName) + name_bytes;
+    if (*Size < need) { *Size = need; return EFI_BUFFER_TOO_SMALL; }
+    memset(Buffer, 0, need);
+    EFI_FILE_INFO *info = (EFI_FILE_INFO *)Buffer;
+    info->Size = need;
+    info->FileSize = fsz;
+    info->Attribute = attr;
+    memcpy(info->FileName, entry_name, name_bytes);
+    *Size = need;
+    v->dir_cursor++;
+    return EFI_SUCCESS;
+  }
+  if (mf->kind == MF_TU_ASSET) {
+    UINT8 fill = v->tu_asset_fill_byte ? v->tu_asset_fill_byte : (v->file_fill_byte ? v->file_fill_byte : 0xab);
+    memset(Buffer, fill, *Size);
+    return EFI_SUCCESS;
+  }
+  UINT8 fill = (mf->slot && !mf->is_legacy && v->corrupt_update) ? 0xcd : (v->file_fill_byte ? v->file_fill_byte : 0xab);
+  memset(Buffer, fill, *Size);
   return EFI_SUCCESS;
 }
 static EFI_STATUS EFIAPI FWrite(EFI_FILE_PROTOCOL *This, UINTN *Size, VOID *Buffer) {
   MFILE *mf = (MFILE *)This;
   VOL *v = mf->v;
-  (void)Buffer;
   if (v->fail_write) return EFI_DEVICE_ERROR;
   if (v->fail_after_writes && v->total_writes >= (UINTN)v->fail_after_writes) return EFI_VOLUME_FULL;
   if (v->has_fs_info && v->free_space < *Size) return EFI_VOLUME_FULL;
   if (v->short_write) *Size /= 2;
   v->write_calls++;
   if (mf->slot) {
-    v->update_bytes[mf->slot - 1] += *Size;
+    if (mf->is_legacy) v->legacy_update_bytes[mf->slot - 1] += *Size;
+    else v->update_bytes[mf->slot - 1] += *Size;
   } else if (mf->kind == MF_WDRIVER) {
     v->written += *Size;
+    if (*Size > 0 && Buffer) v->file_fill_byte = ((const UINT8 *)Buffer)[0];
+  } else if (mf->kind == MF_TU_ASSET) {
+    v->tu_asset_bytes += *Size;
+    if (*Size > 0 && Buffer) v->tu_asset_fill_byte = ((const UINT8 *)Buffer)[0];
   }
   v->total_writes++;
   v->asset_written_bytes += *Size;
@@ -218,7 +329,8 @@ static EFI_STATUS EFIAPI FGetInfo(EFI_FILE_PROTOCOL *This, EFI_GUID *Type, UINTN
   if (*Size < sizeof(*info)) { *Size = sizeof(*info); return EFI_BUFFER_TOO_SMALL; }
   memset(info, 0, sizeof(*info));
   info->Size = sizeof(*info);
-  info->FileSize = mf->slot ? v->update_bytes[mf->slot - 1] :
+  info->FileSize = mf->slot ? (mf->is_legacy ? v->legacy_update_bytes[mf->slot - 1] : v->update_bytes[mf->slot - 1]) :
+                   mf->kind == MF_TU_ASSET ? (v->tu_asset_bytes ? v->tu_asset_bytes : FILE_BYTES) :
                    mf->kind == MF_WDRIVER && v->written ? v->written :
                    (v->src_file_size ? v->src_file_size : FILE_BYTES);
   return EFI_SUCCESS;
@@ -241,6 +353,7 @@ static void mkfile(MFILE *f, VOL *v, int kind) {
   f->p.Revision = EFI_FILE_PROTOCOL_REVISION;
   f->p.Open = FOpen; f->p.Close = FClose; f->p.Delete = FDelete;
   f->p.Read = FRead; f->p.Write = FWrite; f->p.GetInfo = FGetInfo; f->p.Flush = FFlush;
+  f->p.SetPosition = FSetPosition;
 }
 static void mkvol(VOL *v, int usb, UINT8 sig) {
   memset(v, 0, sizeof(*v));
@@ -248,11 +361,16 @@ static void mkvol(VOL *v, int usb, UINT8 sig) {
   mkpath(v->path, usb, sig);
   mkfile(&v->root, v, MF_ROOT); mkfile(&v->dir, v, MF_DRIVERS_DIR);
   mkfile(&v->sub_efi, v, MF_EFI_DIR); mkfile(&v->sub_assets, v, MF_ASSETS_DIR);
+  mkfile(&v->sub_tu_assets, v, MF_ASSETS_DIR);
   mkfile(&v->rfile, v, MF_RFILE); mkfile(&v->wfile, v, MF_WDRIVER);
-  mkfile(&v->wasset, v, MF_WASSET);
+  mkfile(&v->wasset, v, MF_WASSET); mkfile(&v->tu_asset, v, MF_TU_ASSET);
   for (UINTN i = 0; i < GU_DRIVER_UPDATE_SLOTS; i++) {
     mkfile(&v->updates[i], v, MF_WDRIVER);
     v->updates[i].slot = i + 1;
+    v->updates[i].is_legacy = 0;
+    mkfile(&v->legacy_updates[i], v, MF_WDRIVER);
+    v->legacy_updates[i].slot = i + 1;
+    v->legacy_updates[i].is_legacy = 1;
   }
 }
 
@@ -554,6 +672,125 @@ int main(void) {
   CHECK(UnlockVol.asset_written_bytes == 5000000ULL);
   CHECK(UnlockVol.write_calls == 6); /* 3 chunks (1M+1M+452K) x 2 files */
   CHECK(entry_on(L"Driver0000", &UnlockVol));
+
+  /* Finding 5: DriverUpdatePath must generate AdaUnlockDxe1..9.efi (not AdaUnlockDx1..9.efi),
+   * while IsOwnOption and [R] must still recognize and remove legacy AdaUnlockDx1..9.efi. */
+  {
+    CHAR16 upd[GU_DRIVER_UPDATE_MAX_CHARS];
+    DriverUpdatePath(upd, 1);
+    CHECK(weq(upd, L"\\EFI\\Drivers\\AdaUnlockDxe1.efi"));
+    DriverUpdatePath(upd, 9);
+    CHECK(weq(upd, L"\\EFI\\Drivers\\AdaUnlockDxe9.efi"));
+    CHAR16 leg[sizeof(DriverLegacyUpdateTemplate) / sizeof(CHAR16)];
+    DriverLegacyUpdatePath(leg, 3);
+    CHECK(weq(leg, L"\\EFI\\Drivers\\AdaUnlockDx3.efi"));
+
+    reset();
+    esp_present = 1;
+    Esp.legacy_update_bytes[2] = FILE_BYTES;
+    Esp.driver_present = 0;
+    /* Build legacy Driver0002 option referencing \EFI\Drivers\AdaUnlockDx3.efi */
+    UINT8 leg_opt[256];
+    memset(leg_opt, 0, sizeof(leg_opt));
+    UINTN leg_path_bytes = sizeof(leg);
+    UINTN fn_len = 4U + leg_path_bytes;
+    UINTN dp_len = 44U + fn_len + 4U; /* 48 - 4 + fn + end */
+    *(UINT32 *)leg_opt = LOAD_OPTION_ACTIVE;
+    *(UINT16 *)(leg_opt + 4) = (UINT16)dp_len;
+    memcpy(leg_opt + 6, DriverDescription, sizeof(DriverDescription));
+    UINTN at = 6U + sizeof(DriverDescription);
+    memcpy(leg_opt + at, Esp.path, 44U);
+    at += 44U;
+    leg_opt[at] = 0x04; leg_opt[at + 1] = 0x04;
+    leg_opt[at + 2] = (UINT8)(fn_len & 0xffU);
+    leg_opt[at + 3] = (UINT8)((fn_len >> 8) & 0xffU);
+    at += 4U;
+    memcpy(leg_opt + at, leg, leg_path_bytes);
+    at += leg_path_bytes;
+    leg_opt[at] = 0x7f; leg_opt[at + 1] = 0xff; leg_opt[at + 2] = 0x04; leg_opt[at + 3] = 0x00;
+    at += 4U;
+    CHECK(IsOwnOption(leg_opt, at));
+    put(L"Driver0002", leg_opt, at);
+    { UINT16 o[1] = {2}; put(L"DriverOrder", o, 2); }
+    /* Remove cleans BOTH legacy NVRAM slot AND AdaUnlockDx3.efi on ESP */
+    CHECK(GuRemoveDriverOption(&St) == EFI_SUCCESS);
+    CHECK(find(L"Driver0002") == NULL && find(L"DriverOrder") == NULL);
+    CHECK(Esp.legacy_update_bytes[2] == 0);
+
+    /* Direct upgrade from AdaUnlockDxe.efi writes exact AdaUnlockDxe1.efi wire path */
+    reset();
+    esp_present = 1;
+    CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
+    Esp.written = 2 * FILE_BYTES; /* change content length so slot 1 triggers */
+    CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
+    CHECK(Esp.update_bytes[0] == FILE_BYTES && !Esp.legacy_update_bytes[0]);
+    VAR *d0 = find(L"Driver0000");
+    CHECK(d0 != NULL && IsOwnOption(d0->data, d0->size));
+    {
+      const CHAR16 *expected_upd = L"\\EFI\\Drivers\\AdaUnlockDxe1.efi";
+      int found_new_path = 0;
+      for (UINTN off = 0; off + 62U <= d0->size; off++) {
+        if (!memcmp(d0->data + off, expected_upd, 62U)) { found_new_path = 1; break; }
+      }
+      CHECK(found_new_path);
+    }
+    CHECK(GuRemoveDriverOption(&St) == EFI_SUCCESS);
+    CHECK(Esp.update_bytes[0] == 0 && !Esp.driver_present);
+  }
+
+  /* Finding 4: Turing divergent asset upgrade ([I] conflict + [R] full asset cleanup -> [I] clean install)
+   * and orphaned stale asset replacement when NVRAM has no active AdaUnlock entry. */
+  {
+    static GU_ARCH_ASSETS mock_turing;
+    memset(&mock_turing, 0, sizeof(mock_turing));
+    mock_turing.arch_name = "Turing";
+    mock_turing.entries[0].path = L"\\TU102-ASSETS\\booter_load_tu102.bin";
+    mock_turing.entries[0].name = "tu102/booter_load_tu102.bin";
+    mock_turing.entries[0].bytes = FILE_BYTES;
+
+    /* 4a. Active v2.1.4 Turing installation with differing TU102 asset -> [I] preserves active setup & refuses,
+     * [R] cleans NVRAM + driver + \TU102-ASSETS dir tree, and subsequent [I] installs cleanly. */
+    reset();
+    esp_present = 1;
+    MockArchAssets = &mock_turing;
+    Usb.files[1] = L"\\TU102-ASSETS\\booter_load_tu102.bin";
+    Usb.file_fill_byte = 0x55;
+    CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
+    /* Mutate ESP TU102 asset to simulate prior v2.1.4 asset while active Driver0000 exists */
+    Esp.tu_asset_fill_byte = 0x22;
+    CHECK(GuInstallDriverOption(image, &St) == EFI_INCOMPATIBLE_VERSION);
+    CHECK(find(L"Driver0000") != NULL && Esp.tu_asset_fill_byte == 0x22);
+    /* Run [R]: removes Driver0000, driver files, AND deletes TU102-ASSETS child + directory! */
+    CHECK(GuRemoveDriverOption(&St) == EFI_SUCCESS);
+    CHECK(find(L"Driver0000") == NULL && !Esp.driver_present);
+    CHECK(!Esp.tu_asset_present && Esp.tu_asset_deleted >= 1);
+    CHECK(!Esp.tu_dir_present && Esp.tu_dir_deleted >= 1);
+    /* Now [I] installs clean v2.2.x Turing assets + driver */
+    CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
+    CHECK(GuDriverInstalledOnEsp() && Esp.tu_asset_present && Esp.tu_asset_fill_byte == 0x55);
+
+    /* 4b. Orphaned stale TU102-ASSETS from pre-fix [R] (no Driver#### in NVRAM, no driver on ESP):
+     * [I] automatically replaces stale orphaned assets cleanly and succeeds. */
+    reset();
+    esp_present = 1;
+    MockArchAssets = &mock_turing;
+    Usb.files[1] = L"\\TU102-ASSETS\\booter_load_tu102.bin";
+    Usb.file_fill_byte = 0x77;
+    Esp.has_fs_info = 1; Esp.vol_size = 100ULL * 1024 * 1024; Esp.free_space = 50ULL * 1024 * 1024;
+    Esp.tu_dir_present = 1;
+    Esp.tu_asset_present = 1;
+    Esp.tu_asset_bytes = FILE_BYTES;
+    Esp.tu_asset_fill_byte = 0x11; /* old v2.1.4 orphan asset */
+    CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
+    CHECK(GuDriverInstalledOnEsp());
+    CHECK(Esp.tu_asset_deleted >= 1 && Esp.tu_asset_fill_byte == 0x77);
+
+    /* 4c. Running [R] when NVRAM is already empty still cleans orphaned TU102-ASSETS if present. */
+    find(L"Driver0000")->used = 0;
+    find(L"DriverOrder")->used = 0;
+    CHECK(GuRemoveDriverOption(&St) == EFI_SUCCESS);
+    CHECK(!Esp.tu_dir_present && !Esp.driver_present);
+  }
 
   if (failures) printf("test_driver_nvram: %d FAILED\n", failures);
   else printf("test_driver_nvram: all checks passed\n");
