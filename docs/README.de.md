@@ -27,7 +27,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
 
 ## Schnellstart
 
-Version v2.1.6 ergänzt fehlende Laptop-/Mobile-Profile in `CARD_PROFILES` (`RTX 3050 4GB/6GB Laptop`, `RTX 3050/3080/4060 Mobile/Max-Q`) auf Basis des `v2.1.5`-Stands mit echtem **Turing-Unlock (`RTX 20` / `TU102`–`TU106`)**, repariertem `Toggle-Turing-GSP.bat`, Turing-`DMACTL`-Scrub-Polling und verifizierten `0x25e2`/`0x24dc`/`0x2808`-PCI-IDs. Details stehen in den [Release-Notizen](../CHANGELOG.md#v216---2026-12-03) und der [DXE-Startdiagnose für MSI Z790](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27).
+Version v2.1.6 ergänzt den nativen Windows-CLI-Core ([src/win/](../src/win/) → `bin\gpu-unlock.exe` für `preflight`, `nvml.dll`-`telemetry`/`power`, `logs` & `topology`) inklusive Rückbau des alten WPF Control Centers sowie fehlende Laptop-/Mobile-Profile in `CARD_PROFILES` (`RTX 3050 4GB/6GB Laptop`, `RTX 3050/3080/4060 Mobile/Max-Q`) auf Basis des `v2.1.5`-Stands mit echtem **Turing-Unlock (`RTX 20` / `TU102`–`TU106`)**, repariertem `Toggle-Turing-GSP.bat`, Turing-`DMACTL`-Scrub-Polling und verifizierten `0x25e2`/`0x24dc`/`0x2808`-PCI-IDs. Details stehen in den [Release-Notizen](../CHANGELOG.md#v216---2026-12-03) und der [DXE-Startdiagnose für MSI Z790](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27).
 
 **Bestätigung (`[I]` / `[R]`):** Nach `[I]` `INSTALL` eingeben, nach `[R]` `REMOVE`. Enter bestätigt. Esc oder 30 Sekunden ohne Bestätigung führen zurück ins Menü. Beim normalen Countdown startet Stock Windows. *(Auf Turing ist `[P]` S3-Persistenz deaktiviert; bitte `[U]` oder `[I]` verwenden.)*
 
@@ -192,17 +192,18 @@ Einzel-Stream-Token-Generierung bei quantisierten LLMs (**`Q4` / `Q4_K_M` / `MoE
 
 ## Build & Tests
 
-Benötigt Visual Studio 2022 C++ Build Tools (x64).
+Benötigt Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps1` benötigt zusätzlich Rust MSVC (`cargo`).
 
 | Befehl | Funktion |
 | :--- | :--- |
 | `src\Build-Experimental-MSVC.ps1` | Baut `BOOTX64.EFI` und **überschreibt `bin\BOOTX64.EFI`** (signiert nur bei installiertem Maintainer-Zertifikat). |
 | `src\Build-Dxe-Driver.ps1` | Baut `AdaUnlockDxe.efi` und **überschreibt `bin\AdaUnlockDxe.efi`** (gleiche Signierregel). |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | Baut die schreibgeschützte PCIe-Topologie-Diagnose-EFI. |
+| `src\Build-Gpu-Unlock-Cli.ps1` | Führt Rust-Unit-Tests unter `src\win` aus und baut/aktualisiert `bin\gpu-unlock.exe` (`preflight`, `telemetry`, `power`, `logs`, `topology`). |
 | `tests\Run-MsvcHostTests.ps1` | Führt alle 13 MSVC-Host-Testsuiten aus (`driver_nvram`, `dxe_main`, `boot_select`, `csm_handover`, `gpu_inventory`, `gpu_topology`, `gpu_discovery`, `turing_local`, `s3_resume`, `multi_gpu_second_preflight`, `already_unlocked`, `bar0_guard`, `s3_non_identity`). |
 | `python -m unittest tests.test_clock_cap -v` | Testet `-lgc`-Takt-Parsing, Ada/Ampere-Presets, Laptop-Profile, S3-Wake-Re-Apply, PLM-Log-Decoding und dreisprachiges Dashboard-i18n. |
 
-Die gcc/clang-Hosttests liegen unter `tests/`. GitHub Actions (`.github/workflows/gpu-topology-diagnostic.yml`) prüft automatisch jeden Push und Pull Request auf `src/` oder `tests/`. Alle Tests mocken UEFI-Protokolle und `nvidia-smi`; kein Test greift direkt auf Live-GPUs zu.
+Die gcc/clang-Hosttests liegen unter `tests/`, ergänzt um `tests\Run-WindowsHostTests.ps1` (Setup-Mocks & native `gpu-unlock.exe`-CLI-Checks). GitHub Actions (`.github/workflows/gpu-topology-diagnostic.yml`) prüft automatisch jeden Push und Pull Request auf `src/`, `tools/` oder `tests/`. Alle Tests mocken UEFI-Protokolle und `nvidia-smi`; kein Test greift direkt auf Live-GPUs zu.
 
 ---
 
@@ -215,13 +216,13 @@ Vollständige Versionshistorie und neue GPU-IDs stehen in **[CHANGELOG.md](../CH
 ## Projektstruktur
 
 ```text
-├── bin/                         <- Signierte BOOTX64.EFI, AdaUnlockDxe.efi & begleitende Doku
+├── bin/                         <- Signierte BOOTX64.EFI, AdaUnlockDxe.efi, gpu-unlock.exe & begleitende Doku
 ├── assets/
 │   ├── AD102-ASSETS/            <- Ada Lovelace Firmware-Payloads (RTX 40 Serie)
 │   ├── GA102-ASSETS/            <- Ampere Firmware-Payloads (RTX 30 Serie)
 │   └── TU102-ASSETS/            <- Turing Staging-Payloads (RTX 20 / CMP Serie)
-├── src/                         <- C-/Assembler-Quellcode, MSVC-Buildskripte & Build-Release-Zip.ps1
-├── tests/                       <- Host-Tests mit gemocktem UEFI & Python-Unit-Tests
+├── src/                         <- C-/Assembler-Quellcode, src\win\ Rust-CLI-Crate, Buildskripte & Build-Release-Zip.ps1
+├── tests/                       <- Host-Tests mit gemocktem UEFI, PowerShell- & Python-Unit-Tests
 ├── docs/                        <- Übersetzungen (README.zh-CN.md, README.de.md), Whitepaper, Archiv & images/
 ├── Setup.bat                    <- Einheitlicher Launcher (1: USB, 2: Update, 3: Hidden Partition, 4: Dashboard, 5: Log)
 ├── Launch-Dashboard.bat         <- Primäres GUI-Cockpit (Benchmarks, S3 Armed, PL / -lgc, Log-Export)
@@ -238,7 +239,7 @@ Vollständige Versionshistorie und neue GPU-IDs stehen in **[CHANGELOG.md](../CH
 
 * **[geodnb](https://github.com/geodnb) / [Ablation Lab](https://github.com/Ablation-Lab):** Pionierforschung zu GPU-Cold-States und Registerarchitektur als Basis für diesen Windows-Port ([Ablation Lab auf GitHub](https://github.com/Ablation-Lab) · [YouTube @AblationLab](https://www.youtube.com/@AblationLab)).
 * **Zagitta & WildFlash1st:** Vorarbeit bei Linux `gpu-unlock` und `cmp90hx-unlock`.
-* **[Ahsan Umair (@ahsanumair)](https://github.com/ahsanumair):** Frühes Windows-WPF-Layout als Basis für den Diagnose-Begleiter `tools/Universal-Control-Center.cmd`.
+* **[Ahsan Umair (@ahsanumair)](https://github.com/ahsanumair):** Frühes Windows-WPF-Layout als initialer Grundstein (inzwischen durch das Python-Cockpit und das native CLI `gpu-unlock.exe` abgelöst).
 * **TOTORONG & JustAResearcher:** Frühe Windows-UEFI-Proof-of-Concepts.
 * **Igor Wallossek (Igor'sLAB):** Technische Analysen, Leistungsverifikation und Community-Austausch.
 

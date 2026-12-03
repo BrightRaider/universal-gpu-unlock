@@ -1,0 +1,1092 @@
+use crate::model::{lookup_gpu_device, parse_pci_device_id};
+use serde::Serialize;
+use std::collections::HashSet;
+use std::ffi::c_void;
+use std::path::{Path, PathBuf};
+use std::ptr::{null, null_mut};
+use std::time::{SystemTime, UNIX_EPOCH};
+use windows_sys::core::GUID;
+use windows_sys::Win32::Foundation::{
+    CloseHandle, GetLastError, ERROR_ENVVAR_NOT_FOUND, ERROR_NO_MORE_ITEMS,
+    ERROR_NOT_ALL_ASSIGNED, HANDLE, INVALID_HANDLE_VALUE, LUID, S_FALSE, S_OK, SYSTEMTIME,
+};
+use windows_sys::Win32::Security::{
+    AdjustTokenPrivileges, GetTokenInformation, LookupPrivilegeValueW, TokenElevation,
+    LUID_AND_ATTRIBUTES, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_ELEVATION,
+    TOKEN_PRIVILEGES, TOKEN_QUERY,
+};
+use windows_sys::Win32::Storage::FileSystem::{
+    FindFirstVolumeW, FindNextVolumeW, FindVolumeClose, GetDriveTypeW, GetLogicalDrives,
+    GetVolumeInformationW, GetVolumeNameForVolumeMountPointW,
+};
+use windows_sys::Win32::System::Com::StructuredStorage::{PropVariantClear, PROPVARIANT};
+use windows_sys::Win32::System::Com::{
+    CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+};
+use windows_sys::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS};
+use windows_sys::Win32::System::EventLog::{
+    EvtClose, EvtNext, EvtQuery, EvtQueryChannelPath, EvtQueryReverseDirection, EvtRender,
+    EvtRenderEventXml, EVT_HANDLE,
+};
+use windows_sys::Win32::System::Power::{GetPwrCapabilities, SYSTEM_POWER_CAPABILITIES};
+use windows_sys::Win32::System::Registry::{
+    RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE,
+    KEY_READ, REG_BINARY, REG_DWORD, REG_SZ,
+};
+use windows_sys::Win32::System::SystemInformation::{
+    GetFirmwareType, GetSystemDirectoryW, GetTickCount64,
+};
+use windows_sys::Win32::System::Threading::{
+    GetCurrentProcess, GetExitCodeProcess, OpenProcessToken, WaitForSingleObject,
+};
+use windows_sys::Win32::System::Time::SystemTimeToTzSpecificLocalTime;
+use windows_sys::Win32::UI::Shell::PropertiesSystem::{
+    PSGetPropertyKeyFromName, SHGetPropertyStoreFromParsingName, GPS_DEFAULT, PROPERTYKEY,
+};
+use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+
+const DRIVE_REMOVABLE_TYPE: u32 = 2;
+const DRIVE_FIXED_TYPE: u32 = 3;
+const ERROR_CANCELLED_CODE: u32 = 1223;
+const VT_I4_CODE: u16 = 3;
+const VT_UI4_CODE: u16 = 19;
+
+const ADA_UNLOCK_BOOT_PHASE_GUID: &str = "{454a4dea-df8b-4766-8a38-2e12ab24a2d0}";
+
+struct OwnedHandle(HANDLE);
+impl Drop for OwnedHandle {
+    fn drop(&mut self) {
+        if !self.0.is_null() && self.0 != INVALID_HANDLE_VALUE {
+            unsafe {
+                CloseHandle(self.0);
+            }
+        }
+    }
+}
+
+struct OwnedRegKey(HKEY);
+impl Drop for OwnedRegKey {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe {
+                RegCloseKey(self.0);
+            }
+        }
+    }
+}
+
+struct OwnedVolumeFind(HANDLE);
+impl Drop for OwnedVolumeFind {
+    fn drop(&mut self) {
+        if !self.0.is_null() && self.0 != INVALID_HANDLE_VALUE {
+            unsafe {
+                FindVolumeClose(self.0);
+            }
+        }
+    }
+}
+
+struct OwnedEvtHandle(EVT_HANDLE);
+impl Drop for OwnedEvtHandle {
+    fn drop(&mut self) {
+        if self.0 != 0 {
+            unsafe {
+                EvtClose(self.0);
+            }
+        }
+    }
+}
+
+struct ErrorModeGuard(u32);
+impl Drop for ErrorModeGuard {
+    fn drop(&mut self) {
+        unsafe {
+            SetErrorMode(self.0);
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FirmwareModeInfo {
+    pub mode: String,
+    pub is_uefi: bool,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AcpiFadtInfo {
+    pub firmware_ctrl: u32,
+    pub checksum: u8,
+    pub flags: u32,
+    pub s0ix_fadt: bool,
+    pub length: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct S3Capabilities {
+    pub s3_supported: Option<bool>,
+    pub s4_supported: Option<bool>,
+    pub s0ix_active: bool,
+    pub fadt: Option<AcpiFadtInfo>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DxeBootPhaseReport {
+    pub status: String,
+    pub present: bool,
+    pub phase: Option<u32>,
+    pub status_code: Option<u32>,
+    pub gpu_data: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BitLockerStatus {
+    pub volume: String,
+    pub code: Option<u32>,
+    pub state: String,
+    pub active: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DisplayAdapterInfo {
+    pub subkey: String,
+    pub driver_desc: String,
+    pub matching_device_id: Option<String>,
+    pub pci_device_id: Option<u16>,
+    pub arch_family: Option<String>,
+    pub known_label: Option<String>,
+    pub enable_gpu_firmware: Option<u32>,
+    pub rm_disable_rtd3: Option<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub struct VolumeRoot {
+    pub root_path: String,
+    pub volume_label: String,
+    pub filesystem: String,
+    pub is_hidden: bool,
+}
+
+pub fn to_wide_null(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+pub fn from_wide_slice(buf: &[u16]) -> String {
+    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..end])
+}
+
+pub fn is_elevated() -> bool {
+    unsafe {
+        let mut token: HANDLE = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+        let _tok_guard = OwnedHandle(token);
+        let mut elev = TOKEN_ELEVATION { TokenIsElevated: 0 };
+        let mut ret_len = 0u32;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevation,
+            &mut elev as *mut _ as *mut c_void,
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut ret_len,
+        );
+        ok != 0 && elev.TokenIsElevated != 0
+    }
+}
+
+pub fn system_directory() -> Option<PathBuf> {
+    let mut buf = vec![0u16; 1024];
+    let len = unsafe { GetSystemDirectoryW(buf.as_mut_ptr(), buf.len() as u32) };
+    if len == 0 || len as usize >= buf.len() {
+        return None;
+    }
+    Some(PathBuf::from(from_wide_slice(&buf[..len as usize])))
+}
+
+pub fn trusted_windows_exe(name: &str) -> Option<PathBuf> {
+    let path = system_directory()?.join(name);
+    if path.is_file() {
+        Some(path)
+    } else {
+        None
+    }
+}
+
+pub fn get_firmware_mode() -> FirmwareModeInfo {
+    unsafe {
+        let mut fw_type: i32 = 0;
+        if GetFirmwareType(&mut fw_type) != 0 {
+            if fw_type == 2 {
+                return FirmwareModeInfo {
+                    mode: "UEFI".to_string(),
+                    is_uefi: true,
+                    source: "GetFirmwareType".to_string(),
+                };
+            }
+            if fw_type == 1 {
+                return FirmwareModeInfo {
+                    mode: "Legacy BIOS (CSM)".to_string(),
+                    is_uefi: false,
+                    source: "GetFirmwareType".to_string(),
+                };
+            }
+        }
+    }
+    if let Some(pe) = reg_read_dword(
+        HKEY_LOCAL_MACHINE,
+        r"SYSTEM\CurrentControlSet\Control",
+        "PEFirmwareType",
+    ) {
+        if pe == 2 {
+            return FirmwareModeInfo {
+                mode: "UEFI".to_string(),
+                is_uefi: true,
+                source: "Registry:PEFirmwareType".to_string(),
+            };
+        }
+        if pe == 1 {
+            return FirmwareModeInfo {
+                mode: "Legacy BIOS (CSM)".to_string(),
+                is_uefi: false,
+                source: "Registry:PEFirmwareType".to_string(),
+            };
+        }
+    }
+    FirmwareModeInfo {
+        mode: "Unknown".to_string(),
+        is_uefi: false,
+        source: "Unknown".to_string(),
+    }
+}
+
+pub fn get_secure_boot_enabled() -> Option<bool> {
+    let val = reg_read_dword(
+        HKEY_LOCAL_MACHINE,
+        r"SYSTEM\CurrentControlSet\Control\SecureBoot\State",
+        "UEFISecureBootEnabled",
+    )?;
+    Some(val != 0)
+}
+
+pub fn read_dxe_boot_phase() -> DxeBootPhaseReport {
+    unsafe {
+        let mut token: HANDLE = null_mut();
+        if OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
+            &mut token,
+        ) == 0
+        {
+            let err = GetLastError();
+            return DxeBootPhaseReport {
+                status: "token_error".to_string(),
+                present: false,
+                phase: None,
+                status_code: None,
+                gpu_data: None,
+                error: Some(format!("OpenProcessToken failed (WinError {err})")),
+            };
+        }
+        let _tok = OwnedHandle(token);
+
+        let priv_name = to_wide_null("SeSystemEnvironmentPrivilege");
+        let mut luid = LUID {
+            LowPart: 0,
+            HighPart: 0,
+        };
+        if LookupPrivilegeValueW(null(), priv_name.as_ptr(), &mut luid) == 0 {
+            let err = GetLastError();
+            return DxeBootPhaseReport {
+                status: "privilege_lookup_failed".to_string(),
+                present: false,
+                phase: None,
+                status_code: None,
+                gpu_data: None,
+                error: Some(format!("LookupPrivilegeValueW failed (WinError {err})")),
+            };
+        }
+
+        let new_priv = TOKEN_PRIVILEGES {
+            PrivilegeCount: 1,
+            Privileges: [LUID_AND_ATTRIBUTES {
+                Luid: luid,
+                Attributes: SE_PRIVILEGE_ENABLED,
+            }],
+        };
+        let mut prev_priv = TOKEN_PRIVILEGES {
+            PrivilegeCount: 0,
+            Privileges: [LUID_AND_ATTRIBUTES {
+                Luid: LUID {
+                    LowPart: 0,
+                    HighPart: 0,
+                },
+                Attributes: 0,
+            }],
+        };
+        let mut prev_len = 0u32;
+
+        let adjusted = AdjustTokenPrivileges(
+            token,
+            0,
+            &new_priv,
+            std::mem::size_of::<TOKEN_PRIVILEGES>() as u32,
+            &mut prev_priv,
+            &mut prev_len,
+        );
+        let adj_err = GetLastError();
+        if adjusted == 0 || adj_err == ERROR_NOT_ALL_ASSIGNED || adj_err != 0 {
+            return DxeBootPhaseReport {
+                status: "privilege_required".to_string(),
+                present: false,
+                phase: None,
+                status_code: None,
+                gpu_data: None,
+                error: Some(format!(
+                    "SeSystemEnvironmentPrivilege unavailable (run as Administrator; WinError {adj_err})"
+                )),
+            };
+        }
+
+        struct PrivRestore(HANDLE, TOKEN_PRIVILEGES, u32);
+        impl Drop for PrivRestore {
+            fn drop(&mut self) {
+                if self.2 > 0 && self.1.PrivilegeCount > 0 {
+                    unsafe {
+                        AdjustTokenPrivileges(self.0, 0, &self.1, 0, null_mut(), null_mut());
+                    }
+                }
+            }
+        }
+        let _restore = PrivRestore(token, prev_priv, prev_len);
+
+        let name = to_wide_null("AdaUnlockBootPhase");
+        let guid = to_wide_null(ADA_UNLOCK_BOOT_PHASE_GUID);
+        let mut buf = [0u8; 16];
+        let read = get_firmware_environment_variable_w(
+            name.as_ptr(),
+            guid.as_ptr(),
+            buf.as_mut_ptr() as *mut c_void,
+            buf.len() as u32,
+        );
+        if read == 0 {
+            let err = GetLastError();
+            if err == ERROR_ENVVAR_NOT_FOUND {
+                return DxeBootPhaseReport {
+                    status: "not_present".to_string(),
+                    present: false,
+                    phase: None,
+                    status_code: None,
+                    gpu_data: None,
+                    error: None,
+                };
+            }
+            return DxeBootPhaseReport {
+                status: "read_error".to_string(),
+                present: false,
+                phase: None,
+                status_code: None,
+                gpu_data: None,
+                error: Some(format!(
+                    "GetFirmwareEnvironmentVariableW failed (WinError {err})"
+                )),
+            };
+        }
+        if read != 16 {
+            return DxeBootPhaseReport {
+                status: "invalid_size".to_string(),
+                present: false,
+                phase: None,
+                status_code: None,
+                gpu_data: None,
+                error: Some(format!("Unexpected AdaUnlockBootPhase size: {read} bytes")),
+            };
+        }
+        let phase = u32::from_le_bytes(buf[0..4].try_into().unwrap());
+        let status_code = u32::from_le_bytes(buf[4..8].try_into().unwrap());
+        let gpu_data = u64::from_le_bytes(buf[8..16].try_into().unwrap());
+        DxeBootPhaseReport {
+            status: "present".to_string(),
+            present: true,
+            phase: Some(phase),
+            status_code: Some(status_code),
+            gpu_data: Some(gpu_data),
+            error: None,
+        }
+    }
+}
+
+unsafe fn get_firmware_environment_variable_w(
+    name: *const u16,
+    guid: *const u16,
+    buf: *mut c_void,
+    size: u32,
+) -> u32 {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetFirmwareEnvironmentVariableW(
+            lpName: *const u16,
+            lpGuid: *const u16,
+            pBuffer: *mut c_void,
+            nSize: u32,
+        ) -> u32;
+    }
+    GetFirmwareEnvironmentVariableW(name, guid, buf, size)
+}
+
+pub fn read_live_acpi_fadt() -> Option<AcpiFadtInfo> {
+    let oem = reg_first_subkey(HKEY_LOCAL_MACHINE, r"HARDWARE\ACPI\FADT")?;
+    let p1 = format!(r"HARDWARE\ACPI\FADT\{oem}");
+    let tbl = reg_first_subkey(HKEY_LOCAL_MACHINE, &p1)?;
+    let p2 = format!(r"{p1}\{tbl}");
+    let rev = reg_first_subkey(HKEY_LOCAL_MACHINE, &p2)?;
+    let p3 = format!(r"{p2}\{rev}");
+    let raw = reg_read_binary(HKEY_LOCAL_MACHINE, &p3, "00000000")?;
+    if raw.len() < 116 {
+        return None;
+    }
+    let fw_ctrl = u32::from_le_bytes(raw[36..40].try_into().ok()?);
+    let chk = raw[9];
+    let flags = u32::from_le_bytes(raw[112..116].try_into().ok()?);
+    Some(AcpiFadtInfo {
+        firmware_ctrl: fw_ctrl,
+        checksum: chk,
+        flags,
+        s0ix_fadt: (flags & (1 << 21)) != 0,
+        length: raw.len(),
+    })
+}
+
+pub fn get_s3_capabilities() -> S3Capabilities {
+    let fadt = read_live_acpi_fadt();
+    let mut s0ix_active = fadt.as_ref().is_some_and(|f| f.s0ix_fadt);
+    let mut s3_supported = None;
+    let mut s4_supported = None;
+
+    unsafe {
+        let mut caps: SYSTEM_POWER_CAPABILITIES = std::mem::zeroed();
+        if GetPwrCapabilities(&mut caps) != 0 {
+            s3_supported = Some(caps.SystemS3 != 0);
+            s4_supported = Some(caps.SystemS4 != 0);
+            if caps.SystemS3 == 0 {
+                s0ix_active = true;
+            }
+        }
+    }
+
+    S3Capabilities {
+        s3_supported,
+        s4_supported,
+        s0ix_active,
+        fadt,
+    }
+}
+
+pub fn get_last_wake_time() -> Option<String> {
+    unsafe {
+        let ch = to_wide_null("System");
+        let q = to_wide_null(
+            "*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter']]]",
+        );
+        let query_handle = EvtQuery(
+            0,
+            ch.as_ptr(),
+            q.as_ptr(),
+            EvtQueryChannelPath | EvtQueryReverseDirection,
+        );
+        if query_handle == 0 {
+            return None;
+        }
+        let _q = OwnedEvtHandle(query_handle);
+
+        let mut evt: EVT_HANDLE = 0;
+        let mut returned = 0u32;
+        if EvtNext(query_handle, 1, &mut evt, 2000, 0, &mut returned) == 0 || returned == 0 {
+            return None;
+        }
+        let _e = OwnedEvtHandle(evt);
+
+        let mut needed = 0u32;
+        let mut prop_count = 0u32;
+        let _ = EvtRender(
+            0,
+            evt,
+            EvtRenderEventXml,
+            0,
+            null_mut(),
+            &mut needed,
+            &mut prop_count,
+        );
+        if needed == 0 {
+            return None;
+        }
+        let mut buf = vec![0u16; (needed as usize / 2) + 2];
+        if EvtRender(
+            0,
+            evt,
+            EvtRenderEventXml,
+            (buf.len() * 2) as u32,
+            buf.as_mut_ptr() as *mut c_void,
+            &mut needed,
+            &mut prop_count,
+        ) == 0
+        {
+            return None;
+        }
+        let xml = from_wide_slice(&buf);
+        parse_event_xml_local_timestamp(&xml)
+    }
+}
+
+fn parse_event_xml_local_timestamp(xml: &str) -> Option<String> {
+    let key = "SystemTime=";
+    let pos = xml.find(key)?;
+    let after = &xml[pos + key.len()..];
+    let quote = after.chars().next()?;
+    if quote != '\'' && quote != '"' {
+        return None;
+    }
+    let inner = &after[1..];
+    let end = inner.find(quote)?;
+    let iso = &inner[..end];
+    let (date_part, time_part) = iso.split_once('T')?;
+    let mut d_it = date_part.split('-');
+    let year: u16 = d_it.next()?.parse().ok()?;
+    let month: u16 = d_it.next()?.parse().ok()?;
+    let day: u16 = d_it.next()?.parse().ok()?;
+    let time_clean = time_part.trim_end_matches('Z');
+    let time_hms = time_clean.split('.').next()?;
+    let mut t_it = time_hms.split(':');
+    let hour: u16 = t_it.next()?.parse().ok()?;
+    let minute: u16 = t_it.next()?.parse().ok()?;
+    let second: u16 = t_it.next()?.parse().ok()?;
+
+    let utc = SYSTEMTIME {
+        wYear: year,
+        wMonth: month,
+        wDayOfWeek: 0,
+        wDay: day,
+        wHour: hour,
+        wMinute: minute,
+        wSecond: second,
+        wMilliseconds: 0,
+    };
+    let mut local: SYSTEMTIME = unsafe { std::mem::zeroed() };
+    unsafe {
+        if SystemTimeToTzSpecificLocalTime(null(), &utc, &mut local) != 0 {
+            return Some(format!(
+                "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+                local.wYear,
+                local.wMonth,
+                local.wDay,
+                local.wHour,
+                local.wMinute,
+                local.wSecond
+            ));
+        }
+    }
+    Some(format!(
+        "{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}Z"
+    ))
+}
+
+pub fn get_bitlocker_status(mount: &str) -> BitLockerStatus {
+    let norm = if mount.ends_with('\\') {
+        mount.to_string()
+    } else {
+        format!("{mount}\\")
+    };
+    let code = unsafe { query_bitlocker_code_shell(&norm) };
+    let (state, active) = match code {
+        Some(0) => ("Unencryptable / Off".to_string(), Some(false)),
+        Some(1) => ("Protected (Encrypted / On)".to_string(), Some(true)),
+        Some(2) => ("Off".to_string(), Some(false)),
+        Some(3) => ("Encrypting".to_string(), Some(true)),
+        Some(4) => ("Decrypting".to_string(), Some(false)),
+        Some(5) => ("Suspended".to_string(), Some(false)),
+        Some(6) => ("Locked".to_string(), Some(true)),
+        Some(7) => ("Unknown (BitLocker Status 7)".to_string(), None),
+        Some(8) => ("Waiting for Activation".to_string(), Some(false)),
+        Some(other) => (format!("Status {other}"), None),
+        None => ("Unknown".to_string(), None),
+    };
+    BitLockerStatus {
+        volume: norm,
+        code,
+        state,
+        active,
+    }
+}
+
+unsafe fn query_bitlocker_code_shell(mount: &str) -> Option<u32> {
+    let hr_init = CoInitializeEx(
+        null(),
+        (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+    );
+    struct ComGuard(bool);
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe {
+                    CoUninitialize();
+                }
+            }
+        }
+    }
+    let _com = ComGuard(hr_init == S_OK || hr_init == S_FALSE);
+
+    let prop_name = to_wide_null("System.Volume.BitLockerProtection");
+    let mut pkey = PROPERTYKEY {
+        fmtid: GUID::from_u128(0),
+        pid: 0,
+    };
+    if PSGetPropertyKeyFromName(prop_name.as_ptr(), &mut pkey) < 0 {
+        return None;
+    }
+
+    // IID_IPropertyStore = {886d8eeb-8cf2-4446-8d02-cdba1dbdcf99}
+    let iid_prop_store = GUID::from_u128(0x886d_8eeb_8cf2_4446_8d02_cdba1dbdcf99);
+    let path_w = to_wide_null(mount);
+    let mut raw_store: *mut c_void = null_mut();
+    let hr = SHGetPropertyStoreFromParsingName(
+        path_w.as_ptr(),
+        null_mut(),
+        GPS_DEFAULT,
+        &iid_prop_store,
+        &mut raw_store,
+    );
+    if hr < 0 || raw_store.is_null() {
+        return None;
+    }
+
+    #[repr(C)]
+    struct IPropertyStoreVtbl {
+        _query_interface: usize,
+        _add_ref: usize,
+        release: unsafe extern "system" fn(*mut c_void) -> u32,
+        _get_count: usize,
+        _get_at: usize,
+        get_value:
+            unsafe extern "system" fn(*mut c_void, *const PROPERTYKEY, *mut PROPVARIANT) -> i32,
+        _set_value: usize,
+        _commit: usize,
+    }
+    struct StoreGuard(*mut c_void);
+    impl Drop for StoreGuard {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                unsafe {
+                    let vtbl = *(self.0 as *const *const IPropertyStoreVtbl);
+                    ((*vtbl).release)(self.0);
+                }
+            }
+        }
+    }
+    let _store = StoreGuard(raw_store);
+
+    let mut pv: PROPVARIANT = std::mem::zeroed();
+    struct PvGuard(*mut PROPVARIANT);
+    impl Drop for PvGuard {
+        fn drop(&mut self) {
+            unsafe {
+                PropVariantClear(self.0);
+            }
+        }
+    }
+    let _pv_guard = PvGuard(&mut pv);
+
+    let vtbl = *(raw_store as *const *const IPropertyStoreVtbl);
+    if ((*vtbl).get_value)(raw_store, &pkey, &mut pv) < 0 {
+        return None;
+    }
+
+    let inner = pv.Anonymous.Anonymous;
+    if inner.vt == VT_I4_CODE {
+        let val = inner.Anonymous.lVal;
+        return u32::try_from(val).ok();
+    }
+    if inner.vt == VT_UI4_CODE {
+        return Some(inner.Anonymous.ulVal);
+    }
+    None
+}
+
+pub fn enumerate_nvidia_display_adapters() -> Vec<DisplayAdapterInfo> {
+    let base = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+    let mut adapters = Vec::new();
+    for sub in reg_enum_subkeys(HKEY_LOCAL_MACHINE, base) {
+        if !sub.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let full = format!(r"{base}\{sub}");
+        let Some(desc) = reg_read_sz(HKEY_LOCAL_MACHINE, &full, "DriverDesc") else {
+            continue;
+        };
+        let low = desc.to_ascii_lowercase();
+        if !low.contains("nvidia") || low.contains("virtual") {
+            continue;
+        }
+        let matching = reg_read_sz(HKEY_LOCAL_MACHINE, &full, "MatchingDeviceId");
+        let pci_id = matching.as_deref().and_then(parse_pci_device_id);
+        let known = pci_id.and_then(lookup_gpu_device);
+        let enable_gpu_firmware = reg_read_dword(HKEY_LOCAL_MACHINE, &full, "EnableGpuFirmware");
+        let rm_disable_rtd3 = reg_read_dword(HKEY_LOCAL_MACHINE, &full, "RMDisableRtd3");
+        adapters.push(DisplayAdapterInfo {
+            subkey: sub,
+            driver_desc: desc,
+            matching_device_id: matching,
+            pci_device_id: pci_id,
+            arch_family: known.map(|k| k.arch.as_str().to_string()),
+            known_label: known.map(|k| k.label.to_string()),
+            enable_gpu_firmware,
+            rm_disable_rtd3,
+        });
+    }
+    adapters
+}
+
+pub fn windows_boot_timestamp_unix() -> Option<f64> {
+    let uptime_ms = unsafe { GetTickCount64() };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs_f64();
+    Some(now - (uptime_ms as f64 / 1000.0))
+}
+
+pub fn enumerate_drive_roots() -> Vec<String> {
+    let mut roots = Vec::new();
+    let mask = unsafe { GetLogicalDrives() };
+    for i in 0..26u8 {
+        if (mask & (1u32 << i)) != 0 {
+            let root = format!("{}:\\", (b'A' + i) as char);
+            let root_w = to_wide_null(&root);
+            let dtype = unsafe { GetDriveTypeW(root_w.as_ptr()) };
+            if dtype == DRIVE_REMOVABLE_TYPE || dtype == DRIVE_FIXED_TYPE {
+                roots.push(root);
+            }
+        }
+    }
+    roots
+}
+
+pub fn enumerate_log_roots() -> Vec<VolumeRoot> {
+    let mut out = Vec::new();
+    let mut mounted_guids = HashSet::new();
+    for drv in enumerate_drive_roots() {
+        let drv_w = to_wide_null(&drv);
+        let mut vbuf = vec![0u16; 256];
+        let ok = unsafe {
+            GetVolumeNameForVolumeMountPointW(drv_w.as_ptr(), vbuf.as_mut_ptr(), vbuf.len() as u32)
+        };
+        if ok != 0 {
+            mounted_guids.insert(from_wide_slice(&vbuf).to_ascii_uppercase());
+        }
+        let (label, fs) = query_volume_label_and_fs(&drv_w).unwrap_or_default();
+        out.push(VolumeRoot {
+            root_path: drv,
+            volume_label: label,
+            filesystem: fs,
+            is_hidden: false,
+        });
+    }
+
+    let _err_guard = unsafe { ErrorModeGuard(SetErrorMode(SEM_FAILCRITICALERRORS)) };
+    let mut buf = vec![0u16; 1024];
+    let handle = unsafe { FindFirstVolumeW(buf.as_mut_ptr(), buf.len() as u32) };
+    if handle == INVALID_HANDLE_VALUE || handle.is_null() {
+        return out;
+    }
+    let _find_guard = OwnedVolumeFind(handle);
+
+    loop {
+        let vol = from_wide_slice(&buf);
+        if !vol.is_empty() && !mounted_guids.contains(&vol.to_ascii_uppercase()) {
+            let vol_w = to_wide_null(&vol);
+            let dtype = unsafe { GetDriveTypeW(vol_w.as_ptr()) };
+            if dtype == DRIVE_REMOVABLE_TYPE || dtype == DRIVE_FIXED_TYPE {
+                if let Some((label, fs)) = query_volume_label_and_fs(&vol_w) {
+                    if matches!(fs.to_ascii_uppercase().as_str(), "FAT32" | "FAT" | "EXFAT") {
+                        out.push(VolumeRoot {
+                            root_path: vol,
+                            volume_label: label,
+                            filesystem: fs,
+                            is_hidden: true,
+                        });
+                    }
+                }
+            }
+        }
+        if unsafe { FindNextVolumeW(handle, buf.as_mut_ptr(), buf.len() as u32) } == 0 {
+            break;
+        }
+    }
+    out
+}
+
+fn query_volume_label_and_fs(root_w: &[u16]) -> Option<(String, String)> {
+    let mut lbl = vec![0u16; 256];
+    let mut fs = vec![0u16; 64];
+    let ok = unsafe {
+        GetVolumeInformationW(
+            root_w.as_ptr(),
+            lbl.as_mut_ptr(),
+            lbl.len() as u32,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            fs.as_mut_ptr(),
+            fs.len() as u32,
+        )
+    };
+    if ok == 0 {
+        return None;
+    }
+    Some((from_wide_slice(&lbl), from_wide_slice(&fs)))
+}
+
+pub fn valid_nvidia_smi_tuning_args(args: &[&str]) -> bool {
+    if !(args.len() == 3 || args.len() == 4) || args[0] != "-i" {
+        return false;
+    }
+    let sel_ok = args[1].bytes().all(|b| b.is_ascii_digit())
+        || crate::model::normalize_gpu_uuid(args[1]).is_some();
+    if !sel_ok || args[1].is_empty() {
+        return false;
+    }
+    if args.len() == 3 {
+        return args[2] == "-rgc";
+    }
+    match args[2] {
+        "-pl" => !args[3].is_empty() && args[3].bytes().all(|b| b.is_ascii_digit()),
+        "-lgc" => {
+            if let Some((a, b)) = args[3].split_once(',') {
+                !a.is_empty()
+                    && !b.is_empty()
+                    && a.bytes().all(|c| c.is_ascii_digit())
+                    && b.bytes().all(|c| c.is_ascii_digit())
+            } else {
+                false
+            }
+        }
+        _ => false,
+    }
+}
+
+pub fn run_elevated_nvidia_smi(args: &[&str]) -> Result<(), String> {
+    if !valid_nvidia_smi_tuning_args(args) {
+        return Err("Refusing invalid nvidia-smi tuning arguments.".to_string());
+    }
+    let exe = trusted_windows_exe("nvidia-smi.exe")
+        .ok_or_else(|| "System32\\nvidia-smi.exe not found.".to_string())?;
+    let param_str = args.join(" ");
+    run_elevated_exe(&exe, &param_str, 20_000)?;
+    Ok(())
+}
+
+pub fn run_elevated_exe(exe: &Path, params: &str, timeout_ms: u32) -> Result<u32, String> {
+    let verb_w = to_wide_null("runas");
+    let file_w = to_wide_null(&exe.to_string_lossy());
+    let params_w = to_wide_null(params);
+
+    let mut sei: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    sei.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
+    sei.lpVerb = verb_w.as_ptr();
+    sei.lpFile = file_w.as_ptr();
+    sei.lpParameters = params_w.as_ptr();
+    sei.nShow = 0;
+
+    let ok = unsafe { ShellExecuteExW(&mut sei) };
+    if ok == 0 {
+        let err = unsafe { GetLastError() };
+        if err == ERROR_CANCELLED_CODE {
+            return Err("Administrator elevation (UAC) was cancelled.".to_string());
+        }
+        return Err(format!("ShellExecuteExW failed (WinError {err})."));
+    }
+
+    if sei.hProcess.is_null() {
+        return Ok(0);
+    }
+    let _proc_guard = OwnedHandle(sei.hProcess);
+    let wait = unsafe { WaitForSingleObject(sei.hProcess, timeout_ms) };
+    if wait != 0 {
+        return Err("Elevated process timed out.".to_string());
+    }
+    let mut exit_code = 1u32;
+    unsafe {
+        let _ = GetExitCodeProcess(sei.hProcess, &mut exit_code);
+    }
+    if exit_code != 0 {
+        return Err(format!("Elevated command exited with code {exit_code}."));
+    }
+    Ok(exit_code)
+}
+
+fn reg_open_read(root: HKEY, subkey: &str) -> Option<OwnedRegKey> {
+    let sub_w = to_wide_null(subkey);
+    let mut handle: HKEY = null_mut();
+    let rc = unsafe { RegOpenKeyExW(root, sub_w.as_ptr(), 0, KEY_READ, &mut handle) };
+    if rc == 0 && !handle.is_null() {
+        Some(OwnedRegKey(handle))
+    } else {
+        None
+    }
+}
+
+fn reg_enum_subkeys(root: HKEY, subkey: &str) -> Vec<String> {
+    let Some(key) = reg_open_read(root, subkey) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut idx = 0u32;
+    let mut name_buf = vec![0u16; 256];
+    loop {
+        let mut len = name_buf.len() as u32;
+        let rc = unsafe {
+            RegEnumKeyExW(
+                key.0,
+                idx,
+                name_buf.as_mut_ptr(),
+                &mut len,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
+            )
+        };
+        if rc == ERROR_NO_MORE_ITEMS || rc != 0 {
+            break;
+        }
+        out.push(String::from_utf16_lossy(&name_buf[..len as usize]));
+        idx += 1;
+    }
+    out
+}
+
+fn reg_first_subkey(root: HKEY, subkey: &str) -> Option<String> {
+    reg_enum_subkeys(root, subkey).into_iter().next()
+}
+
+fn reg_read_dword(root: HKEY, subkey: &str, value_name: &str) -> Option<u32> {
+    let key = reg_open_read(root, subkey)?;
+    let name_w = to_wide_null(value_name);
+    let mut typ = 0u32;
+    let mut val = 0u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    let rc = unsafe {
+        RegQueryValueExW(
+            key.0,
+            name_w.as_ptr(),
+            null_mut(),
+            &mut typ,
+            &mut val as *mut u32 as *mut u8,
+            &mut size,
+        )
+    };
+    if rc == 0 && typ == REG_DWORD && size == 4 {
+        Some(val)
+    } else {
+        None
+    }
+}
+
+fn reg_read_sz(root: HKEY, subkey: &str, value_name: &str) -> Option<String> {
+    let key = reg_open_read(root, subkey)?;
+    let name_w = to_wide_null(value_name);
+    let mut typ = 0u32;
+    let mut bytes = 0u32;
+    let rc = unsafe {
+        RegQueryValueExW(
+            key.0,
+            name_w.as_ptr(),
+            null_mut(),
+            &mut typ,
+            null_mut(),
+            &mut bytes,
+        )
+    };
+    if rc != 0 || bytes == 0 || typ != REG_SZ {
+        return None;
+    }
+    let mut buf = vec![0u16; (bytes as usize / 2) + 2];
+    let mut buf_bytes = (buf.len() * 2) as u32;
+    let rc2 = unsafe {
+        RegQueryValueExW(
+            key.0,
+            name_w.as_ptr(),
+            null_mut(),
+            &mut typ,
+            buf.as_mut_ptr() as *mut u8,
+            &mut buf_bytes,
+        )
+    };
+    if rc2 == 0 {
+        Some(from_wide_slice(&buf))
+    } else {
+        None
+    }
+}
+
+fn reg_read_binary(root: HKEY, subkey: &str, value_name: &str) -> Option<Vec<u8>> {
+    let key = reg_open_read(root, subkey)?;
+    let name_w = to_wide_null(value_name);
+    let mut typ = 0u32;
+    let mut bytes = 0u32;
+    let rc = unsafe {
+        RegQueryValueExW(
+            key.0,
+            name_w.as_ptr(),
+            null_mut(),
+            &mut typ,
+            null_mut(),
+            &mut bytes,
+        )
+    };
+    if rc != 0 || bytes == 0 || typ != REG_BINARY {
+        return None;
+    }
+    let mut buf = vec![0u8; bytes as usize];
+    let rc2 = unsafe {
+        RegQueryValueExW(
+            key.0,
+            name_w.as_ptr(),
+            null_mut(),
+            &mut typ,
+            buf.as_mut_ptr(),
+            &mut bytes,
+        )
+    };
+    if rc2 == 0 {
+        buf.truncate(bytes as usize);
+        Some(buf)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_nvidia_smi_tuning_allowlist() {
+        assert!(valid_nvidia_smi_tuning_args(&[
+            "-i",
+            "GPU-12345678-2222-3333-4444-123456789abc",
+            "-pl",
+            "450"
+        ]));
+        assert!(valid_nvidia_smi_tuning_args(&["-i", "0", "-lgc", "210,2445"]));
+        assert!(valid_nvidia_smi_tuning_args(&["-i", "0", "-rgc"]));
+        assert!(!valid_nvidia_smi_tuning_args(&["-i", "0;calc", "-pl", "450"]));
+        assert!(!valid_nvidia_smi_tuning_args(&["-pl", "450"]));
+        assert!(!valid_nvidia_smi_tuning_args(&["-i", "0", "-c", "1"]));
+    }
+
+    #[test]
+    fn parses_live_or_sample_firmware_mode_and_boot_timestamp() {
+        assert!(windows_boot_timestamp_unix().is_some());
+    }
+}

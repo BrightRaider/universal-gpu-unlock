@@ -650,13 +650,6 @@ class GpuUnlockApp(tk.Tk):
         )
         self.btn_fast_resume.pack(side="left", padx=3)
 
-        self.btn_adv_cc = tk.Button(
-            self.tools_box, text=self._t("btn_adv_cc"), font=self._font(9),
-            bg="#242424", fg=self.c_text_bright, activebackground="#333333", relief="flat", padx=6, pady=5,
-            command=lambda: self.launch_script("tools/Universal-Control-Center.cmd"),
-        )
-        self.btn_adv_cc.pack(side="left", padx=3)
-
         self.btn_export_log = tk.Button(
             self.tools_box, text=self._t("btn_export_log"), font=self._font(9),
             bg="#2E7D32", fg="#FFFFFF", activebackground="#388E3C", relief="flat", padx=6, pady=5,
@@ -778,7 +771,6 @@ class GpuUnlockApp(tk.Tk):
         self.btn_turing_gsp.config(text=self._t("btn_turing_gsp"), font=self._font(9))
         self.btn_sleep_shortcut.config(text=self._t("btn_sleep_shortcut"), font=self._font(9))
         self.btn_fast_resume.config(text=self._t("btn_fast_resume"), font=self._font(9))
-        self.btn_adv_cc.config(text=self._t("btn_adv_cc"), font=self._font(9))
         export_key = "btn_exporting_log" if getattr(self, "_export_busy", False) else "btn_export_log"
         self.btn_export_log.config(text=self._t(export_key), font=self._font(9))
         self.btn_usb_setup.config(text=self._t("btn_usb_setup"), font=self._font(9, "bold"))

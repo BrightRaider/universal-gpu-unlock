@@ -1,0 +1,345 @@
+use serde::{Deserialize, Serialize};
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+include!(concat!(env!("OUT_DIR"), "/generated_ids.rs"));
+include!(concat!(env!("OUT_DIR"), "/generated_assets.rs"));
+
+pub const VERSION_STRING: &str = env!("GU_VERSION_STRING");
+pub const VERSION_TAG: &str = env!("GU_VERSION_TAG");
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UiConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AcpiConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub real_facs: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PowerLimitConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_index: Option<serde_json::Value>,
+    #[serde(default)]
+    pub reapply_on_wake: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_watts: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ClockLockConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_index: Option<serde_json::Value>,
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub reapply_on_wake: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_mhz: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_mhz: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UserConfig {
+    #[serde(default)]
+    pub ui: UiConfig,
+    #[serde(default)]
+    pub acpi: AcpiConfig,
+    #[serde(default)]
+    pub power_limit: PowerLimitConfig,
+    #[serde(default)]
+    pub clock_lock: ClockLockConfig,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+pub fn get_config_dir() -> PathBuf {
+    if let Ok(local) = env::var("LOCALAPPDATA") {
+        if !local.trim().is_empty() {
+            return PathBuf::from(local).join("UniversalGpuUnlock");
+        }
+    }
+    if let Ok(profile) = env::var("USERPROFILE") {
+        if !profile.trim().is_empty() {
+            return PathBuf::from(profile)
+                .join("AppData")
+                .join("Local")
+                .join("UniversalGpuUnlock");
+        }
+    }
+    env::temp_dir().join("UniversalGpuUnlock")
+}
+
+pub fn load_user_config_from(dir: &Path) -> UserConfig {
+    let path = dir.join("config.json");
+    let Ok(raw) = fs::read_to_string(path) else {
+        return UserConfig::default();
+    };
+    serde_json::from_str::<UserConfig>(&raw).unwrap_or_default()
+}
+
+pub fn load_user_config() -> UserConfig {
+    load_user_config_from(&get_config_dir())
+}
+
+pub fn save_user_config_to(dir: &Path, cfg: &UserConfig) -> Result<PathBuf, String> {
+    fs::create_dir_all(dir).map_err(|e| format!("create config dir failed: {e}"))?;
+    let path = dir.join("config.json");
+    let tmp = dir.join(format!("config.{}.tmp", std::process::id()));
+    let json = serde_json::to_string_pretty(cfg)
+        .map_err(|e| format!("serialize config failed: {e}"))?;
+    fs::write(&tmp, json).map_err(|e| format!("write temp config failed: {e}"))?;
+    if let Err(e) = fs::rename(&tmp, &path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("replace config.json failed: {e}"));
+    }
+    Ok(path)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ClockPresets {
+    pub efficiency_mhz: u32,
+    pub sweetspot_mhz: u32,
+    pub is_ada: bool,
+}
+
+pub fn snap_clock_mhz(
+    target_mhz: u32,
+    supported_clocks: &[u32],
+    min_mhz: u32,
+    max_mhz: u32,
+) -> u32 {
+    let lo = min_mhz.min(max_mhz);
+    let hi = min_mhz.max(max_mhz);
+    let clamped = target_mhz.clamp(lo, hi);
+    if !supported_clocks.is_empty() {
+        return *supported_clocks
+            .iter()
+            .min_by_key(|&&c| (c.abs_diff(clamped), c))
+            .expect("non-empty clocks");
+    }
+    let step = 15u32;
+    let rounded = ((clamped as f64 / step as f64).round() as u32) * step;
+    rounded.clamp(lo, hi)
+}
+
+pub fn resolve_clock_cap_presets(
+    gpu_name: &str,
+    min_mhz: u32,
+    max_mhz: u32,
+    supported_clocks: &[u32],
+) -> ClockPresets {
+    let low = gpu_name.to_ascii_lowercase();
+    let is_ada = [
+        "rtx 40",
+        "4090",
+        "4080",
+        "4070",
+        "4060",
+        "rtx 6000 ada",
+        "rtx 5000 ada",
+        "rtx 4000 ada",
+        "l40",
+    ]
+    .iter()
+    .any(|tok| low.contains(tok));
+
+    let (eff_raw, sweet_raw) = if is_ada && max_mhz >= 2500 {
+        (2300u32, 2450u32)
+    } else if [
+        "rtx 30", "3090", "3080", "3070", "3060", "3050", "cmp 90", "rtx 20", "titan rtx",
+        "2080", "2070", "2060", "cmp 40", "cmp 50",
+    ]
+    .iter()
+    .any(|tok| low.contains(tok))
+    {
+        (
+            (max_mhz as f64 * 0.78).round() as u32,
+            (max_mhz as f64 * 0.85).round() as u32,
+        )
+    } else {
+        (
+            (max_mhz as f64 * 0.76).round() as u32,
+            (max_mhz as f64 * 0.82).round() as u32,
+        )
+    };
+
+    let eff = snap_clock_mhz(eff_raw, supported_clocks, min_mhz, max_mhz);
+    let mut sweet = snap_clock_mhz(sweet_raw, supported_clocks, min_mhz, max_mhz);
+    if sweet < eff {
+        sweet = eff;
+    }
+    ClockPresets {
+        efficiency_mhz: eff,
+        sweetspot_mhz: sweet,
+        is_ada,
+    }
+}
+
+pub fn decode_plm_mask(plm_val: u32) -> String {
+    if (plm_val & 0xFFFF_0000) == 0xBADF_0000 {
+        return "badf-pri (PRI error)".to_string();
+    }
+    let rmask = plm_val & 0x0F;
+    let wmask = (plm_val >> 4) & 0x0F;
+    match plm_val {
+        0xFFFF_FFFF => "OPEN (L0-3 write)".to_string(),
+        0xFFFF_FF8F => "STOCK-LOCK (L3-only write)".to_string(),
+        0xFFFF_FFEF => "RELOCK-L0 (Host/L0 locked, L1-3 write)".to_string(),
+        0xFFFF_FFCF => "DEEP-LOCK (L2-3 write only)".to_string(),
+        _ if (wmask & 0x01) == 0 => format!("L0-LOCKED (R:0x{rmask:x} W:0x{wmask:x})"),
+        _ => format!("CUSTOM (R:0x{rmask:x} W:0x{wmask:x})"),
+    }
+}
+
+pub fn is_gtx16_no_tensor(gpu_name: &str) -> bool {
+    let low = gpu_name.to_ascii_lowercase();
+    if low.contains("gtx") {
+        if let Some(pos) = low.find("16") {
+            let rest = &low[pos..];
+            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if digits.len() == 4 {
+                return true;
+            }
+        }
+    }
+    for tok in ["1630", "1650", "1660"] {
+        if has_word_token(&low, tok) {
+            return true;
+        }
+    }
+    false
+}
+
+fn has_word_token(haystack: &str, token: &str) -> bool {
+    let bytes = haystack.as_bytes();
+    let tlen = token.len();
+    let mut idx = 0usize;
+    while let Some(found) = haystack[idx..].find(token) {
+        let start = idx + found;
+        let end = start + tlen;
+        let left_ok = start == 0 || !bytes[start - 1].is_ascii_alphanumeric();
+        let right_ok = end == bytes.len() || !bytes[end].is_ascii_alphanumeric();
+        if left_ok && right_ok {
+            return true;
+        }
+        idx = start + 1;
+    }
+    false
+}
+
+pub fn normalize_gpu_uuid(value: &str) -> Option<String> {
+    let s = value.trim();
+    let hex_part = if s.len() >= 4 && s[..4].eq_ignore_ascii_case("GPU-") {
+        &s[4..]
+    } else {
+        s
+    };
+    let groups: Vec<&str> = hex_part.split('-').collect();
+    if groups.len() != 5 {
+        return None;
+    }
+    let expected = [8usize, 4, 4, 4, 12];
+    for (g, len) in groups.iter().zip(expected.iter()) {
+        if g.len() != *len || !g.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+    }
+    Some(format!("GPU-{}", hex_part.to_ascii_lowercase()))
+}
+
+pub fn parse_pci_device_id(id_str: &str) -> Option<u16> {
+    let low = id_str.to_ascii_lowercase();
+    if !low.contains("ven_10de") {
+        return None;
+    }
+    let pos = low.find("dev_")?;
+    let hex = low.get(pos + 4..pos + 8)?;
+    if hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        u16::from_str_radix(hex, 16).ok()
+    } else {
+        None
+    }
+}
+
+pub fn config_gpu_matches_selector(
+    saved: &Option<serde_json::Value>,
+    index: u32,
+    uuid: Option<&str>,
+) -> bool {
+    let Some(val) = saved else {
+        return false;
+    };
+    match val {
+        serde_json::Value::Number(n) => n.as_u64() == Some(index as u64),
+        serde_json::Value::String(s) => {
+            if let Ok(parsed) = s.trim().parse::<u32>() {
+                return parsed == index;
+            }
+            match (normalize_gpu_uuid(s), uuid.and_then(normalize_gpu_uuid)) {
+                (Some(a), Some(b)) => a == b,
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_device_ids_cover_ada_ampere_turing() {
+        let rtx4090 = lookup_gpu_device(0x2684).expect("RTX 4090");
+        assert_eq!(rtx4090.arch, GpuArch::Ada);
+
+        let rtx4060 = lookup_gpu_device(0x2808).expect("RTX 4060 AD106");
+        assert_eq!(rtx4060.arch, GpuArch::Ada);
+
+        let rtx3050_mob = lookup_gpu_device(0x25e2).expect("RTX 3050 Laptop");
+        assert_eq!(rtx3050_mob.arch, GpuArch::Ampere);
+
+        let rtx3080_mob = lookup_gpu_device(0x24dc).expect("RTX 3080 Laptop");
+        assert_eq!(rtx3080_mob.arch, GpuArch::Ampere);
+
+        let rtx2080ti = lookup_gpu_device(0x1e07).expect("RTX 2080 Ti");
+        assert_eq!(rtx2080ti.arch, GpuArch::Turing);
+
+        assert_eq!(FIRMWARE_ASSETS.len(), 16);
+    }
+
+    #[test]
+    fn plm_decode_and_clock_presets_match_python_contract() {
+        assert!(decode_plm_mask(0xFFFF_FFFF).contains("OPEN"));
+        assert!(decode_plm_mask(0xFFFF_FF8F).contains("STOCK-LOCK"));
+        assert!(decode_plm_mask(0xFFFF_FFEF).contains("RELOCK-L0"));
+        assert!(decode_plm_mask(0xFFFF_FFCF).contains("DEEP-LOCK"));
+        assert!(decode_plm_mask(0xBADF_1234).contains("badf-pri"));
+
+        let clocks: Vec<u32> = (210..=3105).step_by(15).collect();
+        assert_eq!(snap_clock_mhz(2300, &clocks, 210, 3105), 2295);
+        assert_eq!(snap_clock_mhz(2450, &clocks, 210, 3105), 2445);
+        assert_eq!(snap_clock_mhz(100, &clocks, 210, 3105), 210);
+        assert_eq!(snap_clock_mhz(4000, &clocks, 210, 3105), 3105);
+
+        let ada = resolve_clock_cap_presets("NVIDIA GeForce RTX 4090", 210, 3105, &clocks);
+        assert!(ada.is_ada);
+        assert_eq!(ada.efficiency_mhz, 2295);
+        assert_eq!(ada.sweetspot_mhz, 2445);
+
+        assert!(is_gtx16_no_tensor("NVIDIA GeForce GTX 1660 Ti"));
+        assert!(!is_gtx16_no_tensor("NVIDIA GeForce RTX 4060"));
+        assert_eq!(parse_pci_device_id(r"PCI\VEN_10DE&DEV_2684&SUBSYS_0000"), Some(0x2684));
+        assert_eq!(
+            normalize_gpu_uuid("12345678-2222-3333-4444-123456789ABC").as_deref(),
+            Some("GPU-12345678-2222-3333-4444-123456789abc")
+        );
+    }
+}

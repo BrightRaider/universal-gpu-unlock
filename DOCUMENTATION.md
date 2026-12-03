@@ -73,9 +73,9 @@ By default, Windows Setup creates an EFI System Partition (ESP) of only 100 MB, 
   * **Turing (RTX 20 / CMP):** Requires only `TU102-ASSETS` (**28.1 MB**). Because the unified release bootloader detects the installed GPU architecture automatically, option `[I]` on Turing cards copies only the compact Turing assets—fitting directly onto standard 100 MB ESPs without manual partitioning.
 * **Solutions & Best Practices:**
   1. **Option `[P]` (S3 Sleep Persistence - Recommended):** Users who put their PC to sleep (ACPI S3 Suspend-to-RAM) rather than shutting down do not need `[I]` at all. Unlock once from USB—the ACPI NVS dispatcher restores the unlock on wake in under 3 seconds with zero ESP footprint.
-  2. **Dedicated FAT32 Partition (1-Click Tool `Setup.bat [3]` / `tools\Create-Unlock-Partition.bat`):** `Setup.bat` option `[3]` (`tools/Create-Unlock-Partition.ps1 -TargetDrive C -Hidden`, also accessible in Universal Control Center) shrinks an internal SSD by 512 MB and formats it directly via `Format-Volume -Partition` as FAT32 labeled `GPU_UNLOCK` (eliminating premature Windows format popups). With `-Hidden` (`NoDefaultDriveLetter` without a drive letter), the partition stays hidden in Windows Explorer while UEFI mounts it at boot and option `[I]` (`v1.9.6+`) automatically deploys the DXE driver and assets there (the USB stick can then be unplugged).
+  2. **Dedicated FAT32 Partition (1-Click Tool `Setup.bat [3]` / `tools\Create-Unlock-Partition.bat`):** `Setup.bat` option `[3]` (`tools/Create-Unlock-Partition.ps1 -TargetDrive C -Hidden`) shrinks an internal SSD by 512 MB and formats it directly via `Format-Volume -Partition` as FAT32 labeled `GPU_UNLOCK` (eliminating premature Windows format popups). With `-Hidden` (`NoDefaultDriveLetter` without a drive letter), the partition stays hidden in Windows Explorer while UEFI mounts it at boot and option `[I]` (`v1.9.6+`) automatically deploys the DXE driver and assets there (the USB stick can then be unplugged).
   3. **Expand ESP:** Enlarge the existing 100 MB ESP to ~500 MB using a partition manager.
-* **Automatic Detection in Setup & Control Center:** Both `Setup.bat` (`tools\Setup-AdaUnlock.ps1` / `tools\Update-USB.bat` — including BitLocker, Secure Boot, S0ix, and color-coded BIOS CSM vs. optional Resizable BAR pre-flight checks via `Show-GuCsmAndRebarPreFlight`) and Universal Control Center inspect the Windows ESP size automatically and recommend option `[P]` or `GPU_UNLOCK` when a 100 MB ESP is detected.
+* **Automatic Detection in Setup:** `Setup.bat` (`tools\Setup-AdaUnlock.ps1` / `tools\Update-USB.bat` — including BitLocker, Secure Boot, S0ix, and color-coded BIOS CSM vs. optional Resizable BAR pre-flight checks via `Show-GuCsmAndRebarPreFlight`, alongside native `bin\gpu-unlock.exe preflight`) inspects the Windows ESP size automatically and recommends option `[P]` or `GPU_UNLOCK` when a 100 MB ESP is detected.
 
 ### 2.2 Architecture Note: Stickless `[I]` with S3 Included vs. Optional No-S3 Opt-Out
 
@@ -301,15 +301,16 @@ Starting in `v1.8.28`, both the bootloader (`src/app.c`) and DXE driver (`src/dx
 ## 9. The 60-Second Quick-Start Principle & Root Cleanup
 
 ### 9.1 Eliminating Script Sprawl
-A core goal of this project is a **60-Second Quick Start**: going from download to unlocked GPU within one minute. Accumulating standalone wrapper scripts (`Setup-FastResume.bat`, `Toggle-Sleep-Button.bat`, `Toggle-Turing-GSP.bat`, `Universal-Control-Center.cmd`) in the repository root caused unnecessary clutter.
+A core goal of this project is a **60-Second Quick Start**: going from download to unlocked GPU within one minute. Accumulating standalone wrapper scripts (`Setup-FastResume.bat`, `Toggle-Sleep-Button.bat`, `Toggle-Turing-GSP.bat`, and the legacy WPF `Universal-Control-Center.*`) added clutter and duplicate Windows status logic. The legacy WPF Control Center and standalone `benchmark_4090.py` were retired in favor of the unified Python Cockpit (`tools/gpu_dashboard.py`, `tools/quick_check.py`) backed by the native Rust companion CLI (`src/win/` → `bin/gpu-unlock.exe`).
 
-### 9.2 Consolidated Structure (v2.0.0)
+### 9.2 Consolidated Structure (v2.0.0+)
 As of `v2.0.0`, the root directory contains strictly **3 user entrypoints**:
-- **`Setup.bat`:** Unified setup menu (`[1]` new USB setup with BitLocker/SecureBoot/S0ix pre-flight checks, `[2]` update existing USB via `tools\Update-USB.bat`, `[3]` create hidden 512 MB `GPU_UNLOCK` partition via `tools\Create-Unlock-Partition.bat`, `[4]` launch Dashboard).
+- **`Setup.bat`:** Unified setup menu (`[1]` new USB setup with BitLocker/SecureBoot/S0ix pre-flight checks, `[2]` update existing USB via `tools\Update-USB.bat`, `[3]` create hidden 512 MB `GPU_UNLOCK` partition via `tools\Create-Unlock-Partition.bat`, `[4]` launch Dashboard, `[5]` export boot log).
 - **`Launch-Dashboard.bat`:** 1-click Cockpit GUI (`tools/gpu_dashboard.py` + `tools/dashboard_i18n.py` — live `EN` / `简体中文` / `DE` language switcher persisted in `config.json`, `S3 ARMED` indicator, stepless 1-W power-limit slider, SM clock-cap `-lgc` controls with S3-wake re-apply, baseline comparison, multi-GPU selector, benchmark, and quick utility launchers).
 - **`Check-GPU-Unlock.bat`:** 1-click CLI verification (`tools/quick_check.py` — TFLOPS, `FMLA32/16`, S3 Persistence, Power Limit, CUDA ratio, ReBAR, PCIe link, and last wake time).
+- **`bin\gpu-unlock.exe` (`src\win\`):** Phase-1 native Rust Win32 + dynamic `nvml.dll` CLI core (`preflight`, `telemetry`, `power`, `logs`, `topology`) with `--json` and `--dry-run`, compile-time synced directly from `src\version.h`, `src\gpu_device_ids.h`, and `src\profile.c` via `src\Build-Gpu-Unlock-Cli.ps1`.
 
-All helper utilities (`Setup-AdaUnlock.ps1`, `Update-USB.bat`, `Create-Unlock-Partition.*`, `Setup-FastResume.bat`, `Toggle-Sleep-Button.bat`, `Toggle-Turing-GSP.bat`, `Universal-Control-Center.*`) live cleanly under `tools/`, the Cockpit screenshot sits at `docs/images/dashboard-v2.0.0.png`, and `.gitattributes` (`export-ignore`) + `src/Build-Release-Zip.ps1` (`git archive HEAD`) ensure clean release archives without dev/meta files.
+All helper utilities (`Setup-AdaUnlock.ps1`, `Update-USB.bat`, `Create-Unlock-Partition.*`, `Setup-FastResume.bat`, `Toggle-Sleep-Button.bat`, `Toggle-Turing-GSP.bat`) live cleanly under `tools/`, the Cockpit screenshot sits at `docs/images/dashboard-v2.0.0.png`, and `.gitattributes` (`export-ignore`) + `src/Build-Release-Zip.ps1` (`git archive HEAD`) ensure clean release archives without dev/meta files.
 
 ---
 
