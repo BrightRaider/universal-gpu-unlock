@@ -120,11 +120,13 @@ STRINGS = {
         "s3_label_s0ix": "UEFI (S0ix Standby!)",
         "s3_label_unverified": "UEFI (Unverified)",
         "s3_label_not_armed": "UEFI (S3 Not Armed)",
+        "s3_label_turing_nos3": "UEFI (Turing: No S3)",
         "s3_detail_armed_log": "Confirmed via {log_name} (FACS: {facs})",
         "s3_detail_armed_mem": "Shadow FACS active @ {facs}",
         "s3_detail_s0ix": "Modern Standby active - run S3 Sleep Check",
         "s3_detail_unverified": "No S3-Resume log yet (check Wake)",
         "s3_detail_not_armed": "Boot USB -> Resume S3 Sleep -> Enable",
+        "s3_detail_turing_nos3": "Use [I] Stickless + S4 Hibernate (Fast-Resume)",
         "card_rebar_title": "RESIZABLE BAR (ReBAR)",
         "rebar_enabled": "Enabled (Full VRAM)",
         "rebar_disabled": "Disabled (256 MB)",
@@ -256,11 +258,13 @@ STRINGS = {
         "s3_label_s0ix": "UEFI (仅 S0ix 待机!)",
         "s3_label_unverified": "UEFI (未验证)",
         "s3_label_not_armed": "UEFI (S3 未就绪)",
+        "s3_label_turing_nos3": "UEFI (Turing 不支持 S3)",
         "s3_detail_armed_log": "已通过 {log_name} 确认 (FACS: {facs})",
         "s3_detail_armed_mem": "Shadow FACS 已激活 @ {facs}",
         "s3_detail_s0ix": "现代待机 (S0ix) 激活中 - 请运行 S3 休眠检测",
         "s3_detail_unverified": "暂无 S3 恢复日志 (请确认唤醒设置)",
         "s3_detail_not_armed": "从 USB 引导 -> S3 休眠唤醒 -> 激活",
+        "s3_detail_turing_nos3": "请用 [I] 无盘驻留 + S4 休眠 (快速唤醒)",
         "card_rebar_title": "RESIZABLE BAR (显存直连)",
         "rebar_enabled": "已开启 (完整显存)",
         "rebar_disabled": "未开启 (256 MB)",
@@ -392,11 +396,13 @@ STRINGS = {
         "s3_label_s0ix": "UEFI (nur S0ix-Standby!)",
         "s3_label_unverified": "UEFI (Ungeprüft)",
         "s3_label_not_armed": "UEFI (S3 nicht aktiv)",
+        "s3_label_turing_nos3": "UEFI (Turing: kein S3)",
         "s3_detail_armed_log": "Bestätigt per {log_name} (FACS: {facs})",
         "s3_detail_armed_mem": "Shadow FACS aktiv @ {facs}",
         "s3_detail_s0ix": "Modern Standby aktiv - S3-Check ausführen",
         "s3_detail_unverified": "Noch kein S3-Log (Wake prüfen)",
         "s3_detail_not_armed": "USB booten -> S3 Standby -> Aktivieren",
+        "s3_detail_turing_nos3": "Nutze [I] Stickless + S4 Hibernate (Fast-Resume)",
         "card_rebar_title": "RESIZABLE BAR (ReBAR)",
         "rebar_enabled": "Aktiviert (Voller VRAM)",
         "rebar_disabled": "Deaktiviert (256 MB)",
@@ -527,7 +533,12 @@ def t(lang, key, **kwargs):
     return text
 
 
-def translate_s3_status(lang, s3_status, fw_is_uefi):
+def is_turing_arch(arch):
+    s = str(arch or "").strip().lower()
+    return s == "sm_75" or "turing" in s
+
+
+def translate_s3_status(lang, s3_status, fw_is_uefi, gpu_arch=None):
     """Return localized (headline_text, detail_text) for Card 2."""
     if fw_is_uefi is False:
         return t(lang, "fw_legacy_warn"), ""
@@ -542,6 +553,8 @@ def translate_s3_status(lang, s3_status, fw_is_uefi):
         else:
             detail = t(lang, "s3_detail_armed_mem", facs=facs)
         return headline, detail
+    if is_turing_arch(gpu_arch):
+        return t(lang, "s3_label_turing_nos3"), t(lang, "s3_detail_turing_nos3")
     if code == "S0IX_WARN":
         return t(lang, "s3_label_s0ix"), t(lang, "s3_detail_s0ix")
     if code == "NOT_ARMED":

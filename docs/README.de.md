@@ -33,7 +33,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
    - `[4]` **Dashboard Cockpit öffnen** / `[5]` **Neuestes Boot-Log exportieren** *(kopiert `RUN*.TXT` nach `Boot-Logs\`)*
 2. **Booten & Entdrosseln (`F8` / `F11` / `F12`):** Das groß skalierte UEFI-Menü prüft live **BIOS CSM** sowie schreibgeschützt **Resizable BAR** und unterstützt **`[L]`** (`EN` / `简体中文` / `DE`, pausiert Countdown automatisch) sowie **`[Space]`** zum Pausieren:
    - `[U]` **Standard-Unlock:** Flüchtiger RAM-Unlock nur für diese Sitzung *(nach Kalt-Aus wieder Stock)*.
-   - `[P]` **S3-Persistenz:** Hält den Unlock über Windows ACPI S3 Sleep hinweg aktiv *(auf Turing deaktiviert; `[U]` oder `[I]` nutzen)*.
+   - `[P]` **S3-Persistenz:** Hält den Unlock über Windows ACPI S3 Sleep hinweg aktiv *(auf Turing deaktiviert; `[U]` oder `[I]` + S4 Hibernate / `Fast-Resume Setup` nutzen)*.
    - `[I]` **Stickloser Auto-Unlock (`NVRAM`):** Installiert `AdaUnlockDxe.efi` (`Driver####`), sodass Kaltstarts und S3 Sleep ohne USB-Stick automatisch entsperren *(mit `INSTALL` + Enter bestätigen)*.
    - `[R]` **DXE-Treiber entfernen** *(`REMOVE` + Enter)* / `[S]` **Stock Windows** *(nur schreibgeschützte Diagnose)*.
    - *Bestehendes Stickless `[I]` aktualisieren?* Vom neuen USB-Stick starten und `[I]` (`INSTALL`) für ein direktes In-Place-Update wählen — bei einem **Turing-Upgrade (`RTX 20`)** ab `<= v2.1.4`, vollen Update-Slots oder ab `<= v2.1.3` zuerst einmal `[R]` ausführen.

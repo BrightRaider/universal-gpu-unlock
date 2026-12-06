@@ -328,27 +328,46 @@ BOOLEAN GuAd104FwsecMatches(const struct gpu_unlock_fwsec *fw) { return GuFwsecM
 EFI_STATUS GuAd104Prepare(VOID) { return GuPrepare(); }
 BOOLEAN GuAd104ColdEntry(VOID) { return GuColdEntry(); }
 
+/* Reads one BAR0 register for a diagnostic log line. Unlike GuRead32 it never sets
+ * Gu.fault: GuLogAdaTopologySummary runs inside GuPrepare, and a failed log read must
+ * not make GuPrepare's caller abort the unlock. */
+static BOOLEAN DiagRead32(UINT32 offset, UINT32 *value) {
+  *value = 0xffffffffU;
+  if (Gu.fault || !Gu.pci || !Gu.pci->Mem.Read || !GuBarWindowReady(FALSE) || (offset & 3U) ||
+      (UINT64)offset + 4U > Gu.bar_size)
+    return FALSE;
+  return !EFI_ERROR(Gu.pci->Mem.Read(Gu.pci, EfiPciIoWidthUint32, 0, offset, 1, value));
+}
+
+/* Read-only log of the Ada floorsweeping/topology registers. Never changes Gu.fault. */
 VOID GuLogAdaTopologySummary(VOID) {
+  static const UINT32 offsets[] = {
+    0x00820c1cU, /* GPC_DIS */
+    0x00820d38U, /* FBP_DIS */
+    0x00022450U, /* LTC/FBP config */
+    0x00820c24U, /* NVDEC */
+    0x00820d68U, /* NVENC */
+    0x00820e34U, /* OFA */
+    0x00820c38U, /* TPC0 */
+    0x00820dbcU, /* PES0 */
+    0x00822880U, /* ROP0 */
+    0x00820d70U, /* LTC0 */
+  };
+  UINT32 v[sizeof(offsets) / sizeof(offsets[0])];
+  UINT32 pmc;
+  UINTN i;
+
   if (Gu.is_turing || Gu.is_ampere) return;
   if (GuValidateBar0Attributes(Gu.bs, FALSE) != EFI_SUCCESS) return;
-  UINT32 pmc = GuRead32(0);
-  if (Gu.fault || pmc == 0xffffffffU || (pmc & 0xffff0000U) == 0xbadf0000U) return;
+  if (!DiagRead32(0, &pmc) || (pmc & 0xffff0000U) == 0xbadf0000U) return;
   if (((pmc >> 24) & 0x0fU) != 0x09U) return; /* Ada Lovelace only */
 
-  UINT32 gpc_dis = GuRead32(0x00820c1cU);
-  UINT32 fbp_dis = GuRead32(0x00820d38U);
-  UINT32 ltc_cfg = GuRead32(0x00022450U);
-  UINT32 nvdec = GuRead32(0x00820c24U);
-  UINT32 nvenc = GuRead32(0x00820d68U);
-  UINT32 ofa = GuRead32(0x00820e34U);
-  UINT32 tpc_0 = GuRead32(0x00820c38U);
-  UINT32 pes_0 = GuRead32(0x00820dbcU);
-  UINT32 rop_0 = GuRead32(0x00822880U);
-  UINT32 ltc_0 = GuRead32(0x00820d70U);
+  for (i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++)
+    (VOID)DiagRead32(offsets[i], &v[i]); /* a failed read logs 0xffffffff */
   GuLog("Ada Topology Readout (read-only): GPC_DIS=%#x FBP_DIS=%#x LTC/FBP=%u NVDEC=%#x NVENC=%#x OFA=%#x TPC0=%#x PES0=%#x ROP0=%#x LTC0=%#x\n",
-        (unsigned)gpc_dis, (unsigned)fbp_dis, (unsigned)(ltc_cfg & 0x1fU),
-        (unsigned)nvdec, (unsigned)nvenc, (unsigned)ofa,
-        (unsigned)tpc_0, (unsigned)pes_0, (unsigned)rop_0, (unsigned)ltc_0);
+        (unsigned)v[0], (unsigned)v[1], (unsigned)(v[2] & 0x1fU),
+        (unsigned)v[3], (unsigned)v[4], (unsigned)v[5],
+        (unsigned)v[6], (unsigned)v[7], (unsigned)v[8], (unsigned)v[9]);
 }
 
 EFI_STATUS GuDiagnosticScan(VOID) {

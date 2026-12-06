@@ -1762,6 +1762,8 @@ def get_idle_guard_status():
             affected = [str(x) for x in (data2.get("affected") or [])]
             rp_lines = [line for line in affected if line.startswith("RootPort ")]
             res["root_port_count"] = len(rp_lines)
+            # gpu-unlock.exe (builds after v2.3.0) names the "RootPort D3cold guard" in the status
+            # message on every mobile platform, active or not; desktops never get it.
             if rp_lines and "RootPort D3cold guard" in str(data2.get("message") or ""):
                 res["mobile_platform"] = True
                 res["root_port_d3cold_protected"] = all("[D3cold guard active]" in line for line in rp_lines)

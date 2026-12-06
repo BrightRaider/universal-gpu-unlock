@@ -273,6 +273,13 @@ class ClockCapTests(unittest.TestCase):
             h_csm, _ = di18n.translate_s3_status(lang, {"code": "ARMED"}, False)
             self.assertIn("CSM", h_csm)
 
+            for arch in ("sm_75", "Turing"):
+                h_tu, d_tu = di18n.translate_s3_status(lang, {"code": "NOT_ARMED"}, True, gpu_arch=arch)
+                self.assertIn("Turing", h_tu)
+                self.assertIn("S4", d_tu)
+                h_tu_arm, _ = di18n.translate_s3_status(lang, {"code": "ARMED", "log_name": "RUN0001.TXT"}, True, gpu_arch=arch)
+                self.assertEqual(h_tu_arm, h_arm)
+
     def test_sync_boot_lang_cfg_writes_only_existing_boot_volumes(self):
         with tempfile.TemporaryDirectory() as tmp:
             vol_boot = os.path.join(tmp, "vol_boot")
@@ -594,6 +601,30 @@ class ClockCapTests(unittest.TestCase):
         self.assertTrue(st["active"])
         self.assertTrue(st["mobile_platform"])
         self.assertTrue(st["root_port_d3cold_protected"])
+
+    def test_idle_guard_fallback_flags_unprotected_laptop(self):
+        # preflight unavailable -> fallback to "tweak idle-guard status" on a laptop with the guard OFF
+        tweak_status = {
+            "active": False,
+            "affected": [
+                "0002 (NVIDIA GeForce RTX 4060 Laptop GPU)",
+                r"RootPort PCI\VEN_8086&DEV_7ECC\3&9&0 (PCI Express Root Port) [default]",
+            ],
+            "message": "Idle Relock Guard is DEFAULT (disabled; mobile platform, RootPort D3cold guard: 0/1 port(s)).",
+        }
+
+        def fake_cli(args, timeout=15):
+            if args == ["preflight"]:
+                return 2, None
+            return 0, tweak_status
+
+        with mock.patch.object(gsi, "_can_use_cli_for_win32", return_value=True), \
+             mock.patch.object(gsi, "_run_cli_json", side_effect=fake_cli), \
+             mock.patch.object(gsi.os, "name", "nt"):
+            st = gsi.get_idle_guard_status()
+        self.assertFalse(st["active"])
+        self.assertTrue(st["mobile_platform"])
+        self.assertFalse(st["root_port_d3cold_protected"])
 
 
 if __name__ == "__main__":

@@ -148,25 +148,41 @@ pub struct IdleGuardPlatformSummary {
     pub root_port_count: usize,
 }
 
-pub fn inspect_idle_guard_platform() -> IdleGuardPlatformSummary {
-    let adapters = win32::enumerate_nvidia_display_adapters();
-    let root_ports = win32::enumerate_nvidia_parent_root_ports(&adapters);
-    let has_battery = win32::system_has_batteries();
-    let has_mobile_gpu = adapters
-        .iter()
-        .filter_map(|a| a.pci_device_id)
-        .any(win32::is_mobile_gpu_device_id);
-    let mobile_platform = has_battery || has_mobile_gpu;
-    let ops = LiveIdleGuardOps;
+/// Laptop/hybrid detection: a portable chassis (lid or real battery) or a mobile GPU.
+/// A desktop with a USB UPS reports a battery too, so the battery alone is not enough;
+/// see `win32::system_is_portable`.
+fn detect_mobile_platform(adapters: &[DisplayAdapterInfo]) -> bool {
+    win32::system_is_portable()
+        || adapters
+            .iter()
+            .filter_map(|a| a.pci_device_id)
+            .any(win32::is_mobile_gpu_device_id)
+}
+
+/// Live registry state of the guard: (RMDisableRtd3=1 on any adapter, number of protected root ports).
+/// The status is derived only from this, never from the saved backup in the user config: a driver
+/// reinstall removes RMDisableRtd3, and the guard must then show as off.
+fn live_idle_guard_state(
+    ops: &dyn IdleGuardOps,
+    adapters: &[DisplayAdapterInfo],
+    root_ports: &[ParentRootPortTarget],
+) -> (bool, usize) {
     let rtd3_active = adapters
         .iter()
         .any(|a| ops.read_dword(&format!("{NVIDIA_DISPLAY_CLASS_KEY}\\{}", a.subkey), "RMDisableRtd3") == Some(1));
     let protected_ports = root_ports
         .iter()
-        .filter(|rp| root_port_d3cold_protected(&ops, rp))
+        .filter(|rp| root_port_d3cold_protected(ops, rp))
         .count();
-    let cfg = load_user_config_from(&get_config_dir());
-    let active = rtd3_active || (mobile_platform && protected_ports > 0) || cfg.idle_guard_backup.active;
+    (rtd3_active, protected_ports)
+}
+
+pub fn inspect_idle_guard_platform() -> IdleGuardPlatformSummary {
+    let adapters = win32::enumerate_nvidia_display_adapters();
+    let root_ports = win32::enumerate_nvidia_parent_root_ports(&adapters);
+    let mobile_platform = detect_mobile_platform(&adapters);
+    let (rtd3_active, protected_ports) = live_idle_guard_state(&LiveIdleGuardOps, &adapters, &root_ports);
+    let active = rtd3_active;
     let root_port_d3cold_protected = if !mobile_platform || root_ports.is_empty() {
         None
     } else {
@@ -183,10 +199,7 @@ pub fn inspect_idle_guard_platform() -> IdleGuardPlatformSummary {
 pub fn tweak_idle_guard(action: &str, dry_run: bool) -> Result<TweakReport, String> {
     let adapters = win32::enumerate_nvidia_display_adapters();
     let root_ports = win32::enumerate_nvidia_parent_root_ports(&adapters);
-    let is_mobile_platform = win32::system_has_batteries()
-        || adapters
-            .iter()
-            .any(|a| a.pci_device_id.is_some_and(win32::is_mobile_gpu_device_id));
+    let is_mobile_platform = detect_mobile_platform(&adapters);
     let config_dir = get_config_dir();
     let mut ops = LiveIdleGuardOps;
     tweak_idle_guard_with(
@@ -202,6 +215,7 @@ pub fn tweak_idle_guard(action: &str, dry_run: bool) -> Result<TweakReport, Stri
 }
 
 trait IdleGuardOps {
+    fn key_exists(&self, key_path: &str) -> bool;
     fn read_dword(&self, key_path: &str, value_name: &str) -> Option<u32>;
     fn write_dword(&mut self, key_path: &str, value_name: &str, value: u32) -> Result<(), String>;
     fn delete_value(&mut self, key_path: &str, value_name: &str) -> Result<bool, String>;
@@ -211,6 +225,10 @@ trait IdleGuardOps {
 struct LiveIdleGuardOps;
 
 impl IdleGuardOps for LiveIdleGuardOps {
+    fn key_exists(&self, key_path: &str) -> bool {
+        win32::reg_hklm_key_exists(key_path)
+    }
+
     fn read_dword(&self, key_path: &str, value_name: &str) -> Option<u32> {
         win32::reg_read_hklm_dword(key_path, value_name)
     }
@@ -249,15 +267,11 @@ fn tweak_idle_guard_with(
     config_dir: &Path,
     ops: &mut dyn IdleGuardOps,
 ) -> Result<TweakReport, String> {
-    let rtd3_active = adapters
-        .iter()
-        .any(|a| ops.read_dword(&format!("{NVIDIA_DISPLAY_CLASS_KEY}\\{}", a.subkey), "RMDisableRtd3") == Some(1));
-    let protected_ports = root_ports
-        .iter()
-        .filter(|rp| root_port_d3cold_protected(ops, rp))
-        .count();
+    let (rtd3_active, protected_ports) = live_idle_guard_state(&*ops, adapters, root_ports);
     let cfg = load_user_config_from(config_dir);
-    let guard_active = rtd3_active || (is_mobile_platform && protected_ports > 0) || cfg.idle_guard_backup.active;
+    // Live registry state only (RMDisableRtd3=1 on an adapter); cfg.idle_guard_backup is used
+    // solely to restore values on disable, and mobile root-port protection is tracked separately.
+    let guard_active = rtd3_active;
 
     match action {
         "status" => {
@@ -276,7 +290,15 @@ fn tweak_idle_guard_with(
                     rp.root_port_instance_id, rp.root_port_desc
                 ));
             }
-            let message = if !guard_active {
+            // On a mobile platform with root ports the message always names the
+            // "RootPort D3cold guard", active or not: gu_system_info.py's fallback
+            // (used when preflight is unavailable) detects laptops by this text.
+            let message = if !guard_active && is_mobile_platform && !root_ports.is_empty() {
+                format!(
+                    "Idle Relock Guard is DEFAULT (disabled; mobile platform, RootPort D3cold guard: {protected_ports}/{} port(s)).",
+                    root_ports.len()
+                )
+            } else if !guard_active {
                 "Idle Relock Guard is DEFAULT (disabled).".to_string()
             } else if is_mobile_platform && !root_ports.is_empty() {
                 format!(
@@ -373,6 +395,10 @@ fn tweak_idle_guard_with(
                 return Err("Administrator privileges required for Idle Relock Guard.".into());
             }
 
+            // 1. Record the current values and save the backup BEFORE touching the registry.
+            //    If the config cannot be written, nothing is changed; the original values
+            //    can therefore never be lost. Entries that are already backed up keep their
+            //    older (original) value when enable runs twice.
             let mut backup = if cfg.idle_guard_backup.active {
                 cfg.idle_guard_backup.clone()
             } else {
@@ -381,14 +407,10 @@ fn tweak_idle_guard_with(
                     entries: Vec::new(),
                 }
             };
-            let mut undo: Vec<(String, String, Option<u32>)> = Vec::new();
+            let mut planned: Vec<(String, String, u32, Option<u32>)> = Vec::new();
             for (key_path, value_name, target_val, _) in &desired {
                 let prev = ops.read_dword(key_path, value_name);
-                if let Err(e) = ops.write_dword(key_path, value_name, *target_val) {
-                    rollback_multi_dword_changes(ops, &undo);
-                    return Err(e);
-                }
-                undo.push((key_path.clone(), (*value_name).to_string(), prev));
+                planned.push((key_path.clone(), (*value_name).to_string(), *target_val, prev));
                 let already_backed = backup.entries.iter().any(|b| {
                     b.key_path.eq_ignore_ascii_case(key_path)
                         && b.value_name.eq_ignore_ascii_case(value_name)
@@ -401,14 +423,28 @@ fn tweak_idle_guard_with(
                     });
                 }
             }
-            if let Err(e) = ops.set_pcie_aspm_ac(0) {
-                rollback_multi_dword_changes(ops, &undo);
-                return Err(e);
-            }
-
+            let original_cfg = cfg.clone();
             let mut next_cfg = cfg;
             next_cfg.idle_guard_backup = backup;
-            save_user_config_to(config_dir, &next_cfg)?;
+            save_user_config_to(config_dir, &next_cfg).map_err(|e| {
+                format!("Idle Relock Guard not changed: the backup of the current values could not be saved ({e}).")
+            })?;
+
+            // 2. Apply. Any failure rolls back the registry and restores the previous config.
+            let mut undo: Vec<(String, String, Option<u32>)> = Vec::new();
+            for (key_path, value_name, target_val, prev) in &planned {
+                if let Err(e) = ops.write_dword(key_path, value_name, *target_val) {
+                    rollback_multi_dword_changes(ops, &undo);
+                    let _ = save_user_config_to(config_dir, &original_cfg);
+                    return Err(e);
+                }
+                undo.push((key_path.clone(), value_name.clone(), *prev));
+            }
+            if let Err(e) = ops.set_pcie_aspm_ac(0) {
+                rollback_multi_dword_changes(ops, &undo);
+                let _ = save_user_config_to(config_dir, &original_cfg);
+                return Err(e);
+            }
 
             let msg = if is_mobile_platform && !root_ports.is_empty() {
                 "Idle Relock Guard enabled (PCIe ASPM OFF + RMDisableRtd3=1 + parent PCIe Root Port D3cold guard)."
@@ -443,6 +479,9 @@ fn tweak_idle_guard_with(
                     ops_vec.push((key, val.to_string(), None));
                 }
             };
+            // Fallback without a backup entry: only RMDisableRtd3, which this tool has always
+            // set. Root-port values (D3ColdSupported/D3ColdEnabled/PnPCapabilities) are reverted
+            // only from backup entries: without one they may be OEM or user settings.
             for a in adapters {
                 push_fallback(
                     &mut revert_ops,
@@ -450,27 +489,19 @@ fn tweak_idle_guard_with(
                     "RMDisableRtd3",
                 );
             }
-            for rp in root_ports {
-                if ops.read_dword(&rp.root_port_enum_params_key, D3COLD_SUPPORTED_VALUE) == Some(0) {
-                    push_fallback(
-                        &mut revert_ops,
-                        rp.root_port_enum_params_key.clone(),
-                        D3COLD_SUPPORTED_VALUE,
-                    );
+
+            // A backed-up or fallback value whose key no longer exists (device re-enumerated, dock
+            // or eGPU removed, driver reinstalled under a new subkey) is skipped: restoring it would
+            // recreate a stale key, or fail under Enum\ and block the whole revert.
+            let mut skipped: Vec<String> = Vec::new();
+            revert_ops.retain(|(k, v, _prev)| {
+                if !ops.key_exists(k) {
+                    skipped.push(format!(r"HKLM\{k}\{v} -> skipped (key no longer present)"));
+                    false
+                } else {
+                    true
                 }
-                if ops.read_dword(&rp.root_port_enum_params_key, D3COLD_ENABLED_VALUE) == Some(0) {
-                    push_fallback(
-                        &mut revert_ops,
-                        rp.root_port_enum_params_key.clone(),
-                        D3COLD_ENABLED_VALUE,
-                    );
-                }
-                if let Some(ref class_key) = rp.root_port_class_key {
-                    if ops.read_dword(class_key, PNP_CAPABILITIES_VALUE) == Some(PNP_DISABLE_D3COLD_POWER_DOWN) {
-                        push_fallback(&mut revert_ops, class_key.clone(), PNP_CAPABILITIES_VALUE);
-                    }
-                }
-            }
+            });
 
             let mut affected: Vec<String> = revert_ops
                 .iter()
@@ -479,6 +510,7 @@ fn tweak_idle_guard_with(
                     None => format!(r"HKLM\{k}\{v} -> delete"),
                 })
                 .collect();
+            affected.extend(skipped);
             affected.push("powercfg AC sub_pcipexpress linkstatepr=1".into());
             let would_change = guard_active || !revert_ops.is_empty();
 
@@ -491,7 +523,7 @@ fn tweak_idle_guard_with(
                     active: Some(false),
                     changed: would_change,
                     affected,
-                    message: "Dry-run: would restore AC PCIe ASPM (linkstatepr=1), remove RMDisableRtd3, and roll back any Root-Port D3cold settings.".into(),
+                    message: "Dry-run: would restore AC PCIe ASPM (linkstatepr=1), remove RMDisableRtd3, and restore backed-up Root-Port D3cold settings.".into(),
                 });
             }
             if !elevated {
@@ -516,9 +548,14 @@ fn tweak_idle_guard_with(
                 return Err(e);
             }
 
+            // The registry is already reverted here. A failed save only leaves a stale backup,
+            // which no longer affects the status (that comes from the registry) and is reused
+            // as the original values on the next enable.
             let mut next_cfg = cfg;
             next_cfg.idle_guard_backup = IdleGuardBackupConfig::default();
-            save_user_config_to(config_dir, &next_cfg)?;
+            save_user_config_to(config_dir, &next_cfg).map_err(|e| {
+                format!("Idle Relock Guard was reverted, but the saved backup could not be cleared ({e}).")
+            })?;
 
             Ok(TweakReport {
                 ok: true,
@@ -993,6 +1030,7 @@ mod tests {
         aspm_calls: Vec<u32>,
         fail_write_value: Option<&'static str>,
         fail_aspm: bool,
+        missing_keys: Vec<String>,
     }
 
     impl MockIdleGuardOps {
@@ -1002,6 +1040,7 @@ mod tests {
                 aspm_calls: Vec::new(),
                 fail_write_value: None,
                 fail_aspm: false,
+                missing_keys: Vec::new(),
             }
         }
 
@@ -1011,6 +1050,10 @@ mod tests {
     }
 
     impl IdleGuardOps for MockIdleGuardOps {
+        fn key_exists(&self, key_path: &str) -> bool {
+            !self.missing_keys.iter().any(|k| k.eq_ignore_ascii_case(key_path))
+        }
+
         fn read_dword(&self, key_path: &str, value_name: &str) -> Option<u32> {
             self.regs.get(&Self::key(key_path, value_name)).copied()
         }
@@ -1184,5 +1227,133 @@ mod tests {
         assert_eq!(ops.read_dword(rp_cls, PNP_CAPABILITIES_VALUE), None);
 
         let _ = fs::remove_dir_all(&cfg_dir);
+    }
+
+    fn laptop_fixture() -> (Vec<DisplayAdapterInfo>, Vec<ParentRootPortTarget>, &'static str, &'static str) {
+        let adapters = vec![DisplayAdapterInfo {
+            subkey: "0002".into(),
+            driver_desc: "NVIDIA GeForce RTX 4060 Laptop GPU".into(),
+            matching_device_id: Some(r"pci\ven_10de&dev_28a0".into()),
+            pci_device_id: Some(0x28a0),
+            arch_family: Some("Ada".into()),
+            known_label: Some("RTX 4060 Laptop".into()),
+            enable_gpu_firmware: None,
+            rm_disable_rtd3: None,
+        }];
+        let rp_enum = r"SYSTEM\CurrentControlSet\Enum\PCI\VEN_8086&DEV_7ECC\3&9&0\Device Parameters";
+        let rp_cls = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e97d-e325-11ce-bfc1-08002be10318}\0007";
+        let root_ports = vec![ParentRootPortTarget {
+            gpu_instance_id: r"PCI\VEN_10DE&DEV_28A0\4&9&0&0008".into(),
+            gpu_driver_subkey: "0002".into(),
+            root_port_instance_id: r"PCI\VEN_8086&DEV_7ECC\3&9&0".into(),
+            root_port_desc: "PCI Express Root Port".into(),
+            root_port_enum_params_key: rp_enum.into(),
+            root_port_class_key: Some(rp_cls.into()),
+        }];
+        (adapters, root_ports, rp_enum, rp_cls)
+    }
+
+    #[test]
+    fn idle_guard_status_comes_from_registry_not_from_stale_backup() {
+        let cfg_dir = temp_cfg_dir("stale-backup");
+        let (adapters, root_ports, _, _) = laptop_fixture();
+        let gpu_cls = format!(r"{NVIDIA_DISPLAY_CLASS_KEY}\0002");
+        let mut ops = MockIdleGuardOps::new();
+
+        tweak_idle_guard_with("enable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        // A clean driver reinstall wipes RMDisableRtd3 and the root-port values, the backup stays.
+        ops.regs.clear();
+        let st = tweak_idle_guard_with("status", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        assert_eq!(st.active, Some(false), "a saved backup alone must not report the guard as active");
+        // The mobile marker stays in the message while the guard is off (Python fallback relies on it).
+        assert!(st.message.contains("RootPort D3cold guard"));
+        assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), None);
+
+        let _ = fs::remove_dir_all(&cfg_dir);
+    }
+
+    #[test]
+    fn idle_guard_disable_never_deletes_root_port_values_without_backup() {
+        let cfg_dir = temp_cfg_dir("no-backup");
+        let (adapters, root_ports, rp_enum, rp_cls) = laptop_fixture();
+        let gpu_cls = format!(r"{NVIDIA_DISPLAY_CLASS_KEY}\0002");
+        let mut ops = MockIdleGuardOps::new();
+        // OEM firmware/driver already set these; this tool never wrote them (no backup in config).
+        ops.regs.insert(MockIdleGuardOps::key(rp_enum, D3COLD_SUPPORTED_VALUE), 0);
+        ops.regs.insert(MockIdleGuardOps::key(rp_enum, D3COLD_ENABLED_VALUE), 0);
+        ops.regs.insert(MockIdleGuardOps::key(rp_cls, PNP_CAPABILITIES_VALUE), 24);
+        ops.regs.insert(MockIdleGuardOps::key(&gpu_cls, "RMDisableRtd3"), 1);
+
+        tweak_idle_guard_with("disable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), None);
+        assert_eq!(ops.read_dword(rp_enum, D3COLD_SUPPORTED_VALUE), Some(0));
+        assert_eq!(ops.read_dword(rp_enum, D3COLD_ENABLED_VALUE), Some(0));
+        assert_eq!(ops.read_dword(rp_cls, PNP_CAPABILITIES_VALUE), Some(24));
+
+        let _ = fs::remove_dir_all(&cfg_dir);
+    }
+
+    #[test]
+    fn idle_guard_disable_skips_backed_up_keys_that_no_longer_exist() {
+        let cfg_dir = temp_cfg_dir("vanished-key");
+        let (adapters, root_ports, rp_enum, rp_cls) = laptop_fixture();
+        let mut ops = MockIdleGuardOps::new();
+        ops.regs.insert(MockIdleGuardOps::key(rp_enum, D3COLD_SUPPORTED_VALUE), 1);
+        ops.regs.insert(MockIdleGuardOps::key(rp_cls, PNP_CAPABILITIES_VALUE), 16);
+        tweak_idle_guard_with("enable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+
+        // The root port was re-enumerated: its old Enum key is gone (with both Some and None backups).
+        ops.missing_keys.push(rp_enum.to_string());
+        ops.fail_write_value = Some(D3COLD_SUPPORTED_VALUE);
+        let dry = tweak_idle_guard_with("disable", true, &adapters, &root_ports, true, false, &cfg_dir, &mut ops).unwrap();
+        assert!(dry.affected.iter().any(|a| a.contains("D3ColdEnabled -> skipped (key no longer present)")));
+        let dis = tweak_idle_guard_with("disable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        assert!(dis.affected.iter().any(|a| a.contains("skipped (key no longer present)")));
+        assert_eq!(ops.read_dword(rp_cls, PNP_CAPABILITIES_VALUE), Some(16));
+        let cfg = load_user_config_from(&cfg_dir);
+        assert!(cfg.idle_guard_backup.is_empty(), "backup must be cleared after a successful revert");
+
+        let _ = fs::remove_dir_all(&cfg_dir);
+    }
+
+    #[test]
+    fn idle_guard_reports_inactive_when_driver_reinstall_removes_rtd3_on_laptop() {
+        let cfg_dir = temp_cfg_dir("laptop-reinstall");
+        let (adapters, root_ports, rp_enum, rp_cls) = laptop_fixture();
+        let gpu_cls = format!(r"{NVIDIA_DISPLAY_CLASS_KEY}\0002");
+        let mut ops = MockIdleGuardOps::new();
+
+        // OEM or prior enable protected the Root Port, while a clean NVIDIA driver install removed RMDisableRtd3.
+        ops.regs.insert(MockIdleGuardOps::key(rp_enum, D3COLD_SUPPORTED_VALUE), 0);
+        ops.regs.insert(MockIdleGuardOps::key(rp_enum, D3COLD_ENABLED_VALUE), 0);
+        ops.regs.insert(MockIdleGuardOps::key(rp_cls, PNP_CAPABILITIES_VALUE), 24);
+        assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), None);
+
+        let st = tweak_idle_guard_with("status", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        assert_eq!(st.active, Some(false), "missing RMDisableRtd3 must keep guard OFF even when root port D3cold=0");
+        assert!(!st.message.contains("RMDisableRtd3=1"));
+        assert!(st.message.contains("RootPort D3cold guard: 1/1"));
+
+        let _ = fs::remove_dir_all(&cfg_dir);
+    }
+
+    #[test]
+    fn idle_guard_enable_changes_nothing_when_backup_cannot_be_saved() {
+        let base = temp_cfg_dir("unsaveable");
+        // A file where the config directory should be: create_dir_all fails.
+        let cfg_dir = base.join("config-is-a-file");
+        fs::write(&cfg_dir, b"x").unwrap();
+        let (adapters, root_ports, rp_enum, _) = laptop_fixture();
+        let gpu_cls = format!(r"{NVIDIA_DISPLAY_CLASS_KEY}\0002");
+        let mut ops = MockIdleGuardOps::new();
+        ops.regs.insert(MockIdleGuardOps::key(rp_enum, D3COLD_SUPPORTED_VALUE), 1);
+
+        let err = tweak_idle_guard_with("enable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap_err();
+        assert!(err.contains("not changed"));
+        assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), None);
+        assert_eq!(ops.read_dword(rp_enum, D3COLD_SUPPORTED_VALUE), Some(1));
+        assert!(ops.aspm_calls.is_empty());
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

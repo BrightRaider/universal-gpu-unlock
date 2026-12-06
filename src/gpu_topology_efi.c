@@ -122,19 +122,20 @@ typedef struct {
 static GU_TOPO_PCI_CFG_EXTRA PciExtra[GU_TOPO_MAX_PCI];
 
 static int PcieRootPort(const UINT32 config[64]) {
-  unsigned offset=config[0x34/4]&0xffU,seen=0;
-  while(offset>=0x40 && offset<=0xfc && !(offset&3) && seen++<48) {
+  unsigned offset=config[0x34/4]&0xfcU,seen=0;
+  while(offset>=0x40 && offset<=0xfc && seen++<48) {
     UINT32 header=config[offset/4];
     if((header&0xffU)==0x10U)return ((header>>20)&0xfU)==4U;
-    offset=(header>>8)&0xffU;
+    offset=(header>>8)&0xfcU;
   }
   return 0;
 }
 
 static void ReadPmStateFromConfig(const UINT32 config[64], UINT16 *out_pmcsr, UINT8 *out_d_state, UINT8 *out_has_pm) {
-  unsigned offset=config[0x34/4]&0xffU,seen=0;
+  /* The low two bits of a capability pointer are reserved and must be masked. */
+  unsigned offset=config[0x34/4]&0xfcU,seen=0;
   *out_pmcsr=0;*out_d_state=0;*out_has_pm=0;
-  while(offset>=0x40 && offset<=0xf4 && !(offset&3) && seen++<48) {
+  while(offset>=0x40 && offset<=0xf4 && seen++<48) {
     UINT32 header=config[offset/4];
     if((header&0xffU)==0x01U) {
       UINT32 pm=config[(offset+4U)/4];
@@ -143,7 +144,7 @@ static void ReadPmStateFromConfig(const UINT32 config[64], UINT16 *out_pmcsr, UI
       *out_has_pm=1;
       return;
     }
-    offset=(header>>8)&0xffU;
+    offset=(header>>8)&0xfcU;
   }
 }
 

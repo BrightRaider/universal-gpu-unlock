@@ -808,11 +808,21 @@ pub struct ParentRootPortTarget {
     pub root_port_class_key: Option<String>,
 }
 
-pub fn system_has_batteries() -> bool {
+/// True for a portable chassis: a lid switch, or a long-term system battery.
+/// `SystemBatteriesPresent` alone is not enough: a desktop with a USB UPS reports a
+/// battery too, but Windows marks UPS batteries as short-term (`BatteriesAreShortTerm`).
+pub fn system_is_portable() -> bool {
     unsafe {
         let mut caps: SYSTEM_POWER_CAPABILITIES = std::mem::zeroed();
-        GetPwrCapabilities(&mut caps) != 0 && caps.SystemBatteriesPresent != 0
+        if GetPwrCapabilities(&mut caps) == 0 {
+            return false;
+        }
+        is_portable_power_caps(caps.LidPresent != 0, caps.SystemBatteriesPresent != 0, caps.BatteriesAreShortTerm != 0)
     }
+}
+
+pub fn is_portable_power_caps(lid_present: bool, batteries_present: bool, batteries_short_term: bool) -> bool {
+    lid_present || (batteries_present && !batteries_short_term)
 }
 
 pub fn is_mobile_gpu_device_id(pci_id: u16) -> bool {
@@ -843,6 +853,21 @@ pub fn is_mobile_gpu_device_id(pci_id: u16) -> bool {
             | 0x28a1
             | 0x28e0
     )
+}
+
+/// Device descriptions in `Enum\...\DeviceDesc` are often indirect INF strings such as
+/// `@pci.inf,%pci\cc_0604&dt_4.devicedesc%;PCI Express Root Port`: the readable text is
+/// the part after the last `;`. Plain names (e.g. `FriendlyName`) are returned trimmed.
+pub fn clean_device_desc(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    if trimmed.starts_with('@') {
+        match trimmed.rsplit_once(';') {
+            Some((_, text)) => text.trim(),
+            None => "",
+        }
+    } else {
+        trimmed
+    }
 }
 
 pub fn build_parent_root_port_target(
@@ -879,7 +904,7 @@ pub fn build_parent_root_port_target(
         }
     });
     let desc = parent_desc
-        .map(str::trim)
+        .map(clean_device_desc)
         .filter(|s| !s.is_empty())
         .unwrap_or("PCI Express Root Port")
         .to_string();
@@ -1382,6 +1407,11 @@ pub fn get_desktop_dir() -> Option<PathBuf> {
 
 pub fn reg_read_hklm_dword(subkey: &str, value_name: &str) -> Option<u32> {
     reg_read_dword(HKEY_LOCAL_MACHINE, subkey, value_name)
+}
+
+/// True when HKLM\<subkey> exists and can be opened for reading. Never creates it.
+pub fn reg_hklm_key_exists(subkey: &str) -> bool {
+    reg_open_read(HKEY_LOCAL_MACHINE, subkey).is_some()
 }
 
 pub fn reg_write_hklm_dword(subkey: &str, value_name: &str, value: u32) -> Result<(), String> {
@@ -2183,6 +2213,27 @@ mod tests {
             None,
         )
         .is_none());
+
+        // Indirect INF DeviceDesc strings are reduced to their readable text.
+        let indirect = build_parent_root_port_target(
+            r"PCI\VEN_10DE&DEV_2684\4&1",
+            "0000",
+            r"PCI\VEN_1022&DEV_1483&SUBSYS_7C351462&REV_00\3&11583659&0&19",
+            Some("pci"),
+            Some(SYSTEM_BRIDGE_CLASS_GUID),
+            None,
+            Some(r"@pci.inf,%pci\cc_0604&dt_4.devicedesc%;PCI Express Root Port"),
+        )
+        .expect("valid root port");
+        assert_eq!(indirect.root_port_desc, "PCI Express Root Port");
+        assert_eq!(clean_device_desc("  GPP Bridge  "), "GPP Bridge");
+        assert_eq!(clean_device_desc("@pci.inf,%no-text%"), "");
+
+        // Desktop + USB UPS: battery present but short-term, no lid -> not portable.
+        assert!(!is_portable_power_caps(false, true, true));
+        assert!(is_portable_power_caps(false, true, false));
+        assert!(is_portable_power_caps(true, false, false));
+        assert!(!is_portable_power_caps(false, false, false));
 
         assert!(is_mobile_gpu_device_id(0x25e0));
         assert!(is_mobile_gpu_device_id(0x28a1));
