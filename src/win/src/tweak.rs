@@ -15,6 +15,8 @@ const D3COLD_SUPPORTED_VALUE: &str = "D3ColdSupported";
 const D3COLD_ENABLED_VALUE: &str = "D3ColdEnabled";
 const PNP_CAPABILITIES_VALUE: &str = "PnPCapabilities";
 const PNP_DISABLE_D3COLD_POWER_DOWN: u32 = 24; // 0x18: keep parent PCIe Root Port out of D3cold (_PR3/_OFF)
+const SUB_PCIEXPRESS_GUID: &str = "501a4d13-42af-4429-9fd1-a8218c268e20"; // SUB_PCIEXPRESS
+const PCI_ASPM_GUID: &str = "ee12f906-d277-404b-b6da-e5fa1a576df5"; // ASPM (Link State Power Management)
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TweakReport {
@@ -365,7 +367,7 @@ fn tweak_idle_guard_with(
             }
 
             let mut affected: Vec<String> = desired.iter().map(|(_, _, _, desc)| desc.clone()).collect();
-            affected.push("powercfg AC sub_pcipexpress linkstatepr=0".into());
+            affected.push("powercfg AC SUB_PCIEXPRESS ASPM=0".into());
             if !is_mobile_platform && !root_ports.is_empty() {
                 affected.push("Desktop platform: parent PCIe Root Port D3cold guard skipped".into());
             }
@@ -376,9 +378,9 @@ fn tweak_idle_guard_with(
 
             if dry_run {
                 let msg = if is_mobile_platform && !root_ports.is_empty() {
-                    "Dry-run: would set AC PCIe ASPM off (linkstatepr=0), RMDisableRtd3=1, and parent PCIe Root Port D3cold guard (D3ColdSupported/Enabled=0, PnPCapabilities=24)."
+                    "Dry-run: would set AC PCIe ASPM off (SUB_PCIEXPRESS/ASPM=0), RMDisableRtd3=1, and parent PCIe Root Port D3cold guard (D3ColdSupported/Enabled=0, PnPCapabilities=24)."
                 } else {
-                    "Dry-run: would set AC PCIe ASPM off (linkstatepr=0) and RMDisableRtd3=1 on NVIDIA adapters."
+                    "Dry-run: would set AC PCIe ASPM off (SUB_PCIEXPRESS/ASPM=0) and RMDisableRtd3=1 on NVIDIA adapters."
                 };
                 return Ok(TweakReport {
                     ok: true,
@@ -511,7 +513,7 @@ fn tweak_idle_guard_with(
                 })
                 .collect();
             affected.extend(skipped);
-            affected.push("powercfg AC sub_pcipexpress linkstatepr=1".into());
+            affected.push("powercfg AC SUB_PCIEXPRESS ASPM=1".into());
             let would_change = guard_active || !revert_ops.is_empty();
 
             if dry_run {
@@ -523,7 +525,7 @@ fn tweak_idle_guard_with(
                     active: Some(false),
                     changed: would_change,
                     affected,
-                    message: "Dry-run: would restore AC PCIe ASPM (linkstatepr=1), remove RMDisableRtd3, and restore backed-up Root-Port D3cold settings.".into(),
+                    message: "Dry-run: would restore AC PCIe ASPM (SUB_PCIEXPRESS/ASPM=1), remove RMDisableRtd3, and restore backed-up Root-Port D3cold settings.".into(),
                 });
             }
             if !elevated {
@@ -964,14 +966,20 @@ fn escape_xml(s: &str) -> String {
         .replace('\'', "&apos;")
 }
 
+fn build_pcie_aspm_ac_args(value: u32) -> [&'static str; 5] {
+    let idx = match value {
+        0 => "0",
+        1 => "1",
+        _ => "2",
+    };
+    ["/setacvalueindex", "scheme_current", SUB_PCIEXPRESS_GUID, PCI_ASPM_GUID, idx]
+}
+
 fn set_pcie_aspm_ac(value: u32) -> Result<(), String> {
     let powercfg = win32::trusted_windows_exe("powercfg.exe")
         .ok_or_else(|| "System32\\powercfg.exe not found.".to_string())?;
-    let val_str = value.to_string();
-    run_checked(
-        &powercfg,
-        &["/setacvalueindex", "scheme_current", "sub_pcipexpress", "linkstatepr", &val_str],
-    )?;
+    let args = build_pcie_aspm_ac_args(value);
+    run_checked(&powercfg, &args)?;
     run_checked(&powercfg, &["/setactive", "scheme_current"])?;
     Ok(())
 }
@@ -1333,6 +1341,17 @@ mod tests {
         assert_eq!(st.active, Some(false), "missing RMDisableRtd3 must keep guard OFF even when root port D3cold=0");
         assert!(!st.message.contains("RMDisableRtd3=1"));
         assert!(st.message.contains("RootPort D3cold guard: 1/1"));
+        assert_eq!(
+            build_pcie_aspm_ac_args(0),
+            [
+                "/setacvalueindex",
+                "scheme_current",
+                "501a4d13-42af-4429-9fd1-a8218c268e20",
+                "ee12f906-d277-404b-b6da-e5fa1a576df5",
+                "0"
+            ]
+        );
+        assert_eq!(build_pcie_aspm_ac_args(1)[4], "1");
 
         let _ = fs::remove_dir_all(&cfg_dir);
     }
