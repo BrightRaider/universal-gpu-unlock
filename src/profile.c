@@ -316,6 +316,7 @@ EFI_STATUS GuPrepare(VOID) {
     return EFI_NOT_READY;
   }
   Gu.profile_verified=TRUE;
+  GuLogAdaTopologySummary();
   GuLog("GuPrepare: SUCCESS\n");
   return EFI_SUCCESS;
 }
@@ -326,6 +327,29 @@ BOOLEAN GuAd104PromPlausible(const VOID *rom, UINTN sz) { return GuPromPlausible
 BOOLEAN GuAd104FwsecMatches(const struct gpu_unlock_fwsec *fw) { return GuFwsecMatches(fw); }
 EFI_STATUS GuAd104Prepare(VOID) { return GuPrepare(); }
 BOOLEAN GuAd104ColdEntry(VOID) { return GuColdEntry(); }
+
+VOID GuLogAdaTopologySummary(VOID) {
+  if (Gu.is_turing || Gu.is_ampere) return;
+  if (GuValidateBar0Attributes(Gu.bs, FALSE) != EFI_SUCCESS) return;
+  UINT32 pmc = GuRead32(0);
+  if (Gu.fault || pmc == 0xffffffffU || (pmc & 0xffff0000U) == 0xbadf0000U) return;
+  if (((pmc >> 24) & 0x0fU) != 0x09U) return; /* Ada Lovelace only */
+
+  UINT32 gpc_dis = GuRead32(0x00820c1cU);
+  UINT32 fbp_dis = GuRead32(0x00820d38U);
+  UINT32 ltc_cfg = GuRead32(0x00022450U);
+  UINT32 nvdec = GuRead32(0x00820c24U);
+  UINT32 nvenc = GuRead32(0x00820d68U);
+  UINT32 ofa = GuRead32(0x00820e34U);
+  UINT32 tpc_0 = GuRead32(0x00820c38U);
+  UINT32 pes_0 = GuRead32(0x00820dbcU);
+  UINT32 rop_0 = GuRead32(0x00822880U);
+  UINT32 ltc_0 = GuRead32(0x00820d70U);
+  GuLog("Ada Topology Readout (read-only): GPC_DIS=%#x FBP_DIS=%#x LTC/FBP=%u NVDEC=%#x NVENC=%#x OFA=%#x TPC0=%#x PES0=%#x ROP0=%#x LTC0=%#x\n",
+        (unsigned)gpc_dis, (unsigned)fbp_dis, (unsigned)(ltc_cfg & 0x1fU),
+        (unsigned)nvdec, (unsigned)nvenc, (unsigned)ofa,
+        (unsigned)tpc_0, (unsigned)pes_0, (unsigned)rop_0, (unsigned)ltc_0);
+}
 
 EFI_STATUS GuDiagnosticScan(VOID) {
   UINT32 ss0 = 0, ss1 = 0;
@@ -348,6 +372,7 @@ EFI_STATUS GuDiagnosticScan(VOID) {
   GuLog("DiagnosticScan: prom_ok=%u fwsec_res=%d fwsec_match=%u\n",
         prom_ok, fwsec_res, fwsec_match);
   GuFree(prom);
+  GuLogAdaTopologySummary();
   return EFI_SUCCESS;
 }
 

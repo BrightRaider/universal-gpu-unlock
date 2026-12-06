@@ -159,6 +159,29 @@ function Show-GuCsmAndRebarPreFlight {
     } catch {
         _Emit "  [i] Resizable BAR: Check skipped ($($_.Exception.Message)) — does not stop unlock." "DarkGray"
     }
+
+    # 3. Stickless [I] Upgrade Preflight via gpu-unlock.exe (best-effort)
+    try {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $cliExe = Join-Path $repoRoot 'bin\gpu-unlock.exe'
+        if (Test-Path -LiteralPath $cliExe) {
+            $preJson = & $cliExe preflight --json 2>$null
+            if ($preJson) {
+                $pre = ($preJson -join "`n") | ConvertFrom-Json -ErrorAction Stop
+                $st = $pre.stickless_status
+                if ($st) {
+                    if ($st.status -eq 'reinstall_via_remove_recommended') {
+                        _Emit "  [!] Stickless [I] Upgrade Check: CLEAN RE-INSTALL RECOMMENDED ($($st.active_binary))" "Yellow"
+                        _Emit "      Action: After booting this USB, run [R] -> reboot -> [I] (legacy slots or assets differ)." "Yellow"
+                    } elseif ($st.status -eq 'in_place_ok') {
+                        _Emit "  [i] Stickless [I] Upgrade Check: Update available - direct in-place [I] OK after USB boot." "Cyan"
+                    } elseif ($st.status -eq 'up_to_date') {
+                        _Emit "  [OK] Stickless [I] Upgrade Check: Installed AdaUnlockDxe.efi matches current package." "Green"
+                    }
+                }
+            }
+        }
+    } catch { }
 }
 
 function Get-GuDeploymentFiles([string]$RepoRoot, [string]$Version) {

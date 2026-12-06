@@ -42,7 +42,7 @@ foreach ($test in $tests.Keys) {
     $lines += "cl $flags /Fe$test.exe `"$source`" $extra /link /subsystem:console"
     $lines += 'if errorlevel 1 exit /b 1'
     $lines += "`"$(Join-Path $OutDir "$test.exe")`""
-    $lines += 'if errorlevel 1 exit /b 1'
+    $lines += 'if %errorlevel% neq 0 exit /b 1'
 }
 $batch = Join-Path $OutDir 'run-msvc-host-tests.cmd'
 Set-Content -LiteralPath $batch -Value $lines -Encoding ascii

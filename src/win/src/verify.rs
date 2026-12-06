@@ -5,6 +5,7 @@ use crate::install::{
 use crate::logs::{self, LogScanReport, RunLogCandidate, S3ArmedReport};
 use crate::model::{is_gtx16_no_tensor, VERSION_STRING, VERSION_TAG};
 use crate::nvml::{NvmlSession, TelemetryReport};
+use crate::tweak;
 use crate::win32::{
     self, DisplayAdapterInfo, DxeBootPhaseReport, FirmwareModeInfo, S3Capabilities,
 };
@@ -144,6 +145,9 @@ pub struct VerifyReport {
     pub nvml: TelemetryReport,
     pub turing_gsp_enabled: Option<bool>,
     pub idle_guard_active: bool,
+    pub mobile_platform: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_port_d3cold_protected: Option<bool>,
     pub python_exe: Option<String>,
     pub quick_check_script: Option<String>,
     pub bench_status: String,
@@ -203,9 +207,11 @@ pub fn run_verify(
                 .any(|a| a.enable_gpu_firmware == Some(1)),
         )
     };
-    let idle_guard_active = display_adapters
-        .iter()
-        .any(|a| a.rm_disable_rtd3 == Some(1));
+    let guard_summary = tweak::inspect_idle_guard_platform();
+    let idle_guard_active = guard_summary.active
+        || display_adapters.iter().any(|a| a.rm_disable_rtd3 == Some(1));
+    let mobile_platform = guard_summary.mobile_platform;
+    let root_port_d3cold_protected = guard_summary.root_port_d3cold_protected;
 
     let selector_missed = selector.is_some() && nvml.nvml_available && nvml.gpus.is_empty();
 
@@ -234,7 +240,7 @@ pub fn run_verify(
         &log_scan,
         exec.bench.as_ref(),
     );
-    let recommendations = build_recommendations(
+    let mut recommendations = build_recommendations(
         &firmware,
         &acpi_s3,
         &display_adapters,
@@ -244,6 +250,13 @@ pub fn run_verify(
         turing_gsp_enabled,
         &exec.bench_status,
     );
+    recommendations.extend(build_mobile_and_rebar_warnings(
+        mobile_platform,
+        idle_guard_active,
+        root_port_d3cold_protected,
+        &acpi_s3,
+        &nvml,
+    ));
 
     let report = VerifyReport {
         ok,
@@ -262,6 +275,8 @@ pub fn run_verify(
         nvml,
         turing_gsp_enabled,
         idle_guard_active,
+        mobile_platform,
+        root_port_d3cold_protected,
         python_exe: exec.python_exe,
         quick_check_script: exec.script_path,
         bench_status: exec.bench_status,
@@ -717,6 +732,42 @@ fn build_recommendations(
     rec
 }
 
+pub fn build_mobile_and_rebar_warnings(
+    mobile_platform: bool,
+    idle_guard_active: bool,
+    root_port_d3cold_protected: Option<bool>,
+    acpi_s3: &S3Capabilities,
+    nvml: &TelemetryReport,
+) -> Vec<String> {
+    let mut notes = Vec::new();
+    if mobile_platform {
+        if !idle_guard_active || root_port_d3cold_protected == Some(false) {
+            notes.push(
+                "Laptop / mobile GPU detected without full Hybrid/Root-Port D3cold protection: prefer BIOS -> Graphic Device: Discrete Graphics (MUX) first, or run 'gpu-unlock tweak idle-guard enable' (Dashboard Idle Guard)."
+                    .to_string(),
+            );
+        }
+        if acpi_s3.s0ix_active {
+            notes.push(
+                "Mobile Modern Standby (S0ix) active: prefer S4 Hibernate + Idle Guard (tools\\Setup-FastResume.bat) when classic ACPI S3 is unavailable."
+                    .to_string(),
+            );
+        }
+    }
+    for g in &nvml.gpus {
+        if matches!(g.pci_device_id, 0x2520 | 0x2560)
+            && g.bar1_total_mib.is_some_and(|bar| bar >= 32768)
+        {
+            notes.push(format!(
+                "GA106M (0x{:04x}) reports {} MiB BAR1: on custom desktop PCBs, 32 GiB ReBAR can hang before OS kernel; drop ReBAR to 16 GiB or 2 GiB if boot stalls.",
+                g.pci_device_id,
+                g.bar1_total_mib.unwrap_or(0)
+            ));
+        }
+    }
+    notes
+}
+
 pub fn print_verify_human(rep: &VerifyReport) {
     println!("========================================================================");
     println!(
@@ -1060,5 +1111,78 @@ mod tests {
         assert!(rec
             .iter()
             .any(|r| r.contains("Boot0000") && r.contains("Windows Boot Manager") && r.contains("DriverOrder")));
+    }
+
+    #[test]
+    fn mobile_and_ga106m_rebar_warnings_flag_unprotected_laptops() {
+        let s3_s0ix = S3Capabilities {
+            s3_supported: Some(false),
+            s4_supported: Some(true),
+            s0ix_active: true,
+            fadt: None,
+        };
+        let nvml_ga106m = TelemetryReport {
+            nvml_available: true,
+            nvml_path: None,
+            driver_version: Some("566.36".into()),
+            gpus: vec![crate::nvml::GpuTelemetry {
+                index: 0,
+                uuid: "GPU-ga106m".into(),
+                name: "NVIDIA GeForce RTX 3060 Mobile / Custom".into(),
+                pci_bus_id: "0000:01:00.0".into(),
+                pci_vendor_id: 0x10de,
+                pci_device_id: 0x2520,
+                arch_family: Some("Ampere".into()),
+                known_label: None,
+                supported_for_unlock: true,
+                is_gtx16_no_tensor: false,
+                driver_version: Some("566.36".into()),
+                vbios_version: None,
+                fb_total_mib: Some(12288),
+                fb_used_mib: None,
+                bar1_total_mib: Some(32768),
+                rebar_active: Some(true),
+                utilization_gpu_pct: None,
+                utilization_mem_pct: None,
+                temp_c: None,
+                pcie_gen: None,
+                pcie_width: None,
+                pcie_max_gen: None,
+                pcie_max_width: None,
+                power_draw_w: None,
+                power_limit_w: None,
+                power_default_w: None,
+                power_min_w: None,
+                power_max_w: None,
+                eco_w: None,
+                stock_w: None,
+                power_adjustable: false,
+                sm_clock_mhz: None,
+                graphics_clock_mhz: None,
+                mem_clock_mhz: None,
+                max_sm_clock_mhz: None,
+                min_sm_clock_mhz: None,
+                supported_graphics_clocks_mhz: Vec::new(),
+                clock_adjustable: false,
+                efficiency_mhz: None,
+                sweetspot_mhz: None,
+                is_ada: false,
+                sw_power_cap: Some(false),
+                lock_enabled: false,
+                locked_min_mhz: None,
+                locked_max_mhz: None,
+            }],
+            error: None,
+        };
+
+        let notes =
+            build_mobile_and_rebar_warnings(true, false, Some(false), &s3_s0ix, &nvml_ga106m);
+        assert!(notes.iter().any(|n| n.contains("Discrete Graphics (MUX)")));
+        assert!(notes.iter().any(|n| n.contains("S4 Hibernate + Idle Guard")));
+        assert!(notes.iter().any(|n| n.contains("GA106M (0x2520)") && n.contains("32 GiB ReBAR")));
+
+        let protected =
+            build_mobile_and_rebar_warnings(true, true, Some(true), &s3_s0ix, &nvml_ga106m);
+        assert!(!protected.iter().any(|n| n.contains("without full Hybrid/Root-Port")));
     }
 }

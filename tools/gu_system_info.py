@@ -1739,6 +1739,37 @@ def get_turing_gsp_enabled():
     return False if saw_nvidia else None
 
 
+def get_idle_guard_status():
+    """Return dict with idle guard state, mobile_platform flag, and root_port_d3cold_protected state."""
+    res = {
+        "active": False,
+        "mobile_platform": False,
+        "root_port_d3cold_protected": None,
+        "root_port_count": 0,
+    }
+    if os.name != "nt":
+        return res
+    if _can_use_cli_for_win32():
+        rc, data = _run_cli_json(["preflight"], timeout=20)
+        if rc in (0, 1) and isinstance(data, dict) and "idle_guard_active" in data:
+            res["active"] = bool(data.get("idle_guard_active"))
+            res["mobile_platform"] = bool(data.get("mobile_platform"))
+            res["root_port_d3cold_protected"] = data.get("root_port_d3cold_protected")
+            return res
+        rc2, data2 = _run_cli_json(["tweak", "idle-guard", "status"])
+        if rc2 == 0 and isinstance(data2, dict) and data2.get("active") is not None:
+            res["active"] = bool(data2["active"])
+            affected = [str(x) for x in (data2.get("affected") or [])]
+            rp_lines = [line for line in affected if line.startswith("RootPort ")]
+            res["root_port_count"] = len(rp_lines)
+            if rp_lines and "RootPort D3cold guard" in str(data2.get("message") or ""):
+                res["mobile_platform"] = True
+                res["root_port_d3cold_protected"] = all("[D3cold guard active]" in line for line in rp_lines)
+            return res
+    res["active"] = get_idle_guard_active()
+    return res
+
+
 def get_idle_guard_active():
     """Return True if RMDisableRtd3 == 1 on any NVIDIA Windows display key."""
     if os.name != "nt":

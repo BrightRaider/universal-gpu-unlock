@@ -56,6 +56,7 @@ EFI_STATUS GuRegisterS3(EFI_SYSTEM_TABLE *t) {
   mock_s3_register_called++;
   return EFI_SUCCESS;
 }
+VOID GuS3SetMultiGpuChainMode(BOOLEAN enable) { (void)enable; }
 BOOLEAN GuUnlockReadyForWindows(VOID) { return TRUE; }
 BOOLEAN GuUnlockMutated(VOID) { return FALSE; }
 BOOLEAN GuUnlockClaimed(VOID) { return FALSE; }

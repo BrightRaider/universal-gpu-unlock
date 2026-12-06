@@ -33,6 +33,7 @@ from gu_system_info import (  # noqa: E402
     get_firmware_mode,
     get_gpu_utilization,
     get_idle_guard_active,
+    get_idle_guard_status,
     get_last_wake_time,
     get_nvml_gpu_list,
     get_power_limit_info,
@@ -122,6 +123,8 @@ class GpuUnlockApp(tk.Tk):
         self.fw_mode, self.fw_is_uefi = get_firmware_mode()
         self.s3_wake = get_last_wake_time()
         self.s3_status = get_s3_armed_status()
+        self.guard_status = get_idle_guard_status()
+        self.guard_active = bool(self.guard_status.get("active"))
         self.bar1, self.fb, self.rebar_active = get_rebar_info(self.gpu_info["smi_id"])
         self.pl_info = get_power_limit_info(self.gpu_info["smi_id"])
         self.clk_info = get_clock_cap_info(self.gpu_info["smi_id"], self._gpu_display_name())
@@ -578,7 +581,7 @@ class GpuUnlockApp(tk.Tk):
 
         self.guard_active = self.check_idle_guard()
         guard_txt = self._t("btn_guard_active") if self.guard_active else self._t("btn_guard_default")
-        guard_col = "#00C853" if self.guard_active else "#2A2A2A"
+        guard_col = self._idle_guard_btn_color()
         self.btn_guard = tk.Button(
             btn_frame1, text=guard_txt, font=self._font(9),
             bg=guard_col, fg=self.c_text_bright, activebackground="#3A3A3A", activeforeground="#FFFFFF",
@@ -1193,13 +1196,29 @@ class GpuUnlockApp(tk.Tk):
         self.sync_clock_cap_ui()
         self.lbl_baseline_delta.config(text=self.baseline_summary_text())
 
+    def _idle_guard_btn_color(self):
+        if self.guard_active:
+            return "#00C853"
+        if getattr(self, "guard_status", None) and self.guard_status.get("mobile_platform"):
+            return "#FF9100"
+        return "#2A2A2A"
+
     def firmware_detail_text(self):
         csm = self._t("fw_csm_off") if self.fw_is_uefi else self._t("fw_csm_on")
         wake = f" | {self._t('wake_label', wake=self.s3_wake)}" if self.s3_wake else ""
         _, s3_detail = translate_s3_status(self.lang, self.s3_status, self.fw_is_uefi)
         if not s3_detail:
             s3_detail = self.s3_status.get("detail", "")
-        return f"{csm}{wake}\n{s3_detail}"
+        gs = getattr(self, "guard_status", None) or {}
+        if gs.get("mobile_platform"):
+            rp_ok = gs.get("root_port_d3cold_protected")
+            if self.guard_active and rp_ok is not False:
+                extra = f"\n{self._t('guard_mobile_protected')}"
+            else:
+                extra = f"\n{self._t('guard_mobile_unprotected')}"
+        else:
+            extra = ""
+        return f"{csm}{wake}\n{s3_detail}{extra}"
 
     def launch_script(self, rel_path):
         """Opens a .bat/.cmd/.ps1 from the repository in its own console window."""
@@ -1269,7 +1288,8 @@ class GpuUnlockApp(tk.Tk):
         return lbl_val, lbl_title
 
     def check_idle_guard(self):
-        return get_idle_guard_active()
+        self.guard_status = get_idle_guard_status()
+        return bool(self.guard_status.get("active")) or get_idle_guard_active()
 
     def toggle_idle_guard(self):
         want_enable = not self.guard_active
@@ -1317,6 +1337,7 @@ class GpuUnlockApp(tk.Tk):
         self.fw_mode, self.fw_is_uefi = get_firmware_mode()
         self.s3_wake = get_last_wake_time()
         self.s3_status = get_s3_armed_status()
+        self.guard_active = self.check_idle_guard()
         self.lbl_card_val_s3.config(text=self._s3_card_headline(), fg=self._s3_card_colors())
         self.lbl_fw_detail.config(text=self.firmware_detail_text())
 
@@ -1335,7 +1356,7 @@ class GpuUnlockApp(tk.Tk):
         if hasattr(self, "btn_guard"):
             self.btn_guard.config(
                 text=self._t("btn_guard_active") if self.guard_active else self._t("btn_guard_default"),
-                bg="#00C853" if self.guard_active else "#2A2A2A",
+                bg=self._idle_guard_btn_color(),
             )
         log_key = "log_wake_auto_refresh" if from_wake else "log_refreshed"
         self.lbl_log.config(text=self._t(log_key), fg=self.c_green)

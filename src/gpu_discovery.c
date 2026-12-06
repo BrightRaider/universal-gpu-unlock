@@ -148,22 +148,42 @@ static VOID GuSlotRevive(EFI_BOOT_SERVICES *bs, EFI_HANDLE handle,
         config[0], (unsigned)(config[1] & 0xffff), config[4]);
 }
 
+static UINT8 GuReadPmiState(EFI_PCI_IO_PROTOCOL *io, UINT8 cap_ptr, UINT16 *out_pmcsr) {
+  UINTN steps = 0;
+  if (out_pmcsr) *out_pmcsr = 0;
+  while (io && io->Pci.Read && cap_ptr >= 0x40U && cap_ptr <= 0xf8U && !(cap_ptr & 3U) && ++steps < 48U) {
+    UINT8 cap_id = 0, next_ptr = 0;
+    if (EFI_ERROR(io->Pci.Read(io, EfiPciIoWidthUint8, cap_ptr, 1, &cap_id))) break;
+    if (EFI_ERROR(io->Pci.Read(io, EfiPciIoWidthUint8, cap_ptr + 1U, 1, &next_ptr))) break;
+    if (cap_id == 0x01U) {
+      UINT16 pmcsr = 0;
+      if (!EFI_ERROR(io->Pci.Read(io, EfiPciIoWidthUint16, cap_ptr + 4U, 1, &pmcsr))) {
+        if (out_pmcsr) *out_pmcsr = pmcsr;
+        return (UINT8)(pmcsr & 3U);
+      }
+      break;
+    }
+    cap_ptr = next_ptr;
+  }
+  return 0xffU;
+}
+
 /* Read-only diagnostic when zero NVIDIA GPUs are accepted: checks whether OEM
- * firmware zeroed Root Port Secondary/Subordinate bus registers (0x18) leaving
- * downstream slots reporting 0xFFFF despite active display output. */
+ * firmware zeroed Root Port Secondary/Subordinate bus registers (0x18), cleared
+ * Bridge Memory Space Enable / MemBase-Limit windows, or parked ports in D1-D3. */
 static VOID GuLogZeroedRootPortHint(EFI_BOOT_SERVICES *bs) {
   EFI_HANDLE *handles = NULL;
-  UINTN count = 0, unresp_0xffff = 0, zeroed_rp = 0;
+  UINTN count = 0, unresp_0xffff = 0, zeroed_rp = 0, no_mse_br = 0, zero_memwin = 0, d3_br = 0;
   if (!bs || !bs->LocateHandleBuffer || !bs->HandleProtocol || !bs->FreePool) return;
   if (EFI_ERROR(bs->LocateHandleBuffer(ByProtocol, &PciGuid, NULL, &count, &handles)) || !handles)
     return;
   for (UINTN i = 0; i < count; i++) {
     EFI_PCI_IO_PROTOCOL *io = NULL;
-    UINT32 cfg[8];
+    UINT32 cfg[16];
     UINTN seg = 0, bus = 0, dev = 0, fun = 0;
     if (EFI_ERROR(bs->HandleProtocol(handles[i], &PciGuid, (VOID **)&io)) || !io || !io->Pci.Read)
       continue;
-    if (EFI_ERROR(io->Pci.Read(io, EfiPciIoWidthUint32, 0, 8, cfg))) continue;
+    if (EFI_ERROR(io->Pci.Read(io, EfiPciIoWidthUint32, 0, 16, cfg))) continue;
     if (cfg[0] == 0xffffffffU || (cfg[0] & 0xffffU) == 0xffffU) {
       if (io->GetLocation && !EFI_ERROR(io->GetLocation(io, &seg, &bus, &dev, &fun)) && bus > 0) {
         unresp_0xffff++;
@@ -171,17 +191,23 @@ static VOID GuLogZeroedRootPortHint(EFI_BOOT_SERVICES *bs) {
       continue;
     }
     if (((cfg[2] >> 16) & 0xffffU) == 0x0604U) {
+      UINT16 cmd = (UINT16)(cfg[1] & 0xffffU);
       UINT8 sec = (UINT8)((cfg[0x18 / 4] >> 8) & 0xffU);
       UINT8 sub = (UINT8)((cfg[0x18 / 4] >> 16) & 0xffU);
-      if (sec == 0 && sub == 0) {
-        zeroed_rp++;
-      }
+      UINT32 mem_win = cfg[0x20 / 4];
+      UINT16 pmcsr = 0;
+      UINT8 d_state = GuReadPmiState(io, (UINT8)(cfg[0x34 / 4] & 0xffU), &pmcsr);
+      if (sec == 0 && sub == 0) zeroed_rp++;
+      if ((cmd & 0x0002U) == 0) no_mse_br++;
+      if ((sec > 0 || sub > 0) && mem_win == 0U) zero_memwin++;
+      if (d_state != 0xffU && d_state != 0U) d3_br++;
     }
   }
   (VOID)bs->FreePool(handles);
-  if (unresp_0xffff > 0 || zeroed_rp > 0) {
-    GuLog("Discovery OEM hint: %u PCI handle(s) on bus>0 read 0xFFFF, %u PCIe bridge(s) have 0x18 sec=0/sub=0 (check OEM POST bus zeroing)\n",
-          (unsigned)unresp_0xffff, (unsigned)zeroed_rp);
+  if (unresp_0xffff > 0 || zeroed_rp > 0 || no_mse_br > 0 || zero_memwin > 0 || d3_br > 0) {
+    GuLog("Discovery bridge/OCuLink hint: 0xFFFF_dev=%u zero_bus_br=%u no_mse_br=%u zero_memwin_br=%u non_d0_br=%u\n",
+          (unsigned)unresp_0xffff, (unsigned)zeroed_rp, (unsigned)no_mse_br,
+          (unsigned)zero_memwin, (unsigned)d3_br);
   }
 }
 #endif
@@ -321,8 +347,8 @@ static EFI_STATUS DiscoverGpus(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,
         }
       }
 #endif
-      GuLog("Discovery candidate [%zu] rejected: config check failed (cmd=0x%x rom=0x%x)\n",
-            i + 1, (unsigned)(config[1] & 0xffff), config[0x30 / 4]);
+      GuLog("Discovery candidate [%zu] rejected: config check failed (cmd=0x%x bar0=0x%x rom=0x%x)\n",
+            i + 1, (unsigned)(config[1] & 0xffff), config[4], config[0x30 / 4]);
       continue;
     }
 #ifndef GU_DISCOVERY_HOST_TEST

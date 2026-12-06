@@ -27,6 +27,11 @@ struct PreflightReport {
     dxe_boot_phase: win32::DxeBootPhaseReport,
     #[serde(flatten)]
     firmware_boot: install::FirmwareBootDiagnostic,
+    stickless_status: install::SticklessUpgradeStatus,
+    mobile_platform: bool,
+    idle_guard_active: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    root_port_d3cold_protected: Option<bool>,
     display_adapters: Vec<win32::DisplayAdapterInfo>,
     nvml: nvml::TelemetryReport,
     s3_status: logs::S3ArmedReport,
@@ -100,12 +105,29 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
     let log_scan = logs::scan_run_logs(&acpi_s3);
     let firmware_boot =
         install::read_firmware_boot_diagnostic(dxe_boot_phase.present, &log_scan.logs);
+    let stickless_status =
+        install::inspect_stickless_upgrade_status(None, &firmware_boot.driver_order);
+    let guard_summary = tweak::inspect_idle_guard_platform();
+    let idle_guard_active = guard_summary.active
+        || display_adapters.iter().any(|a| a.rm_disable_rtd3 == Some(1));
+    let mobile_platform = guard_summary.mobile_platform;
+    let root_port_d3cold_protected = guard_summary.root_port_d3cold_protected;
 
     let mut blockers = Vec::new();
     let mut warnings = Vec::new();
     if let Some(ref hint) = firmware_boot.diagnostic_hint {
         warnings.push(hint.clone());
     }
+    if let Some(ref rec) = stickless_status.recommendation {
+        warnings.push(rec.clone());
+    }
+    warnings.extend(verify::build_mobile_and_rebar_warnings(
+        mobile_platform,
+        idle_guard_active,
+        root_port_d3cold_protected,
+        &acpi_s3,
+        &nvml,
+    ));
     if !firmware.is_uefi {
         blockers.push(format!(
             "System booted in {} mode; UEFI boot is required for BOOTX64.EFI.",
@@ -163,6 +185,10 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
         last_wake_time,
         dxe_boot_phase,
         firmware_boot,
+        stickless_status,
+        mobile_platform,
+        idle_guard_active,
+        root_port_d3cold_protected,
         display_adapters,
         nvml,
         s3_status: log_scan.s3_status,
@@ -219,6 +245,27 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
             "DriverOrder   : {}",
             install::format_driver_order_summary(&report.firmware_boot.driver_order)
         );
+        println!(
+            "Stickless [I] : {}{}",
+            report.stickless_status.status,
+            report
+                .stickless_status
+                .active_binary
+                .as_deref()
+                .map(|b| format!(" ({b})"))
+                .unwrap_or_default()
+        );
+        if report.mobile_platform {
+            println!(
+                "Mobile Guard  : IdleGuard={} | RootPort D3cold={}",
+                if report.idle_guard_active { "ON" } else { "OFF" },
+                match report.root_port_d3cold_protected {
+                    Some(true) => "PROTECTED",
+                    Some(false) => "EXPOSED",
+                    None => "N/A",
+                }
+            );
+        }
         println!(
             "Driver        : {}",
             report.nvml.driver_version.as_deref().unwrap_or("N/A")

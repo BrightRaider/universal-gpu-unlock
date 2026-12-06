@@ -26,4 +26,6 @@ VOID EFIAPI GuS3ResumeDispatch(IN CONST VOID *This, IN VOID *Context);
  */
 INTN GuS3ExecuteResumeUnlock(GU_S3_RESUME_CONTEXT *ctx);
 
+VOID GuS3SetMultiGpuChainMode(BOOLEAN enable);
+
 #endif /* GU_S3_RESUME_H */

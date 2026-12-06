@@ -96,6 +96,10 @@ INTN GuS3ExecuteResumeUnlock(GU_S3_RESUME_CONTEXT *ctx) {
   return (ctx->resume_status == 1) ? 0 : -2;
 }
 
+VOID GuS3SetMultiGpuChainMode(BOOLEAN enable) {
+  GuAcpiSetChainMode(enable);
+}
+
 EFI_STATUS GuS3PrepareAndRegister(EFI_SYSTEM_TABLE *t) {
   if (!t || !t->BootServices) return EFI_INVALID_PARAMETER;
   if (!GuBarWindowReady(TRUE)) return EFI_NOT_READY;

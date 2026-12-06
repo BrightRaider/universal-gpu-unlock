@@ -109,6 +109,18 @@ static int ConsoleRead(EFI_SYSTEM_TABLE *table) {
   return 0;
 }
 
+typedef struct {
+  UINT16 cmd;
+  UINT8 primary;
+  UINT32 mem_win;
+  UINT32 bar0;
+  UINT16 pmcsr;
+  UINT8 d_state;
+  UINT8 has_pm;
+} GU_TOPO_PCI_CFG_EXTRA;
+
+static GU_TOPO_PCI_CFG_EXTRA PciExtra[GU_TOPO_MAX_PCI];
+
 static int PcieRootPort(const UINT32 config[64]) {
   unsigned offset=config[0x34/4]&0xffU,seen=0;
   while(offset>=0x40 && offset<=0xfc && !(offset&3) && seen++<48) {
@@ -117,6 +129,22 @@ static int PcieRootPort(const UINT32 config[64]) {
     offset=(header>>8)&0xffU;
   }
   return 0;
+}
+
+static void ReadPmStateFromConfig(const UINT32 config[64], UINT16 *out_pmcsr, UINT8 *out_d_state, UINT8 *out_has_pm) {
+  unsigned offset=config[0x34/4]&0xffU,seen=0;
+  *out_pmcsr=0;*out_d_state=0;*out_has_pm=0;
+  while(offset>=0x40 && offset<=0xf4 && !(offset&3) && seen++<48) {
+    UINT32 header=config[offset/4];
+    if((header&0xffU)==0x01U) {
+      UINT32 pm=config[(offset+4U)/4];
+      *out_pmcsr=(UINT16)(pm&0xffffU);
+      *out_d_state=(UINT8)(pm&3U);
+      *out_has_pm=1;
+      return;
+    }
+    offset=(header>>8)&0xffU;
+  }
 }
 
 static int ReadPci(EFI_BOOT_SERVICES *bs, EFI_HANDLE h, GU_TOPO_PCI *node) {
@@ -141,6 +169,16 @@ static int ReadPci(EFI_BOOT_SERVICES *bs, EFI_HANDLE h, GU_TOPO_PCI *node) {
   node->identity.pci_id=cfg[0];node->identity.subsystem_id=cfg[11];
   node->identity.class_code=(UINT16)(cfg[2]>>16);
   node->bridge=node->identity.class_code==0x0604;
+  {
+    size_t idx=(size_t)(node - Snapshot.pci);
+    if(idx<GU_TOPO_MAX_PCI) {
+      PciExtra[idx].cmd=(UINT16)(cfg[1]&0xffffU);
+      PciExtra[idx].primary=(UINT8)(cfg[0x18/4]&0xffU);
+      PciExtra[idx].mem_win=cfg[0x20/4];
+      PciExtra[idx].bar0=cfg[4];
+      ReadPmStateFromConfig(cfg,&PciExtra[idx].pmcsr,&PciExtra[idx].d_state,&PciExtra[idx].has_pm);
+    }
+  }
   if(node->bridge) {
     node->secondary=(UINT8)(cfg[0x18/4]>>8);
     node->subordinate=(UINT8)(cfg[0x18/4]>>16);
@@ -283,6 +321,18 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *table) {
       (unsigned)p->secondary,(unsigned)p->subordinate,
       p->by_driver,(unsigned)p->openers_known,p->first_owner_agent,p->path.length);
     SayPath("PCI",i,&p->path);
+    if(p->bridge) {
+      Say("BRIDGE_CFG[%zu] CMD=%#04x BUS=%02x-%02x-%02x MEMWIN=%#08x PMCSR=%#04x D=%u\r\n",
+          i,(unsigned)PciExtra[i].cmd,(unsigned)PciExtra[i].primary,
+          (unsigned)p->secondary,(unsigned)p->subordinate,
+          (unsigned)PciExtra[i].mem_win,(unsigned)PciExtra[i].pmcsr,
+          PciExtra[i].has_pm?(unsigned)PciExtra[i].d_state:9U);
+    } else if((p->identity.pci_id&0xffffU)==0x10deU) {
+      Say("GPU_CFG[%zu] DEVID=%04x CMD=%#04x BAR0=%#08x PMCSR=%#04x D=%u\r\n",
+          i,(unsigned)(p->identity.pci_id>>16),(unsigned)PciExtra[i].cmd,
+          (unsigned)PciExtra[i].bar0,(unsigned)PciExtra[i].pmcsr,
+          PciExtra[i].has_pm?(unsigned)PciExtra[i].d_state:9U);
+    }
   }
   for(i=0;i<Snapshot.gop_count;i++) {
     Say("GOP[%zu] PATH_LEN=%zu\r\n",i,Snapshot.gop[i].path.length);
