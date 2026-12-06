@@ -75,6 +75,7 @@ const ADA_UNLOCK_BOOT_PHASE_GUID: &str = "{454a4dea-df8b-4766-8a38-2e12ab24a2d0}
 pub const EFI_GLOBAL_VARIABLE_GUID: &str = "{8be4df61-93ca-11d2-aa0d-00e098032b8c}";
 pub const NVIDIA_DISPLAY_CLASS_KEY: &str =
     r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+pub const SYSTEM_BRIDGE_CLASS_GUID: &str = "{4d36e97d-e325-11ce-bfc1-08002be10318}";
 pub const SLEEP_FLYOUT_KEY: &str =
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FlyoutMenuSettings";
 
@@ -795,6 +796,204 @@ pub fn enumerate_nvidia_display_adapters() -> Vec<DisplayAdapterInfo> {
         });
     }
     adapters
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ParentRootPortTarget {
+    pub gpu_instance_id: String,
+    pub gpu_driver_subkey: String,
+    pub root_port_instance_id: String,
+    pub root_port_desc: String,
+    pub root_port_enum_params_key: String,
+    pub root_port_class_key: Option<String>,
+}
+
+pub fn system_has_batteries() -> bool {
+    unsafe {
+        let mut caps: SYSTEM_POWER_CAPABILITIES = std::mem::zeroed();
+        GetPwrCapabilities(&mut caps) != 0 && caps.SystemBatteriesPresent != 0
+    }
+}
+
+pub fn is_mobile_gpu_device_id(pci_id: u16) -> bool {
+    matches!(
+        pci_id,
+        0x1e91
+            | 0x1f12
+            | 0x1f15
+            | 0x1f36
+            | 0x249c
+            | 0x249d
+            | 0x24dc
+            | 0x2520
+            | 0x25a0
+            | 0x25a2
+            | 0x25a5
+            | 0x25e0
+            | 0x25e2
+            | 0x25ec
+            | 0x25ed
+            | 0x2717
+            | 0x2757
+            | 0x27a0
+            | 0x27e0
+            | 0x2820
+            | 0x2860
+            | 0x28a0
+            | 0x28a1
+            | 0x28e0
+    )
+}
+
+pub fn build_parent_root_port_target(
+    gpu_instance_id: &str,
+    gpu_driver_subkey: &str,
+    parent_instance_id: &str,
+    parent_service: Option<&str>,
+    parent_class_guid: Option<&str>,
+    parent_driver_rel: Option<&str>,
+    parent_desc: Option<&str>,
+) -> Option<ParentRootPortTarget> {
+    if !parent_instance_id.to_ascii_uppercase().starts_with("PCI\\") {
+        return None;
+    }
+    if !parent_service.is_some_and(|s| s.eq_ignore_ascii_case("pci")) {
+        return None;
+    }
+    if let Some(guid) = parent_class_guid {
+        if !guid.eq_ignore_ascii_case(SYSTEM_BRIDGE_CLASS_GUID) {
+            return None;
+        }
+    }
+    let root_port_enum_params_key =
+        format!(r"SYSTEM\CurrentControlSet\Enum\{parent_instance_id}\Device Parameters");
+    let root_port_class_key = parent_driver_rel.and_then(|rel| {
+        let trimmed = rel.trim();
+        let prefix = format!("{SYSTEM_BRIDGE_CLASS_GUID}\\");
+        if trimmed.len() > prefix.len()
+            && trimmed[..prefix.len()].eq_ignore_ascii_case(&prefix)
+        {
+            Some(format!(r"SYSTEM\CurrentControlSet\Control\Class\{trimmed}"))
+        } else {
+            None
+        }
+    });
+    let desc = parent_desc
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("PCI Express Root Port")
+        .to_string();
+    Some(ParentRootPortTarget {
+        gpu_instance_id: gpu_instance_id.to_string(),
+        gpu_driver_subkey: gpu_driver_subkey.to_string(),
+        root_port_instance_id: parent_instance_id.to_string(),
+        root_port_desc: desc,
+        root_port_enum_params_key,
+        root_port_class_key,
+    })
+}
+
+pub fn enumerate_nvidia_parent_root_ports(
+    adapters: &[DisplayAdapterInfo],
+) -> Vec<ParentRootPortTarget> {
+    if adapters.is_empty() {
+        return Vec::new();
+    }
+    let Some(cfgmgr_path) = trusted_windows_exe("cfgmgr32.dll") else {
+        return Vec::new();
+    };
+    let Ok(lib) = (unsafe { libloading::Library::new(&cfgmgr_path) }) else {
+        return Vec::new();
+    };
+
+    type CmLocateDevNodeWFn = unsafe extern "system" fn(*mut u32, *const u16, u32) -> u32;
+    type CmGetParentFn = unsafe extern "system" fn(*mut u32, u32, u32) -> u32;
+    type CmGetDeviceIdWFn = unsafe extern "system" fn(u32, *mut u16, u32, u32) -> u32;
+
+    let (locate_devnode, get_parent, get_device_id) = unsafe {
+        let Ok(f1) = lib.get::<CmLocateDevNodeWFn>(b"CM_Locate_DevNodeW\0") else {
+            return Vec::new();
+        };
+        let Ok(f2) = lib.get::<CmGetParentFn>(b"CM_Get_Parent\0") else {
+            return Vec::new();
+        };
+        let Ok(f3) = lib.get::<CmGetDeviceIdWFn>(b"CM_Get_Device_IDW\0") else {
+            return Vec::new();
+        };
+        (*f1, *f2, *f3)
+    };
+
+    let subkeys: HashSet<String> = adapters
+        .iter()
+        .map(|a| a.subkey.to_ascii_lowercase())
+        .collect();
+    let mut seen_ports = HashSet::new();
+    let mut targets = Vec::new();
+
+    for hw_id in reg_enum_subkeys(HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Enum\PCI") {
+        if !hw_id.to_ascii_uppercase().starts_with("VEN_10DE&") {
+            continue;
+        }
+        let hw_key = format!(r"SYSTEM\CurrentControlSet\Enum\PCI\{hw_id}");
+        for inst in reg_enum_subkeys(HKEY_LOCAL_MACHINE, &hw_key) {
+            let gpu_enum_key = format!(r"{hw_key}\{inst}");
+            let Some(drv) = reg_read_sz(HKEY_LOCAL_MACHINE, &gpu_enum_key, "Driver") else {
+                continue;
+            };
+            let Some((_, drv_sub)) = drv.rsplit_once('\\') else {
+                continue;
+            };
+            if !subkeys.contains(&drv_sub.to_ascii_lowercase()) {
+                continue;
+            }
+            if !drv
+                .get(.."{4d36e968-e325-11ce-bfc1-08002be10318}".len())
+                .is_some_and(|p| p.eq_ignore_ascii_case("{4d36e968-e325-11ce-bfc1-08002be10318}"))
+            {
+                continue;
+            }
+
+            let gpu_instance_id = format!(r"PCI\{hw_id}\{inst}");
+            let gpu_id_w = to_wide_null(&gpu_instance_id);
+            let mut gpu_devinst = 0u32;
+            if unsafe { locate_devnode(&mut gpu_devinst, gpu_id_w.as_ptr(), 0) } != 0 {
+                continue;
+            }
+            let mut parent_devinst = 0u32;
+            if unsafe { get_parent(&mut parent_devinst, gpu_devinst, 0) } != 0 {
+                continue;
+            }
+            let mut id_buf = vec![0u16; 512];
+            if unsafe { get_device_id(parent_devinst, id_buf.as_mut_ptr(), id_buf.len() as u32, 0) }
+                != 0
+            {
+                continue;
+            }
+            let parent_id = from_wide_slice(&id_buf);
+            if !seen_ports.insert(parent_id.to_ascii_lowercase()) {
+                continue;
+            }
+            let parent_enum_key = format!(r"SYSTEM\CurrentControlSet\Enum\{parent_id}");
+            let parent_service = reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "Service");
+            let parent_class_guid = reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "ClassGUID");
+            let parent_driver = reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "Driver");
+            let parent_desc = reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "FriendlyName")
+                .or_else(|| reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "DeviceDesc"));
+
+            if let Some(target) = build_parent_root_port_target(
+                &gpu_instance_id,
+                drv_sub,
+                &parent_id,
+                parent_service.as_deref(),
+                parent_class_guid.as_deref(),
+                parent_driver.as_deref(),
+                parent_desc.as_deref(),
+            ) {
+                targets.push(target);
+            }
+        }
+    }
+    targets
 }
 
 pub fn windows_boot_timestamp_unix() -> Option<f64> {
@@ -1940,5 +2139,53 @@ mod tests {
             parse_efi_load_option(&[1, 0, 0, 0, 0, 0, b'A', 0, b'B', 0]),
             None
         );
+    }
+
+    #[test]
+    fn builds_and_filters_parent_root_port_targets() {
+        let valid = build_parent_root_port_target(
+            r"PCI\VEN_10DE&DEV_25E0&SUBSYS_3E8B17AA&REV_A1\4&1111&0&0008",
+            "0001",
+            r"PCI\VEN_1022&DEV_1633&SUBSYS_00000000&REV_00\3&2222&0&09",
+            Some("pci"),
+            Some("{4d36e97d-e325-11ce-bfc1-08002be10318}"),
+            Some(r"{4d36e97d-e325-11ce-bfc1-08002be10318}\0023"),
+            Some("PCI Express Root Port"),
+        )
+        .expect("valid PCIe Root Port target");
+        assert_eq!(
+            valid.root_port_enum_params_key,
+            r"SYSTEM\CurrentControlSet\Enum\PCI\VEN_1022&DEV_1633&SUBSYS_00000000&REV_00\3&2222&0&09\Device Parameters"
+        );
+        assert_eq!(
+            valid.root_port_class_key.as_deref(),
+            Some(r"SYSTEM\CurrentControlSet\Control\Class\{4d36e97d-e325-11ce-bfc1-08002be10318}\0023")
+        );
+
+        // Never touch ACPI root complex, USB controllers, or non-pci services
+        assert!(build_parent_root_port_target(
+            r"PCI\VEN_10DE&DEV_25E0\4&1",
+            "0001",
+            r"ACPI\PNP0A08\0",
+            Some("pci"),
+            Some(SYSTEM_BRIDGE_CLASS_GUID),
+            None,
+            None,
+        )
+        .is_none());
+        assert!(build_parent_root_port_target(
+            r"PCI\VEN_10DE&DEV_25E0\4&1",
+            "0001",
+            r"PCI\VEN_8086&DEV_461E\3&1",
+            Some("USBXHCI"),
+            Some("{36fc9e60-c465-11cf-8056-444553540000}"),
+            None,
+            None,
+        )
+        .is_none());
+
+        assert!(is_mobile_gpu_device_id(0x25e0));
+        assert!(is_mobile_gpu_device_id(0x28a1));
+        assert!(!is_mobile_gpu_device_id(0x2684));
     }
 }

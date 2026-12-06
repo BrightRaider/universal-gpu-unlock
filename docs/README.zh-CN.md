@@ -7,7 +7,7 @@
 面向 NVIDIA RTX 40 (Ada)、RTX 30 (Ampere) 与 RTX 20 (Turing) 显卡的 UEFI 预引导 Tensor Core 解锁工具。
 
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Release Version](https://img.shields.io/badge/Release-v2.2.1-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.2.1)
+[![Release Version](https://img.shields.io/badge/Release-v2.2.2-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.2.2)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
 [![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#安全模式与反作弊)
@@ -27,7 +27,7 @@
 
 ## 快速开始
 
-1. **制作启动环境（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.2.1.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入 FAT32 格式的 U 盘并运行 **`Setup.bat`**：
+1. **制作启动环境（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.2.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入 FAT32 格式的 U 盘并运行 **`Setup.bat`**：
    - `[1]` **全新制作启动 U 盘** / `[2]` **更新现有启动 U 盘** *（自动检查 BitLocker、Secure Boot、S0ix、BIOS CSM 与 ReBAR）*
    - `[3]` **创建隐藏的 `512 MB` `GPU_UNLOCK` 分区** *（可选——在仅 `100 MB` 的 Windows ESP 上实现免 U 盘启动）*
    - `[4]` **打开控制面板** / `[5]` **导出最新启动日志** *（复制 `RUN*.TXT` 到 `Boot-Logs\`）*
@@ -57,7 +57,7 @@
 
 | 世代 | 架构 | 支持显卡型号 | 免 U 盘 `[I]` ESP / 备注 |
 | :--- | :--- | :--- | :--- |
-| **RTX 40 系列** | **Ada Lovelace** | RTX 4090 / 4090D、RTX 4080 / SUPER、RTX 4070 Ti SUPER / Ti / SUPER / 4070、RTX 4060 Ti (8GB/16GB) / 4060、RTX 4090–4060 笔记本 | 约 85 MB ESP *（`100 MB` ESP 请用 `Setup.bat [3]`）* |
+| **RTX 40 系列** | **Ada Lovelace** | RTX 4090 / 4090D、RTX 4080 / SUPER、RTX 4070 Ti SUPER / Ti / SUPER / 4070、RTX 4060 Ti (8GB/16GB) / 4060、RTX 4090–4050 笔记本 | 约 85 MB ESP *（`100 MB` ESP 请用 `Setup.bat [3]`）* |
 | **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / 3080 / Laptop、RTX 3070 Ti / 3070 / Laptop、RTX 3060 Ti / 3060、RTX 3050 Ti / 3050 / Laptop、RTX 2050 Mobile、CMP 90HX | 约 85 MB ESP *（`100 MB` ESP 请用 `Setup.bat [3]`）* |
 | **RTX 20 系列** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile & Max-Q、CMP 50HX / 40HX、Quadro RTX | 约 28 MB ESP *（可放入 `100 MB` ESP；需开启 GSP）* |
 
@@ -72,14 +72,15 @@
 
 | 世代 | 支持的 PCI 设备 ID（`10DE`） |
 | :--- | :--- |
-| **Ada (RTX 40)** | `0x2684`, `0x2685`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2808`, `0x2820`, `0x2860`, `0x2882`, `0x28a0`, `0x28e0` |
-| **Ampere (RTX 30)** | `0x2204`, `0x2208`, `0x2206`, `0x220a`, `0x2216`, `0x2207`, `0x2482`, `0x2484`, `0x2487`, `0x2488`, `0x2489`, `0x249c`, `0x249d`, `0x24dc`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2544`, `0x2520`, `0x2560`, `0x2582`, `0x2584`, `0x25a0`, `0x25a2`, `0x25a5`, `0x25e2`, `0x25ec`, `0x25ed` |
+| **Ada (RTX 40)** | `0x2684`, `0x2685`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2808`, `0x2820`, `0x2860`, `0x2882`, `0x28a0`, `0x28a1`, `0x28e0` |
+| **Ampere (RTX 30)** | `0x2204`, `0x2208`, `0x2206`, `0x220a`, `0x2216`, `0x2207`, `0x2482`, `0x2484`, `0x2487`, `0x2488`, `0x2489`, `0x249c`, `0x249d`, `0x24dc`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2544`, `0x2520`, `0x2560`, `0x2582`, `0x2584`, `0x25a0`, `0x25a2`, `0x25a5`, `0x25e0`, `0x25e2`, `0x25ec`, `0x25ed` |
 | **Turing (RTX 20)** | `0x1E04`, `0x1E07`, `0x1E02`, `0x1E81`, `0x1E82`, `0x1E87`, `0x1E84`, `0x1E91`, `0x1E89`, `0x1F02`, `0x1F07`, `0x1F06`, `0x1F0B`, `0x1F47`, `0x1F03`, `0x1F08`, `0x1F12`, `0x1F15`, `0x1F36`, `0x1E09`, `0x1EB0`, `0x1EB1`, `0x1E30`, `0x1E35` |
 
 - **RTX 50（Blackwell，如 `GB202`/`GB206` `0x2d04`）：** 虽存在类似 `FUSE_SS_FMLA32` 限速（`FEAT_OVR_PLM = 0xfffffb8f`，仅限 PL3），但无已知 SEC2 Falcon 访问路径（`0xbadf5720`），当前无法解锁。
 - **GTX 16xx（`TU116`/`TU117`）：** 硬件无 Tensor Core，即使预引导寄存器写入成功，Windows `nvlddmkm` 仍会在 `RmInitAdapter` 报错 **Error Code 43**。
 - **USB4 / 雷电外置显卡坞（如 `ASM2464PD`）：** 面向直连主板 PCIe 插槽，隧道显卡坞存在 `ExitBootServices` 前 `ConnectController` / ACPI（`_PR0`/D3Cold）卡死风险，以及系统连接管理器（`Usb4DeviceRouter` / Linux `thunderbolt`）隧道重建重置寄存器的情况。
-- **笔记本 MUX 与混合模式（`RTD3`）：** `RTX 4060 Laptop`（`0x28e0`）实测确认 Hybrid 模式空闲触发 `RTD3`（`D3cold`）会重置解锁，**独显直连（MUX）**则保持稳定。
+- **笔记本独显直连（MUX）、`RTD3` 与 Root Port `D3cold`：** 带 MUX 开关的笔记本在进行任何系统调节前，请优先将 **`BIOS -> Graphic Device` 设为 `Discrete Graphics`（纯独显模式）**。在混合模式下，部分机型仅 `RMDisableRtd3=1` 即可保持（如 ASUS TUF A15 `25a2`），而触发母 PCIe Root Port `_PR3`/`PMCSR=D3` 断电的笔记本还需禁用 Root Port `D3cold`（`Idle Guard` 在移动端会自动完成两项防护；若启动卡死在开机 Logo，可在 BIOS 中尝试关闭 Thunderbolt/USB4）。**联想拯救者（Lenovo Legion）** 笔记本若在 FLR 后卡死在开机 Logo 且风扇满转，但 CapsLock、`Ctrl+Alt+Del` 与电源键仍有响应，多属于 EC/FLR 软锁死。
+- **魔改桌面 PCB 移动核心 ReBAR 上限与 `bcdedit /application BOOTAPP`：** 搭载 `GA106M`（`0x2520` / `0x2560`）移动芯片的魔改桌面显卡在 `2 GiB` / `16 GiB` ReBAR 下通常可正常启动，而开启 `32 GiB` 可能在系统内核加载前卡死。`BOOTX64.EFI` 属于 `Subsystem = 10`（`EFI_APPLICATION`），不能通过 `bcdedit /application BOOTAPP`（`Subsystem = 16`）添加引导（会报 `0xc000007b`），请改用 UEFI 启动项或免 U 盘 `[I]`。
 - **MSI Z790 与 DXE 诊断：** 详见 [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)。
 
 </details>
@@ -147,7 +148,7 @@
 
 - **纯内存/易失性修改：** 仅改变显卡运行期寄存器，完全断电后自动恢复出厂原貌（**零** VBIOS 刷写）。内置 `ATTEMPT.FLG` 防止异常中断造成无限重启。
 - **官方原版驱动与负载感知：** 兼容未修改的 NVIDIA Game Ready / Studio 驱动（`nvlddmkm.sys`）。`Check-GPU-Unlock.bat` 与 `Launch-Dashboard.bat` 会检测实时 GPU 占用（`> 15%`）与 `FMLA32/FMLA16` 比值，避免后台程序误报。
-- **睡眠与休眠辅助：** 内置 `tools\Setup-FastResume.bat`（S4 休眠 + Idle Guard `RMDisableRtd3`/禁用 ASPM）与 `tools\Toggle-Sleep-Button.bat`。纯 SS 寄存器方案可安全使用 S4 休眠——切勿将第三方 `ReBarDxe` 补丁（`0x610`/`0xBC0`）与 S4 休眠混用（易触发 `Kernel-Power 41`）。
+- **睡眠与休眠辅助：** 内置 `tools\Setup-FastResume.bat`（S4 休眠 + Idle Guard `RMDisableRtd3`/禁用 ASPM + 移动端自动禁用母 PCIe Root Port `D3cold`）与 `tools\Toggle-Sleep-Button.bat`。纯 SS 寄存器方案可安全使用 S4 休眠——切勿将第三方 `ReBarDxe` 补丁（`0x610`/`0xBC0`）与 S4 休眠混用（易触发 `Kernel-Power 41`）。
 
 ### 安全启动与反作弊
 

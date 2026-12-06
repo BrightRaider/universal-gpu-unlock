@@ -7,7 +7,7 @@
 Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RTX 20 (Turing) GPUs.
 
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Release Version](https://img.shields.io/badge/Release-v2.2.1-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.2.1)
+[![Release Version](https://img.shields.io/badge/Release-v2.2.2-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.2.2)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
 [![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#sicherheit--anti-cheat)
@@ -27,7 +27,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
 
 ## Schnellstart
 
-1. **Vorbereiten (`Setup.bat`):** **[Universal_GPU_Unlock_v2.2.1.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, FAT32-USB-Stick einstecken und **`Setup.bat`** starten:
+1. **Vorbereiten (`Setup.bat`):** **[Universal_GPU_Unlock_v2.2.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, FAT32-USB-Stick einstecken und **`Setup.bat`** starten:
    - `[1]` **USB-Stick neu einrichten** / `[2]` **Vorhandenen USB-Stick aktualisieren** *(prüft BitLocker, Secure Boot, S0ix, BIOS CSM & ReBAR)*
    - `[3]` **Versteckte `512 MB` `GPU_UNLOCK`-Partition anlegen** *(optional — ermöglicht sticklosen Boot auch auf `100 MB` kleinen Windows-ESPs)*
    - `[4]` **Dashboard Cockpit öffnen** / `[5]` **Neuestes Boot-Log exportieren** *(kopiert `RUN*.TXT` nach `Boot-Logs\`)*
@@ -57,7 +57,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
 
 | Generation | Architektur | Unterstützte Modelle | Stickless `[I]` ESP / Hinweis |
 | :--- | :--- | :--- | :--- |
-| **RTX 40 Serie** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti (8GB/16GB) / 4060, RTX 4090–4060 Laptop | ~85 MB ESP *(bei 100-MB-ESP `Setup.bat [3]` nutzen)* |
+| **RTX 40 Serie** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti (8GB/16GB) / 4060, RTX 4090–4050 Laptop | ~85 MB ESP *(bei 100-MB-ESP `Setup.bat [3]` nutzen)* |
 | **RTX 30 Serie** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080 / Laptop, RTX 3070 Ti / 3070 / Laptop, RTX 3060 Ti / 3060, RTX 3050 Ti / 3050 / Laptop, RTX 2050 Mobile, CMP 90HX | ~85 MB ESP *(bei 100-MB-ESP `Setup.bat [3]` nutzen)* |
 | **RTX 20 Serie** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile & Max-Q, CMP 50HX / 40HX, Quadro RTX | ~28 MB ESP *(passt auf `100 MB`-ESP; erfordert GSP-Modus)* |
 
@@ -72,14 +72,15 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 
 | Generation | Unterstützte PCI-Device-IDs (`10DE`) |
 | :--- | :--- |
-| **Ada (RTX 40)** | `0x2684`, `0x2685`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2808`, `0x2820`, `0x2860`, `0x2882`, `0x28a0`, `0x28e0` |
-| **Ampere (RTX 30)** | `0x2204`, `0x2208`, `0x2206`, `0x220a`, `0x2216`, `0x2207`, `0x2482`, `0x2484`, `0x2487`, `0x2488`, `0x2489`, `0x249c`, `0x249d`, `0x24dc`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2544`, `0x2520`, `0x2560`, `0x2582`, `0x2584`, `0x25a0`, `0x25a2`, `0x25a5`, `0x25e2`, `0x25ec`, `0x25ed` |
+| **Ada (RTX 40)** | `0x2684`, `0x2685`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2808`, `0x2820`, `0x2860`, `0x2882`, `0x28a0`, `0x28a1`, `0x28e0` |
+| **Ampere (RTX 30)** | `0x2204`, `0x2208`, `0x2206`, `0x220a`, `0x2216`, `0x2207`, `0x2482`, `0x2484`, `0x2487`, `0x2488`, `0x2489`, `0x249c`, `0x249d`, `0x24dc`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2544`, `0x2520`, `0x2560`, `0x2582`, `0x2584`, `0x25a0`, `0x25a2`, `0x25a5`, `0x25e0`, `0x25e2`, `0x25ec`, `0x25ed` |
 | **Turing (RTX 20)** | `0x1E04`, `0x1E07`, `0x1E02`, `0x1E81`, `0x1E82`, `0x1E87`, `0x1E84`, `0x1E91`, `0x1E89`, `0x1F02`, `0x1F07`, `0x1F06`, `0x1F0B`, `0x1F47`, `0x1F03`, `0x1F08`, `0x1F12`, `0x1F15`, `0x1F36`, `0x1E09`, `0x1EB0`, `0x1EB1`, `0x1E30`, `0x1E35` |
 
 - **RTX 50 (Blackwell, z. B. `GB202`/`GB206` `0x2d04`):** Besitzt denselben `FUSE_SS_FMLA32`-Limiter (`FEAT_OVR_PLM = 0xfffffb8f`, nur PL3), hat aber keinen bekannten SEC2-Falcon-Pfad (`0xbadf5720`), weshalb aktuell kein Unlock existiert.
 - **GTX 16xx (`TU116`/`TU117`):** Besitzt keine Tensor Cores; selbst nach erfolgreichen UEFI-Writes bricht Windows `nvlddmkm` in `RmInitAdapter` mit **Error Code 43** ab.
 - **USB4- / Thunderbolt-eGPUs (z. B. `ASM2464PD`):** Für interne PCIe-Slots entwickelt; getunnelte eGPUs bergen Risiken durch `ConnectController` / ACPI-`_PR0`/D3Cold-Ketten vor `ExitBootServices` sowie Tunnel-Resets (`Usb4DeviceRouter` / Linux `thunderbolt`).
-- **Laptop-MUX vs. Hybrid (`RTD3`):** Berichte auf `RTX 4060 Laptop` (`0x28e0`) bestätigen, dass Windows-`RTD3` (`D3cold`) im Hybrid-Modus im Leerlauf zurücksetzt, während **dGPU-Direct (MUX)** stabil bleibt.
+- **Laptop-MUX, `RTD3` & Root-Port-`D3cold`:** Auf MUX-Notebooks vor allen OS-Tweaks zuerst **`BIOS -> Graphic Device: Discrete Graphics` (`dGPU-Direct`)** wählen (verhindert Hybrid-Power-Gating komplett). Im Hybrid-/Optimus-Modus reicht auf manchen Geräten `RMDisableRtd3=1` allein (z. B. `25a2` auf ASUS TUF A15), während Systeme mit `_PR3`/`PMCSR=D3` auf dem Parent PCIe Root Port zusätzlich `D3cold`-Schutz benötigen (`Idle Guard` aktiviert beides auf Mobile-Plattformen automatisch; Thunderbolt/USB4 bei Boot-Logo-Freeze im BIOS testweise deaktivieren). Auf **Lenovo-Legion**-Modellen deutet ein Boot-Logo-Freeze nach FLR mit voll drehenden Lüftern bei weiter funktionierender CapsLock-LED / `Strg+Alt+Entf` / Power-Taste auf ein EC-/FLR-Soft-Lockup hin.
+- **Custom-PCB-Mobile-ReBAR & `bcdedit /application BOOTAPP`:** Bei `GA106M`-Mobile-Dies (`0x2520` / `0x2560`) auf Custom-Desktop-PCBs booten `2 GiB` / `16 GiB` ReBAR oft normal, während `32 GiB` noch vor dem OS-Kernel hängt. `BOOTX64.EFI` (`Subsystem = 10`, `EFI_APPLICATION`) lässt sich unter Windows nicht über `bcdedit /application BOOTAPP` (`Subsystem = 16`) einbinden (`0xc000007b`); stattdessen UEFI-Boot-Order oder Stickless `[I]` nutzen.
 - **MSI Z790 & DXE-Diagnose:** Siehe [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27).
 
 </details>
@@ -147,7 +148,7 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 
 - **Flüchtig (nur im RAM):** Lebt ausschließlich in GPU-Registern und ist nach einem Kalt-Aus restlos weg (`0` permanente VBIOS-Schreibzugriffe). `ATTEMPT.FLG` sichert gegen Boot-Loops ab.
 - **Offizielle Treiber & Last-Checks:** Läuft mit regulären Game Ready / Studio Treibern (`nvlddmkm.sys`). `Check-GPU-Unlock.bat` und `Launch-Dashboard.bat` prüfen GPU-Last (`> 15 %`) und `FMLA32/FMLA16`-Verhältnisse gegen falsche Stock-Warnungen.
-- **Standby & Ruhezustand:** Enthält `tools\Setup-FastResume.bat` (S4-Ruhezustand + Idle Guard `RMDisableRtd3` / ASPM aus) und `tools\Toggle-Sleep-Button.bat`. Reiner SS-Register-S4-Ruhezustand ist sicher — kombiniere **niemals** externe Pre-Boot-`ReBarDxe`-Mods (`0x610`/`0xBC0`) mit S4 Hibernate (`Kernel-Power 41`).
+- **Standby & Ruhezustand:** Enthält `tools\Setup-FastResume.bat` (S4-Ruhezustand + Idle Guard `RMDisableRtd3` / ASPM aus + automatischer Mobile-Root-Port-`D3cold`-Schutz) und `tools\Toggle-Sleep-Button.bat`. Reiner SS-Register-S4-Ruhezustand ist sicher — kombiniere **niemals** externe Pre-Boot-`ReBarDxe`-Mods (`0x610`/`0xBC0`) mit S4 Hibernate (`Kernel-Power 41`).
 
 ### Secure Boot & Anti-Cheat
 

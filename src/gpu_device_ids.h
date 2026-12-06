@@ -23,7 +23,8 @@
   X(0x2860U) /* RTX 4070 Laptop (AD106) */ \
   X(0x2882U) /* RTX 4060 Desktop (AD107) */ \
   X(0x28a0U) /* RTX 4060 Laptop (AD107) */ \
-  X(0x28e0U) /* RTX 4060 Laptop (AD107) */
+  X(0x28e0U) /* RTX 4060 Laptop (AD107) */ \
+  X(0x28a1U) /* RTX 4050 Laptop / Max-Q (AD107) */
 
 #define GU_AMPERE_DEVICE_IDS(X) \
   X(0x2203U) /* RTX 3090 Ti (GA102) */ \
@@ -48,7 +49,7 @@
   X(0x2520U) /* RTX 3060 Mobile (GA106) */ \
   X(0x2560U) /* RTX 3060 Mobile / Desktop-FrankenCard (GA106) */ \
   X(0x2584U) /* RTX 3050 6GB (GA107) */ \
-  X(0x25a0U) /* RTX 3050 Ti Laptop (GA107) */ \
+  X(0x25a0U) X(0x25e0U) /* RTX 3050 Ti Laptop (GA107) */ \
   X(0x25a2U) X(0x25a5U) X(0x25e2U) /* RTX 3050 Laptop (GA107) */ \
   X(0x25ecU) /* RTX 3050 6GB Laptop (GA107) */ \
   X(0x25edU) /* RTX 2050 Mobile (GA107) */

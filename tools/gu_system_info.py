@@ -1644,6 +1644,9 @@ CARD_PROFILES = {
     "4070 laptop": {"min_unlocked": 56.0, "threshold": 46.0, "stock_typical": 33.0},
     "4060 laptop": {"min_unlocked": 42.0, "threshold": 32.0, "stock_typical": 24.0},
     "4060 mobile": {"min_unlocked": 42.0, "threshold": 32.0, "stock_typical": 24.0},
+    "4050 laptop": {"min_unlocked": 32.0, "threshold": 24.0, "stock_typical": 17.0},
+    "4050 mobile": {"min_unlocked": 32.0, "threshold": 24.0, "stock_typical": 17.0},
+    "4050 max-q": {"min_unlocked": 28.0, "threshold": 22.0, "stock_typical": 15.0},
     "4090": {"min_unlocked": 200.0, "threshold": 175.0, "stock_typical": 135.0},
     "4080": {"min_unlocked": 115.0, "threshold": 98.0, "stock_typical": 80.0},
     "4070 ti super": {"min_unlocked": 100.0, "threshold": 88.0, "stock_typical": 70.0},
@@ -1660,6 +1663,8 @@ CARD_PROFILES = {
     "3070 laptop": {"min_unlocked": 56.0, "threshold": 46.0, "stock_typical": 33.0},
     "3060 laptop": {"min_unlocked": 38.0, "threshold": 30.0, "stock_typical": 22.0},
     "3050 ti laptop": {"min_unlocked": 27.0, "threshold": 22.0, "stock_typical": 15.0},
+    "3050 ti mobile": {"min_unlocked": 27.0, "threshold": 22.0, "stock_typical": 15.0},
+    "3050 ti max-q": {"min_unlocked": 24.0, "threshold": 19.0, "stock_typical": 13.5},
     "3050 6gb laptop": {"min_unlocked": 24.0, "threshold": 20.0, "stock_typical": 13.5},
     "3050 4gb laptop": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 12.5},
     "3050 laptop": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 12.5},
@@ -1768,7 +1773,7 @@ def get_idle_guard_active():
 
 
 def set_idle_guard(enable, allow_uac=True):
-    """Toggle Idle Relock Guard (ASPM AC off + RMDisableRtd3=1) via native gpu-unlock.exe."""
+    """Toggle Idle Relock Guard (ASPM AC off + RMDisableRtd3=1 + mobile Root-Port D3cold guard) via gpu-unlock.exe."""
     if os.name != "nt":
         return False, "Idle Relock Guard requires Windows."
     cli_exe = _find_gpu_unlock_cli()
