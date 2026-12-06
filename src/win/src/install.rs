@@ -1623,6 +1623,194 @@ pub fn read_firmware_boot_diagnostic(
     evaluate_firmware_boot_diagnostic(boot_current, driver_order, has_dxe_boot_phase, run_logs)
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct SticklessUpgradeStatus {
+    pub installed_on_disk: bool,
+    pub adaunlock_in_driver_order: bool,
+    pub legacy_slot_names_present: bool,
+    pub active_slot_count: usize,
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub installed_volume: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_binary: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub installed_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub asset_mismatches: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recommendation: Option<String>,
+}
+
+fn find_active_dxe_slot_on_volume(root: &Path) -> (Option<PathBuf>, bool, usize) {
+    let drivers_dir = root.join("EFI").join("Drivers");
+    let mut legacy_present = false;
+    let mut slot_count = 0usize;
+    let mut latest: Option<PathBuf> = None;
+
+    for slot in 1..=9 {
+        let legacy = drivers_dir.join(format!("AdaUnlockDx{slot}.efi"));
+        if legacy.is_file() {
+            legacy_present = true;
+            slot_count += 1;
+            latest = Some(legacy);
+        }
+        let modern = drivers_dir.join(format!("AdaUnlockDxe{slot}.efi"));
+        if modern.is_file() {
+            slot_count += 1;
+            latest = Some(modern);
+        }
+    }
+    let main_dxe = drivers_dir.join("AdaUnlockDxe.efi");
+    if main_dxe.is_file() {
+        slot_count += 1;
+        if latest.is_none() {
+            latest = Some(main_dxe);
+        }
+    }
+    let boot_dxe = root.join("EFI").join("BOOT").join("AdaUnlockDxe.efi");
+    if latest.is_none() && boot_dxe.is_file() {
+        slot_count += 1;
+        latest = Some(boot_dxe);
+    }
+    (latest, legacy_present, slot_count)
+}
+
+pub fn evaluate_stickless_upgrade_roots(
+    roots: &[PathBuf],
+    target_repo: Option<&Path>,
+    driver_order: &DriverOrderStatus,
+) -> SticklessUpgradeStatus {
+    let target_dxe = target_repo.map(|r| r.join("bin").join("AdaUnlockDxe.efi"));
+    let target_sha256 = target_dxe
+        .as_ref()
+        .filter(|p| p.is_file())
+        .and_then(|p| sha256_file(p).ok().map(|(h, _)| h));
+
+    let mut chosen_root: Option<&PathBuf> = None;
+    let mut chosen_bin: Option<PathBuf> = None;
+    let mut legacy_slot_names_present = false;
+    let mut active_slot_count = 0usize;
+
+    for root in roots {
+        let (latest, legacy, slots) = find_active_dxe_slot_on_volume(root);
+        if let Some(bin) = latest {
+            chosen_root = Some(root);
+            chosen_bin = Some(bin);
+            legacy_slot_names_present = legacy;
+            active_slot_count = slots;
+            break;
+        }
+    }
+
+    let installed_sha256 = chosen_bin
+        .as_ref()
+        .and_then(|p| sha256_file(p).ok().map(|(h, _)| h));
+
+    let mut asset_mismatches = Vec::new();
+    if let (Some(root), Some(repo)) = (chosen_root, target_repo) {
+        for family in ["AD102-ASSETS", "GA102-ASSETS", "TU102-ASSETS"] {
+            let installed_dir = root.join(family);
+            let source_dir = repo.join("assets").join(family);
+            if installed_dir.is_dir() && source_dir.is_dir() {
+                if let Ok(entries) = fs::read_dir(&source_dir) {
+                    for entry in entries.flatten() {
+                        let src_file = entry.path();
+                        if !src_file.is_file() {
+                            continue;
+                        }
+                        let Some(name) = src_file.file_name() else {
+                            continue;
+                        };
+                        let dst_file = installed_dir.join(name);
+                        let mismatch = if !dst_file.is_file() {
+                            true
+                        } else {
+                            match (sha256_file(&src_file), sha256_file(&dst_file)) {
+                                (Ok((sa, _)), Ok((sb, _))) => sa != sb,
+                                _ => true,
+                            }
+                        };
+                        if mismatch {
+                            asset_mismatches.push(format!("{family}/{}", name.to_string_lossy()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let installed_on_disk = chosen_bin.is_some();
+    let in_order = driver_order.adaunlock_in_driver_order;
+
+    let (status, recommendation) = if !installed_on_disk && !in_order {
+        ("not_installed".to_string(), None)
+    } else if in_order
+        && (legacy_slot_names_present
+            || active_slot_count >= 9
+            || !asset_mismatches.is_empty())
+    {
+        (
+            "reinstall_via_remove_recommended".to_string(),
+            Some(
+                "Stickless [I] installation uses legacy/full DXE slots or differing assets; after booting USB, press [R] -> reboot -> [I] instead of direct [I]."
+                    .to_string(),
+            ),
+        )
+    } else if installed_on_disk
+        && target_sha256.is_some()
+        && installed_sha256 == target_sha256
+        && asset_mismatches.is_empty()
+    {
+        ("up_to_date".to_string(), None)
+    } else if installed_on_disk && target_sha256.is_some() {
+        (
+            "in_place_ok".to_string(),
+            Some(
+                "Stickless [I] update available: boot updated USB and choose [I] for in-place upgrade."
+                    .to_string(),
+            ),
+        )
+    } else {
+        ("unknown".to_string(), None)
+    };
+
+    SticklessUpgradeStatus {
+        installed_on_disk,
+        adaunlock_in_driver_order: in_order,
+        legacy_slot_names_present,
+        active_slot_count,
+        status,
+        installed_volume: chosen_root.map(|r| r.to_string_lossy().into_owned()),
+        active_binary: chosen_bin.map(|p| p.to_string_lossy().into_owned()),
+        installed_sha256,
+        target_sha256,
+        asset_mismatches,
+        recommendation,
+    }
+}
+
+pub fn inspect_stickless_upgrade_status(
+    repo_root: Option<&Path>,
+    driver_order: &DriverOrderStatus,
+) -> SticklessUpgradeStatus {
+    let volumes = win32::enumerate_log_roots();
+    let internal_roots: Vec<PathBuf> = volumes
+        .into_iter()
+        .filter(|v| {
+            let p = Path::new(&v.root_path);
+            should_include_uninstall_volume(v, p)
+        })
+        .map(|v| PathBuf::from(v.root_path))
+        .collect();
+    let owned_repo = repo_root
+        .map(PathBuf::from)
+        .or_else(|| discover_repo_root(None).ok());
+    evaluate_stickless_upgrade_roots(&internal_roots, owned_repo.as_deref(), driver_order)
+}
+
 pub fn format_boot_current_summary(info: &win32::UefiBootCurrentInfo) -> String {
     match (&info.entry_name, &info.description, &info.file_path) {
         (Some(entry), Some(desc), Some(path)) if !desc.is_empty() => {
@@ -2197,5 +2385,91 @@ mod tests {
         let diag_none = evaluate_firmware_boot_diagnostic(sample_boot, not_in_order, false, &[]);
         assert!(!diag_none.driver_order_possibly_ignored);
         assert!(diag_none.diagnostic_hint.is_none());
+    }
+
+    #[test]
+    fn evaluates_stickless_upgrade_preflight_states() {
+        let base = env::temp_dir().join(format!(
+            "gu_stickless_up_{}",
+            TX_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let repo = base.join("repo");
+        let vol = base.join("vol");
+        fs::create_dir_all(repo.join("bin")).unwrap();
+        fs::create_dir_all(repo.join("assets").join("TU102-ASSETS")).unwrap();
+        fs::create_dir_all(vol.join("EFI").join("Drivers")).unwrap();
+        fs::create_dir_all(vol.join("TU102-ASSETS")).unwrap();
+
+        fs::write(repo.join("bin").join("AdaUnlockDxe.efi"), b"v230-dxe").unwrap();
+        fs::write(
+            repo.join("assets").join("TU102-ASSETS").join("gsp.bin"),
+            b"new-asset",
+        )
+        .unwrap();
+
+        let not_in_order = DriverOrderStatus {
+            status: "not_in_order".into(),
+            adaunlock_in_driver_order: false,
+            adaunlock_slots_in_order: Vec::new(),
+            driver_order_entries: Vec::new(),
+            error: None,
+        };
+        let in_order = DriverOrderStatus {
+            status: "present_in_order".into(),
+            adaunlock_in_driver_order: true,
+            adaunlock_slots_in_order: vec!["Driver0000".into()],
+            driver_order_entries: vec!["Driver0000".into()],
+            error: None,
+        };
+
+        // 1. No binaries and not in DriverOrder -> not_installed
+        let s_none = evaluate_stickless_upgrade_roots(&[], Some(&repo), &not_in_order);
+        assert_eq!(s_none.status, "not_installed");
+        assert!(s_none.recommendation.is_none());
+
+        // 2. Identical binary & assets -> up_to_date
+        fs::write(
+            vol.join("EFI").join("Drivers").join("AdaUnlockDxe.efi"),
+            b"v230-dxe",
+        )
+        .unwrap();
+        fs::write(vol.join("TU102-ASSETS").join("gsp.bin"), b"new-asset").unwrap();
+        let s_same =
+            evaluate_stickless_upgrade_roots(std::slice::from_ref(&vol), Some(&repo), &in_order);
+        assert_eq!(s_same.status, "up_to_date");
+
+        // 3. Different DXE binary, identical assets, modern slot -> in_place_ok
+        fs::write(
+            vol.join("EFI").join("Drivers").join("AdaUnlockDxe.efi"),
+            b"v221-dxe",
+        )
+        .unwrap();
+        let s_inplace =
+            evaluate_stickless_upgrade_roots(std::slice::from_ref(&vol), Some(&repo), &in_order);
+        assert_eq!(s_inplace.status, "in_place_ok");
+        assert!(s_inplace.recommendation.is_some());
+
+        // 4. Asset mismatch (e.g. TU102-ASSETS differs) -> reinstall_via_remove_recommended
+        fs::write(vol.join("TU102-ASSETS").join("gsp.bin"), b"old-asset").unwrap();
+        let s_asset =
+            evaluate_stickless_upgrade_roots(std::slice::from_ref(&vol), Some(&repo), &in_order);
+        assert_eq!(s_asset.status, "reinstall_via_remove_recommended");
+        assert!(s_asset
+            .asset_mismatches
+            .contains(&"TU102-ASSETS/gsp.bin".to_string()));
+
+        // 5. Legacy AdaUnlockDx1.efi slot -> reinstall_via_remove_recommended
+        fs::write(vol.join("TU102-ASSETS").join("gsp.bin"), b"new-asset").unwrap();
+        fs::write(
+            vol.join("EFI").join("Drivers").join("AdaUnlockDx1.efi"),
+            b"legacy-slot",
+        )
+        .unwrap();
+        let s_legacy =
+            evaluate_stickless_upgrade_roots(std::slice::from_ref(&vol), Some(&repo), &in_order);
+        assert_eq!(s_legacy.status, "reinstall_via_remove_recommended");
+        assert!(s_legacy.legacy_slot_names_present);
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

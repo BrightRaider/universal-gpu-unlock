@@ -7,7 +7,7 @@
 面向 NVIDIA RTX 40 (Ada)、RTX 30 (Ampere) 与 RTX 20 (Turing) 显卡的 UEFI 预引导 Tensor Core 解锁工具。
 
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Release Version](https://img.shields.io/badge/Release-v2.2.2-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.2.2)
+[![Release Version](https://img.shields.io/badge/Release-v2.3.0-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.3.0)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
 [![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#安全模式与反作弊)
@@ -27,8 +27,8 @@
 
 ## 快速开始
 
-1. **制作启动环境（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.2.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入 FAT32 格式的 U 盘并运行 **`Setup.bat`**：
-   - `[1]` **全新制作启动 U 盘** / `[2]` **更新现有启动 U 盘** *（自动检查 BitLocker、Secure Boot、S0ix、BIOS CSM 与 ReBAR）*
+1. **制作启动环境（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.3.0.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入 FAT32 格式的 U 盘并运行 **`Setup.bat`**：
+   - `[1]` **全新制作启动 U 盘** / `[2]` **更新现有启动 U 盘** *（自动检查 BitLocker、Secure Boot、S0ix、BIOS CSM、ReBAR 与免 U 盘 `[I]` 升级状态）*
    - `[3]` **创建隐藏的 `512 MB` `GPU_UNLOCK` 分区** *（可选——在仅 `100 MB` 的 Windows ESP 上实现免 U 盘启动）*
    - `[4]` **打开控制面板** / `[5]` **导出最新启动日志** *（复制 `RUN*.TXT` 到 `Boot-Logs\`）*
 2. **开机引导与解锁（`F8` / `F11` / `F12`）：** 放大版 UEFI 菜单会实时检测 **BIOS CSM** 与只读 **Resizable BAR**，支持 **`[L]`**（`EN` / `简体中文` / `DE`，切换后自动暂停倒计时）与 **`[Space]`** 手动暂停：
@@ -61,7 +61,7 @@
 | **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / 3080 / Laptop、RTX 3070 Ti / 3070 / Laptop、RTX 3060 Ti / 3060、RTX 3050 Ti / 3050 / Laptop、RTX 2050 Mobile、CMP 90HX | 约 85 MB ESP *（`100 MB` ESP 请用 `Setup.bat [3]`）* |
 | **RTX 20 系列** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile & Max-Q、CMP 50HX / 40HX、Quadro RTX | 约 28 MB ESP *（可放入 `100 MB` ESP；需开启 GSP）* |
 
-- **平台与多卡支持：** 适配 Founders Edition 与非公卡、Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)、多硬盘 / VeraCrypt UEFI 系统，以及**无头计算与多 GPU 混插**（核显输出画面，独显纯计算）。
+- **平台与多卡支持：** 适配 Founders Edition 与非公卡、Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)、多硬盘 / VeraCrypt UEFI 系统，以及**无头计算与多 GPU 混插**（核显输出画面，独显纯计算；从 `v2.3.0` 起支持 Ada/Ampere 多卡串联 ACPI S3 唤醒保持）。
 - **硬件边界：** 不支持 **RTX 50 系列（Blackwell）** 与 **GTX 16 系列（`TU116`/`TU117`）**。**USB4 / 雷电外置显卡坞** 属于实验性/非保证支持。**笔记本电脑**请优先使用 **独显直连（MUX）** 或开启 **Idle Guard**（`tools\Setup-FastResume.bat` / 控制面板），防止 Hybrid/Optimus `RTD3` 在空闲时重置解锁。
 
 <details>

@@ -2525,6 +2525,166 @@ static void TestGuS3UniversalTopologiesAndHardening(void) {
   printf("[11] v1.9.0 Universal Topologies & Hardening (Intel/Switch/4080/<0xA0000/S0ix): OK!\n");
 }
 
+static void TestMultiGpuShadowFacsChain(void) {
+  printf("[12] Testing Multi-GPU S3 ShadowFACS Trampoline Chaining...\n");
+  GuAcpiResetShadowStateForTest();
+  memset(&Gu, 0, sizeof(Gu));
+  EFI_ACPI_2_0_FIRMWARE_ACPI_CONTROL_STRUCTURE mock_facs;
+  memset(&mock_facs, 0, sizeof(mock_facs));
+  mock_facs.Signature = GU_ACPI_FACS_SIGNATURE;
+  mock_facs.Length = sizeof(mock_facs);
+  mock_facs.FirmwareWakingVector = 0x00007C00U;
+
+  EFI_ACPI_2_0_FIXED_ACPI_DESCRIPTION_TABLE mock_fadt;
+  memset(&mock_fadt, 0, sizeof(mock_fadt));
+  mock_fadt.Header.Signature = GU_ACPI_FADT_SIGNATURE;
+  mock_fadt.Header.Length = sizeof(mock_fadt);
+  mock_fadt.Header.Revision = 3;
+  mock_fadt.FirmwareCtrl = 0U;
+  mock_fadt.XFirmwareCtrl = (UINT64)(uintptr_t)&mock_facs;
+  {
+    UINT8 s = 0, *p = (UINT8 *)&mock_fadt;
+    for (UINT32 i = 0; i < mock_fadt.Header.Length; i++) s = (UINT8)(s + p[i]);
+    mock_fadt.Header.Checksum = (UINT8)(0 - s);
+  }
+
+#pragma pack(push, 1)
+  struct {
+    EFI_ACPI_DESCRIPTION_HEADER Header;
+    UINT64 Entry[1];
+  } mock_xsdt;
+#pragma pack(pop)
+  memset(&mock_xsdt, 0, sizeof(mock_xsdt));
+  mock_xsdt.Header.Signature = 0x54445358U;
+  mock_xsdt.Header.Length = sizeof(mock_xsdt);
+  mock_xsdt.Entry[0] = (UINT64)(uintptr_t)&mock_fadt;
+  {
+    UINT8 s = 0, *p = (UINT8 *)&mock_xsdt;
+    for (UINT32 i = 0; i < mock_xsdt.Header.Length; i++) s = (UINT8)(s + p[i]);
+    mock_xsdt.Header.Checksum = (UINT8)(0 - s);
+  }
+
+  EFI_ACPI_2_0_ROOT_SYSTEM_DESCRIPTION_POINTER mock_rsdp;
+  memset(&mock_rsdp, 0, sizeof(mock_rsdp));
+  mock_rsdp.Signature = GU_ACPI_RSDP_SIGNATURE;
+  mock_rsdp.Length = sizeof(mock_rsdp);
+  mock_rsdp.Revision = 2;
+  mock_rsdp.XsdtAddress = (UINT64)(uintptr_t)&mock_xsdt;
+  {
+    UINT8 s20 = 0, s36 = 0, *p = (UINT8 *)&mock_rsdp;
+    for (UINT32 i = 0; i < 20; i++) s20 = (UINT8)(s20 + p[i]);
+    mock_rsdp.Checksum = (UINT8)(0 - s20);
+    for (UINT32 i = 0; i < mock_rsdp.Length; i++) s36 = (UINT8)(s36 + p[i]);
+    mock_rsdp.ExtendedChecksum = (UINT8)(0 - s36);
+  }
+
+  EFI_BOOT_SERVICES mock_bs;
+  memset(&mock_bs, 0, sizeof(mock_bs));
+  mock_bs.Hdr.HeaderSize = sizeof(mock_bs);
+  mock_bs.ExitBootServices = MockOriginalExitBootServices;
+  mock_bs.CalculateCrc32 = MockCalculateCrc32;
+  mock_bs.AllocatePages = MockAllocatePages;
+  mock_bs.LocateProtocol = MockLocateProtocol;
+
+  EFI_CONFIGURATION_TABLE cfg_tbl[1];
+  EFI_GUID acpi20_guid = GU_EFI_ACPI_20_TABLE_GUID;
+  cfg_tbl[0].VendorGuid = acpi20_guid;
+  cfg_tbl[0].VendorTable = &mock_rsdp;
+
+  EFI_SYSTEM_TABLE mock_st;
+  memset(&mock_st, 0, sizeof(mock_st));
+  mock_st.NumberOfTableEntries = 1;
+  mock_st.ConfigurationTable = cfg_tbl;
+  mock_st.BootServices = &mock_bs;
+
+  UINT8 nvs_0[4096], nvs_1[4096], low_0[4096], low_1[4096];
+  memset(nvs_0, 0, sizeof(nvs_0));
+  memset(nvs_1, 0, sizeof(nvs_1));
+  memset(low_0, 0, sizeof(low_0));
+  memset(low_1, 0, sizeof(low_1));
+  memset(g_mock_high_acpi, 0, sizeof(g_mock_high_acpi));
+  memset(g_mock_telemetry_page, 0, sizeof(g_mock_telemetry_page));
+  g_mock_pci_count = 0;
+
+  GU_S3_RESUME_CONTEXT ctx0, ctx1;
+  memset(&ctx0, 0, sizeof(ctx0));
+  ctx0.magic = GU_S3_CONTEXT_MAGIC;
+  ctx0.bar_base = 0xFA000000ULL;
+  ctx0.pci_id = 0x268410DEU;
+  ctx0.pci_cmd_port_addr = 0x80000004U;
+  ctx0.val_ss0 = 0x88888888U;
+  ctx0.val_ss1 = 0x00000008U;
+
+  memset(&ctx1, 0, sizeof(ctx1));
+  ctx1.magic = GU_S3_CONTEXT_MAGIC;
+  ctx1.bar_base = 0xFB000000ULL;
+  ctx1.pci_id = 0x220410DEU;
+  ctx1.pci_cmd_port_addr = 0x8000000CU;
+  ctx1.val_ss0 = 0x88888888U;
+  ctx1.val_ss1 = 0x00000008U;
+
+  g_mock_rb_enabled = FALSE;
+  g_mock_s3_save_protocol.S3Save = MockOriginalS3Save;
+  Gu.bs = &mock_bs;
+
+  EFI_PHYSICAL_ADDRESS p_low0 = 0x00090000ULL;
+  EFI_PHYSICAL_ADDRESS p_low1 = 0x00094000ULL;
+  EFI_PHYSICAL_ADDRESS p_nvs0 = (EFI_PHYSICAL_ADDRESS)(uintptr_t)nvs_0;
+  EFI_PHYSICAL_ADDRESS p_nvs1 = (EFI_PHYSICAL_ADDRESS)(uintptr_t)nvs_1;
+  EFI_PHYSICAL_ADDRESS expected_hi = (EFI_PHYSICAL_ADDRESS)(uintptr_t)g_mock_high_acpi;
+
+  GuS3SetMultiGpuChainMode(TRUE);
+  GU_ACPI_FACS_INFO info0, info1;
+  memset(&info0, 0, sizeof(info0));
+  memset(&info1, 0, sizeof(info1));
+
+  EFI_STATUS s0 = GuAcpiInstallShadowFacs(&mock_st, &ctx0, nvs_0, p_nvs0, low_0, p_low0, &info0);
+  CHECK(s0 == EFI_SUCCESS, "Multi-GPU GPU[0] ShadowFACS install must succeed");
+  CHECK(mock_facs.FirmwareWakingVector == (UINT32)p_low0, "RealFACS must point to head trampoline[0]");
+
+  EFI_STATUS s1 = GuAcpiInstallShadowFacs(&mock_st, &ctx1, nvs_1, p_nvs1, low_1, p_low1, &info1);
+  CHECK(s1 == EFI_SUCCESS, "Multi-GPU GPU[1] chained ShadowFACS install must succeed");
+  CHECK(info1.trampoline_phys == p_low0, "Chained GPU[1] must keep head trampoline[0] on RealFACS");
+  CHECK(info1.high_acpi_phys == expected_hi, "Chained GPU[1] must share primary HighAcpiPage");
+  CHECK(mock_facs.FirmwareWakingVector == (UINT32)p_low0, "RealFACS must remain pointed at trampoline[0]");
+
+  UINT32 slot0_val = *(UINT32 *)(g_mock_high_acpi + GU_HIGH_CHAIN_SLOTS_OFF);
+  CHECK(slot0_val == (UINT32)p_low1, "HighAcpiPage chain slot 0 must store trampoline[1] physical address");
+
+  /* Locate mov esi, [disp32] (0x8B 0x35) in trampoline[0] and trampoline[1] */
+  BOOLEAN t0_patched = FALSE;
+  for (UINT32 i = 0; i + 6 < GU_TRAMP_ENVELOPE_SIZE; i++) {
+    if (low_0[i] == 0x8B && low_0[i + 1] == 0x35) {
+      UINT32 disp = *(UINT32 *)(low_0 + i + 2);
+      if (disp == (UINT32)(expected_hi + GU_HIGH_CHAIN_SLOTS_OFF)) {
+        t0_patched = TRUE;
+        break;
+      }
+    }
+  }
+  CHECK(t0_patched, "Trampoline[0] wake read must be patched to chain slot holding trampoline[1]");
+
+  BOOLEAN t1_tail = FALSE;
+  for (UINT32 i = 0; i + 6 < GU_TRAMP_ENVELOPE_SIZE; i++) {
+    if (low_1[i] == 0x8B && low_1[i + 1] == 0x35) {
+      UINT32 disp = *(UINT32 *)(low_1 + i + 2);
+      if (disp == (UINT32)(expected_hi + GU_HIGH_SHADOW_FACS_OFF + 0x0C)) {
+        t1_tail = TRUE;
+        break;
+      }
+    }
+  }
+  CHECK(t1_tail, "Trampoline[1] tail wake read must target ShadowFACS->FirmwareWakingVector");
+
+  mock_facs.FirmwareWakingVector = 0x00007C00U;
+  GU_ACPI_SHADOW_REFRESH_INFO ref_info;
+  CHECK(GuAcpiRefreshShadowChain(&ref_info) == EFI_SUCCESS, "Refresh must succeed with chained trampolines");
+  CHECK(mock_facs.FirmwareWakingVector == (UINT32)p_low0, "Refresh must re-arm RealFACS to head trampoline[0]");
+  GuS3SetMultiGpuChainMode(FALSE);
+
+  printf("[12] Multi-GPU S3 ShadowFACS Trampoline Chaining: OK!\n");
+}
+
 int main(void) {
   setvbuf(stdout, NULL, _IONBF, 0);
   printf("=== Universal S3 Persistence Resume Engine Test Suite ===\n");
@@ -2541,6 +2701,7 @@ int main(void) {
   TestGuS3PersistentMemoryRetention();
   TestGuS3ArenaConsolidation();
   TestGuS3UniversalTopologiesAndHardening();
+  TestMultiGpuShadowFacsChain();
 
   printf("=== ALL S3 RESUME TESTS PASSED (%u checks) [OK] ===\n", g_checks);
   fflush(stdout);

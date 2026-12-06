@@ -581,6 +581,20 @@ class ClockCapTests(unittest.TestCase):
         self.assertFalse(parsed2["ok"])
         self.assertEqual(parsed2["bench_status"], "torch_missing")
 
+    def test_idle_guard_status_prefers_preflight_mobile_fields(self):
+        sample = {
+            "idle_guard_active": True,
+            "mobile_platform": True,
+            "root_port_d3cold_protected": True,
+        }
+        with mock.patch.object(gsi, "_can_use_cli_for_win32", return_value=True), \
+             mock.patch.object(gsi, "_run_cli_json", return_value=(0, sample)), \
+             mock.patch.object(gsi.os, "name", "nt"):
+            st = gsi.get_idle_guard_status()
+        self.assertTrue(st["active"])
+        self.assertTrue(st["mobile_platform"])
+        self.assertTrue(st["root_port_d3cold_protected"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

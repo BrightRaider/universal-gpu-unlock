@@ -3,6 +3,7 @@
 #include "multi_gpu.h"
 #include "boot_io.h"
 #include "profile.h"
+#include "s3_resume.h"
 #include "unlock_release.h"
 
 static BOOLEAN Failed(EFI_STATUS s) {
@@ -21,25 +22,38 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   const GU_DISCOVERED_DEVICE *assets_for = devices;
   EFI_STATUS s = EFI_SUCCESS;
   EFI_STATUS last_refusal = EFI_NOT_FOUND;
-  UINTN g;
+  UINTN g, s3_eligible = 0;
+  BOOLEAN any_s3_registered = FALSE;
+  BOOLEAN any_s0ix_warning = FALSE;
 
   if (!t || !devices || !count || !stage || !unlocked || !failed) return EFI_INVALID_PARAMETER;
   if (!log_prefix) log_prefix = "";
   *unlocked = 0;
   *failed = 0;
-  if (count > 1 && (options & GU_UNLOCK_REGISTER_S3)) {
-    GuLog("%sS3 registration skipped: multiple GPUs share one ACPI wake context\n", log_prefix);
-    options &= ~GU_UNLOCK_REGISTER_S3;
+
+  if (options & GU_UNLOCK_REGISTER_S3) {
+    for (g = 0; g < count; g++) {
+      if (!devices[g].is_turing) s3_eligible++;
+    }
+    if (s3_eligible > 1) {
+      GuLog("%sMulti-GPU S3 persistence enabled across %u eligible GPU(s) (chained wake trampolines)\n",
+            log_prefix, (unsigned)s3_eligible);
+    }
+    GuS3SetMultiGpuChainMode(s3_eligible > 1);
+  } else {
+    GuS3SetMultiGpuChainMode(FALSE);
   }
   Gu.s3_persist_armed = ((options & GU_UNLOCK_REGISTER_S3) != 0) && !devices[0].is_turing;
 
   for (g = 0; g < count; g++) {
     const GU_DISCOVERED_DEVICE *dev = &devices[g];
     const char *skip_reason = NULL;
+    BOOLEAN register_this_s3 = ((options & GU_UNLOCK_REGISTER_S3) != 0) && !dev->is_turing;
 
     if (g > 0) {
       /* Binding resets Gu, so the previous GPU's state is gone from here on. */
       GuBindDevice(t->BootServices, image, dev);
+      Gu.s3_persist_armed = register_this_s3;
       if (!SameAssets(dev, assets_for)) {
         *stage = "secondary-assets";
         s = GuBootLoadAssets();
@@ -69,16 +83,20 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
     if (Gu.already_unlocked) {
       GuLog("%sGPU [%u/%u] is already unlocked (SS0=0x88888888, SS1=0x8); skipping hardware unlock transaction\n",
             log_prefix, (unsigned)(g + 1), (unsigned)count);
-      if (options & GU_UNLOCK_REGISTER_S3) {
+      if (register_this_s3) {
         EFI_STATUS s3_ret = GuRegisterS3(t);
         if (EFI_ERROR(s3_ret)) {
           GuLog("%s[!] S3 Persistence registration returned %#llx\n", log_prefix, (unsigned long long)s3_ret);
+        } else {
+          any_s3_registered = TRUE;
+          if (Gu.s3_s0ix_warning) any_s0ix_warning = TRUE;
         }
       }
       (*unlocked)++;
       if (g + 1 < count && !GuUnlockPrepareNextGpu()) {
         *stage = "next-gpu-reset";
         *failed = g;
+        GuS3SetMultiGpuChainMode(FALSE);
         return EFI_NOT_READY;
       }
       continue;
@@ -96,13 +114,17 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
         continue;
       }
       *failed = g;
+      GuS3SetMultiGpuChainMode(FALSE);
       return s != EFI_SUCCESS ? s : EFI_DEVICE_ERROR;
     }
 
-    if (options & GU_UNLOCK_REGISTER_S3) {
+    if (register_this_s3) {
       EFI_STATUS s3_ret = GuRegisterS3(t);
       if (EFI_ERROR(s3_ret)) {
         GuLog("%s[!] S3 Persistence registration returned %#llx\n", log_prefix, (unsigned long long)s3_ret);
+      } else {
+        any_s3_registered = TRUE;
+        if (Gu.s3_s0ix_warning) any_s0ix_warning = TRUE;
       }
     }
 
@@ -110,6 +132,7 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
       *stage = "final-Windows-verification";
       if (!GuUnlockReadyForWindows()) {
         *failed = g;
+        GuS3SetMultiGpuChainMode(FALSE);
         return EFI_NOT_READY;
       }
     }
@@ -118,8 +141,16 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
     if (g + 1 < count && !GuUnlockPrepareNextGpu()) {
       *stage = "next-gpu-reset";
       *failed = g;
+      GuS3SetMultiGpuChainMode(FALSE);
       return EFI_NOT_READY;
     }
+  }
+  GuS3SetMultiGpuChainMode(FALSE);
+  if (any_s3_registered) {
+    Gu.s3_registered = TRUE;
+  }
+  if (any_s0ix_warning) {
+    Gu.s3_s0ix_warning = TRUE;
   }
   if (*unlocked == 0) return last_refusal;
   return EFI_SUCCESS;

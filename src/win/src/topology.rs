@@ -73,6 +73,7 @@ pub fn parse_topology_content(content: &str) -> Option<TopologyReport> {
 
     let mut state: Option<String> = None;
     let mut counts: Option<(u32, u32, u32)> = None;
+    let mut bridge_alerts: Vec<String> = Vec::new();
 
     for raw_line in content.lines() {
         let line = raw_line.trim_end_matches('\r');
@@ -81,6 +82,9 @@ pub fn parse_topology_content(content: &str) -> Option<TopologyReport> {
         }
         if let Some(c) = parse_counts_line(line) {
             counts = Some(c);
+        }
+        if let Some(alert) = parse_bridge_cfg_alert(line) {
+            bridge_alerts.push(alert);
         }
     }
 
@@ -97,10 +101,30 @@ pub fn parse_topology_content(content: &str) -> Option<TopologyReport> {
         "The capture contains {pci_nodes} PCI devices, {gop_nodes} GOP handles and {conout_paths} console paths. Unlock compatibility remains unverified."
     );
 
+    let mut checks = vec![TopologyCheckEntry {
+        name: "Read-only UEFI topology capture".to_string(),
+        passed: state == "COMPLETE",
+        state,
+        code: "topology".to_string(),
+        detail: summary.clone(),
+        message: summary.clone(),
+    }];
+    if !bridge_alerts.is_empty() {
+        let joined = bridge_alerts.join("; ");
+        checks.push(TopologyCheckEntry {
+            name: "PCIe bridge config & power state".to_string(),
+            passed: false,
+            state: "WARNING".to_string(),
+            code: "bridge_cfg".to_string(),
+            detail: joined.clone(),
+            message: joined,
+        });
+    }
+
     Some(TopologyReport {
         status: status.to_string(),
         badge,
-        summary: summary.clone(),
+        summary,
         scope: "Read-only PCI/GOP topology".to_string(),
         limitations: "The diagnostic does not execute the DXE installer or qualify a GPU."
             .to_string(),
@@ -109,14 +133,7 @@ pub fn parse_topology_content(content: &str) -> Option<TopologyReport> {
         pci_nodes: Some(pci_nodes),
         gop_nodes: Some(gop_nodes),
         conout_paths: Some(conout_paths),
-        checks: vec![TopologyCheckEntry {
-            name: "Read-only UEFI topology capture".to_string(),
-            passed: state == "COMPLETE",
-            state,
-            code: "topology".to_string(),
-            detail: summary.clone(),
-            message: summary,
-        }],
+        checks,
         raw_text: content.to_string(),
     })
 }
@@ -165,6 +182,54 @@ fn parse_bounded_u32(raw: &str) -> Option<u32> {
     raw.parse().ok()
 }
 
+fn parse_bridge_cfg_alert(line: &str) -> Option<String> {
+    if !line.starts_with("BRIDGE_CFG[") {
+        return None;
+    }
+    let idx = line
+        .strip_prefix("BRIDGE_CFG[")?
+        .split(']')
+        .next()?
+        .trim();
+    let mut cmd: Option<u32> = None;
+    let mut memwin: Option<u32> = None;
+    let mut d_state: Option<u32> = None;
+    let mut bus: Option<&str> = None;
+    for tok in line.split_whitespace().skip(1) {
+        if let Some(v) = tok.strip_prefix("CMD=") {
+            cmd = u32::from_str_radix(v.trim_start_matches("0x").trim_start_matches("0X"), 16).ok();
+        } else if let Some(v) = tok.strip_prefix("MEMWIN=") {
+            memwin = u32::from_str_radix(v.trim_start_matches("0x").trim_start_matches("0X"), 16).ok();
+        } else if let Some(v) = tok.strip_prefix("BUS=") {
+            bus = Some(v);
+        } else if let Some(v) = tok.strip_prefix("D=") {
+            d_state = v.parse::<u32>().ok();
+        }
+    }
+    let mut issues = Vec::new();
+    if let Some(c) = cmd {
+        if (c & 0x0002) == 0 {
+            issues.push(format!("MSE disabled (CMD=0x{c:04x})"));
+        }
+    }
+    if bus == Some("00-00-00") {
+        issues.push("secondary/subordinate bus 00".to_string());
+    }
+    if memwin == Some(0) {
+        issues.push("MEMWIN=0".to_string());
+    }
+    if let Some(d) = d_state {
+        if (1..=3).contains(&d) {
+            issues.push(format!("PM=D{d}"));
+        }
+    }
+    if issues.is_empty() {
+        None
+    } else {
+        Some(format!("Bridge {idx}: {}", issues.join(", ")))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,6 +241,7 @@ mod tests {
         let sample = "\
 READ_ONLY=1 CAN_DETACH=0 CAN_UNLOCK=0 CAN_FLR=0\r\n\
 PCI_CAPTURE=1 GOP_CAPTURE=1 CONOUT_CAPTURE=1 PCI_NODES=3 GOP_NODES=2 CONOUT_PATHS=1\r\n\
+BRIDGE_CFG[0] CMD=0x0000 BUS=00-05-05 MEMWIN=0x00000000 PMCSR=0x0003 D=3\r\n\
 STATUS=COMPLETE TOPOLOGY=0 EXACT_PAIR=1 HARDWARE_TESTED=0 PHYSICAL_DISPLAY_OWNER=UNKNOWN\r\n\
 DIAGNOSTIC FINISHED; GPU hardware untouched.\r\n";
 
@@ -186,5 +252,9 @@ DIAGNOSTIC FINISHED; GPU hardware untouched.\r\n";
         assert_eq!(report.gop_nodes, Some(2));
         assert_eq!(report.conout_paths, Some(1));
         assert!(report.checks[0].passed);
+        assert_eq!(report.checks.len(), 2);
+        assert_eq!(report.checks[1].code, "bridge_cfg");
+        assert!(report.checks[1].detail.contains("MSE disabled"));
+        assert!(report.checks[1].detail.contains("PM=D3"));
     }
 }

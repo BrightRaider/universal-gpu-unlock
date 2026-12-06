@@ -1,11 +1,22 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.2.2<br>
+> **Version:** v2.3.0<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
+
+### v2.3.0 operations & fixes
+
+- **Chained Multi-GPU ACPI S3 Persistence (`src/multi_gpu.c`, `src/s3_facs.c`, `src/s3_facs.h`, `src/s3_resume.c`, `tests/test_s3_resume.c`):**
+  - Removed the blanket `count > 1` S3 disable in `GuUnlockAllGpus()`; mixed setups containing Turing cards register S3 on the Ada/Ampere GPU, while multi-Ada/Ampere rigs arm `GuS3SetMultiGpuChainMode(TRUE)` and chain each GPU's low `< 1 MB` Real-Mode wake trampoline (`Tramp[0] -> Tramp[1] -> ... -> OS WakingVector`) through `GU_HIGH_CHAIN_SLOTS_OFF` (`HighAcpiPage + 0x0700`) sharing one `ShadowRSDP`/`ShadowFACS` hierarchy.
+- **Stickless `[I]` Upgrade Preflight (`src/win/src/install.rs`, `src/win/src/main.rs`, `tools/Deploy-UsbCommon.ps1`):**
+  - Added `inspect_stickless_upgrade_status()` / `evaluate_stickless_upgrade_roots()` comparing active internal `AdaUnlockDxe*.efi` slots (`AdaUnlockDxe1..9.efi` / legacy `AdaUnlockDx1..9.efi`) and on-disk asset trees against the local package, exposing `stickless_status` in `gpu-unlock.exe preflight` and advising `[R] -> reboot -> [I]` ahead of reboot in `Setup.bat [1]/[2]` whenever clean replacement is required.
+- **Proactive Laptop Root-Port `D3cold`, `S0ix` & `GA106M` Warnings (`src/win/src/tweak.rs`, `src/win/src/verify.rs`, `src/win/src/main.rs`, `tools/gu_system_info.py`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`):**
+  - Added `inspect_idle_guard_platform()` and shared `build_mobile_and_rebar_warnings()` surfacing `mobile_platform` and `root_port_d3cold_protected` in `preflight`, `verify`, and `get_idle_guard_status()`, highlighting unprotected Hybrid laptops (amber button / MUX vs. Idle Guard hint in EN/ZH/DE) and `GA106M` (`0x2520`/`0x2560`) `32 GiB` ReBAR warnings.
+- **Extended Read-Only Discovery & Topology Diagnostics (`src/gpu_discovery.c`, `src/gpu_topology_efi.c`, `src/profile.c`, `src/profile.h`, `src/win/src/topology.rs`):**
+  - Extended `GuLogZeroedRootPortHint()` to report `no_mse_br`, `zero_memwin_br`, and `non_d0_br` for OCuLink/eGPU troubleshooting; added pure PCI config `BRIDGE_CFG[...]` / `GPU_CFG[...]` dump lines in `GPU-TOPOLOGY-DIAGNOSTIC.EFI` (parsed by `topology.rs`) and read-only Ada (`0x09`) fuse topology logging (`GuLogAdaTopologySummary()`) in `GuPrepare()` / `GuDiagnosticScan()`.
 
 ### v2.2.2 operations & fixes
 

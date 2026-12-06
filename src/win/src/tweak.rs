@@ -140,6 +140,46 @@ pub fn tweak_gsp(action: &str, dry_run: bool) -> Result<TweakReport, String> {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct IdleGuardPlatformSummary {
+    pub active: bool,
+    pub mobile_platform: bool,
+    pub root_port_d3cold_protected: Option<bool>,
+    pub root_port_count: usize,
+}
+
+pub fn inspect_idle_guard_platform() -> IdleGuardPlatformSummary {
+    let adapters = win32::enumerate_nvidia_display_adapters();
+    let root_ports = win32::enumerate_nvidia_parent_root_ports(&adapters);
+    let has_battery = win32::system_has_batteries();
+    let has_mobile_gpu = adapters
+        .iter()
+        .filter_map(|a| a.pci_device_id)
+        .any(win32::is_mobile_gpu_device_id);
+    let mobile_platform = has_battery || has_mobile_gpu;
+    let ops = LiveIdleGuardOps;
+    let rtd3_active = adapters
+        .iter()
+        .any(|a| ops.read_dword(&format!("{NVIDIA_DISPLAY_CLASS_KEY}\\{}", a.subkey), "RMDisableRtd3") == Some(1));
+    let protected_ports = root_ports
+        .iter()
+        .filter(|rp| root_port_d3cold_protected(&ops, rp))
+        .count();
+    let cfg = load_user_config_from(&get_config_dir());
+    let active = rtd3_active || (mobile_platform && protected_ports > 0) || cfg.idle_guard_backup.active;
+    let root_port_d3cold_protected = if !mobile_platform || root_ports.is_empty() {
+        None
+    } else {
+        Some(protected_ports == root_ports.len())
+    };
+    IdleGuardPlatformSummary {
+        active,
+        mobile_platform,
+        root_port_d3cold_protected,
+        root_port_count: root_ports.len(),
+    }
+}
+
 pub fn tweak_idle_guard(action: &str, dry_run: bool) -> Result<TweakReport, String> {
     let adapters = win32::enumerate_nvidia_display_adapters();
     let root_ports = win32::enumerate_nvidia_parent_root_ports(&adapters);

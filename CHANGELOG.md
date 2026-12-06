@@ -7,6 +7,22 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.3.0] - 2026-12-06
+
+Feature release adding chained Multi-GPU ACPI S3 wake persistence, pre-boot Stickless `[I]` upgrade detection in Windows, proactive laptop Hybrid/Root-Port `D3cold` Dashboard warnings, and extended OCuLink/Ada read-only topology diagnostics:
+
+### Key Changes
+- **Chained Multi-GPU & Mixed-GPU ACPI S3 Persistence (`src/multi_gpu.c`, `src/s3_facs.h`, `src/s3_facs.c`, `src/s3_resume.h`, `src/s3_resume.c`, `tests/test_s3_resume.c`):**
+  - Replaced the blanket `count > 1` S3 suppression in `GuUnlockAllGpus()` with per-device `Gu.s3_persist_armed` binding after `GuBindDevice()` and `GuS3SetMultiGpuChainMode()`. Mixed Turing + Ada/Ampere rigs retain S3 on the Ada/Ampere card cleanly, while multi-Ada/Ampere systems chain up to `8` low-memory (`< 1 MB`) Real-Mode wake trampolines (`Tramp[0] -> Tramp[1] -> ... -> HalpRMStub`) via persistent `GU_HIGH_CHAIN_SLOTS_OFF` slots without mutating `ShadowRSDP`/`ShadowFACS`. Verified by `TestMultiGpuShadowFacsChain()` in `tests/test_s3_resume.c`.
+- **Stickless `[I]` Upgrade Preflight (`src/win/src/install.rs`, `src/win/src/main.rs`, `tools/Deploy-UsbCommon.ps1`):**
+  - Added `evaluate_stickless_upgrade_roots()` / `inspect_stickless_upgrade_status()` to compare installed `AdaUnlockDxe*.efi` slots (including legacy `AdaUnlockDx1..9.efi`) and `AD102/GA102/TU102-ASSETS` hashes against the target package, surfacing `stickless_status` in `gpu-unlock.exe preflight` and color-coded USB setup/update hints in `Show-GuCsmAndRebarPreFlight`.
+- **Proactive Mobile `D3cold`, `S0ix` & `GA106M` Warnings (`src/win/src/tweak.rs`, `src/win/src/verify.rs`, `src/win/src/main.rs`, `tools/gu_system_info.py`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`):**
+  - Exposed live `mobile_platform` and `root_port_d3cold_protected` state in `preflight`, `verify`, and `get_idle_guard_status()`; added trilingual Cockpit UI indicators (`guard_mobile_protected` / `guard_mobile_unprotected`) and `GA106M` (`0x2520`/`0x2560`) `32 GiB` ReBAR stall warnings.
+- **Extended OCuLink / Bridge & Read-Only Ada Topology Diagnostics (`src/gpu_discovery.c`, `src/gpu_topology_efi.c`, `src/profile.h`, `src/profile.c`, `src/win/src/topology.rs`):**
+  - Added bridge `MSE`/`MemWin`/`PMCSR` non-`D0` hints to `GuLogZeroedRootPortHint()`, PCI config `BRIDGE_CFG[...]` / `GPU_CFG[...]` emission to `GPU-TOPOLOGY-DIAGNOSTIC.EFI` (with alert parsing in `topology.rs`), and read-only Ada (`0x09`) GPC/TPC/PES/ROP/FBP/LTC/Media summary logging (`GuLogAdaTopologySummary()`) to `RUN*.TXT`.
+
+---
+
 ## [v2.2.2] - 2026-12-06
 
 Maintenance release expanding hardware-verified mobile RTX 3050 Ti / RTX 4050 support, extending `Idle Relock Guard` with automatic mobile PCIe Root-Port `D3cold` protection + atomic OEM rollback, and sharpening laptop, custom-PCB ReBAR, and Windows `BOOTAPP` troubleshooting across all documentation:

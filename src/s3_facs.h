@@ -122,6 +122,8 @@
 #define GU_HIGH_SHADOW_XSDT_OFF        0x0080U
 #define GU_HIGH_SHADOW_FADT_OFF        0x0200U
 #define GU_HIGH_SHADOW_FACS_OFF        0x0400U
+#define GU_HIGH_CHAIN_SLOTS_OFF        0x0700U
+#define GU_S3_MAX_CHAIN_GPUS           8U
 
 #pragma pack(push, 1)
 typedef struct {
@@ -249,5 +251,7 @@ UINT32 GuAcpiBuildTrampolineCode(
     IN UINT32 GpuPmcsrReg,
     IN EFI_PHYSICAL_ADDRESS FwsecDmaPhys
 );
+
+VOID GuAcpiSetChainMode(IN BOOLEAN Enable);
 
 #endif /* GU_S3_FACS_H */

@@ -43,9 +43,25 @@ typedef struct {
   UINT16 s3_save_call_count;
   UINT32 orig_waking_vector;
   UINT64 orig_xfirmware_waking_vector;
+  BOOLEAN chain_mode;
+  UINT32 chained_count;
+  UINT8 *tail_trampoline;
+  EFI_PHYSICAL_ADDRESS tail_trampoline_phys;
+  UINT32 tail_wake_disp_off;
 } GU_ACPI_SHADOW_CHAIN_STATE;
 
 static GU_ACPI_SHADOW_CHAIN_STATE mShadowState = { 0 };
+
+VOID GuAcpiSetChainMode(IN BOOLEAN Enable) {
+  mShadowState.chain_mode = Enable;
+  mShadowState.chained_count = 0;
+  mShadowState.tail_trampoline = NULL;
+  mShadowState.tail_trampoline_phys = 0;
+  mShadowState.tail_wake_disp_off = 0;
+  if (Enable) {
+    mShadowState.installed = FALSE;
+  }
+}
 
 static UINT8 GuAcpiCalcChecksum8(const VOID *Data, UINTN Length) {
   const UINT8 *bytes = (const UINT8 *)Data;
@@ -475,7 +491,7 @@ EFI_STATUS GuAcpiLocateFadtAndFacs(
   return EFI_SUCCESS;
 }
 
-UINT32 GuAcpiBuildTrampolineCodeEx(
+static UINT32 GuAcpiBuildTrampolineCodeChainEx(
     OUT UINT8 *Buffer,
     IN UINT32 BufferSize,
     IN EFI_PHYSICAL_ADDRESS TrampolinePhys,
@@ -486,8 +502,10 @@ UINT32 GuAcpiBuildTrampolineCodeEx(
     IN UINT32 RootPortLinkReg,
     IN UINT32 GpuPmcsrReg,
     IN EFI_PHYSICAL_ADDRESS FwsecDmaPhys,
-    IN CONST GU_S3_RESUME_CONTEXT *Context OPTIONAL
+    IN CONST GU_S3_RESUME_CONTEXT *Context OPTIONAL,
+    OUT UINT32 *OutWakeDispOff OPTIONAL
 ) {
+  if (OutWakeDispOff) *OutWakeDispOff = 0U;
   if (!Buffer || BufferSize < 1024) return 0;
   /* Derive High ACPI base and target addresses */
   EFI_PHYSICAL_ADDRESS high_acpi_phys = (ShadowFacsPhys >= GU_HIGH_SHADOW_FACS_OFF) ?
@@ -790,6 +808,9 @@ UINT32 GuAcpiBuildTrampolineCodeEx(
 
   /* Task (a): Read real Windows waking vector from ShadowFACS + 0x0C */
   *e++ = 0x8B; *e++ = 0x35;                         /* mov esi, [disp32] */
+  if (OutWakeDispOff) {
+    *OutWakeDispOff = (UINT32)(e - Buffer);
+  }
   *(UINT32 *)e = shadow_wake_phys; e += 4;
 
   /* Check for zero vector and fallback to HalpRMStub (0x00001000) */
@@ -1895,6 +1916,25 @@ UINT32 GuAcpiBuildTrampolineCodeEx(
   return (UINT32)(e - Buffer);
 }
 
+UINT32 GuAcpiBuildTrampolineCodeEx(
+    OUT UINT8 *Buffer,
+    IN UINT32 BufferSize,
+    IN EFI_PHYSICAL_ADDRESS TrampolinePhys,
+    IN EFI_PHYSICAL_ADDRESS ContextPhys,
+    IN EFI_PHYSICAL_ADDRESS ShadowFacsPhys,
+    IN EFI_PHYSICAL_ADDRESS TelemetryPhys,
+    IN EFI_PHYSICAL_ADDRESS GpuBar0Phys,
+    IN UINT32 RootPortLinkReg,
+    IN UINT32 GpuPmcsrReg,
+    IN EFI_PHYSICAL_ADDRESS FwsecDmaPhys,
+    IN CONST GU_S3_RESUME_CONTEXT *Context OPTIONAL
+) {
+  return GuAcpiBuildTrampolineCodeChainEx(
+      Buffer, BufferSize, TrampolinePhys, ContextPhys, ShadowFacsPhys,
+      TelemetryPhys, GpuBar0Phys, RootPortLinkReg, GpuPmcsrReg, FwsecDmaPhys, Context, NULL
+  );
+}
+
 UINT32 GuAcpiBuildTrampolineCode(
     OUT UINT8 *Buffer,
     IN UINT32 BufferSize,
@@ -2595,6 +2635,83 @@ EFI_STATUS GuAcpiInstallShadowFacs(
     return EFI_NOT_FOUND;
   }
 
+  /* Multi-GPU S3 chain append (v2.3.0): secondary Ada/Ampere GPUs share the active ShadowRSDP/ShadowFACS
+   * and extend the Real-Mode wake trampoline tail (Tramp[0] -> Tramp[1] -> ... -> OS WakingVector). */
+  if (mShadowState.chain_mode && mShadowState.installed && mShadowState.high_acpi_page != NULL &&
+      mShadowState.shadow_facs_phys != 0 && mShadowState.tail_trampoline != NULL &&
+      LowTrampPhys != mShadowState.tail_trampoline_phys) {
+    if (mShadowState.chained_count >= GU_S3_MAX_CHAIN_GPUS || mShadowState.tail_wake_disp_off == 0) {
+      GuLog("GuAcpiInstallShadowFacs: Multi-GPU S3 chain limit reached (%u/%u)\n",
+            (unsigned)mShadowState.chained_count, (unsigned)GU_S3_MAX_CHAIN_GPUS);
+      return EFI_OUT_OF_RESOURCES;
+    }
+
+    UINT32 root_port_link_reg = 0U;
+    if (Context && Context->bridge_count > 0) {
+      UINT32 n_br = (Context->bridge_count <= GU_S3_MAX_BRIDGES) ? Context->bridge_count : GU_S3_MAX_BRIDGES;
+      for (UINT32 idx = n_br; idx > 0; idx--) {
+        if (Context->bridges[idx - 1U].link_reg != 0) {
+          root_port_link_reg = Context->bridges[idx - 1U].link_reg;
+          break;
+        }
+      }
+    }
+    if (root_port_link_reg == 0U && target_gpu_bus > 0) {
+      root_port_link_reg = GuFindRootPortLinkReg(SystemTable->BootServices, target_gpu_seg, target_gpu_bus);
+    }
+    UINT32 gpu_pmcsr_reg = GuFindGpuPmcsrReg(
+        SystemTable->BootServices, Gu.pci, target_gpu_bus, target_gpu_dev, target_gpu_func);
+    if (Context) {
+      Context->root_port_link_reg = root_port_link_reg;
+      Context->gpu_pmcsr_reg = gpu_pmcsr_reg;
+    }
+
+    memset(low_base, 0, 4096);
+    *(UINT32 *)(low_base + GU_TRAMP_REAL_FACS_MIRROR_OFF) = mShadowState.orig_waking_vector;
+    *(UINT64 *)(low_base + GU_TRAMP_REAL_FACS_MIRROR_OFF + 8) = mShadowState.orig_xfirmware_waking_vector;
+
+    EFI_PHYSICAL_ADDRESS telem_page_phys = GuAcpiAllocateTelemetryPage(SystemTable->BootServices);
+    if (telem_page_phys == 0) {
+      telem_page_phys = NvsPhys + 0x2F000ULL;
+    }
+    EFI_PHYSICAL_ADDRESS gpu_bar0_phys = (Context && Context->bar_base) ? Context->bar_base : 0xFB000000ULL;
+    UINT32 wake_disp_off = 0;
+    UINT32 tramp_bytes = GuAcpiBuildTrampolineCodeChainEx(
+        low_base, 4096, LowTrampPhys, NvsPhys, mShadowState.shadow_facs_phys,
+        telem_page_phys, gpu_bar0_phys, root_port_link_reg, gpu_pmcsr_reg,
+        Gu.s3_fwsec_dma, Context, &wake_disp_off
+    );
+    if (tramp_bytes == 0 || wake_disp_off == 0) {
+      GuLog("GuAcpiInstallShadowFacs: Failed to build chained GPU trampoline\n");
+      return EFI_DEVICE_ERROR;
+    }
+
+    UINT32 slot_idx = mShadowState.chained_count - 1U;
+    UINT32 slot_off = GU_HIGH_CHAIN_SLOTS_OFF + (slot_idx * (UINT32)sizeof(UINT32));
+    UINT8 *hi_bytes = (UINT8 *)mShadowState.high_acpi_page;
+    *(UINT32 *)(hi_bytes + slot_off) = (UINT32)LowTrampPhys;
+    *(UINT32 *)(mShadowState.tail_trampoline + mShadowState.tail_wake_disp_off) =
+        (UINT32)(mShadowState.high_acpi_phys + slot_off);
+
+    mShadowState.tail_trampoline = low_base;
+    mShadowState.tail_trampoline_phys = LowTrampPhys;
+    mShadowState.tail_wake_disp_off = wake_disp_off;
+    mShadowState.chained_count++;
+
+    Info->high_acpi_phys = mShadowState.high_acpi_phys;
+    Info->shadow_facs_phys = mShadowState.shadow_facs_phys;
+    Info->trampoline_phys = mShadowState.trampoline_phys;
+    Info->telemetry_page_phys = telem_page_phys;
+    Info->s3_save_hook_installed = mShadowState.s3_save_hook_active;
+    Info->ebs_hook_installed = FALSE;
+
+    GuLog("S3 Persistence: Chained GPU trampoline #%u (%u bytes) at %#llx (wake slot +%#x, head=%#llx)\n",
+          (unsigned)mShadowState.chained_count, (unsigned)tramp_bytes,
+          (unsigned long long)LowTrampPhys, (unsigned)slot_off,
+          (unsigned long long)mShadowState.trampoline_phys);
+    return EFI_SUCCESS;
+  }
+
   /*
    * Dedicated High (>1MB, <4GB) ACPI NVS Allocation:
    * Holds Shadow ACPI tables: ShadowRSDP (+0x000), ShadowXSDT (+0x080),
@@ -2725,7 +2842,8 @@ EFI_STATUS GuAcpiInstallShadowFacs(
 
   /* 4. Build Pure 16-bit Real Mode S3 Resume Trampoline machine code in low memory (<1MB) */
   EFI_PHYSICAL_ADDRESS gpu_bar0_phys = (Context && Context->bar_base) ? Context->bar_base : 0xFB000000ULL;
-  UINT32 tramp_bytes = GuAcpiBuildTrampolineCodeEx(
+  UINT32 wake_disp_off = 0;
+  UINT32 tramp_bytes = GuAcpiBuildTrampolineCodeChainEx(
       low_base,
       4096,
       trampoline_phys,
@@ -2736,7 +2854,8 @@ EFI_STATUS GuAcpiInstallShadowFacs(
       root_port_link_reg,
       gpu_pmcsr_reg,
       Gu.s3_fwsec_dma,
-      Context
+      Context,
+      &wake_disp_off
   );
 
   if (tramp_bytes == 0) {
@@ -2799,6 +2918,10 @@ EFI_STATUS GuAcpiInstallShadowFacs(
   mShadowState.hook_active = FALSE;
   mShadowState.orig_waking_vector = Info->original_firmware_waking_vector;
   mShadowState.orig_xfirmware_waking_vector = Info->original_xfirmware_waking_vector;
+  mShadowState.chained_count = 1U;
+  mShadowState.tail_trampoline = low_base;
+  mShadowState.tail_trampoline_phys = trampoline_phys;
+  mShadowState.tail_wake_disp_off = wake_disp_off;
   if (!mShadowState.s3_save_hook_active) {
     mShadowState.acpi_s3_save_protocol = NULL;
     mShadowState.orig_s3_save = NULL;
