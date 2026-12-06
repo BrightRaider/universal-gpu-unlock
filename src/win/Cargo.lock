@@ -58,7 +58,7 @@ dependencies = [
 
 [[package]]
 name = "gpu-unlock"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "libloading",
  "serde",

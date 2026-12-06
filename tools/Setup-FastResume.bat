@@ -35,11 +35,11 @@ if errorlevel 1 echo   [!] Hibernation or shortcut update returned an error.
 
 echo.
 echo --------------------------------------------------------------------
-echo  [2/2] Idle Relock Guard (PCIe ASPM and Runtime D3 Protection)...
+echo  [2/2] Idle Relock Guard (PCIe ASPM, RTD3 ^& Laptop Root-Port D3cold Protection)...
 echo.
 echo  In laptops (Optimus/hybrid) and multi-GPU setups without attached
-echo  monitors, Windows may aggressively power-gate the GPU into D3cold,
-echo  which resets the rate-limiter unlock while the system is idle.
+echo  monitors, Windows may power-gate the GPU or its parent PCIe Root Port
+echo  into D3cold, which resets the rate-limiter unlock while idle.
 echo.
 
 set "APPLY_GUARD="
@@ -47,7 +47,7 @@ if /i "%~1"=="--yes" set "APPLY_GUARD=Y"
 if /i "%~1"=="-y" set "APPLY_GUARD=Y"
 
 if not defined APPLY_GUARD (
-    set /p "APPLY_GUARD=  Enable Idle Relock Guard (PCIe ASPM Off + RTD3 Guard) [Y/N]? "
+    set /p "APPLY_GUARD=  Enable Idle Relock Guard (PCIe ASPM Off + RTD3 / D3cold Guard) [Y/N]? "
 )
 
 if /i "%APPLY_GUARD%"=="Y" (

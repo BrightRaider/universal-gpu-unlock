@@ -94,6 +94,8 @@ int main(void) {
   CHECK(GuIsAmpereDeviceId(0x2544U), "RTX 3060 Desktop GA106 (2544) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x2584U), "RTX 3050 6GB Desktop GA107 (2584) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25a0U), "RTX 3050 Ti Laptop GA107 (25a0) must match Ampere");
+  CHECK(GuIsAmpereDeviceId(0x25e0U), "RTX 3050 Ti Laptop GA107M (25e0) must match Ampere");
+  CHECK(!GuIsAdaDeviceId(0x25e0U) && !GuIsTuringDeviceId(0x25e0U), "RTX 3050 Ti Laptop (25e0) must not match Ada/Turing");
   CHECK(GuIsAmpereDeviceId(0x25a2U), "RTX 3050 4GB Laptop GA107 (25a2) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25a5U), "RTX 3050 Laptop GA107 (25a5) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25e2U), "RTX 3050 Laptop GA107 (25e2) must match Ampere");
@@ -114,6 +116,8 @@ int main(void) {
   CHECK(GuIsAdaDeviceId(0x2860U), "RTX 4070 Laptop (2860) must match Ada");
   CHECK(GuIsAdaDeviceId(0x28a0U), "RTX 4060 Laptop (28a0) must match Ada");
   CHECK(GuIsAdaDeviceId(0x28e0U), "RTX 4060 Laptop (28e0) must match Ada");
+  CHECK(GuIsAdaDeviceId(0x28a1U), "RTX 4050 Laptop / Max-Q AD107 (28a1) must match Ada");
+  CHECK(!GuIsAmpereDeviceId(0x28a1U) && !GuIsTuringDeviceId(0x28a1U), "RTX 4050 Laptop (28a1) must not match Ampere/Turing");
 
   /* GTX 16xx (TU116/TU117) and RTX 50xx Blackwell must stay excluded */
   CHECK(!GuIsTuringDeviceId(0x21c4U) && !GuIsSupportedDeviceId(0x21c4U), "GTX 1660 SUPER TU116 (21c4) must stay excluded");

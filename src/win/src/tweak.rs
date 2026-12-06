@@ -1,15 +1,20 @@
 use crate::model::{
     get_config_dir, load_user_config_from, normalize_gpu_uuid, save_user_config_to,
+    IdleGuardBackupConfig, RegDwordBackupEntry,
 };
 use crate::nvml::NvmlSession;
-use crate::win32::{self, NVIDIA_DISPLAY_CLASS_KEY, SLEEP_FLYOUT_KEY};
+use crate::win32::{self, DisplayAdapterInfo, ParentRootPortTarget, NVIDIA_DISPLAY_CLASS_KEY, SLEEP_FLYOUT_KEY};
 use serde::Serialize;
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const WAKE_TASK_NAME: &str = "UniversalGpuUnlock_ReapplyPL";
+const D3COLD_SUPPORTED_VALUE: &str = "D3ColdSupported";
+const D3COLD_ENABLED_VALUE: &str = "D3ColdEnabled";
+const PNP_CAPABILITIES_VALUE: &str = "PnPCapabilities";
+const PNP_DISABLE_D3COLD_POWER_DOWN: u32 = 24; // 0x18: keep parent PCIe Root Port out of D3cold (_PR3/_OFF)
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TweakReport {
@@ -137,60 +142,239 @@ pub fn tweak_gsp(action: &str, dry_run: bool) -> Result<TweakReport, String> {
 
 pub fn tweak_idle_guard(action: &str, dry_run: bool) -> Result<TweakReport, String> {
     let adapters = win32::enumerate_nvidia_display_adapters();
-    let guard_active = adapters.iter().any(|a| a.rm_disable_rtd3 == Some(1));
+    let root_ports = win32::enumerate_nvidia_parent_root_ports(&adapters);
+    let is_mobile_platform = win32::system_has_batteries()
+        || adapters
+            .iter()
+            .any(|a| a.pci_device_id.is_some_and(win32::is_mobile_gpu_device_id));
+    let config_dir = get_config_dir();
+    let mut ops = LiveIdleGuardOps;
+    tweak_idle_guard_with(
+        action,
+        dry_run,
+        &adapters,
+        &root_ports,
+        is_mobile_platform,
+        win32::is_elevated(),
+        &config_dir,
+        &mut ops,
+    )
+}
+
+trait IdleGuardOps {
+    fn read_dword(&self, key_path: &str, value_name: &str) -> Option<u32>;
+    fn write_dword(&mut self, key_path: &str, value_name: &str, value: u32) -> Result<(), String>;
+    fn delete_value(&mut self, key_path: &str, value_name: &str) -> Result<bool, String>;
+    fn set_pcie_aspm_ac(&mut self, value: u32) -> Result<(), String>;
+}
+
+struct LiveIdleGuardOps;
+
+impl IdleGuardOps for LiveIdleGuardOps {
+    fn read_dword(&self, key_path: &str, value_name: &str) -> Option<u32> {
+        win32::reg_read_hklm_dword(key_path, value_name)
+    }
+
+    fn write_dword(&mut self, key_path: &str, value_name: &str, value: u32) -> Result<(), String> {
+        win32::reg_write_hklm_dword(key_path, value_name, value)
+    }
+
+    fn delete_value(&mut self, key_path: &str, value_name: &str) -> Result<bool, String> {
+        win32::reg_delete_hklm_value(key_path, value_name)
+    }
+
+    fn set_pcie_aspm_ac(&mut self, value: u32) -> Result<(), String> {
+        set_pcie_aspm_ac(value)
+    }
+}
+
+fn root_port_d3cold_protected(ops: &dyn IdleGuardOps, rp: &ParentRootPortTarget) -> bool {
+    let d3_sup = ops.read_dword(&rp.root_port_enum_params_key, D3COLD_SUPPORTED_VALUE);
+    let d3_en = ops.read_dword(&rp.root_port_enum_params_key, D3COLD_ENABLED_VALUE);
+    let pnp = rp
+        .root_port_class_key
+        .as_deref()
+        .and_then(|k| ops.read_dword(k, PNP_CAPABILITIES_VALUE));
+    d3_sup == Some(0) && d3_en == Some(0) && (rp.root_port_class_key.is_none() || pnp == Some(PNP_DISABLE_D3COLD_POWER_DOWN))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tweak_idle_guard_with(
+    action: &str,
+    dry_run: bool,
+    adapters: &[DisplayAdapterInfo],
+    root_ports: &[ParentRootPortTarget],
+    is_mobile_platform: bool,
+    elevated: bool,
+    config_dir: &Path,
+    ops: &mut dyn IdleGuardOps,
+) -> Result<TweakReport, String> {
+    let rtd3_active = adapters
+        .iter()
+        .any(|a| ops.read_dword(&format!("{NVIDIA_DISPLAY_CLASS_KEY}\\{}", a.subkey), "RMDisableRtd3") == Some(1));
+    let protected_ports = root_ports
+        .iter()
+        .filter(|rp| root_port_d3cold_protected(ops, rp))
+        .count();
+    let cfg = load_user_config_from(config_dir);
+    let guard_active = rtd3_active || (is_mobile_platform && protected_ports > 0) || cfg.idle_guard_backup.active;
+
     match action {
-        "status" => Ok(TweakReport {
-            ok: true,
-            dry_run,
-            target: "idle-guard".into(),
-            action: "status".into(),
-            active: Some(guard_active),
-            changed: false,
-            affected: adapters
+        "status" => {
+            let mut affected: Vec<String> = adapters
                 .iter()
                 .map(|a| format!("{} ({})", a.subkey, a.driver_desc))
-                .collect(),
-            message: if guard_active {
-                "Idle Relock Guard (RMDisableRtd3=1) is ACTIVE.".into()
+                .collect();
+            for rp in root_ports {
+                let state = if root_port_d3cold_protected(ops, rp) {
+                    "D3cold guard active"
+                } else {
+                    "default"
+                };
+                affected.push(format!(
+                    "RootPort {} ({}) [{state}]",
+                    rp.root_port_instance_id, rp.root_port_desc
+                ));
+            }
+            let message = if !guard_active {
+                "Idle Relock Guard is DEFAULT (disabled).".to_string()
+            } else if is_mobile_platform && !root_ports.is_empty() {
+                format!(
+                    "Idle Relock Guard is ACTIVE (RMDisableRtd3=1, RootPort D3cold guard: {protected_ports}/{} port(s)).",
+                    root_ports.len()
+                )
             } else {
-                "Idle Relock Guard is DEFAULT (disabled).".into()
-            },
-        }),
+                "Idle Relock Guard (RMDisableRtd3=1) is ACTIVE.".to_string()
+            };
+            Ok(TweakReport {
+                ok: true,
+                dry_run,
+                target: "idle-guard".into(),
+                action: "status".into(),
+                active: Some(guard_active),
+                changed: false,
+                affected,
+                message,
+            })
+        }
         "enable" | "on" => {
+            let mut desired: Vec<(String, &'static str, u32, String)> = Vec::new();
+            for a in adapters {
+                let key_path = format!("{NVIDIA_DISPLAY_CLASS_KEY}\\{}", a.subkey);
+                desired.push((
+                    key_path.clone(),
+                    "RMDisableRtd3",
+                    1,
+                    format!(r"HKLM\{key_path}\RMDisableRtd3=1 ({})", a.driver_desc),
+                ));
+            }
+            if is_mobile_platform {
+                for rp in root_ports {
+                    desired.push((
+                        rp.root_port_enum_params_key.clone(),
+                        D3COLD_SUPPORTED_VALUE,
+                        0,
+                        format!(
+                            r"HKLM\{}\{D3COLD_SUPPORTED_VALUE}=0 ({})",
+                            rp.root_port_enum_params_key, rp.root_port_desc
+                        ),
+                    ));
+                    desired.push((
+                        rp.root_port_enum_params_key.clone(),
+                        D3COLD_ENABLED_VALUE,
+                        0,
+                        format!(
+                            r"HKLM\{}\{D3COLD_ENABLED_VALUE}=0 ({})",
+                            rp.root_port_enum_params_key, rp.root_port_desc
+                        ),
+                    ));
+                    if let Some(ref class_key) = rp.root_port_class_key {
+                        desired.push((
+                            class_key.clone(),
+                            PNP_CAPABILITIES_VALUE,
+                            PNP_DISABLE_D3COLD_POWER_DOWN,
+                            format!(
+                                r"HKLM\{class_key}\{PNP_CAPABILITIES_VALUE}={PNP_DISABLE_D3COLD_POWER_DOWN} ({})",
+                                rp.root_port_desc
+                            ),
+                        ));
+                    }
+                }
+            }
+
+            let mut affected: Vec<String> = desired.iter().map(|(_, _, _, desc)| desc.clone()).collect();
+            affected.push("powercfg AC sub_pcipexpress linkstatepr=0".into());
+            if !is_mobile_platform && !root_ports.is_empty() {
+                affected.push("Desktop platform: parent PCIe Root Port D3cold guard skipped".into());
+            }
+            let would_change = desired
+                .iter()
+                .any(|(k, v, target, _)| ops.read_dword(k, v) != Some(*target))
+                || !guard_active;
+
             if dry_run {
+                let msg = if is_mobile_platform && !root_ports.is_empty() {
+                    "Dry-run: would set AC PCIe ASPM off (linkstatepr=0), RMDisableRtd3=1, and parent PCIe Root Port D3cold guard (D3ColdSupported/Enabled=0, PnPCapabilities=24)."
+                } else {
+                    "Dry-run: would set AC PCIe ASPM off (linkstatepr=0) and RMDisableRtd3=1 on NVIDIA adapters."
+                };
                 return Ok(TweakReport {
                     ok: true,
                     dry_run: true,
                     target: "idle-guard".into(),
                     action: "enable".into(),
                     active: Some(true),
-                    changed: !guard_active,
-                    affected: adapters
-                        .iter()
-                        .map(|a| format!("HKLM\\{NVIDIA_DISPLAY_CLASS_KEY}\\{}", a.subkey))
-                        .collect(),
-                    message: "Dry-run: would set AC PCIe ASPM off (linkstatepr=0) and RMDisableRtd3=1 on NVIDIA adapters.".into(),
+                    changed: would_change,
+                    affected,
+                    message: msg.into(),
                 });
             }
-            if !win32::is_elevated() {
+            if !elevated {
                 return Err("Administrator privileges required for Idle Relock Guard.".into());
             }
-            let mut undo: Vec<(String, Option<u32>)> = Vec::new();
-            let mut affected = Vec::new();
-            for a in &adapters {
-                let key_path = format!("{NVIDIA_DISPLAY_CLASS_KEY}\\{}", a.subkey);
-                if let Err(e) = win32::reg_write_hklm_dword(&key_path, "RMDisableRtd3", 1) {
-                    rollback_dword_changes(&undo, "RMDisableRtd3");
+
+            let mut backup = if cfg.idle_guard_backup.active {
+                cfg.idle_guard_backup.clone()
+            } else {
+                IdleGuardBackupConfig {
+                    active: true,
+                    entries: Vec::new(),
+                }
+            };
+            let mut undo: Vec<(String, String, Option<u32>)> = Vec::new();
+            for (key_path, value_name, target_val, _) in &desired {
+                let prev = ops.read_dword(key_path, value_name);
+                if let Err(e) = ops.write_dword(key_path, value_name, *target_val) {
+                    rollback_multi_dword_changes(ops, &undo);
                     return Err(e);
                 }
-                undo.push((key_path.clone(), a.rm_disable_rtd3));
-                affected.push(format!("{key_path} ({})", a.driver_desc));
+                undo.push((key_path.clone(), (*value_name).to_string(), prev));
+                let already_backed = backup.entries.iter().any(|b| {
+                    b.key_path.eq_ignore_ascii_case(key_path)
+                        && b.value_name.eq_ignore_ascii_case(value_name)
+                });
+                if !already_backed {
+                    backup.entries.push(RegDwordBackupEntry {
+                        key_path: key_path.clone(),
+                        value_name: (*value_name).to_string(),
+                        previous: prev,
+                    });
+                }
             }
-            if let Err(e) = set_pcie_aspm_ac(0) {
-                rollback_dword_changes(&undo, "RMDisableRtd3");
+            if let Err(e) = ops.set_pcie_aspm_ac(0) {
+                rollback_multi_dword_changes(ops, &undo);
                 return Err(e);
             }
-            affected.push("powercfg AC sub_pcipexpress linkstatepr=0".into());
+
+            let mut next_cfg = cfg;
+            next_cfg.idle_guard_backup = backup;
+            save_user_config_to(config_dir, &next_cfg)?;
+
+            let msg = if is_mobile_platform && !root_ports.is_empty() {
+                "Idle Relock Guard enabled (PCIe ASPM OFF + RMDisableRtd3=1 + parent PCIe Root Port D3cold guard)."
+            } else {
+                "Idle Relock Guard enabled (PCIe ASPM OFF + RMDisableRtd3=1)."
+            };
             Ok(TweakReport {
                 ok: true,
                 dry_run: false,
@@ -199,10 +383,65 @@ pub fn tweak_idle_guard(action: &str, dry_run: bool) -> Result<TweakReport, Stri
                 active: Some(true),
                 changed: true,
                 affected,
-                message: "Idle Relock Guard enabled (PCIe ASPM OFF + RMDisableRtd3=1).".into(),
+                message: msg.into(),
             })
         }
         "disable" | "off" => {
+            let mut revert_ops: Vec<(String, String, Option<u32>)> = Vec::new();
+            for entry in cfg.idle_guard_backup.entries.iter().rev() {
+                revert_ops.push((
+                    entry.key_path.clone(),
+                    entry.value_name.clone(),
+                    entry.previous,
+                ));
+            }
+            let push_fallback = |ops_vec: &mut Vec<(String, String, Option<u32>)>, key: String, val: &str| {
+                let exists = ops_vec.iter().any(|(k, v, _)| {
+                    k.eq_ignore_ascii_case(&key) && v.eq_ignore_ascii_case(val)
+                });
+                if !exists {
+                    ops_vec.push((key, val.to_string(), None));
+                }
+            };
+            for a in adapters {
+                push_fallback(
+                    &mut revert_ops,
+                    format!("{NVIDIA_DISPLAY_CLASS_KEY}\\{}", a.subkey),
+                    "RMDisableRtd3",
+                );
+            }
+            for rp in root_ports {
+                if ops.read_dword(&rp.root_port_enum_params_key, D3COLD_SUPPORTED_VALUE) == Some(0) {
+                    push_fallback(
+                        &mut revert_ops,
+                        rp.root_port_enum_params_key.clone(),
+                        D3COLD_SUPPORTED_VALUE,
+                    );
+                }
+                if ops.read_dword(&rp.root_port_enum_params_key, D3COLD_ENABLED_VALUE) == Some(0) {
+                    push_fallback(
+                        &mut revert_ops,
+                        rp.root_port_enum_params_key.clone(),
+                        D3COLD_ENABLED_VALUE,
+                    );
+                }
+                if let Some(ref class_key) = rp.root_port_class_key {
+                    if ops.read_dword(class_key, PNP_CAPABILITIES_VALUE) == Some(PNP_DISABLE_D3COLD_POWER_DOWN) {
+                        push_fallback(&mut revert_ops, class_key.clone(), PNP_CAPABILITIES_VALUE);
+                    }
+                }
+            }
+
+            let mut affected: Vec<String> = revert_ops
+                .iter()
+                .map(|(k, v, prev)| match prev {
+                    Some(p) => format!(r"HKLM\{k}\{v} -> restore {p}"),
+                    None => format!(r"HKLM\{k}\{v} -> delete"),
+                })
+                .collect();
+            affected.push("powercfg AC sub_pcipexpress linkstatepr=1".into());
+            let would_change = guard_active || !revert_ops.is_empty();
+
             if dry_run {
                 return Ok(TweakReport {
                     ok: true,
@@ -210,33 +449,37 @@ pub fn tweak_idle_guard(action: &str, dry_run: bool) -> Result<TweakReport, Stri
                     target: "idle-guard".into(),
                     action: "disable".into(),
                     active: Some(false),
-                    changed: guard_active,
-                    affected: adapters
-                        .iter()
-                        .map(|a| format!("HKLM\\{NVIDIA_DISPLAY_CLASS_KEY}\\{}", a.subkey))
-                        .collect(),
-                    message: "Dry-run: would restore AC PCIe ASPM (linkstatepr=1) and remove RMDisableRtd3.".into(),
+                    changed: would_change,
+                    affected,
+                    message: "Dry-run: would restore AC PCIe ASPM (linkstatepr=1), remove RMDisableRtd3, and roll back any Root-Port D3cold settings.".into(),
                 });
             }
-            if !win32::is_elevated() {
+            if !elevated {
                 return Err("Administrator privileges required to revert Idle Relock Guard.".into());
             }
-            let mut undo: Vec<(String, Option<u32>)> = Vec::new();
-            let mut affected = Vec::new();
-            for a in &adapters {
-                let key_path = format!("{NVIDIA_DISPLAY_CLASS_KEY}\\{}", a.subkey);
-                if let Err(e) = win32::reg_delete_hklm_value(&key_path, "RMDisableRtd3") {
-                    rollback_dword_changes(&undo, "RMDisableRtd3");
+
+            let mut undo: Vec<(String, String, Option<u32>)> = Vec::new();
+            for (key_path, value_name, prev_target) in &revert_ops {
+                let cur = ops.read_dword(key_path, value_name);
+                let step_res = match prev_target {
+                    Some(v) => ops.write_dword(key_path, value_name, *v),
+                    None => ops.delete_value(key_path, value_name).map(|_| ()),
+                };
+                if let Err(e) = step_res {
+                    rollback_multi_dword_changes(ops, &undo);
                     return Err(e);
                 }
-                undo.push((key_path.clone(), a.rm_disable_rtd3));
-                affected.push(format!("{key_path} ({})", a.driver_desc));
+                undo.push((key_path.clone(), value_name.clone(), cur));
             }
-            if let Err(e) = set_pcie_aspm_ac(1) {
-                rollback_dword_changes(&undo, "RMDisableRtd3");
+            if let Err(e) = ops.set_pcie_aspm_ac(1) {
+                rollback_multi_dword_changes(ops, &undo);
                 return Err(e);
             }
-            affected.push("powercfg AC sub_pcipexpress linkstatepr=1".into());
+
+            let mut next_cfg = cfg;
+            next_cfg.idle_guard_backup = IdleGuardBackupConfig::default();
+            save_user_config_to(config_dir, &next_cfg)?;
+
             Ok(TweakReport {
                 ok: true,
                 dry_run: false,
@@ -687,9 +930,78 @@ fn rollback_dword_changes(undo: &[(String, Option<u32>)], value_name: &str) {
     }
 }
 
+fn rollback_multi_dword_changes(ops: &mut dyn IdleGuardOps, undo: &[(String, String, Option<u32>)]) {
+    for (key_path, value_name, prev) in undo.iter().rev() {
+        match prev {
+            Some(v) => {
+                let _ = ops.write_dword(key_path, value_name, *v);
+            }
+            None => {
+                let _ = ops.delete_value(key_path, value_name);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
+
+    struct MockIdleGuardOps {
+        regs: BTreeMap<(String, String), u32>,
+        aspm_calls: Vec<u32>,
+        fail_write_value: Option<&'static str>,
+        fail_aspm: bool,
+    }
+
+    impl MockIdleGuardOps {
+        fn new() -> Self {
+            Self {
+                regs: BTreeMap::new(),
+                aspm_calls: Vec::new(),
+                fail_write_value: None,
+                fail_aspm: false,
+            }
+        }
+
+        fn key(k: &str, v: &str) -> (String, String) {
+            (k.to_ascii_lowercase(), v.to_ascii_lowercase())
+        }
+    }
+
+    impl IdleGuardOps for MockIdleGuardOps {
+        fn read_dword(&self, key_path: &str, value_name: &str) -> Option<u32> {
+            self.regs.get(&Self::key(key_path, value_name)).copied()
+        }
+
+        fn write_dword(&mut self, key_path: &str, value_name: &str, value: u32) -> Result<(), String> {
+            if self.fail_write_value == Some(value_name) {
+                return Err(format!("Simulated write failure on {value_name}"));
+            }
+            self.regs.insert(Self::key(key_path, value_name), value);
+            Ok(())
+        }
+
+        fn delete_value(&mut self, key_path: &str, value_name: &str) -> Result<bool, String> {
+            Ok(self.regs.remove(&Self::key(key_path, value_name)).is_some())
+        }
+
+        fn set_pcie_aspm_ac(&mut self, value: u32) -> Result<(), String> {
+            if self.fail_aspm {
+                return Err("Simulated powercfg failure".to_string());
+            }
+            self.aspm_calls.push(value);
+            Ok(())
+        }
+    }
+
+    fn temp_cfg_dir(tag: &str) -> PathBuf {
+        let dir = env::temp_dir().join(format!("gu-tweak-test-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
 
     #[test]
     fn builds_safe_nvidia_smi_only_wake_task_xml() {
@@ -706,5 +1018,131 @@ mod tests {
         assert!(xml.contains("<Arguments>-i GPU-12345678-2222-3333-4444-123456789abc -pl 400</Arguments>"));
         assert!(!xml.contains("quick_check.py"));
         assert!(!xml.contains("powershell"));
+    }
+
+    #[test]
+    fn mobile_idle_guard_applies_and_rolls_back_parent_root_port_cleanly() {
+        let cfg_dir = temp_cfg_dir("mobile-ok");
+        let adapters = vec![DisplayAdapterInfo {
+            subkey: "0001".into(),
+            driver_desc: "NVIDIA GeForce RTX 3050 Ti Laptop GPU".into(),
+            matching_device_id: Some(r"pci\ven_10de&dev_25e0".into()),
+            pci_device_id: Some(0x25e0),
+            arch_family: Some("Ampere".into()),
+            known_label: Some("RTX 3050 Ti Laptop".into()),
+            enable_gpu_firmware: None,
+            rm_disable_rtd3: None,
+        }];
+        let rp_enum = r"SYSTEM\CurrentControlSet\Enum\PCI\VEN_1022&DEV_1633\3&2222&0&09\Device Parameters";
+        let rp_cls = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e97d-e325-11ce-bfc1-08002be10318}\0005";
+        let unrelated_cls = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e97d-e325-11ce-bfc1-08002be10318}\0009";
+        let root_ports = vec![ParentRootPortTarget {
+            gpu_instance_id: r"PCI\VEN_10DE&DEV_25E0\4&1111&0&0008".into(),
+            gpu_driver_subkey: "0001".into(),
+            root_port_instance_id: r"PCI\VEN_1022&DEV_1633\3&2222&0&09".into(),
+            root_port_desc: "PCI Express Root Port".into(),
+            root_port_enum_params_key: rp_enum.into(),
+            root_port_class_key: Some(rp_cls.into()),
+        }];
+
+        let mut ops = MockIdleGuardOps::new();
+        ops.regs.insert(MockIdleGuardOps::key(rp_enum, D3COLD_SUPPORTED_VALUE), 1);
+        ops.regs.insert(MockIdleGuardOps::key(rp_cls, PNP_CAPABILITIES_VALUE), 16);
+        ops.regs.insert(MockIdleGuardOps::key(unrelated_cls, PNP_CAPABILITIES_VALUE), 0);
+
+        let gpu_cls = format!(r"{NVIDIA_DISPLAY_CLASS_KEY}\0001");
+
+        // Dry-run must perform zero writes
+        let dry = tweak_idle_guard_with("enable", true, &adapters, &root_ports, true, false, &cfg_dir, &mut ops).unwrap();
+        assert!(dry.dry_run && dry.changed);
+        assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), None);
+        assert_eq!(ops.read_dword(rp_enum, D3COLD_SUPPORTED_VALUE), Some(1));
+        assert!(ops.aspm_calls.is_empty());
+
+        // Enable writes RMDisableRtd3=1 + Root Port D3cold=0 + PnPCapabilities=24 + ASPM=0
+        let en = tweak_idle_guard_with("enable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        assert!(en.active == Some(true) && en.changed);
+        assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), Some(1));
+        assert_eq!(ops.read_dword(rp_enum, D3COLD_SUPPORTED_VALUE), Some(0));
+        assert_eq!(ops.read_dword(rp_enum, D3COLD_ENABLED_VALUE), Some(0));
+        assert_eq!(ops.read_dword(rp_cls, PNP_CAPABILITIES_VALUE), Some(24));
+        assert_eq!(ops.read_dword(unrelated_cls, PNP_CAPABILITIES_VALUE), Some(0));
+        assert_eq!(ops.aspm_calls, vec![0]);
+
+        // Running enable twice must NOT clobber the saved OEM backup (1 and 16)
+        let _ = tweak_idle_guard_with("enable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+
+        // Status detects active guard
+        let st = tweak_idle_guard_with("status", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        assert_eq!(st.active, Some(true));
+        assert!(st.message.contains("RootPort D3cold guard: 1/1"));
+
+        // Disable rolls back OEM values cleanly
+        let dis = tweak_idle_guard_with("disable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        assert_eq!(dis.active, Some(false));
+        assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), None);
+        assert_eq!(ops.read_dword(rp_enum, D3COLD_SUPPORTED_VALUE), Some(1));
+        assert_eq!(ops.read_dword(rp_enum, D3COLD_ENABLED_VALUE), None);
+        assert_eq!(ops.read_dword(rp_cls, PNP_CAPABILITIES_VALUE), Some(16));
+        assert_eq!(ops.read_dword(unrelated_cls, PNP_CAPABILITIES_VALUE), Some(0));
+        assert_eq!(ops.aspm_calls, vec![0, 0, 1]);
+
+        let _ = fs::remove_dir_all(&cfg_dir);
+    }
+
+    #[test]
+    fn mobile_idle_guard_rolls_back_atomically_on_partial_write_or_aspm_failure() {
+        let cfg_dir = temp_cfg_dir("mobile-fail");
+        let adapters = vec![DisplayAdapterInfo {
+            subkey: "0000".into(),
+            driver_desc: "NVIDIA GeForce RTX 4050 Laptop GPU".into(),
+            matching_device_id: Some(r"pci\ven_10de&dev_28a1".into()),
+            pci_device_id: Some(0x28a1),
+            arch_family: Some("Ada".into()),
+            known_label: Some("RTX 4050 Laptop / Max-Q".into()),
+            enable_gpu_firmware: None,
+            rm_disable_rtd3: None,
+        }];
+        let rp_enum = r"SYSTEM\CurrentControlSet\Enum\PCI\VEN_8086&DEV_A70D\3&1&0\Device Parameters";
+        let rp_cls = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e97d-e325-11ce-bfc1-08002be10318}\0001";
+        let root_ports = vec![ParentRootPortTarget {
+            gpu_instance_id: r"PCI\VEN_10DE&DEV_28A1\4&1&0&0008".into(),
+            gpu_driver_subkey: "0000".into(),
+            root_port_instance_id: r"PCI\VEN_8086&DEV_A70D\3&1&0".into(),
+            root_port_desc: "PCI Express Root Port".into(),
+            root_port_enum_params_key: rp_enum.into(),
+            root_port_class_key: Some(rp_cls.into()),
+        }];
+
+        let mut ops = MockIdleGuardOps::new();
+        ops.regs.insert(MockIdleGuardOps::key(rp_enum, D3COLD_SUPPORTED_VALUE), 1);
+        ops.fail_write_value = Some(PNP_CAPABILITIES_VALUE);
+
+        let err = tweak_idle_guard_with("enable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap_err();
+        assert!(err.contains("PnPCapabilities"));
+        let gpu_cls = format!(r"{NVIDIA_DISPLAY_CLASS_KEY}\0000");
+        assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), None);
+        assert_eq!(ops.read_dword(rp_enum, D3COLD_SUPPORTED_VALUE), Some(1));
+        assert_eq!(ops.read_dword(rp_enum, D3COLD_ENABLED_VALUE), None);
+        assert_eq!(ops.read_dword(rp_cls, PNP_CAPABILITIES_VALUE), None);
+
+        // Also test powercfg failure rolling back all registry changes
+        ops.fail_write_value = None;
+        ops.fail_aspm = true;
+        let err2 = tweak_idle_guard_with("enable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap_err();
+        assert!(err2.contains("powercfg"));
+        assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), None);
+        assert_eq!(ops.read_dword(rp_enum, D3COLD_SUPPORTED_VALUE), Some(1));
+        assert_eq!(ops.read_dword(rp_cls, PNP_CAPABILITIES_VALUE), None);
+
+        // Desktop platform must leave its Root Port untouched
+        ops.fail_aspm = false;
+        let desk = tweak_idle_guard_with("enable", false, &adapters, &root_ports, false, true, &cfg_dir, &mut ops).unwrap();
+        assert_eq!(desk.active, Some(true));
+        assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), Some(1));
+        assert_eq!(ops.read_dword(rp_enum, D3COLD_SUPPORTED_VALUE), Some(1));
+        assert_eq!(ops.read_dword(rp_cls, PNP_CAPABILITIES_VALUE), None);
+
+        let _ = fs::remove_dir_all(&cfg_dir);
     }
 }

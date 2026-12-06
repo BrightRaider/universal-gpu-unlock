@@ -7,6 +7,24 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.2.2] - 2026-12-06
+
+Maintenance release expanding hardware-verified mobile RTX 3050 Ti / RTX 4050 support, extending `Idle Relock Guard` with automatic mobile PCIe Root-Port `D3cold` protection + atomic OEM rollback, and sharpening laptop, custom-PCB ReBAR, and Windows `BOOTAPP` troubleshooting across all documentation:
+
+### Key Changes
+- **Verified PCI Device IDs & Mobile Profiles (`src/gpu_device_ids.h`, `tools/gu_system_info.py`, `tests/test_turing_local.c`, `tests/test_clock_cap.py`):**
+  - Added `0x25e0U` (**NVIDIA GeForce RTX 3050 Ti Laptop GPU**, `GA107M`) and `0x28a1U` (**NVIDIA GeForce RTX 4050 Laptop / Max-Q**, `AD107M`) verified against `NVIDIA/open-gpu-kernel-modules` (`src/nvidia/generated/g_nv_name_released.h`) and `pci.ids`.
+  - Added `"4050 laptop"`, `"4050 mobile"`, `"4050 max-q"`, `"3050 ti mobile"`, and `"3050 ti max-q"` thresholds in `CARD_PROFILES` strictly ahead of desktop substrings (`"4050"` / `"3050"`), plus unit assertions in `tests/test_turing_local.c`, `src/win/src/model.rs`, and `tests/test_clock_cap.py`.
+- **Hybrid Laptop PCIe Root-Port `D3cold` Guard (`src/win/src/win32.rs`, `src/win/src/tweak.rs`, `src/win/src/model.rs`, `tools/Setup-FastResume.bat`):**
+  - Extended `gpu-unlock.exe tweak idle-guard` (`tweak_idle_guard()` / `tweak_idle_guard_with()`) to resolve each NVIDIA GPU's parent PCIe Root Port (`PCI\VEN_*`, System Devices `{4d36e97d-...}`, `Service=pci`) via `cfgmgr32.dll` (`CM_Locate_DevNodeW`, `CM_Get_Parent`, `CM_Get_Device_IDW`) strictly when running on a mobile platform (`system_has_batteries()` or `is_mobile_gpu_device_id()`).
+  - Applies `D3ColdSupported=0` & `D3ColdEnabled=0` under `HKLM\SYSTEM\CurrentControlSet\Enum\<parent>\Device Parameters` and `PnPCapabilities=24` under `HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e97d-...}\<subkey>` to prevent `_PR3/_OFF` / `PMCSR=D3` rail power-off on Hybrid laptops while leaving desktops and non-GPU devices untouched.
+  - Added persistent `UserConfig.idle_guard_backup` (`RegDwordBackupEntry` / `IdleGuardBackupConfig`), `--dry-run` preview reporting, full OEM value/presence restoration on `disable`, atomic rollback if any registry/`powercfg` step fails, and mocked unit tests (`builds_and_filters_parent_root_port_targets`, `mobile_idle_guard_applies_and_rolls_back_parent_root_port_cleanly`, `mobile_idle_guard_rolls_back_atomically_on_partial_write_or_aspm_failure`).
+- **Laptop, ReBAR & Boot Troubleshooting & Reference Docs (`DOCUMENTATION.md`, `README.md`, `docs/README.de.md`, `docs/README.zh-CN.md`):**
+  - Synchronized EN / DE / ZH-CN docs with: MUX `BIOS -> Graphic Device: Discrete Graphics` priority guidance (`nv-uefi-unlocker#314`), Thunderbolt/USB4 BIOS-disable workaround for boot-logo hangs (`nv-uefi-unlocker#239`), Lenovo Legion EC/FLR soft-lockup behavior (`nv-uefi-unlocker#198`, `#242`), Root-Port `D3cold` vs. `RMDisableRtd3=1`-only laptop behavior (`nv-uefi-unlocker#126`, `#321`), `GA106M` (`0x2520`/`0x2560`) `16 GiB` vs. `32 GiB` custom-PCB ReBAR ceiling (`nv-uefi-unlocker#315`), and `BOOTX64.EFI` (`Subsystem = 10`) vs. `bcdedit /application BOOTAPP` (`0xc000007b`, `nv-uefi-unlocker#326`).
+  - Documented verified read-only Ada (`AD102`/`AD103`) fuse/GPC/TPC/PES/ROP/FBP/L2-slice MMIO offsets (`nv-uefi-unlocker#237`) in `DOCUMENTATION.md` Section `13.58` for future topology diagnostics.
+
+---
+
 ## [v2.2.1] - 2026-12-03
 
 Reliability patch release fixing Windows USB uninstallation target safety, transactional `TxJournal` rollback & pre-format checks, UEFI DXE update slot filenames (`AdaUnlockDxe1..9.efi`), and Stickless `[R]`/`[I]` divergent or orphaned asset cleanup:

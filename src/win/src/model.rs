@@ -46,6 +46,28 @@ pub struct ClockLockConfig {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RegDwordBackupEntry {
+    pub key_path: String,
+    pub value_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct IdleGuardBackupConfig {
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entries: Vec<RegDwordBackupEntry>,
+}
+
+impl IdleGuardBackupConfig {
+    pub fn is_empty(&self) -> bool {
+        !self.active && self.entries.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UserConfig {
     #[serde(default)]
     pub ui: UiConfig,
@@ -55,6 +77,8 @@ pub struct UserConfig {
     pub power_limit: PowerLimitConfig,
     #[serde(default)]
     pub clock_lock: ClockLockConfig,
+    #[serde(default, skip_serializing_if = "IdleGuardBackupConfig::is_empty")]
+    pub idle_guard_backup: IdleGuardBackupConfig,
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -305,6 +329,14 @@ mod tests {
 
         let rtx3050_mob = lookup_gpu_device(0x25e2).expect("RTX 3050 Laptop");
         assert_eq!(rtx3050_mob.arch, GpuArch::Ampere);
+
+        let rtx3050ti_mob = lookup_gpu_device(0x25e0).expect("RTX 3050 Ti Laptop 25e0");
+        assert_eq!(rtx3050ti_mob.arch, GpuArch::Ampere);
+        assert!(rtx3050ti_mob.label.contains("3050 Ti"));
+
+        let rtx4050_mob = lookup_gpu_device(0x28a1).expect("RTX 4050 Laptop / Max-Q 28a1");
+        assert_eq!(rtx4050_mob.arch, GpuArch::Ada);
+        assert!(rtx4050_mob.label.contains("4050"));
 
         let rtx3080_mob = lookup_gpu_device(0x24dc).expect("RTX 3080 Laptop");
         assert_eq!(rtx3080_mob.arch, GpuArch::Ampere);
