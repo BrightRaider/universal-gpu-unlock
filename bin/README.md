@@ -33,7 +33,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
    - `[4]` **Open Dashboard Cockpit** / `[5]` **Export Latest Boot Log** *(copies `RUN*.TXT` into `Boot-Logs\`)*
 2. **Boot & Unlock (`F8` / `F11` / `F12`):** The scaled UEFI menu checks live **BIOS CSM** and read-only **Resizable BAR**, supports **`[L]`** (`EN` / `简体中文` / `DE`, auto-pauses countdown) and **`[Space]`** pause:
    - `[U]` **Standard Unlock:** Volatile RAM-only unlock *(reverts to stock on power-off)*.
-   - `[P]` **S3 Persistence:** Keeps the unlock active across Windows ACPI S3 sleep *(disabled on Turing; use `[U]` or `[I]`)*.
+   - `[P]` **S3 Persistence:** Keeps the unlock active across Windows ACPI S3 sleep *(disabled on Turing; use `[U]`, or `[I]` + S4 Hibernate / `Fast-Resume Setup`)*.
    - `[I]` **Stickless Auto-Unlock (`NVRAM`):** Installs `AdaUnlockDxe.efi` (`Driver####`) for automatic cold-boot & S3 unlocking with no USB attached *(confirm by typing `INSTALL` + Enter)*.
    - `[R]` **Remove DXE Driver** *(type `REMOVE` + Enter)* / `[S]` **Stock Windows** *(read-only diagnostics only)*.
    - *Upgrading Stickless `[I]`?* Boot from the updated USB and choose `[I]` (`INSTALL`) to update in place — run `[R]` first if upgrading **Turing (`RTX 20`)** from `<= v2.1.4`, when all update slots are full, or from `<= v2.1.3`.

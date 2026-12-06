@@ -173,6 +173,9 @@ function Show-GuCsmAndRebarPreFlight {
                     if ($st.status -eq 'reinstall_via_remove_recommended') {
                         _Emit "  [!] Stickless [I] Upgrade Check: CLEAN RE-INSTALL RECOMMENDED ($($st.active_binary))" "Yellow"
                         _Emit "      Action: After booting this USB, run [R] -> reboot -> [I] (legacy slots or assets differ)." "Yellow"
+                    } elseif ($st.status -eq 'installed_not_in_driver_order') {
+                        _Emit "  [!] Stickless [I] Upgrade Check: AdaUnlockDxe.efi is installed but NOT in DriverOrder (disabled, e.g. after a failed unlock)." "Yellow"
+                        _Emit "      Action: After booting this USB, press [I] to enable it again, or [R] to remove it." "Yellow"
                     } elseif ($st.status -eq 'in_place_ok') {
                         _Emit "  [i] Stickless [I] Upgrade Check: Update available - direct in-place [I] OK after USB boot." "Cyan"
                     } elseif ($st.status -eq 'up_to_date') {

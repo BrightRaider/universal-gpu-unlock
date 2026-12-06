@@ -65,9 +65,9 @@ static VOID GuSlotRevive(EFI_BOOT_SERVICES *bs, EFI_HANDLE handle,
   }
 
   /* Step 2: Traverse capabilities to find PCI Power Management and force PMCSR -> D0 */
-  UINT8 cap_ptr = (UINT8)(config[0x34 / 4] & 0xff);
+  UINT8 cap_ptr = (UINT8)(config[0x34 / 4] & 0xfcU);
   UINTN steps = 0;
-  while (cap_ptr >= 0x40 && cap_ptr <= 0xfc && (cap_ptr & 3) == 0 && ++steps < 48) {
+  while (cap_ptr >= 0x40 && cap_ptr <= 0xf8 && ++steps < 48) {
     UINT8 cap_id = 0, next_ptr = 0;
     UINT16 pmcsr = 0;
     if (EFI_ERROR(io->Pci.Read(io, EfiPciIoWidthUint8, cap_ptr, 1, &cap_id))) break;
@@ -84,7 +84,7 @@ static VOID GuSlotRevive(EFI_BOOT_SERVICES *bs, EFI_HANDLE handle,
       }
       break;
     }
-    cap_ptr = next_ptr;
+    cap_ptr = (UINT8)(next_ptr & 0xfcU);
   }
 
   /* Step 3: If still unresponsive or reporting child 0xffff, issue Secondary Bus Reset on upstream bridge */
@@ -151,7 +151,9 @@ static VOID GuSlotRevive(EFI_BOOT_SERVICES *bs, EFI_HANDLE handle,
 static UINT8 GuReadPmiState(EFI_PCI_IO_PROTOCOL *io, UINT8 cap_ptr, UINT16 *out_pmcsr) {
   UINTN steps = 0;
   if (out_pmcsr) *out_pmcsr = 0;
-  while (io && io->Pci.Read && cap_ptr >= 0x40U && cap_ptr <= 0xf8U && !(cap_ptr & 3U) && ++steps < 48U) {
+  /* The low two bits of a capability pointer are reserved and must be masked (PCI 3.0, 6.7). */
+  cap_ptr &= 0xfcU;
+  while (io && io->Pci.Read && cap_ptr >= 0x40U && cap_ptr <= 0xf8U && ++steps < 48U) {
     UINT8 cap_id = 0, next_ptr = 0;
     if (EFI_ERROR(io->Pci.Read(io, EfiPciIoWidthUint8, cap_ptr, 1, &cap_id))) break;
     if (EFI_ERROR(io->Pci.Read(io, EfiPciIoWidthUint8, cap_ptr + 1U, 1, &next_ptr))) break;
@@ -163,7 +165,7 @@ static UINT8 GuReadPmiState(EFI_PCI_IO_PROTOCOL *io, UINT8 cap_ptr, UINT16 *out_
       }
       break;
     }
-    cap_ptr = next_ptr;
+    cap_ptr = (UINT8)(next_ptr & 0xfcU);
   }
   return 0xffU;
 }
@@ -326,17 +328,17 @@ static EFI_STATUS DiscoverGpus(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,
     if (!GuCheckConfig(config, seg, bus, dev, fun, &caps) && allow_mutation) {
 #ifndef GU_DISCOVERY_HOST_TEST
       /* Check if rejected due to PMCSR != D0 */
-      UINT8 p_ptr = (UINT8)(config[0x34 / 4] & 0xff);
+      UINT8 p_ptr = (UINT8)(config[0x34 / 4] & 0xfcU);
       BOOLEAN not_d0 = FALSE;
       UINTN steps = 0;
-      while (allow_mutation && p_ptr >= 0x40 && p_ptr <= 0xf8 && (p_ptr & 3) == 0 && ++steps < 48) {
-        UINT8 cap_id = (UINT8)(config[p_ptr / 4] >> ((p_ptr & 3) * 8));
+      while (allow_mutation && p_ptr >= 0x40 && p_ptr <= 0xf8 && ++steps < 48) {
+        UINT8 cap_id = (UINT8)(config[p_ptr / 4] & 0xffU);
         if (cap_id == 0x01) { /* PMI */
-          UINT16 pmcsr = (UINT16)(config[(p_ptr + 4) / 4] >> (((p_ptr + 4) & 3) * 8));
+          UINT16 pmcsr = (UINT16)(config[(p_ptr + 4) / 4] & 0xffffU);
           if ((pmcsr & 3U) != 0) not_d0 = TRUE;
           break;
         }
-        p_ptr = (UINT8)(config[p_ptr / 4] >> (((p_ptr & 3) + 1) * 8));
+        p_ptr = (UINT8)((config[p_ptr / 4] >> 8) & 0xfcU);
       }
       if (not_d0) {
         GuLog("Discovery candidate [%zu]: PMCSR != D0; attempting SLOT-REVIVE\n", i + 1);

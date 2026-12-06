@@ -1678,10 +1678,17 @@ fn find_active_dxe_slot_on_volume(root: &Path) -> (Option<PathBuf>, bool, usize)
     (latest, legacy_present, slot_count)
 }
 
+/// Decides whether a stickless (internal ESP) install is current.
+///
+/// `active_driver_paths` are the file paths of the AdaUnlock Driver#### options in
+/// DriverOrder (e.g. `\EFI\Drivers\AdaUnlockDxe2.efi`). The binary they point to is the
+/// one the firmware runs, so it is compared first; the highest-numbered slot file is only
+/// a fallback when the paths are unknown (no privilege) or not found on the volume.
 pub fn evaluate_stickless_upgrade_roots(
     roots: &[PathBuf],
     target_repo: Option<&Path>,
     driver_order: &DriverOrderStatus,
+    active_driver_paths: &[String],
 ) -> SticklessUpgradeStatus {
     let target_dxe = target_repo.map(|r| r.join("bin").join("AdaUnlockDxe.efi"));
     let target_sha256 = target_dxe
@@ -1696,7 +1703,11 @@ pub fn evaluate_stickless_upgrade_roots(
 
     for root in roots {
         let (latest, legacy, slots) = find_active_dxe_slot_on_volume(root);
-        if let Some(bin) = latest {
+        let from_driver_order = active_driver_paths
+            .iter()
+            .map(|p| root.join(p.trim().trim_start_matches(['\\', '/'])))
+            .find(|p| p.is_file());
+        if let Some(bin) = from_driver_order.or(latest) {
             chosen_root = Some(root);
             chosen_bin = Some(bin);
             legacy_slot_names_present = legacy;
@@ -1744,6 +1755,8 @@ pub fn evaluate_stickless_upgrade_roots(
 
     let installed_on_disk = chosen_bin.is_some();
     let in_order = driver_order.adaunlock_in_driver_order;
+    // Without the SystemEnvironment privilege DriverOrder is unknown, not empty.
+    let order_known = !matches!(driver_order.status.as_str(), "privilege_required" | "read_error");
 
     let (status, recommendation) = if !installed_on_disk && !in_order {
         ("not_installed".to_string(), None)
@@ -1756,6 +1769,16 @@ pub fn evaluate_stickless_upgrade_roots(
             "reinstall_via_remove_recommended".to_string(),
             Some(
                 "Stickless [I] installation uses legacy/full DXE slots or differing assets; after booting USB, press [R] -> reboot -> [I] instead of direct [I]."
+                    .to_string(),
+            ),
+        )
+    } else if installed_on_disk && order_known && !in_order {
+        // The DXE disables itself (leaves DriverOrder) after a failed unlock, so a file on
+        // disk alone does not mean the stickless unlock runs.
+        (
+            "installed_not_in_driver_order".to_string(),
+            Some(
+                "AdaUnlockDxe.efi is on the internal ESP but not in DriverOrder, so it does not run (it disables itself after a failed unlock). Boot the USB and press [I] to enable it again, or [R] to remove it."
                     .to_string(),
             ),
         )
@@ -1808,7 +1831,36 @@ pub fn inspect_stickless_upgrade_status(
     let owned_repo = repo_root
         .map(PathBuf::from)
         .or_else(|| discover_repo_root(None).ok());
-    evaluate_stickless_upgrade_roots(&internal_roots, owned_repo.as_deref(), driver_order)
+    let active_driver_paths = read_adaunlock_driver_paths(driver_order);
+    evaluate_stickless_upgrade_roots(
+        &internal_roots,
+        owned_repo.as_deref(),
+        driver_order,
+        &active_driver_paths,
+    )
+}
+
+/// File paths of the AdaUnlock Driver#### options listed in DriverOrder, in boot order.
+/// Empty when the SystemEnvironment privilege is missing or no option could be parsed.
+fn read_adaunlock_driver_paths(driver_order: &DriverOrderStatus) -> Vec<String> {
+    if driver_order.adaunlock_slots_in_order.is_empty() {
+        return Vec::new();
+    }
+    let Ok(priv_guard) = win32::SystemEnvPrivilege::acquire() else {
+        return Vec::new();
+    };
+    driver_order
+        .adaunlock_slots_in_order
+        .iter()
+        .filter_map(|name| {
+            match win32::read_efi_variable(&priv_guard, EFI_GLOBAL_VARIABLE_GUID, name) {
+                Ok(Some((data, _))) => win32::parse_efi_load_option(&data)
+                    .map(|opt| opt.file_path)
+                    .filter(|p| !p.is_empty()),
+                _ => None,
+            }
+        })
+        .collect()
 }
 
 pub fn format_boot_current_summary(info: &win32::UefiBootCurrentInfo) -> String {
@@ -2423,7 +2475,7 @@ mod tests {
         };
 
         // 1. No binaries and not in DriverOrder -> not_installed
-        let s_none = evaluate_stickless_upgrade_roots(&[], Some(&repo), &not_in_order);
+        let s_none = evaluate_stickless_upgrade_roots(&[], Some(&repo), &not_in_order, &[]);
         assert_eq!(s_none.status, "not_installed");
         assert!(s_none.recommendation.is_none());
 
@@ -2435,7 +2487,7 @@ mod tests {
         .unwrap();
         fs::write(vol.join("TU102-ASSETS").join("gsp.bin"), b"new-asset").unwrap();
         let s_same =
-            evaluate_stickless_upgrade_roots(std::slice::from_ref(&vol), Some(&repo), &in_order);
+            evaluate_stickless_upgrade_roots(std::slice::from_ref(&vol), Some(&repo), &in_order, &[]);
         assert_eq!(s_same.status, "up_to_date");
 
         // 3. Different DXE binary, identical assets, modern slot -> in_place_ok
@@ -2445,14 +2497,14 @@ mod tests {
         )
         .unwrap();
         let s_inplace =
-            evaluate_stickless_upgrade_roots(std::slice::from_ref(&vol), Some(&repo), &in_order);
+            evaluate_stickless_upgrade_roots(std::slice::from_ref(&vol), Some(&repo), &in_order, &[]);
         assert_eq!(s_inplace.status, "in_place_ok");
         assert!(s_inplace.recommendation.is_some());
 
         // 4. Asset mismatch (e.g. TU102-ASSETS differs) -> reinstall_via_remove_recommended
         fs::write(vol.join("TU102-ASSETS").join("gsp.bin"), b"old-asset").unwrap();
         let s_asset =
-            evaluate_stickless_upgrade_roots(std::slice::from_ref(&vol), Some(&repo), &in_order);
+            evaluate_stickless_upgrade_roots(std::slice::from_ref(&vol), Some(&repo), &in_order, &[]);
         assert_eq!(s_asset.status, "reinstall_via_remove_recommended");
         assert!(s_asset
             .asset_mismatches
@@ -2466,9 +2518,56 @@ mod tests {
         )
         .unwrap();
         let s_legacy =
-            evaluate_stickless_upgrade_roots(std::slice::from_ref(&vol), Some(&repo), &in_order);
+            evaluate_stickless_upgrade_roots(std::slice::from_ref(&vol), Some(&repo), &in_order, &[]);
         assert_eq!(s_legacy.status, "reinstall_via_remove_recommended");
         assert!(s_legacy.legacy_slot_names_present);
+        fs::remove_file(vol.join("EFI").join("Drivers").join("AdaUnlockDx1.efi")).unwrap();
+
+        // 6. Installed on disk but not in DriverOrder (self-disabled) -> not reported as current
+        fs::write(vol.join("EFI").join("Drivers").join("AdaUnlockDxe.efi"), b"v230-dxe").unwrap();
+        let s_disabled = evaluate_stickless_upgrade_roots(
+            std::slice::from_ref(&vol),
+            Some(&repo),
+            &not_in_order,
+            &[],
+        );
+        assert_eq!(s_disabled.status, "installed_not_in_driver_order");
+        assert!(s_disabled.recommendation.is_some());
+
+        // 7. DriverOrder unknown (no privilege) -> hash comparison still decides
+        let unknown_order = DriverOrderStatus {
+            status: "privilege_required".into(),
+            adaunlock_in_driver_order: false,
+            adaunlock_slots_in_order: Vec::new(),
+            driver_order_entries: Vec::new(),
+            error: Some("privilege".into()),
+        };
+        let s_unknown = evaluate_stickless_upgrade_roots(
+            std::slice::from_ref(&vol),
+            Some(&repo),
+            &unknown_order,
+            &[],
+        );
+        assert_eq!(s_unknown.status, "up_to_date");
+
+        // 8. The file DriverOrder points to wins over a stale higher-numbered slot
+        fs::write(vol.join("EFI").join("Drivers").join("AdaUnlockDxe2.efi"), b"v230-dxe").unwrap();
+        fs::write(vol.join("EFI").join("Drivers").join("AdaUnlockDxe5.efi"), b"stale-old").unwrap();
+        let by_order = evaluate_stickless_upgrade_roots(
+            std::slice::from_ref(&vol),
+            Some(&repo),
+            &in_order,
+            &[r"\EFI\Drivers\AdaUnlockDxe2.efi".to_string()],
+        );
+        assert_eq!(by_order.status, "up_to_date");
+        assert!(by_order.active_binary.unwrap().ends_with("AdaUnlockDxe2.efi"));
+        let by_slot = evaluate_stickless_upgrade_roots(
+            std::slice::from_ref(&vol),
+            Some(&repo),
+            &in_order,
+            &[],
+        );
+        assert_eq!(by_slot.status, "in_place_ok", "fallback picks the highest slot (stale file)");
 
         let _ = fs::remove_dir_all(&base);
     }
