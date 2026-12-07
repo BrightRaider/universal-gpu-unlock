@@ -98,7 +98,7 @@
 | **RTX 3060 Ti 8GB (`10DE:2489`)** | Ampere (GA104) | MSI PRO Z790-A WIFI DDR4（`i5-14600KF`） | **61.23 TFLOPS FP16 (`+104.4%`) / 61.97 TFLOPS BF16**（74% 负载保持 `60.19 BF16`） | [@karadeveci in #22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
 | **RTX 3060 Ti 8GB (`10DE:2489`)** | Ampere (GA104) | VeraCrypt `1.25.9` UEFI + 双卡（跳过 `GTX 1660 SUPER`，`ReBAR 8GB`，`S3`） | **60.95 TFLOPS FP16 / 69.34 TFLOPS BF16**（`S3 ARMED`） | [@V85Sf in #23](https://github.com/BrightRaider/universal-gpu-unlock/issues/23) |
 | **Gainward RTX 3080 Phoenix 10GB** | Ampere (GA102) | ASRock A520M-HVS（`AM4`） | **106.05 TFLOPS FP16**（`54.76 -> 106.05`，`+95.7%`） | [@KaengiSchmaengi in #17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
-| **RTX 3080 Laptop 16GB (`10DE:249c`)** | Ampere (GA104) | 笔记本 UEFI（混合输出，`ReBAR 16GB`，`155 W` TGP） | **70.70 TFLOPS FP16 (`+101.4%`) / 76.34 TFLOPS BF16**（`35.1 -> 70.7`，`FMLA32/16 = 0.94x`） | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
+| **RTX 3080 Laptop 16GB (`10DE:249c`)** | Ampere (GA104) | 笔记本 UEFI（混合输出，`ReBAR 16GB`，`155 W` TGP） | **73.72 TFLOPS FP16**（对比 `39.4` 基准 `+87.1%`，`7.00x` CUDA，`0%` 预负载；CLI `70.70` / `76.34` BF16） | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
 | **EVGA RTX 3080 Ti 12GB** | Ampere (GA102) | ASUS PRIME Z690-A | **127.61 TFLOPS FP16** | [@crdobbs in #16](https://github.com/BrightRaider/universal-gpu-unlock/issues/16) |
 | **EVGA RTX 3080 Ti 12GB** | Ampere (GA102) | MSI X570-A PRO | **119.0 TFLOPS**（`64.5 -> 119.0`，`+84.5%`） | [@Tank-99 in #12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
 | **RTX 3090 24GB** | Ampere (GA102) | Gigabyte TRX40 AORUS MASTER（`3960X`） | **117.24 TFLOPS FP16** | [@williarob in #13](https://github.com/BrightRaider/universal-gpu-unlock/issues/13) |
@@ -110,6 +110,14 @@
 | **RTX 4090 24GB** | Ada (AD102) | MSI MPG X670E Carbon WIFI（`7800X3D` 核显） | **255.0 TFLOPS FP16**（`165 -> 255`，`+54.5%`，多硬盘 ESP、无头计算与 S3） | [@Lizardon1024 in #8](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) · [#14](https://github.com/BrightRaider/universal-gpu-unlock/issues/14) · [#25](https://github.com/BrightRaider/universal-gpu-unlock/issues/25) |
 | **RTX 4090 24GB** | Ada (AD102) | 混合核显与多屏 UEFI | 多屏交接与 LoRA 训练提速验证 | [@gabrielfougeron in #5](https://github.com/BrightRaider/universal-gpu-unlock/issues/5) |
 | **ASUS WS C621E SAGE 工作站** | 多路 Xeon | ASPEED AST2500 BMC / IPMI | 多控制台隔离验证 | [@andvalb in #2](https://github.com/BrightRaider/universal-gpu-unlock/issues/2) |
+
+<p align="center">
+  <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26">
+    <img src="https://github.com/user-attachments/assets/9b17608a-89c6-40f1-8744-65a2beb0d66f" alt="RTX 3080 Laptop 16GB 在 Universal GPU Unlock 控制面板中解锁达到 73.72 TFLOPS FP16" width="760" />
+  </a>
+  <br>
+  <sub><b>RTX 3080 Laptop 16GB（<code>10DE:249c</code>）解锁实测 73.72 TFLOPS FP16</b>（对比 39.4 TFLOPS 基准 +87.1%，7.00x CUDA，155 W TGP）—— 由 <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26">@offbyoneBB 分享于 Discussion #26</a>。</sub>
+</p>
 
 > [!NOTE]
 > **`v2.1.5` 之前的 Turing（`CMP 40HX` / `RTX 2060`）说明：** 早期 `v1.8.x` 对 **CMP 40HX（`0x1F0B`，[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18) / [#29](https://github.com/BrightRaider/universal-gpu-unlock/issues/29)）** 与 **RTX 2060 `TU104-150`（`0x1E89`，[#20](https://github.com/BrightRaider/universal-gpu-unlock/issues/20)）** 仅在 `v2.1.5` 修复真正 `0x004096xx` 解锁前确认过预引导识别，目前仍在 [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15) 等待配合 `EnableGpuFirmware=1` 与 `v2.2.0` 的复测算力数据。
