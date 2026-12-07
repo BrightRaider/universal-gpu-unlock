@@ -98,7 +98,7 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 | **RTX 3060 Ti 8GB (`10DE:2489`)** | Ampere (GA104) | MSI PRO Z790-A WIFI DDR4 (`i5-14600KF`) | **61.23 TFLOPS FP16 (`+104.4 %`) / 61.97 TFLOPS BF16** (`60.19 BF16` bei `74 %` Last) | [@karadeveci in #22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
 | **RTX 3060 Ti 8GB (`10DE:2489`)** | Ampere (GA104) | VeraCrypt `1.25.9` UEFI + Dual-GPU (`GTX 1660 SUPER` übersprungen, `ReBAR 8GB`, `S3`) | **60.95 TFLOPS FP16 / 69.34 TFLOPS BF16** (`S3 ARMED`) | [@V85Sf in #23](https://github.com/BrightRaider/universal-gpu-unlock/issues/23) |
 | **Gainward RTX 3080 Phoenix 10GB** | Ampere (GA102) | ASRock A520M-HVS (`AM4`) | **106.05 TFLOPS FP16** (`54.76 -> 106.05`, `+95.7 %`) | [@KaengiSchmaengi in #17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
-| **RTX 3080 Laptop 16GB (`10DE:249c`)** | Ampere (GA104) | Notebook UEFI (Hybrid, `ReBAR 16GB`, `155 W` TGP) | **70.70 TFLOPS FP16 (`+101,4 %`) / 76.34 TFLOPS BF16** (`35.1 -> 70.7`, `FMLA32/16 = 0.94x`) | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
+| **RTX 3080 Laptop 16GB (`10DE:249c`)** | Ampere (GA104) | Notebook UEFI (Hybrid, `ReBAR 16GB`, `155 W` TGP) | **73.72 TFLOPS FP16** (`+87,1 %` ggü. `39,4`-Referenz, `7.00x` CUDA, `0 %` Vorlast; CLI `70.70` / `76.34` BF16) | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
 | **EVGA RTX 3080 Ti 12GB** | Ampere (GA102) | ASUS PRIME Z690-A | **127.61 TFLOPS FP16** | [@crdobbs in #16](https://github.com/BrightRaider/universal-gpu-unlock/issues/16) |
 | **EVGA RTX 3080 Ti 12GB** | Ampere (GA102) | MSI X570-A PRO | **119.0 TFLOPS** (`64.5 -> 119.0`, `+84.5 %`) | [@Tank-99 in #12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
 | **RTX 3090 24GB** | Ampere (GA102) | Gigabyte TRX40 AORUS MASTER (`3960X`) | **117.24 TFLOPS FP16** | [@williarob in #13](https://github.com/BrightRaider/universal-gpu-unlock/issues/13) |
@@ -110,6 +110,14 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 | **RTX 4090 24GB** | Ada (AD102) | MSI MPG X670E Carbon WIFI (`7800X3D iGPU`) | **255.0 TFLOPS FP16** (`165 -> 255`, `+54.5 %`, Multi-Drive-ESP, Headless & S3) | [@Lizardon1024 in #8](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) · [#14](https://github.com/BrightRaider/universal-gpu-unlock/issues/14) · [#25](https://github.com/BrightRaider/universal-gpu-unlock/issues/25) |
 | **RTX 4090 24GB** | Ada (AD102) | Hybrid iGPU / Multi-Display UEFI | Display-Handover & LoRA-Training-Speedup verifiziert | [@gabrielfougeron in #5](https://github.com/BrightRaider/universal-gpu-unlock/issues/5) |
 | **ASUS WS C621E SAGE Workstation** | Multi-Socket Xeon | ASPEED AST2500 BMC / IPMI | Multi-Console-Isolation verifiziert | [@andvalb in #2](https://github.com/BrightRaider/universal-gpu-unlock/issues/2) |
+
+<p align="center">
+  <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26">
+    <img src="https://github.com/user-attachments/assets/9b17608a-89c6-40f1-8744-65a2beb0d66f" alt="RTX 3080 Laptop 16GB entsperrt mit 73,72 TFLOPS FP16 im Universal GPU Unlock Dashboard" width="760" />
+  </a>
+  <br>
+  <sub><b>RTX 3080 Laptop 16GB (<code>10DE:249c</code>) entsperrt mit 73,72 TFLOPS FP16</b> (+87,1 % ggü. 39,4 TFLOPS Referenz, 7.00x CUDA, 155 W TGP) — geteilt von <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26">@offbyoneBB in Discussion #26</a>.</sub>
+</p>
 
 > [!NOTE]
 > **Turing vor `v2.1.5` (`CMP 40HX` / `RTX 2060`):** Ältere `v1.8.x`-Berichte zu **CMP 40HX (`0x1F0B`, [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18) / [#29](https://github.com/BrightRaider/universal-gpu-unlock/issues/29))** und **RTX 2060 `TU104-150` (`0x1E89`, [#20](https://github.com/BrightRaider/universal-gpu-unlock/issues/20))** bestätigten Discovery/Boot noch vor dem echten `0x004096xx`-Turing-Unlock (`v2.1.5+`) und warten aktuell auf neue `v2.2.0`-Messungen mit `EnableGpuFirmware=1` ([#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15)).
