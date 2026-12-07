@@ -34,7 +34,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 2. **Boot & Unlock (`F8` / `F11` / `F12`):** The scaled UEFI menu checks live **BIOS CSM** and read-only **Resizable BAR**, supports **`[L]`** (`EN` / `简体中文` / `DE`, auto-pauses countdown) and **`[Space]`** pause:
    - `[U]` **Standard Unlock:** Volatile RAM-only unlock *(reverts to stock on power-off)*.
    - `[P]` **S3 Persistence:** Keeps the unlock active across Windows ACPI S3 sleep *(disabled on Turing; use `[U]`, or `[I]` + S4 Hibernate / `Fast-Resume Setup`)*.
-   - `[I]` **Stickless Auto-Unlock (`NVRAM`):** Installs `AdaUnlockDxe.efi` (`Driver####`) for automatic cold-boot & S3 unlocking with no USB attached *(confirm by typing `INSTALL` + Enter)*.
+   - `[I]` **Stickless Auto-Unlock (`NVRAM`):** Installs `AdaUnlockDxe.efi` (`Driver####`) for automatic unlocking on cold boots, reboots, & S4 Hibernate with no USB attached, and arms ACPI S3 wake persistence on **Ampere/Ada** *(Turing S3 is unsupported; confirm by typing `INSTALL` + Enter)*.
    - `[R]` **Remove DXE Driver** *(type `REMOVE` + Enter)* / `[S]` **Stock Windows** *(read-only diagnostics only)*.
    - *Upgrading Stickless `[I]`?* Boot from the updated USB and choose `[I]` (`INSTALL`) to update in place — run `[R]` first if upgrading **Turing (`RTX 20`)** from `<= v2.1.4`, when all update slots are full, or from `<= v2.1.3`.
 
@@ -50,6 +50,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 > **First-Boot BIOS & Turing Checklist:**
 > - **BIOS CSM = Disabled (Pure UEFI)** is **required** to avoid blank screens or Error Code 43. **Above 4G Decoding** + **Resizable BAR** are optional performance tuning (+10–15% VRAM bandwidth) — disabled ReBAR will **not** block the unlock.
 > - **Turing (`RTX 20` / `CMP 40HX`):** Run `tools\Toggle-Turing-GSP.bat` (or `bin\gpu-unlock.exe tweak gsp enable`) as Administrator (`EnableGpuFirmware = 1`) before or right after booting unlocked (with a reboot) — legacy CPU-RM hits **Error Code 43** after the genuine `v2.1.5+` unlock until GSP mode is enabled ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
+> - **Turing S3 Sleep (`RTX 20`):** Classic Windows **ACPI S3 Standby** resets the GPU and is **not supported on Turing** (`[P]` reports `EFI_UNSUPPORTED`, and `[I]` only runs on UEFI boot). Use **reboot** or **`[I]` + S4 Hibernate (`Fast-Resume Setup`)** to keep the unlock across sleep ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
 
 ---
 
@@ -59,7 +60,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 | :--- | :--- | :--- | :--- |
 | **RTX 40 Series** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti (8GB/16GB) / 4060, RTX 4090–4050 Laptop | ~85 MB ESP *(use `Setup.bat [3]` on 100 MB ESPs)* |
 | **RTX 30 Series** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080 / Laptop, RTX 3070 Ti / 3070 / Laptop, RTX 3060 Ti / 3060, RTX 3050 Ti / 3050 / Laptop, RTX 2050 Mobile, CMP 90HX | ~85 MB ESP *(use `Setup.bat [3]` on 100 MB ESPs)* |
-| **RTX 20 Series** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile & Max-Q, CMP 50HX / 40HX, Quadro RTX | ~28 MB ESP *(fits `100 MB` ESP; requires GSP mode)* |
+| **RTX 20 Series** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile & Max-Q, CMP 50HX / 40HX, Quadro RTX | ~28 MB ESP *(fits `100 MB` ESP; requires GSP; no ACPI S3 sleep — use Reboot or S4 Hibernate)* |
 
 - **Platforms & Multi-GPU:** Works across Founders Edition / AIB cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive / VeraCrypt UEFI systems, and **Multi-GPU / Headless Compute** (display on iGPU, discrete GPU compute-only, including chained Multi-GPU S3 wake persistence on Ada/Ampere from `v2.3.0+`).
 - **Hardware Boundaries:** **RTX 50 Series (Blackwell)** and **GTX 16 Series (`TU116`/`TU117`)** are unsupported. **USB4 / Thunderbolt eGPUs** are experimental/unsupported. On **Laptops**, prefer **dGPU-Direct (MUX)** or enable **Idle Guard** (`tools\Setup-FastResume.bat` / Dashboard) to stop Hybrid/Optimus `RTD3` from resetting the unlock on idle.
