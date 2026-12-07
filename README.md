@@ -45,6 +45,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
    </details>
 
 3. **Verify & Tune in Windows:** Run **`Launch-Dashboard.bat`** (GUI Cockpit: live `S3 ARMED` indicator, 1-W power limit, `-lgc` SM clock caps with wake re-apply, baseline compare) or **`Check-GPU-Unlock.bat`** / **`bin\gpu-unlock.exe verify`** (standalone CLI check & `FMLA32/16` benchmark).
+   - *Live Tensor Benchmark Setup:* Install **64-bit Python (`3.10–3.13`)** + CUDA PyTorch via `pip install torch --index-url https://download.pytorch.org/whl/cu128` *(avoid legacy `cu121`, which lacks Python `3.13`/`3.14` and 32-bit wheels; `bin\gpu-unlock.exe verify --no-bench` works without PyTorch)*.
 
 > [!IMPORTANT]
 > **First-Boot BIOS & Turing Checklist:**
@@ -73,7 +74,7 @@ Full ID definitions live in [src/gpu_device_ids.h](src/gpu_device_ids.h):
 
 | Generation | Supported PCI Device IDs (`10DE`) |
 | :--- | :--- |
-| **Ada (RTX 40)** | `0x2684`, `0x2685`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2808`, `0x2820`, `0x2860`, `0x2882`, `0x28a0`, `0x28a1`, `0x28e0` |
+| **Ada (RTX 40)** | `0x2684`, `0x2685`, `0x2689`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2808`, `0x2820`, `0x2860`, `0x2882`, `0x28a0`, `0x28a1`, `0x28e0` |
 | **Ampere (RTX 30)** | `0x2204`, `0x2208`, `0x2206`, `0x220a`, `0x2216`, `0x2207`, `0x2482`, `0x2484`, `0x2487`, `0x2488`, `0x2489`, `0x249c`, `0x249d`, `0x24dc`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2544`, `0x2520`, `0x2560`, `0x2582`, `0x2584`, `0x25a0`, `0x25a2`, `0x25a5`, `0x25e0`, `0x25e2`, `0x25ec`, `0x25ed` |
 | **Turing (RTX 20)** | `0x1E04`, `0x1E07`, `0x1E02`, `0x1E81`, `0x1E82`, `0x1E87`, `0x1E84`, `0x1E91`, `0x1E89`, `0x1F02`, `0x1F07`, `0x1F06`, `0x1F0B`, `0x1F47`, `0x1F03`, `0x1F08`, `0x1F12`, `0x1F15`, `0x1F36`, `0x1E09`, `0x1EB0`, `0x1EB1`, `0x1E30`, `0x1E35` |
 

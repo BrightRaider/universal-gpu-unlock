@@ -719,12 +719,12 @@ fn build_recommendations(
     match bench_status {
         "python_missing" | "torch_missing" => {
             rec.push(
-                "Install Python + CUDA PyTorch ('pip install torch --index-url https://download.pytorch.org/whl/cu121') to run live FP16 Tensor & FMLA32 benchmarks.".to_string(),
+                "Install 64-bit Python (3.10-3.13) + CUDA PyTorch ('pip install torch --index-url https://download.pytorch.org/whl/cu128'; legacy 'cu121' lacks Python 3.13/3.14 and 32-bit wheels) to run live FP16 Tensor & FMLA32 benchmarks.".to_string(),
             );
         }
         "cuda_unavailable" => {
             rec.push(
-                "CUDA is unavailable in Python/PyTorch; verify Code 43 / CSM state or install a CUDA-enabled PyTorch wheel.".to_string(),
+                "CUDA is unavailable in Python/PyTorch; verify Code 43 / CSM state or reinstall 64-bit CUDA PyTorch ('pip install --force-reinstall torch --index-url https://download.pytorch.org/whl/cu128').".to_string(),
             );
         }
         _ => {}
@@ -1111,6 +1111,16 @@ mod tests {
         assert!(rec
             .iter()
             .any(|r| r.contains("Boot0000") && r.contains("Windows Boot Manager") && r.contains("DriverOrder")));
+
+        let rec_torch = build_recommendations(&fw, &s3, &[], &empty_nvml, &log_scan, &diag, None, "torch_missing");
+        assert!(rec_torch
+            .iter()
+            .any(|r| r.contains("64-bit Python") && r.contains("https://download.pytorch.org/whl/cu128") && r.contains("3.13/3.14")));
+
+        let rec_cuda = build_recommendations(&fw, &s3, &[], &empty_nvml, &log_scan, &diag, None, "cuda_unavailable");
+        assert!(rec_cuda
+            .iter()
+            .any(|r| r.contains("https://download.pytorch.org/whl/cu128")));
     }
 
     #[test]
