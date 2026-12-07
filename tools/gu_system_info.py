@@ -1763,7 +1763,7 @@ def get_idle_guard_status():
             affected = [str(x) for x in (data2.get("affected") or [])]
             rp_lines = [line for line in affected if line.startswith("RootPort ")]
             res["root_port_count"] = len(rp_lines)
-            # gpu-unlock.exe (builds after v2.3.0) names the "RootPort D3cold guard" in the status
+            # gpu-unlock.exe (v2.3.0+) names the "RootPort D3cold guard" in the status
             # message on every mobile platform, active or not; desktops never get it.
             if rp_lines and "RootPort D3cold guard" in str(data2.get("message") or ""):
                 res["mobile_platform"] = True
@@ -2221,7 +2221,8 @@ def get_torch_install_guidance(py_version=None, pointer_bits=None, force_reinsta
             f"Python {ver_str} detected (legacy cu121/cu124 lack {ver_str} wheels; "
             "if cu128 also has no wheel yet, use 64-bit Python 3.12 or 3.13)."
         )
-    elif py_version < (3, 9):
+    elif py_version < (3, 10):
+        # Same lower bound as the README ("64-bit Python 3.10-3.13").
         note = f"Python {ver_str} is too old for current PyTorch CUDA wheels; install 64-bit Python 3.12 or 3.13."
 
     return {

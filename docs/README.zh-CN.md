@@ -51,7 +51,7 @@
 > **首次启动 BIOS 与 Turing 检查项：**
 > - 务必在 BIOS 中设置 **CSM = Disabled（纯 UEFI）**，以避免黑屏或 Error Code 43。**Above 4G Decoding** 与 **Resizable BAR** 属于可选优化（+10–15% 带宽），关闭 ReBAR **不会**阻止解锁。
 > - **Turing（`RTX 20` / `CMP 40HX`）：** 请以管理员身份运行一次 `tools\Toggle-Turing-GSP.bat`（或 `bin\gpu-unlock.exe tweak gsp enable`，写入 `EnableGpuFirmware = 1`）并按需重启——在 `v2.1.5+` 真正解锁后，若未开启 GSP 模式，Windows 驱动会报 **Error Code 43**（见 [#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)）。
-> - **Turing 与 S3 睡眠（`RTX 20`）：** 传统 Windows **ACPI S3 睡眠** 会复位显卡寄存器，**Turing 暂不支持 S3 保持**（`[P]` 会返回 `EFI_UNSUPPORTED`，`[I]` 仅在 UEFI 启动阶段执行）。如需在休眠后保持解锁，请使用**重启**或 **`[I]` + S4 休眠（`Fast-Resume Setup`）**（见 [#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)）。
+> - **Turing 与 S3 睡眠（`RTX 20`）：** 传统 Windows **ACPI S3 睡眠** 会复位显卡寄存器，**Turing 暂不支持 S3 保持**（全部为 Turing 显卡时启动菜单不显示 `[P]`，混合系统只为 Ada/Ampere 显卡注册 S3；`[I]` 仅在 UEFI 启动阶段执行）。如需在休眠后保持解锁，请使用**重启**或 **`[I]` + S4 休眠（`Fast-Resume Setup`）**（见 [#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)）。
 
 ---
 

@@ -51,7 +51,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
 > **BIOS- & Turing-Checkliste vor dem ersten Start:**
 > - **BIOS CSM = Disabled (Pure UEFI)** ist **zwingend**, um schwarze Bildschirme oder Error Code 43 zu vermeiden. **Above 4G Decoding** + **Resizable BAR** sind optionales Tuning (+10–15 % Bandbreite) — ein deaktiviertes ReBAR blockiert den Unlock **nicht**.
 > - **Turing (`RTX 20` / `CMP 40HX`):** `tools\Toggle-Turing-GSP.bat` (oder `bin\gpu-unlock.exe tweak gsp enable`) als Administrator ausführen (`EnableGpuFirmware = 1`) und ggf. neu starten — ohne GSP-Modus meldet der Treiber nach dem echten `v2.1.5+`-Unlock unter Windows sonst **Error Code 43** ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
-> - **Turing & S3 Sleep (`RTX 20`):** Klassischer **ACPI S3 Standby** setzt die GPU zurück und wird auf **Turing nicht unterstützt** (`[P]` meldet `EFI_UNSUPPORTED`, `[I]` greift nur beim UEFI-Start). Nutze **Neustart** oder **`[I]` + S4 Hibernate (`Fast-Resume Setup`)**, falls der Unlock über den Ruhezustand erhalten bleiben soll ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
+> - **Turing & S3 Sleep (`RTX 20`):** Klassischer **ACPI S3 Standby** setzt die GPU zurück und wird auf **Turing nicht unterstützt** (das Boot-Menü blendet `[P]` aus, wenn alle GPUs Turing sind; gemischte Systeme registrieren S3 nur für ihre Ada/Ampere-GPUs; `[I]` greift nur beim UEFI-Start). Nutze **Neustart** oder **`[I]` + S4 Hibernate (`Fast-Resume Setup`)**, falls der Unlock über den Ruhezustand erhalten bleiben soll ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
 
 ---
 
