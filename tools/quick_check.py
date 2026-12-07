@@ -29,6 +29,7 @@ from gu_system_info import (  # noqa: E402
     get_quick_check_badge_tag,
     get_rebar_info,
     get_s3_armed_status,
+    get_torch_install_guidance,
     get_turing_gsp_enabled,
     is_gtx16_no_tensor,
     measure_fmla_ratio,
@@ -393,6 +394,10 @@ def _run_bench_only_json(gpu_selector=None):
     try:
         import torch as torch_mod
     except ImportError:
+        guide = get_torch_install_guidance()
+        err = f"PyTorch is not installed in this Python {guide['python_version']} environment. Install via: {guide['command']}"
+        if guide["note"]:
+            err = f"{err} ({guide['note']})"
         payload = {
             "ok": False,
             "torch_available": False,
@@ -401,7 +406,7 @@ def _run_bench_only_json(gpu_selector=None):
             "device_count": 0,
             "all_unlocked": None,
             "summary_badge": None,
-            "error": "PyTorch is not installed in this Python environment.",
+            "error": err,
             "gpus": [],
         }
         print(json.dumps(payload, indent=2))
@@ -560,14 +565,19 @@ def main():
                 print(f"  * PCIe Slot Link     : {C_RED_BOLD}[!] THROTTLED: Gen{gen_max} x{width_max} (Riser or Slot Bottleneck!){C_RESET}")
             else:
                 print(f"  * PCIe Slot Link     : {C_GREEN}[OK] Gen{gen_max} x{width_max} (Full Bandwidth){C_RESET}")
+        guide = get_torch_install_guidance()
         print("-" * 72)
-        print("  [INFO] PyTorch with CUDA is required for the live TFLOPS compute test.")
+        print(f"  [INFO] PyTorch with CUDA is required for the live TFLOPS compute test (Python {guide['python_version']}).")
         print("  To install PyTorch with CUDA support, run:")
-        print("    pip install torch --index-url https://download.pytorch.org/whl/cu121")
+        print(f"    {guide['command']}")
+        if guide["note"]:
+            print(f"  [!] Note: {guide['note']}")
+        print("  Tip: Or run 'bin\\gpu-unlock.exe verify --no-bench' to verify the unlock without PyTorch.")
         print("=" * 72)
         sys.exit(0)
 
     if not torch.cuda.is_available():
+        guide = get_torch_install_guidance(force_reinstall=True)
         print("=" * 72)
         print("  [ERROR] CUDA is not available. NVIDIA driver could not be contacted.")
         print("=" * 72)
@@ -579,8 +589,10 @@ def main():
         print("          and reboot cleanly; legacy CPU-RM hits Error Code 43 after a v2.1.5+ Turing unlock.")
         print("  2. If your NVIDIA GeForce GPU is working normally in Device Manager:")
         print("     - PyTorch in this Python environment is running on a CPU-only wheel.")
-        print("     - Reinstall PyTorch with native CUDA 12.1/12.4 support:")
-        print("       pip install --force-reinstall torch --index-url https://download.pytorch.org/whl/cu121")
+        print(f"     - Reinstall PyTorch with native CUDA support (Python {guide['python_version']}):")
+        print(f"       {guide['command']}")
+        if guide["note"]:
+            print(f"     - Note: {guide['note']}")
         print("=" * 72)
         sys.exit(2)
 
