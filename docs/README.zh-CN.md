@@ -34,7 +34,7 @@
 2. **开机引导与解锁（`F8` / `F11` / `F12`）：** 放大版 UEFI 菜单会实时检测 **BIOS CSM** 与只读 **Resizable BAR**，支持 **`[L]`**（`EN` / `简体中文` / `DE`，切换后自动暂停倒计时）与 **`[Space]`** 手动暂停：
    - `[U]` **标准解锁：** 仅在当前会话生效（完全断电关机后自动恢复原厂状态）。
    - `[P]` **S3 睡眠保持：** 在 Windows ACPI S3 睡眠唤醒后保持解锁*（Turing 已禁用此项，请用 `[U]` 或 `[I]` + S4 休眠 / `Fast-Resume Setup`）*。
-   - `[I]` **免 U 盘自动解锁（`NVRAM`）：** 安装 `AdaUnlockDxe.efi`（`Driver####`），冷启动与 S3 自动解锁，之后无需再插 U 盘*（输入 `INSTALL` + Enter 确认）*。
+   - `[I]` **免 U 盘自动解锁（`NVRAM`）：** 安装 `AdaUnlockDxe.efi`（`Driver####`），无需插 U 盘即可在冷启动、重启和 S4 休眠唤醒时自动解锁，并在 **Ampere/Ada** 上启用 ACPI S3 睡眠保持*（不支持 Turing S3；输入 `INSTALL` + Enter 确认）*。
    - `[R]` **卸载 DXE 驱动** *（输入 `REMOVE` + Enter）* / `[S]` **原厂模式启动 Windows** *（仅作只读硬件诊断）*。
    - *升级现有免 U 盘 `[I]`？* 从新版 U 盘引导并选择 `[I]`（`INSTALL`）即可原地升级；若从 `<= v2.1.4` 升级 **Turing（`RTX 20`）**、更新槽位已满或从 `<= v2.1.3` 升级，请先运行一次 `[R]`。
 
@@ -50,6 +50,7 @@
 > **首次启动 BIOS 与 Turing 检查项：**
 > - 务必在 BIOS 中设置 **CSM = Disabled（纯 UEFI）**，以避免黑屏或 Error Code 43。**Above 4G Decoding** 与 **Resizable BAR** 属于可选优化（+10–15% 带宽），关闭 ReBAR **不会**阻止解锁。
 > - **Turing（`RTX 20` / `CMP 40HX`）：** 请以管理员身份运行一次 `tools\Toggle-Turing-GSP.bat`（或 `bin\gpu-unlock.exe tweak gsp enable`，写入 `EnableGpuFirmware = 1`）并按需重启——在 `v2.1.5+` 真正解锁后，若未开启 GSP 模式，Windows 驱动会报 **Error Code 43**（见 [#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)）。
+> - **Turing 与 S3 睡眠（`RTX 20`）：** 传统 Windows **ACPI S3 睡眠** 会复位显卡寄存器，**Turing 暂不支持 S3 保持**（`[P]` 会返回 `EFI_UNSUPPORTED`，`[I]` 仅在 UEFI 启动阶段执行）。如需在休眠后保持解锁，请使用**重启**或 **`[I]` + S4 休眠（`Fast-Resume Setup`）**（见 [#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)）。
 
 ---
 
@@ -59,7 +60,7 @@
 | :--- | :--- | :--- | :--- |
 | **RTX 40 系列** | **Ada Lovelace** | RTX 4090 / 4090D、RTX 4080 / SUPER、RTX 4070 Ti SUPER / Ti / SUPER / 4070、RTX 4060 Ti (8GB/16GB) / 4060、RTX 4090–4050 笔记本 | 约 85 MB ESP *（`100 MB` ESP 请用 `Setup.bat [3]`）* |
 | **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / 3080 / Laptop、RTX 3070 Ti / 3070 / Laptop、RTX 3060 Ti / 3060、RTX 3050 Ti / 3050 / Laptop、RTX 2050 Mobile、CMP 90HX | 约 85 MB ESP *（`100 MB` ESP 请用 `Setup.bat [3]`）* |
-| **RTX 20 系列** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile & Max-Q、CMP 50HX / 40HX、Quadro RTX | 约 28 MB ESP *（可放入 `100 MB` ESP；需开启 GSP）* |
+| **RTX 20 系列** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile & Max-Q、CMP 50HX / 40HX、Quadro RTX | 约 28 MB ESP *（可放入 `100 MB` ESP；需开启 GSP；不支持 ACPI S3 睡眠——请用重启或 S4 休眠）* |
 
 - **平台与多卡支持：** 适配 Founders Edition 与非公卡、Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)、多硬盘 / VeraCrypt UEFI 系统，以及**无头计算与多 GPU 混插**（核显输出画面，独显纯计算；从 `v2.3.0` 起支持 Ada/Ampere 多卡串联 ACPI S3 唤醒保持）。
 - **硬件边界：** 不支持 **RTX 50 系列（Blackwell）** 与 **GTX 16 系列（`TU116`/`TU117`）**。**USB4 / 雷电外置显卡坞** 属于实验性/非保证支持。**笔记本电脑**请优先使用 **独显直连（MUX）** 或开启 **Idle Guard**（`tools\Setup-FastResume.bat` / 控制面板），防止 Hybrid/Optimus `RTD3` 在空闲时重置解锁。
