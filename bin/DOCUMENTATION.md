@@ -9,7 +9,7 @@
 
 ### v2.3.0 operations & fixes
 
-> Review fixes after v2.3.0 (Idle Guard status/backup/disable, Dashboard freeze, bridge diagnostics, stickless check, Ada readout) are described in section 13.59 and under `[Unreleased]` in `CHANGELOG.md`.
+> The v2.3.0 review hardening (Idle Guard status/backup/disable, Dashboard freeze, bridge diagnostics, stickless check, Ada readout, Turing `[P]`) is described in section 13.59 and under `Fixed & Hardened` in the v2.3.0 entry of `CHANGELOG.md`.
 
 - **Chained Multi-GPU ACPI S3 Persistence (`src/multi_gpu.c`, `src/s3_facs.c`, `src/s3_facs.h`, `src/s3_resume.c`, `tests/test_s3_resume.c`):**
   - Removed the blanket `count > 1` S3 disable in `GuUnlockAllGpus()`; mixed setups containing Turing cards register S3 on the Ada/Ampere GPU, while multi-Ada/Ampere rigs arm `GuS3SetMultiGpuChainMode(TRUE)` and chain each GPU's low `< 1 MB` Real-Mode wake trampoline (`Tramp[0] -> Tramp[1] -> ... -> OS WakingVector`) through `GU_HIGH_CHAIN_SLOTS_OFF` (`HighAcpiPage + 0x0700`) sharing one `ShadowRSDP`/`ShadowFACS` hierarchy.
@@ -379,7 +379,7 @@ Unlike Ada (`AD102`, 5 files) and Ampere (`GA102`, 5 files), Turing requires **6
    ```
    **Hardware Proof (`@tesintest` in `#31`, `v2.1.5` on RTX 2080 Ti `10de:1e04`):** With GSP disabled (`EnableGpuFirmware` unset), Windows reported Error Code 43; immediately after enabling GSP and rebooting, `RUN0002.TXT` (`PLM=0xffffffff [OPEN]`, `SS0=0x88888888`, `SS1=0x8`, `flrs=0`) held across handoff, boosting `Check-GPU-Unlock.bat` from **~52 TFLOPS** stock to **84.82 TFLOPS FP16** (`96 TFLOPS` peak in Dashboard, `81.28 TFLOPS FMLA32`, `6.73x` over FP32 CUDA) and cutting real SDXL render time from **42s to 33s**.
 4. **Known Caveats (`10de:1e04` Code 43 Without GSP & No S3 `[P]`):**
-   - ACPI S3 persistence (`[P]`) is intentionally disabled on Turing (`GuS3PrepareAndRegister` returns `EFI_UNSUPPORTED`, and the `82 MB` S3 arena is skipped) — use `[U]` or `[I]` on Turing systems and cold-reboot cleanly after full power-off.
+   - ACPI S3 persistence (`[P]`) is intentionally disabled on Turing (`GuUnlockAllGpus()` never calls `GuRegisterS3()` for a Turing GPU and logs `S3 registration skipped`; `GuS3PrepareAndRegister()` would return `EFI_UNSUPPORTED`; the `82 MB` S3 arena is skipped; since v2.3.0 the boot menu hides `[P]` when every GPU is Turing) — use `[U]` or `[I]` on Turing systems and cold-reboot cleanly after full power-off.
    - If Turing boots unlocked without `EnableGpuFirmware = 1` (legacy CPU-RM), Windows `nvlddmkm` raises **Error Code 43**; `gpu-unlock.exe preflight` and `verify` warn cleanly from the registry adapter check even while Code 43 is active (`#31`). Pre-boot verification also enforces `WPR2_HI == 0` after SEC2 completes.
 
 ### 10.4 Turing Threshold Calibration & BF16 Clarification (Issue #20 & #31)
@@ -939,8 +939,7 @@ This section summarizes the finalized `v2.3.0` hardening guarantees integrated a
 2. **Dashboard (`tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`):**
    - `refresh_idle_guard_status_async()` runs `get_idle_guard_status()` (`gpu-unlock.exe preflight`) in a daemon worker thread synced via `_guard_status_seq` (`force=True` post-toggle) so slow preflight checks never freeze the Tk UI and stale startup workers cannot overwrite post-toggle updates. Initial paint uses fast `get_idle_guard_active()`.
    - Card 2 (`translate_s3_status(..., gpu_arch=...)`) shows `UEFI (Turing: No S3)` / `Use [I] Stickless + S4 Hibernate (Fast-Resume)` when a `sm_75` / `Turing` GPU is active without `ARMED` status (`#33`).
-   - Replaced legacy `cu121` PyTorch install prompts across `tools/quick_check.py`, `src/win/src/verify.rs` (`build_recommendations()`), `run_benchmark_worker()` (`log_torch_missing`), and `README*.md` with shared 64-bit / Python `>= 3.14` guidance pointing to `https://download.pytorch.org/whl/cu128` (`get_torch_install_guidance()` in `tools/gu_system_info.py`, refs `#34`).
-   - Verified and added `0x2689U` (`NVIDIA GeForce RTX 4070 Ti SUPER`, `AD102`, from `NVIDIA/open-gpu-kernel-modules` `g_nv_name_released.h`) to `GU_ADA_DEVICE_IDS` (`src/gpu_device_ids.h`), `tests/test_turing_local.c`, and `README*.md`.
+   - Replaced legacy `cu121` PyTorch install prompts across `tools/quick_check.py`, `src/win/src/verify.rs` (`build_recommendations()`), `run_benchmark_worker()` (`log_torch_missing`), and `README*.md` with shared guidance pointing to `https://download.pytorch.org/whl/cu128` for 64-bit Python `3.10`-`3.13` (`get_torch_install_guidance()` in `tools/gu_system_info.py` adds a note for 32-bit Python, Python `< 3.10` and Python `>= 3.14`, refs `#34`).
 
 3. **Bridge diagnostics & PCI capability walks (`src/win/src/topology.rs`, `src/gpu_topology_efi.c`, `src/gpu_discovery.c`):**
    - `BRIDGE_CFG[i] ... BUS=primary-secondary-subordinate`: tests `secondary == 0 && subordinate == 0` regardless of `primary`, and filters alerts to bridges enclosing a visible `10de:` bus (listing all problem bridges only when zero NVIDIA GPUs are visible).
@@ -948,6 +947,10 @@ This section summarizes the finalized `v2.3.0` hardening guarantees integrated a
 
 4. **Ada topology readout (`src/profile.c`):** `GuLogAdaTopologySummary()` reads BAR0 offsets via non-faulting `DiagRead32()`, logging `0xffffffff` on failed reads without touching `Gu.fault` during `GuPrepare()`.
 
-5. **Stickless `[I]` check (`src/win/src/install.rs`, `tools/Deploy-UsbCommon.ps1`):** `evaluate_stickless_upgrade_roots()` compares the binary path referenced by `DriverOrder` (`read_adaunlock_driver_paths()`, falling back to `AdaUnlockDxe*.efi` / legacy `AdaUnlockDx1..9.efi` slots when `DriverOrder` is unreadable), and distinguishes `installed_not_in_driver_order` when an ESP binary exists without an active `DriverOrder` entry.
+5. **Stickless `[I]` check (`src/win/src/install.rs`, `tools/Deploy-UsbCommon.ps1`):** `evaluate_stickless_upgrade_roots()` compares the binary path referenced by `DriverOrder` (`read_adaunlock_driver_paths()`, falling back to the highest-numbered `AdaUnlockDxe*.efi` / legacy `AdaUnlockDx1..9.efi` slot when `DriverOrder` is unreadable or its paths are not found on the volume), and distinguishes `installed_not_in_driver_order` when an ESP binary exists without an active `DriverOrder` entry.
 
 6. **Multi-GPU S3 chain mode verification (`src/multi_gpu.c`, `src/s3_facs.c`):** Verified safe when `GuS3SetMultiGpuChainMode(TRUE)` is chosen before per-GPU skips: `GuAcpiBuildTrampolineCodeChainEx()` never reads `chain_mode` and always builds every trampoline targeting `ShadowFACS + 0x0C` (`GU_HIGH_CHAIN_SLOTS_OFF` patching happens only when a second GPU enters `GuAcpiInstallShadowFacs()` with `mShadowState.installed == TRUE`), and `GuS3SetMultiGpuChainMode(FALSE)` at the end of `GuUnlockAllGpus()` clears only chaining cursors while leaving runtime ACPI/S3 state intact.
+
+7. **Device IDs (`src/gpu_device_ids.h`, `tests/test_turing_local.c`, `README*.md`):** Added `0x2689U` (`NVIDIA GeForce RTX 4070 Ti SUPER`, `AD102` die variant, from `NVIDIA/open-gpu-kernel-modules` `g_nv_name_released.h`) to `GU_ADA_DEVICE_IDS`; the Rust CLI picks it up through `src/win/build.rs`.
+
+8. **Turing and `[P]` (`src/app.c`, `src/boot_io.c`, `src/multi_gpu.c`, `tests/test_boot_select.c`):** ACPI S3 persistence is not supported on Turing, so `[P]` on a Turing-only system always ended in `S3 Reg ... [ FAILED ]` without a reason. `app.c` now calls `GuBootSetS3Available(FALSE)` when the read-only inventory found only Turing GPUs; the menu then hides `[P]` exactly like `hide_s3.cfg` and ignores the key (log: `Boot menu: [P] hidden ...`). Mixed systems keep `[P]`; `GuUnlockAllGpus()` logs `GPU [n/m] is Turing: ACPI S3 persistence is not supported, S3 registration skipped` for each Turing GPU and registers S3 only for the Ada/Ampere GPUs. If the inventory fails, `[P]` stays visible.

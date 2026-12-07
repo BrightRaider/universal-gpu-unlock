@@ -49,6 +49,14 @@ VOID GuBootSetRebarStatus(UINT32 status) {
   MenuRebarStatus = status;
 }
 
+/* FALSE hides [P] like hide_s3.cfg does: app.c sets it when every discovered GPU is
+ * Turing, because ACPI S3 persistence is not supported on Turing. */
+static BOOLEAN MenuS3Available = TRUE;
+
+VOID GuBootSetS3Available(BOOLEAN available) {
+  MenuS3Available = available;
+}
+
 UINT32 GuBootGetLanguage(VOID) {
   return GuBootActiveLang();
 }
@@ -419,6 +427,7 @@ EFI_STATUS GuBootOpen(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   MenuLangExplicit = FALSE;
   MenuCsmStatus = GU_CSM_DISABLED;
   MenuRebarStatus = GU_REBAR_UNKNOWN;
+  MenuS3Available = TRUE;
 
   EFI_BOOT_SERVICES *b = t->BootServices;
   EFI_LOADED_IMAGE_PROTOCOL *loaded = NULL;
@@ -1132,6 +1141,10 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
       if (cfg->Close)
         cfg->Close(cfg);
     }
+  }
+  if (!MenuS3Available && !hide_s3) {
+    GuLog("Boot menu: [P] hidden - ACPI S3 persistence is not supported when every GPU is Turing\n");
+    hide_s3 = TRUE;
   }
 
   if (GopCon.enabled) {

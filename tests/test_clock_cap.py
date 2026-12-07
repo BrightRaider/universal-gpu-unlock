@@ -643,6 +643,10 @@ class ClockCapTests(unittest.TestCase):
         self.assertIn("3.14", g314["note"])
         self.assertIn("cu121", g314["note"])
 
+        g39 = gsi.get_torch_install_guidance((3, 9), 64)
+        self.assertIn("too old", g39["note"])
+        self.assertIsNone(gsi.get_torch_install_guidance((3, 10), 64)["note"])
+
         g32 = gsi.get_torch_install_guidance((3, 12), 32)
         self.assertFalse(g32["is_64bit"])
         self.assertIn("32-bit", g32["note"])

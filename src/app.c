@@ -190,6 +190,15 @@ static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   return s == EFI_SUCCESS ? EFI_ABORTED : s;
 }
 
+/* TRUE when at least one GPU was found and all of them are Turing. */
+static BOOLEAN AllGpusTuring(const GU_DISCOVERED_DEVICE *devices, UINTN count) {
+  if (!devices || !count) return FALSE;
+  for (UINTN i = 0; i < count; i++) {
+    if (!devices[i].is_turing) return FALSE;
+  }
+  return TRUE;
+}
+
 EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
 
   if (!image || !t || !t->BootServices || !t->RuntimeServices)
@@ -226,6 +235,10 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   s = GuBootLoadWindows();
   GuBootSetCsmStatus(GuProbePreMenuCsmStatus(t));
   GuBootSetRebarStatus(GuProbePreMenuRebarStatus(t));
+  /* ACPI S3 persistence is not supported on Turing: [P] would always end in
+   * "S3 Reg [FAILED]", so it is hidden when every GPU is Turing. Mixed systems keep [P]
+   * and register S3 only for their Ada/Ampere GPUs (see GuUnlockAllGpus). */
+  GuBootSetS3Available(!(inventory == EFI_SUCCESS && AllGpusTuring(devices, device_count)));
   CHAR16 choice = L'S';
   EFI_STATUS menu_status = GuBootChoose(&choice);
   if (menu_status != EFI_SUCCESS) return RunStock();

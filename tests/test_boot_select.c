@@ -648,6 +648,18 @@ int main(void) {
     CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'I');
     CHECK(GuBootGetLanguage() == GU_LANG_ZH && MockGopOobCalls == 0U);
 
+    /* Turing-only system: [P] is hidden and the key is ignored; other keys still work. */
+    GuBootSetS3Available(FALSE);
+    (VOID)GuStrCopy(MockGopKeys, sizeof(MockGopKeys) / sizeof(MockGopKeys[0]), L"pu");
+    MockGopKeyPos = 0;
+    picked = 0;
+    CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'U');
+    GuBootSetS3Available(TRUE);
+    (VOID)GuStrCopy(MockGopKeys, sizeof(MockGopKeys) / sizeof(MockGopKeys[0]), L"p");
+    MockGopKeyPos = 0;
+    picked = 0;
+    CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'P');
+
     MockLangCfgData = NULL;
     GuBootSetCsmStatus(GU_CSM_DISABLED);
     GuBootSetRebarStatus(GU_REBAR_UNKNOWN);
