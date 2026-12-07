@@ -40,6 +40,7 @@ from gu_system_info import (  # noqa: E402
     get_power_limit_info,
     get_rebar_info,
     get_s3_armed_status,
+    get_torch_install_guidance,
     get_turing_gsp_enabled,
     load_benchmark_baseline,
     load_user_config,
@@ -568,6 +569,7 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_log = tk.Label(
             container, text=self._t("log_initial"),
             font=self._font(9, "italic"), fg=self.c_text_dim, bg=self.c_bg,
+            wraplength=920, justify="left",
         )
         self.lbl_log.pack(anchor="w", pady=(2, 4))
 
@@ -1502,6 +1504,15 @@ class GpuUnlockApp(tk.Tk):
                 verdict, ratio, profile,
             ))
 
+        except ImportError as e:
+            if getattr(e, "name", None) == "torch" or "No module named 'torch'" in str(e):
+                guide = get_torch_install_guidance()
+                msg = self._t("log_torch_missing", py=guide["python_version"], cmd=guide["command"])
+                if guide["note"]:
+                    msg = f"{msg} ({guide['note']})"
+            else:
+                msg = str(e)
+            self.after(0, lambda err=msg: self.finish_benchmark_error(err))
         except Exception as e:
             self.after(0, lambda err=str(e): self.finish_benchmark_error(err))
 

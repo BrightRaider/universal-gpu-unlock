@@ -939,6 +939,7 @@ This section summarizes the finalized `v2.3.0` hardening guarantees integrated a
 2. **Dashboard (`tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`):**
    - `refresh_idle_guard_status_async()` runs `get_idle_guard_status()` (`gpu-unlock.exe preflight`) in a daemon worker thread synced via `_guard_status_seq` (`force=True` post-toggle) so slow preflight checks never freeze the Tk UI and stale startup workers cannot overwrite post-toggle updates. Initial paint uses fast `get_idle_guard_active()`.
    - Card 2 (`translate_s3_status(..., gpu_arch=...)`) shows `UEFI (Turing: No S3)` / `Use [I] Stickless + S4 Hibernate (Fast-Resume)` when a `sm_75` / `Turing` GPU is active without `ARMED` status (`#33`).
+   - Replaced legacy `cu121` PyTorch install prompts across `tools/quick_check.py` and `run_benchmark_worker()` (`log_torch_missing`) with shared `get_torch_install_guidance()` (`tools/gu_system_info.py`), pointing to `https://download.pytorch.org/whl/cu128` plus 64-bit / Python `>= 3.14` compatibility notes (`#34`).
 
 3. **Bridge diagnostics & PCI capability walks (`src/win/src/topology.rs`, `src/gpu_topology_efi.c`, `src/gpu_discovery.c`):**
    - `BRIDGE_CFG[i] ... BUS=primary-secondary-subordinate`: tests `secondary == 0 && subordinate == 0` regardless of `primary`, and filters alerts to bridges enclosing a visible `10de:` bus (listing all problem bridges only when zero NVIDIA GPUs are visible).

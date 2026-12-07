@@ -626,6 +626,38 @@ class ClockCapTests(unittest.TestCase):
         self.assertTrue(st["mobile_platform"])
         self.assertFalse(st["root_port_d3cold_protected"])
 
+    def test_torch_install_guidance_and_no_legacy_cu121(self):
+        g312 = gsi.get_torch_install_guidance((3, 12), 64)
+        self.assertIn("https://download.pytorch.org/whl/cu128", g312["command"])
+        self.assertTrue(g312["is_64bit"])
+        self.assertIsNone(g312["note"])
+
+        g313 = gsi.get_torch_install_guidance((3, 13), 64, force_reinstall=True)
+        self.assertEqual(
+            g313["command"],
+            "pip install --force-reinstall torch --index-url https://download.pytorch.org/whl/cu128",
+        )
+        self.assertIsNone(g313["note"])
+
+        g314 = gsi.get_torch_install_guidance((3, 14), 64)
+        self.assertIn("3.14", g314["note"])
+        self.assertIn("cu121", g314["note"])
+
+        g32 = gsi.get_torch_install_guidance((3, 12), 32)
+        self.assertFalse(g32["is_64bit"])
+        self.assertIn("32-bit", g32["note"])
+
+        qc_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "quick_check.py")
+        with open(qc_path, "r", encoding="utf-8") as f:
+            qc_src = f.read()
+        self.assertNotIn("download.pytorch.org/whl/cu121", qc_src)
+        self.assertIn("get_torch_install_guidance", qc_src)
+
+        for lang in di18n.SUPPORTED_LANGUAGES:
+            msg = di18n.t(lang, "log_torch_missing", py="3.13", cmd=g312["command"])
+            self.assertIn("3.13", msg)
+            self.assertIn("cu128", msg)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

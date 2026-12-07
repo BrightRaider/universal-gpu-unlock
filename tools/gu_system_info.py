@@ -13,6 +13,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import time
 import tempfile
 from xml.sax.saxutils import escape
@@ -2197,3 +2198,35 @@ def build_quick_check_summary_badge(results, fw_str):
         for r in results
     )
     return f"[{tag} x{len(results)}] {gpu_snippets} | BIOS: {fw_str}"
+
+
+def get_torch_install_guidance(py_version=None, pointer_bits=None, force_reinstall=False):
+    """Return a PyTorch CUDA install command and compatibility note for the current Python."""
+    if py_version is None:
+        py_version = sys.version_info[:2]
+    else:
+        py_version = tuple(py_version[:2])
+    if pointer_bits is None:
+        pointer_bits = 64 if sys.maxsize > 2**32 else 32
+
+    reinstall_flag = "--force-reinstall " if force_reinstall else ""
+    cmd = f"pip install {reinstall_flag}torch --index-url https://download.pytorch.org/whl/cu128"
+    ver_str = f"{py_version[0]}.{py_version[1]}"
+    note = None
+
+    if pointer_bits != 64:
+        note = f"32-bit Python ({ver_str}) has no PyTorch CUDA wheels; install 64-bit Python 3.12 or 3.13."
+    elif py_version >= (3, 14):
+        note = (
+            f"Python {ver_str} detected (legacy cu121/cu124 lack {ver_str} wheels; "
+            "if cu128 also has no wheel yet, use 64-bit Python 3.12 or 3.13)."
+        )
+    elif py_version < (3, 9):
+        note = f"Python {ver_str} is too old for current PyTorch CUDA wheels; install 64-bit Python 3.12 or 3.13."
+
+    return {
+        "command": cmd,
+        "python_version": ver_str,
+        "is_64bit": pointer_bits == 64,
+        "note": note,
+    }
