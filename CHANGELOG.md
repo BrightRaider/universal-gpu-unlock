@@ -7,6 +7,21 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.3.1] - 2026-12-10
+
+Maintenance release adding verified mobile PCI IDs (`0x2460` / `0x28e1`), matching `RTX 3080 Ti Laptop` TFLOPS profiles, and Turing Big-WPR architectural documentation:
+
+### Key Changes
+- **Verified Laptop PCI Device IDs & Mobile Profiles (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `tools/gu_system_info.py`, `tests/test_turing_local.c`, `tests/test_clock_cap.py`):**
+  - Verified `0x2460U` (**NVIDIA GeForce RTX 3080 Ti Laptop GPU**, `GA103M`, `nv-uefi-unlocker#331`) and `0x28e1U` (**NVIDIA GeForce RTX 4050 Laptop GPU**, `AD107M`, `Windows-GPU-UNLOCK#603`) against `NVIDIA/open-gpu-kernel-modules` (`g_nv_name_released.h`) and `pci.ids`, and added both to `GU_AMPERE_DEVICE_IDS` / `GU_ADA_DEVICE_IDS` as well as `is_mobile_gpu_device_id()` for mobile Root-Port `D3cold` guard coverage.
+  - Added `"3080 ti laptop"`, `"3080 ti mobile"`, and `"3080 ti max-q"` thresholds in `CARD_PROFILES` strictly ahead of desktop `"3080 ti"` (while confirming existing `"4050 laptop"` / `"4050 mobile"` / `"4050 max-q"` profiles cover `0x28e1`), backed by unit tests in `tests/test_turing_local.c`, `tests/test_clock_cap.py`, `src/win/src/model.rs`, and `src/win/src/win32.rs`.
+- **Turing Big-WPR vs. Small-WPR Documentation (`DOCUMENTATION.md` Section `10.2`):**
+  - Documented why `EnableGpuFirmware = 1` (`tools/Toggle-Turing-GSP.bat`) remains required on Turing under `unlock_transaction_layout()` (`heap_request = 88 MiB` Big-WPR vs. `~960 KiB` Small-WPR in upstream `nv-uefi-unlocker` commit `ca573ad`), leaving `src/vendor/unlock_610.c` / `layout_610.c` untouched to preserve the `#31`-verified Turing flow.
+- **Version & Doc Synchronization (`src/version.h`, `src/win/Cargo.toml`, `bin/version.h`, `README.md`, `docs/README.de.md`, `docs/README.zh-CN.md`, `DOCUMENTATION.md`, `bin/`):**
+  - Bumped all version headers, Cargo metadata, signed EFI binaries (`bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi`), `bin/gpu-unlock.exe`, and co-located `bin/` docs to `v2.3.1`.
+
+---
+
 ## [v2.3.0] - 2026-12-06
 
 Feature release adding chained Multi-GPU ACPI S3 wake persistence, pre-boot Stickless `[I]` upgrade detection in Windows, proactive laptop Hybrid/Root-Port `D3cold` Dashboard warnings, extended OCuLink/Ada read-only topology diagnostics, and hardened post-review fixes:
