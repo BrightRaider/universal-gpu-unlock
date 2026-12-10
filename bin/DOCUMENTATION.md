@@ -1,11 +1,18 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.3.0<br>
+> **Version:** v2.3.1<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
+
+### v2.3.1 operations & fixes
+
+- **Verified Mobile PCI Device IDs & Profiles (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `tools/gu_system_info.py`):**
+  - Added hardware/kernel-verified mobile IDs `0x2460U` (**RTX 3080 Ti Laptop GPU**, `GA103M`, `nv-uefi-unlocker#331`) and `0x28e1U` (**RTX 4050 Laptop GPU**, `AD107M`, `Windows-GPU-UNLOCK#603`) verified against `NVIDIA/open-gpu-kernel-modules` (`g_nv_name_released.h`) and `pci.ids`, updated `is_mobile_gpu_device_id()` in `src/win/src/win32.rs`, and added `"3080 ti laptop"` / `"3080 ti mobile"` / `"3080 ti max-q"` `CARD_PROFILES` strictly ahead of desktop `"3080 ti"` (while confirming existing `"4050 laptop"` / `"4050 mobile"` / `"4050 max-q"` thresholds fit `0x28e1`).
+- **Turing Big-WPR vs. Small-WPR Architectural Documentation (`DOCUMENTATION.md`):**
+  - Documented in Section `10.2` why `EnableGpuFirmware = 1` (`tools/Toggle-Turing-GSP.bat`) remains mandatory on Turing (`unlock_transaction_layout()` allocates `heap_request = 88 MiB` Big-WPR vs. ~`960 KiB` Small-WPR) while keeping `src/vendor/unlock_610.c` / `layout_610.c` completely untouched.
 
 ### v2.3.0 operations & fixes
 
@@ -377,6 +384,7 @@ Unlike Ada (`AD102`, 5 files) and Ampere (`GA102`, 5 files), Turing requires **6
    ```cmd
    reg add "HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000" /v EnableGpuFirmware /t REG_DWORD /d 1 /f
    ```
+   - **Why `EnableGpuFirmware = 1` Is Mandatory Today (Big-WPR `88 MiB` vs. Small-WPR `~960 KiB`):** In `src/vendor/unlock_610.c`, `unlock_transaction_layout()` allocates **`in->heap_request = 88ull << 20` (`88 MiB`, Big-WPR geometry matching Ampere/Ada)** on all architectures including Turing, rather than a compact **Small-WPR** geometry (`~960 KiB` heap, such as upstream `nv-uefi-unlocker` commit `ca573ad`). Under Big-WPR geometry on `TU10x`, Windows' legacy CPU-RM stack (`EnableGpuFirmware = 0`) hits initialization conflicts resulting in **Code 43**, whereas enabling Windows GSP mode (`EnableGpuFirmware = 1`) bypasses that conflict. This `88 MiB` layout is kept intentionally unchanged to preserve the hardware-verified `#31` Turing path without introducing WPR regression risk.
    **Hardware Proof (`@tesintest` in `#31`, `v2.1.5` on RTX 2080 Ti `10de:1e04`):** With GSP disabled (`EnableGpuFirmware` unset), Windows reported Error Code 43; immediately after enabling GSP and rebooting, `RUN0002.TXT` (`PLM=0xffffffff [OPEN]`, `SS0=0x88888888`, `SS1=0x8`, `flrs=0`) held across handoff, boosting `Check-GPU-Unlock.bat` from **~52 TFLOPS** stock to **84.82 TFLOPS FP16** (`96 TFLOPS` peak in Dashboard, `81.28 TFLOPS FMLA32`, `6.73x` over FP32 CUDA) and cutting real SDXL render time from **42s to 33s**.
 4. **Known Caveats (`10de:1e04` Code 43 Without GSP & No S3 `[P]`):**
    - ACPI S3 persistence (`[P]`) is intentionally disabled on Turing (`GuUnlockAllGpus()` never calls `GuRegisterS3()` for a Turing GPU and logs `S3 registration skipped`; `GuS3PrepareAndRegister()` would return `EFI_UNSUPPORTED`; the `82 MB` S3 arena is skipped; since v2.3.0 the boot menu hides `[P]` when every GPU is Turing) — use `[U]` or `[I]` on Turing systems and cold-reboot cleanly after full power-off.
@@ -954,3 +962,10 @@ This section summarizes the finalized `v2.3.0` hardening guarantees integrated a
 7. **Device IDs (`src/gpu_device_ids.h`, `tests/test_turing_local.c`, `README*.md`):** Added `0x2689U` (`NVIDIA GeForce RTX 4070 Ti SUPER`, `AD102` die variant, from `NVIDIA/open-gpu-kernel-modules` `g_nv_name_released.h`) to `GU_ADA_DEVICE_IDS`; the Rust CLI picks it up through `src/win/build.rs`.
 
 8. **Turing and `[P]` (`src/app.c`, `src/boot_io.c`, `src/multi_gpu.c`, `tests/test_boot_select.c`):** ACPI S3 persistence is not supported on Turing, so `[P]` on a Turing-only system always ended in `S3 Reg ... [ FAILED ]` without a reason. `app.c` now calls `GuBootSetS3Available(FALSE)` when the read-only inventory found only Turing GPUs; the menu then hides `[P]` exactly like `hide_s3.cfg` and ignores the key (log: `Boot menu: [P] hidden ...`). Mixed systems keep `[P]`; `GuUnlockAllGpus()` logs `GPU [n/m] is Turing: ACPI S3 persistence is not supported, S3 registration skipped` for each Turing GPU and registers S3 only for the Ada/Ampere GPUs. If the inventory fails, `[P]` stays visible.
+
+### 13.60 `v2.3.1` Maintenance: Verified Laptop Device IDs (`0x2460` / `0x28e1`) & Turing WPR Architecture Note
+
+1. **Additional Verified Mobile Device IDs (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `tools/gu_system_info.py`):**
+   - Verified `0x2460` (**NVIDIA GeForce RTX 3080 Ti Laptop GPU**, `GA103M`) and `0x28e1` (**NVIDIA GeForce RTX 4050 Laptop GPU**, `AD107M`) against `NVIDIA/open-gpu-kernel-modules` (`src/nvidia/generated/g_nv_name_released.h`) and `pci.ids`. Added both IDs to `GU_AMPERE_DEVICE_IDS` / `GU_ADA_DEVICE_IDS` and `is_mobile_gpu_device_id()`, added `"3080 ti laptop"` / `"3080 ti mobile"` / `"3080 ti max-q"` thresholds ahead of desktop `"3080 ti"` in `CARD_PROFILES`, confirmed `"4050 laptop"` / `"4050 mobile"` / `"4050 max-q"` matching for `0x28e1`, and added unit coverage in `tests/test_turing_local.c`, `tests/test_clock_cap.py`, `src/win/src/model.rs`, and `src/win/src/win32.rs`.
+2. **Turing Big-WPR vs. Small-WPR Documentation (`DOCUMENTATION.md` Section `10.2`):**
+   - Added a technical explanation of why `unlock_transaction_layout()` (`src/vendor/unlock_610.c`, `heap_request = 88ull << 20`) makes Windows GSP mode (`EnableGpuFirmware = 1`) mandatory on Turing compared to `~960 KiB` Small-WPR geometries (`nv-uefi-unlocker` `ca573ad`), while intentionally leaving `unlock_610.c` / `layout_610.c` unmodified.

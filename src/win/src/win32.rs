@@ -832,6 +832,7 @@ pub fn is_mobile_gpu_device_id(pci_id: u16) -> bool {
             | 0x1f12
             | 0x1f15
             | 0x1f36
+            | 0x2460
             | 0x249c
             | 0x249d
             | 0x24dc
@@ -852,6 +853,7 @@ pub fn is_mobile_gpu_device_id(pci_id: u16) -> bool {
             | 0x28a0
             | 0x28a1
             | 0x28e0
+            | 0x28e1
     )
 }
 
@@ -2235,8 +2237,10 @@ mod tests {
         assert!(is_portable_power_caps(true, false, false));
         assert!(!is_portable_power_caps(false, false, false));
 
+        assert!(is_mobile_gpu_device_id(0x2460));
         assert!(is_mobile_gpu_device_id(0x25e0));
         assert!(is_mobile_gpu_device_id(0x28a1));
+        assert!(is_mobile_gpu_device_id(0x28e1));
         assert!(!is_mobile_gpu_device_id(0x2684));
     }
 }
