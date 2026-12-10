@@ -1077,13 +1077,13 @@ def apply_saved_power_limits():
     return overall_ok, " | ".join(msgs)
 
 
-def read_live_acpi_fadt():
-    """Read live Windows kernel ACPI FADT table bytes from HKLM\\HARDWARE\\ACPI\\FADT."""
+def _read_acpi_table_bytes(table_key):
+    """Read raw ACPI table bytes from HKLM\\HARDWARE\\ACPI\\<table_key>."""
     if os.name != "nt":
         return None
     try:
         import winreg
-        base = r"HARDWARE\ACPI\FADT"
+        base = rf"HARDWARE\ACPI\{table_key}"
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base) as root:
             oem = winreg.EnumKey(root, 0)
             with winreg.OpenKey(root, oem) as k1:
@@ -1092,20 +1092,52 @@ def read_live_acpi_fadt():
                     rev = winreg.EnumKey(k2, 0)
                     with winreg.OpenKey(k2, rev) as k3:
                         raw, _ = winreg.QueryValueEx(k3, "00000000")
-                        if isinstance(raw, (bytes, bytearray)) and len(raw) >= 116:
-                            fw_ctrl = int.from_bytes(raw[36:40], "little")
-                            chk = raw[9]
-                            flags = int.from_bytes(raw[112:116], "little")
-                            return {
-                                "firmware_ctrl": fw_ctrl,
-                                "checksum": chk,
-                                "flags": flags,
-                                "s0ix_fadt": bool(flags & (1 << 21)),
-                                "length": len(raw),
-                            }
+                        if isinstance(raw, (bytes, bytearray)):
+                            return bytes(raw)
     except Exception:
         pass
     return None
+
+
+def xsdt_contains_shadow_fadt(raw, fw_ctrl):
+    """Return True if kernel XSDT/RSDT references Plan C ShadowFADT at fw_ctrl - 0x200."""
+    if not raw or fw_ctrl is None or fw_ctrl < 0x00100400 or (fw_ctrl & 0xFFF) != 0x0400 or len(raw) < 40:
+        return False
+    expected_fadt = fw_ctrl - 0x200
+    payload = raw[36:]
+    if raw.startswith(b"XSDT"):
+        step = 8
+    elif raw.startswith(b"RSDT"):
+        step = 4
+    else:
+        return False
+    limit = len(payload) - (len(payload) % step)
+    for off in range(0, limit, step):
+        if int.from_bytes(payload[off:off + step], "little") == expected_fadt:
+            return True
+    return False
+
+
+def read_live_acpi_fadt():
+    """Read live Windows kernel ACPI FADT table bytes from HKLM\\HARDWARE\\ACPI\\FADT."""
+    raw = _read_acpi_table_bytes("FADT")
+    if not raw or len(raw) < 116:
+        return None
+    fw_ctrl = int.from_bytes(raw[36:40], "little")
+    chk = raw[9]
+    flags = int.from_bytes(raw[112:116], "little")
+    xsdt_raw = _read_acpi_table_bytes("RSDT")
+    if xsdt_raw is None:
+        xsdt_raw = _read_acpi_table_bytes("XSDT")
+    shadow_fadt_in_xsdt = xsdt_contains_shadow_fadt(xsdt_raw, fw_ctrl) if xsdt_raw is not None else None
+    return {
+        "firmware_ctrl": fw_ctrl,
+        "checksum": chk,
+        "flags": flags,
+        "s0ix_fadt": bool(flags & (1 << 21)),
+        "length": len(raw),
+        "shadow_fadt_in_xsdt": shadow_fadt_in_xsdt,
+    }
 
 
 def get_s3_capabilities():
@@ -1609,27 +1641,37 @@ def get_s3_armed_status():
                 "log_name": log["name"],
             }
 
-    # Hidden partition / USB unplugged fallback using known RealFACS baseline
+    # Hidden partition / USB unplugged fallback using XSDT ShadowFADT or ShadowFACS page signature
     if fw_ctrl is not None and known_real_facs is not None and fw_ctrl != known_real_facs:
-        return {
-            "code": "ARMED",
-            "label": "S3 ARMED (ShadowFACS in FADT)",
-            "detail": f"Kernel FADT FirmwareCtrl=0x{fw_ctrl:08X} differs from RealFACS 0x{known_real_facs:08X}.",
-            "s3_supported": caps["s3_supported"],
-            "s0ix_active": False,
-            "firmware_ctrl": fw_ctrl,
-            "shadow_facs": fw_ctrl,
-            "log_name": None,
-        }
+        xsdt_confirmed = fadt.get("shadow_fadt_in_xsdt") if fadt else None
+        page_pattern_ok = fw_ctrl >= 0x00100400 and (fw_ctrl & 0xFFF) == 0x0400
+        stale_log_matches = True if (not log or log["from_current_boot"]) else (log.get("shadow_facs") == fw_ctrl)
+        if xsdt_confirmed is True or (xsdt_confirmed is None and page_pattern_ok and stale_log_matches):
+            return {
+                "code": "ARMED",
+                "label": "S3 ARMED (ShadowFACS in FADT)",
+                "detail": f"Kernel FADT FirmwareCtrl=0x{fw_ctrl:08X} differs from RealFACS 0x{known_real_facs:08X}.",
+                "s3_supported": caps["s3_supported"],
+                "s0ix_active": False,
+                "firmware_ctrl": fw_ctrl,
+                "shadow_facs": fw_ctrl,
+                "log_name": None,
+            }
+
+    stale_log = log if (log and not log["from_current_boot"]) else None
+    if fw_ctrl is not None and stale_log is not None:
+        detail = f"ACPI S3 supported (FADT FirmwareCtrl=0x{fw_ctrl:08X}); latest log ({stale_log['name']}) is from an earlier boot."
+    elif fw_ctrl is not None:
+        detail = f"ACPI S3 supported (FADT FirmwareCtrl=0x{fw_ctrl:08X}); current-boot RUN*.TXT not mounted."
+    elif stale_log is not None:
+        detail = f"ACPI S3 supported; latest log ({stale_log['name']}) is from an earlier boot."
+    else:
+        detail = "ACPI S3 supported; current-boot RUN*.TXT not mounted."
 
     return {
         "code": "UNVERIFIED",
         "label": "S3 READY (Log Not Mounted)",
-        "detail": (
-            f"ACPI S3 supported (FADT FirmwareCtrl=0x{fw_ctrl:08X}); current-boot RUN*.TXT not mounted."
-            if fw_ctrl is not None
-            else "ACPI S3 supported; current-boot RUN*.TXT not mounted."
-        ),
+        "detail": detail,
         "s3_supported": caps["s3_supported"],
         "s0ix_active": False,
         "firmware_ctrl": fw_ctrl,

@@ -389,29 +389,50 @@ pub fn classify_s3_status_pure(
 
     if let (Some(fc), Some(rf)) = (fw_ctrl, known_real_facs) {
         if fc as u64 != rf {
-            return S3ArmedReport {
-                code: "ARMED".to_string(),
-                label: "S3 ARMED (ShadowFACS in FADT)".to_string(),
-                detail: format!(
-                    "Kernel FADT FirmwareCtrl=0x{fc:08X} differs from RealFACS 0x{rf:08X}."
-                ),
-                s3_supported: caps.s3_supported,
-                s0ix_active: false,
-                firmware_ctrl: fw_ctrl,
-                shadow_facs: Some(fc as u64),
-                log_name: None,
+            let xsdt_confirmed = caps.fadt.as_ref().and_then(|f| f.shadow_fadt_in_xsdt);
+            let page_pattern_ok = fc >= 0x0010_0400 && (fc & 0xfff) == 0x0400;
+            let stale_log_matches = match log {
+                Some(l) if !l.from_current_boot => l.shadow_facs == Some(fc as u64),
+                _ => true,
             };
+            let confirmed_shadow = match xsdt_confirmed {
+                Some(true) => true,
+                Some(false) => false,
+                None => page_pattern_ok && stale_log_matches,
+            };
+            if confirmed_shadow {
+                return S3ArmedReport {
+                    code: "ARMED".to_string(),
+                    label: "S3 ARMED (ShadowFACS in FADT)".to_string(),
+                    detail: format!(
+                        "Kernel FADT FirmwareCtrl=0x{fc:08X} differs from RealFACS 0x{rf:08X}."
+                    ),
+                    s3_supported: caps.s3_supported,
+                    s0ix_active: false,
+                    firmware_ctrl: fw_ctrl,
+                    shadow_facs: Some(fc as u64),
+                    log_name: None,
+                };
+            }
         }
     }
 
     S3ArmedReport {
         code: "UNVERIFIED".to_string(),
         label: "S3 READY (Log Not Mounted)".to_string(),
-        detail: match fw_ctrl {
-            Some(fc) => format!(
+        detail: match (fw_ctrl, log.filter(|l| !l.from_current_boot)) {
+            (Some(fc), Some(stale)) => format!(
+                "ACPI S3 supported (FADT FirmwareCtrl=0x{fc:08X}); latest log ({}) is from an earlier boot.",
+                stale.name
+            ),
+            (Some(fc), None) => format!(
                 "ACPI S3 supported (FADT FirmwareCtrl=0x{fc:08X}); current-boot RUN*.TXT not mounted."
             ),
-            None => "ACPI S3 supported; current-boot RUN*.TXT not mounted.".to_string(),
+            (None, Some(stale)) => format!(
+                "ACPI S3 supported; latest log ({}) is from an earlier boot.",
+                stale.name
+            ),
+            (None, None) => "ACPI S3 supported; current-boot RUN*.TXT not mounted.".to_string(),
         },
         s3_supported: caps.s3_supported,
         s0ix_active: false,
@@ -809,5 +830,56 @@ TRANSACTION OK PLM=0xffffffff\n";
         };
         let s0ix = classify_s3_status_pure(&caps_s0ix, Some(&log), Some(0xDC60_0000), Some(0xDC63_7400));
         assert_eq!(s0ix.code, "S0IX_WARN");
+
+        // Regression test (Issue #27 Z390 trace): BIOS shifted RealFACS by +0x40 between boots
+        // (0x8EB1D040 -> 0x8EB1D080) with stale log (!from_current_boot) must NOT claim ARMED.
+        let mut stale_log = log.clone();
+        stale_log.from_current_boot = false;
+        stale_log.real_facs = Some(0x8EB1_D040);
+        stale_log.shadow_facs = Some(0x8EB9_0400);
+        let caps_shifted_stock = S3Capabilities {
+            s3_supported: Some(true),
+            s4_supported: Some(true),
+            s0ix_active: false,
+            fadt: Some(win32::AcpiFadtInfo {
+                firmware_ctrl: 0x8EB1_D080,
+                checksum: 0,
+                flags: 0,
+                s0ix_fadt: false,
+                length: 276,
+                shadow_fadt_in_xsdt: Some(false),
+            }),
+        };
+        let shifted = classify_s3_status_pure(
+            &caps_shifted_stock,
+            Some(&stale_log),
+            Some(0x8EB1_D040),
+            Some(0x8EB1_D080),
+        );
+        assert_eq!(shifted.code, "UNVERIFIED");
+        assert!(shifted.detail.contains("RUN0001.TXT"));
+        assert!(shifted.detail.contains("earlier boot"));
+
+        // Even with a stale log pointing to yesterday's ShadowFACS, live XSDT proof confirms ARMED.
+        let caps_live_shadow = S3Capabilities {
+            s3_supported: Some(true),
+            s4_supported: Some(true),
+            s0ix_active: false,
+            fadt: Some(win32::AcpiFadtInfo {
+                firmware_ctrl: 0xDC63_7400,
+                checksum: 0,
+                flags: 0,
+                s0ix_fadt: false,
+                length: 276,
+                shadow_fadt_in_xsdt: Some(true),
+            }),
+        };
+        let live_shadow = classify_s3_status_pure(
+            &caps_live_shadow,
+            Some(&stale_log),
+            Some(0x8EB1_D040),
+            Some(0xDC63_7400),
+        );
+        assert_eq!(live_shadow.code, "ARMED");
     }
 }

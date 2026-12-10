@@ -672,6 +672,73 @@ class ClockCapTests(unittest.TestCase):
             self.assertIn("3.13", msg)
             self.assertIn("cu128", msg)
 
+    def test_s3_status_rejects_shifted_realfacs_and_confirms_xsdt_shadow_fadt(self):
+        xsdt_raw = b"XSDT" + b"\x00" * 32 + (0xDC637200).to_bytes(8, "little")
+        rsdt_raw = b"RSDT" + b"\x00" * 32 + (0xDC637200).to_bytes(4, "little")
+        self.assertTrue(gsi.xsdt_contains_shadow_fadt(xsdt_raw, 0xDC637400))
+        self.assertTrue(gsi.xsdt_contains_shadow_fadt(rsdt_raw, 0xDC637400))
+        self.assertFalse(gsi.xsdt_contains_shadow_fadt(xsdt_raw, 0x8EB1D080))
+        self.assertFalse(gsi.xsdt_contains_shadow_fadt(b"FACP" + b"\x00" * 40, 0xDC637400))
+        self.assertFalse(gsi.xsdt_contains_shadow_fadt(b"XSDT" + b"\x00" * 32 + (0x00001200).to_bytes(8, "little"), 0x00001400))
+
+        cfg = gsi.load_user_config()
+        cfg["acpi"] = {"real_facs": 0x8EB1D040}
+        gsi.save_user_config(cfg)
+
+        stale_log = {
+            "name": "RUN0002.TXT",
+            "from_current_boot": False,
+            "s3_tier2": True,
+            "s3_tier1": False,
+            "unlock_ok": True,
+            "stock_mode": False,
+            "real_facs": None,
+            "shadow_facs": 0xDC637400,
+        }
+        caps_shifted = {
+            "s3_supported": True,
+            "s4_supported": True,
+            "s0ix_active": False,
+            "fadt": {
+                "firmware_ctrl": 0x8EB1D080,
+                "checksum": 0,
+                "flags": 0,
+                "s0ix_fadt": False,
+                "length": 276,
+                "shadow_fadt_in_xsdt": False,
+            },
+        }
+        with mock.patch.object(gsi, "_can_use_cli_for_logs", return_value=False), \
+                mock.patch.object(gsi, "_can_use_cli_for_win32", return_value=False), \
+                mock.patch.object(gsi, "find_latest_run_log", return_value=stale_log), \
+                mock.patch.object(gsi, "get_s3_capabilities", return_value=caps_shifted):
+            res = gsi.get_s3_armed_status()
+        self.assertEqual(res["code"], "UNVERIFIED")
+        self.assertEqual(res["label"], "S3 READY (Log Not Mounted)")
+        self.assertIn("RUN0002.TXT", res["detail"])
+        self.assertIn("earlier boot", res["detail"])
+
+        caps_xsdt = {
+            "s3_supported": True,
+            "s4_supported": True,
+            "s0ix_active": False,
+            "fadt": {
+                "firmware_ctrl": 0xDC637400,
+                "checksum": 0,
+                "flags": 0,
+                "s0ix_fadt": False,
+                "length": 276,
+                "shadow_fadt_in_xsdt": True,
+            },
+        }
+        with mock.patch.object(gsi, "_can_use_cli_for_logs", return_value=False), \
+                mock.patch.object(gsi, "_can_use_cli_for_win32", return_value=False), \
+                mock.patch.object(gsi, "find_latest_run_log", return_value=stale_log), \
+                mock.patch.object(gsi, "get_s3_capabilities", return_value=caps_xsdt):
+            res_armed = gsi.get_s3_armed_status()
+        self.assertEqual(res_armed["code"], "ARMED")
+        self.assertEqual(res_armed["label"], "S3 ARMED (ShadowFACS in FADT)")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
