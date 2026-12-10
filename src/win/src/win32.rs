@@ -146,6 +146,8 @@ pub struct AcpiFadtInfo {
     pub flags: u32,
     pub s0ix_fadt: bool,
     pub length: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow_fadt_in_xsdt: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -487,26 +489,56 @@ unsafe fn get_firmware_environment_variable_w(
     GetFirmwareEnvironmentVariableW(name, guid, buf, size)
 }
 
-pub fn read_live_acpi_fadt() -> Option<AcpiFadtInfo> {
-    let oem = reg_first_subkey(HKEY_LOCAL_MACHINE, r"HARDWARE\ACPI\FADT")?;
-    let p1 = format!(r"HARDWARE\ACPI\FADT\{oem}");
+fn read_acpi_table_bytes(table_key: &str) -> Option<Vec<u8>> {
+    let base = format!(r"HARDWARE\ACPI\{table_key}");
+    let oem = reg_first_subkey(HKEY_LOCAL_MACHINE, &base)?;
+    let p1 = format!(r"{base}\{oem}");
     let tbl = reg_first_subkey(HKEY_LOCAL_MACHINE, &p1)?;
     let p2 = format!(r"{p1}\{tbl}");
     let rev = reg_first_subkey(HKEY_LOCAL_MACHINE, &p2)?;
     let p3 = format!(r"{p2}\{rev}");
-    let raw = reg_read_binary(HKEY_LOCAL_MACHINE, &p3, "00000000")?;
+    reg_read_binary(HKEY_LOCAL_MACHINE, &p3, "00000000")
+}
+
+/// Plan C always allocates a 4 KiB HighAcpiPage holding ShadowFADT (+0x0200) and ShadowFACS (+0x0400)
+/// and references ShadowFADT from ShadowXSDT (`HARDWARE\ACPI\RSDT\...\00000000`).
+pub fn xsdt_contains_shadow_fadt(raw: &[u8], fw_ctrl: u32) -> bool {
+    if fw_ctrl < 0x0010_0400 || (fw_ctrl & 0xfff) != 0x0400 || raw.len() < 40 {
+        return false;
+    }
+    let expected_fadt = (fw_ctrl - 0x200) as u64;
+    let payload = &raw[36..];
+    if raw.starts_with(b"XSDT") {
+        payload
+            .chunks_exact(8)
+            .any(|chunk| u64::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7]]) == expected_fadt)
+    } else if raw.starts_with(b"RSDT") {
+        payload
+            .chunks_exact(4)
+            .any(|chunk| u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as u64 == expected_fadt)
+    } else {
+        false
+    }
+}
+
+pub fn read_live_acpi_fadt() -> Option<AcpiFadtInfo> {
+    let raw = read_acpi_table_bytes("FADT")?;
     if raw.len() < 116 {
         return None;
     }
     let fw_ctrl = u32::from_le_bytes(raw[36..40].try_into().ok()?);
     let chk = raw[9];
     let flags = u32::from_le_bytes(raw[112..116].try_into().ok()?);
+    let shadow_fadt_in_xsdt = read_acpi_table_bytes("RSDT")
+        .or_else(|| read_acpi_table_bytes("XSDT"))
+        .map(|xsdt| xsdt_contains_shadow_fadt(&xsdt, fw_ctrl));
     Some(AcpiFadtInfo {
         firmware_ctrl: fw_ctrl,
         checksum: chk,
         flags,
         s0ix_fadt: (flags & (1 << 21)) != 0,
         length: raw.len(),
+        shadow_fadt_in_xsdt,
     })
 }
 
@@ -2242,5 +2274,14 @@ mod tests {
         assert!(is_mobile_gpu_device_id(0x28a1));
         assert!(is_mobile_gpu_device_id(0x28e1));
         assert!(!is_mobile_gpu_device_id(0x2684));
+
+        // ShadowFACS page ends at +0x400 with ShadowFADT at fc - 0x200 inside XSDT/RSDT.
+        let mut xsdt = Vec::from(&b"XSDT"[..]);
+        xsdt.resize(36, 0);
+        xsdt.extend_from_slice(&(0xDC63_7200u64).to_le_bytes());
+        assert!(xsdt_contains_shadow_fadt(&xsdt, 0xDC63_7400));
+        // Shifted stock BIOS FACS (e.g. +0x40 = 0x8EB1D080) must never match.
+        assert!(!xsdt_contains_shadow_fadt(&xsdt, 0x8EB1_D080));
+        assert!(!xsdt_contains_shadow_fadt(&xsdt, 0x8EB1_D400));
     }
 }
