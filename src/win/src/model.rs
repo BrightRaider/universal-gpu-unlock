@@ -126,6 +126,13 @@ pub fn save_user_config_to(dir: &Path, cfg: &UserConfig) -> Result<PathBuf, Stri
     Ok(path)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClockCapTarget {
+    Max(u32),
+    Efficiency,
+    Sweetspot,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ClockPresets {
     pub efficiency_mhz: u32,
@@ -166,6 +173,7 @@ pub fn resolve_clock_cap_presets(
         "4080",
         "4070",
         "4060",
+        "4050",
         "rtx 6000 ada",
         "rtx 5000 ada",
         "rtx 4000 ada",
@@ -174,24 +182,15 @@ pub fn resolve_clock_cap_presets(
     .iter()
     .any(|tok| low.contains(tok));
 
-    let (eff_raw, sweet_raw) = if is_ada && max_mhz >= 2500 {
-        (2300u32, 2450u32)
-    } else if [
-        "rtx 30", "3090", "3080", "3070", "3060", "3050", "cmp 90", "rtx 20", "titan rtx",
-        "2080", "2070", "2060", "cmp 40", "cmp 50",
-    ]
-    .iter()
-    .any(|tok| low.contains(tok))
-    {
-        (
-            (max_mhz as f64 * 0.78).round() as u32,
-            (max_mhz as f64 * 0.85).round() as u32,
-        )
+    // Universal VF-curve ratios across Turing, Ampere, and Ada (78% / 85%).
+    // Ada clamps at the AD102-verified voltage/frequency knee (2300 / 2450 MHz)
+    // so top bins keep 2295 / 2445 MHz while mid-range & laptop Ada scale smoothly.
+    let base_eff = (max_mhz as f64 * 0.78).round() as u32;
+    let base_sweet = (max_mhz as f64 * 0.85).round() as u32;
+    let (eff_raw, sweet_raw) = if is_ada {
+        (base_eff.min(2300), base_sweet.min(2450))
     } else {
-        (
-            (max_mhz as f64 * 0.76).round() as u32,
-            (max_mhz as f64 * 0.82).round() as u32,
-        )
+        (base_eff, base_sweet)
     };
 
     let eff = snap_clock_mhz(eff_raw, supported_clocks, min_mhz, max_mhz);
@@ -381,6 +380,26 @@ mod tests {
         assert!(ada.is_ada);
         assert_eq!(ada.efficiency_mhz, 2295);
         assert_eq!(ada.sweetspot_mhz, 2445);
+
+        let ada_mid = resolve_clock_cap_presets("NVIDIA GeForce RTX 4060 Ti", 210, 2685, &clocks);
+        assert!(ada_mid.is_ada);
+        assert_eq!(ada_mid.efficiency_mhz, 2100);
+        assert_eq!(ada_mid.sweetspot_mhz, 2280);
+
+        let ada_mob = resolve_clock_cap_presets("NVIDIA GeForce RTX 4050 Laptop GPU", 210, 2355, &clocks);
+        assert!(ada_mob.is_ada);
+        assert_eq!(ada_mob.efficiency_mhz, 1830);
+        assert_eq!(ada_mob.sweetspot_mhz, 1995);
+
+        let amp_mid = resolve_clock_cap_presets("NVIDIA GeForce RTX 3070", 210, 2025, &clocks);
+        assert!(!amp_mid.is_ada);
+        assert_eq!(amp_mid.efficiency_mhz, 1575);
+        assert_eq!(amp_mid.sweetspot_mhz, 1725);
+
+        let turing_mob = resolve_clock_cap_presets("NVIDIA GeForce RTX 2050", 210, 1740, &clocks);
+        assert!(!turing_mob.is_ada);
+        assert_eq!(turing_mob.efficiency_mhz, 1350);
+        assert_eq!(turing_mob.sweetspot_mhz, 1485);
 
         assert!(is_gtx16_no_tensor("NVIDIA GeForce GTX 1660 Ti"));
         assert!(!is_gtx16_no_tensor("NVIDIA GeForce RTX 4060"));

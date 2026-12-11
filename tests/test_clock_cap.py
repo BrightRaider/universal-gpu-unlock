@@ -76,6 +76,17 @@ class ClockCapTests(unittest.TestCase):
         ada_ws = gsi.resolve_clock_cap_presets("NVIDIA RTX 6000 Ada Generation", 210, 2955, list(range(210, 2970, 15)))
         self.assertTrue(ada_ws["is_ada"])
         self.assertEqual(ada_ws["efficiency_mhz"], 2295)
+        self.assertEqual(ada_ws["sweetspot_mhz"], 2445)
+
+        ada_mid = gsi.resolve_clock_cap_presets("NVIDIA GeForce RTX 4060 Ti", 210, 2685, ada_clocks)
+        self.assertTrue(ada_mid["is_ada"])
+        self.assertEqual(ada_mid["efficiency_mhz"], 2100)
+        self.assertEqual(ada_mid["sweetspot_mhz"], 2280)
+
+        ada_mob = gsi.resolve_clock_cap_presets("NVIDIA GeForce RTX 4050 Laptop GPU", 210, 2355, ada_clocks)
+        self.assertTrue(ada_mob["is_ada"])
+        self.assertEqual(ada_mob["efficiency_mhz"], 1830)
+        self.assertEqual(ada_mob["sweetspot_mhz"], 1995)
 
         amp_clocks = list(range(210, 2115, 15))
         amp = gsi.resolve_clock_cap_presets("NVIDIA GeForce RTX 3090", 210, 2100, amp_clocks)
@@ -84,6 +95,14 @@ class ClockCapTests(unittest.TestCase):
         self.assertIn(amp["efficiency_mhz"], amp_clocks)
         self.assertIn(amp["sweetspot_mhz"], amp_clocks)
         self.assertLess(amp["sweetspot_mhz"], 1900)
+
+        amp_mid = gsi.resolve_clock_cap_presets("NVIDIA GeForce RTX 3070", 210, 2025, amp_clocks)
+        self.assertEqual(amp_mid["efficiency_mhz"], 1575)
+        self.assertEqual(amp_mid["sweetspot_mhz"], 1725)
+
+        rtx2050 = gsi.resolve_clock_cap_presets("NVIDIA GeForce RTX 2050", 210, 1740, amp_clocks)
+        self.assertEqual(rtx2050["efficiency_mhz"], 1350)
+        self.assertEqual(rtx2050["sweetspot_mhz"], 1485)
 
     def test_get_clock_cap_info_and_config_state(self):
         gsi._save_clock_lock_state(0, True, min_mhz=210, max_mhz=2295, reapply_on_wake=True)

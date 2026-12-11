@@ -1,6 +1,7 @@
 use crate::model::{
-    config_gpu_matches_selector, is_gtx16_no_tensor, load_user_config, lookup_gpu_device,
-    resolve_clock_cap_presets, snap_clock_mhz, ClockPresets,
+    config_gpu_matches_selector, get_config_dir, is_gtx16_no_tensor, load_user_config,
+    load_user_config_from, lookup_gpu_device, resolve_clock_cap_presets, save_user_config_to,
+    snap_clock_mhz, ClockCapTarget, ClockPresets,
 };
 use crate::win32;
 use libloading::Library;
@@ -495,7 +496,7 @@ impl NvmlSession {
         &self,
         selector: Option<&str>,
         min_mhz: Option<u32>,
-        max_mhz: u32,
+        target: ClockCapTarget,
         dry_run: bool,
         allow_uac: bool,
     ) -> Result<PowerActionResult, String> {
@@ -503,15 +504,29 @@ impl NvmlSession {
         if !gpu.clock_adjustable {
             return Err(format!("SM clock locking is not supported for {}", gpu.name));
         }
+        let target_max = match target {
+            ClockCapTarget::Max(mhz) => mhz,
+            ClockCapTarget::Efficiency => gpu
+                .efficiency_mhz
+                .ok_or_else(|| format!("Efficiency clock preset unavailable for {}", gpu.name))?,
+            ClockCapTarget::Sweetspot => gpu
+                .sweetspot_mhz
+                .ok_or_else(|| format!("Sweetspot clock preset unavailable for {}", gpu.name))?,
+        };
         let lo = gpu.min_sm_clock_mhz.unwrap_or(210);
-        let hi = gpu.max_sm_clock_mhz.unwrap_or(max_mhz);
-        let snapped_max = snap_clock_mhz(max_mhz, &gpu.supported_graphics_clocks_mhz, lo, hi);
+        let hi = gpu.max_sm_clock_mhz.unwrap_or(target_max);
+        let snapped_max = snap_clock_mhz(target_max, &gpu.supported_graphics_clocks_mhz, lo, hi);
         let snapped_min = min_mhz
             .map(|m| snap_clock_mhz(m, &gpu.supported_graphics_clocks_mhz, lo, hi))
             .unwrap_or(lo)
             .min(snapped_max);
 
         if dry_run {
+            let preset_note = match target {
+                ClockCapTarget::Max(_) => String::new(),
+                ClockCapTarget::Efficiency => " (Max Eff preset)".to_string(),
+                ClockCapTarget::Sweetspot => " (Sweetspot preset)".to_string(),
+            };
             return Ok(PowerActionResult {
                 dry_run: true,
                 applied: false,
@@ -523,7 +538,9 @@ impl NvmlSession {
                 watts: None,
                 min_mhz: Some(snapped_min),
                 max_mhz: Some(snapped_max),
-                message: format!("Dry-run: would lock SM clocks to {snapped_min}..{snapped_max} MHz."),
+                message: format!(
+                    "Dry-run: would lock SM clocks to {snapped_min}..{snapped_max} MHz{preset_note}."
+                ),
             });
         }
 
@@ -538,6 +555,7 @@ impl NvmlSession {
             func(dev, snapped_min, snapped_max)
         };
         if rc == NVML_SUCCESS {
+            sync_clock_lock_config(&gpu.uuid, true, Some(snapped_min), Some(snapped_max));
             return Ok(PowerActionResult {
                 dry_run: false,
                 applied: true,
@@ -555,6 +573,7 @@ impl NvmlSession {
         if rc == NVML_ERROR_NO_PERMISSION && allow_uac && !win32::is_elevated() {
             let range = format!("{snapped_min},{snapped_max}");
             win32::run_elevated_nvidia_smi(&["-i", &gpu.uuid, "-lgc", &range])?;
+            sync_clock_lock_config(&gpu.uuid, true, Some(snapped_min), Some(snapped_max));
             return Ok(PowerActionResult {
                 dry_run: false,
                 applied: true,
@@ -606,6 +625,7 @@ impl NvmlSession {
             func(dev)
         };
         if rc == NVML_SUCCESS {
+            sync_clock_lock_config(&gpu.uuid, false, None, None);
             return Ok(PowerActionResult {
                 dry_run: false,
                 applied: true,
@@ -622,6 +642,7 @@ impl NvmlSession {
         }
         if rc == NVML_ERROR_NO_PERMISSION && allow_uac && !win32::is_elevated() {
             win32::run_elevated_nvidia_smi(&["-i", &gpu.uuid, "-rgc"])?;
+            sync_clock_lock_config(&gpu.uuid, false, None, None);
             return Ok(PowerActionResult {
                 dry_run: false,
                 applied: true,
@@ -895,6 +916,26 @@ pub struct PowerActionResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_mhz: Option<u32>,
     pub message: String,
+}
+
+fn sync_clock_lock_config(
+    gpu_uuid: &str,
+    enabled: bool,
+    min_mhz: Option<u32>,
+    max_mhz: Option<u32>,
+) {
+    let dir = get_config_dir();
+    let mut cfg = load_user_config_from(&dir);
+    cfg.clock_lock.gpu_index = Some(serde_json::Value::String(gpu_uuid.to_string()));
+    cfg.clock_lock.enabled = enabled;
+    if enabled {
+        cfg.clock_lock.min_mhz = min_mhz;
+        cfg.clock_lock.max_mhz = max_mhz;
+    } else {
+        cfg.clock_lock.min_mhz = None;
+        cfg.clock_lock.max_mhz = None;
+    }
+    let _ = save_user_config_to(&dir, &cfg);
 }
 
 fn nvml_candidate_paths() -> Vec<PathBuf> {

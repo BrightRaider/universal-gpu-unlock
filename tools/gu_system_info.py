@@ -631,18 +631,14 @@ def snap_clock_mhz(target_mhz, supported_clocks, min_mhz, max_mhz):
 
 
 def resolve_clock_cap_presets(gpu_name, min_mhz, max_mhz, supported_clocks=None):
-    """Compute architecture-aware Max-Efficiency and Speed-Sweetspot SM clock caps."""
+    """Compute universal VF-curve Max-Efficiency (78%) and Sweetspot (85%) SM clock caps."""
     low_name = (gpu_name or "").lower()
-    is_ada = any(tok in low_name for tok in ("rtx 40", "4090", "4080", "4070", "4060", "rtx 6000 ada", "rtx 5000 ada", "rtx 4000 ada", "l40"))
-    if is_ada and max_mhz >= 2500:
-        eff_raw = 2300
-        sweet_raw = 2450
-    elif any(tok in low_name for tok in ("rtx 30", "3090", "3080", "3070", "3060", "3050", "cmp 90", "rtx 20", "titan rtx", "2080", "2070", "2060", "cmp 40", "cmp 50")):
-        eff_raw = int(round(max_mhz * 0.78))
-        sweet_raw = int(round(max_mhz * 0.85))
-    else:
-        eff_raw = int(round(max_mhz * 0.76))
-        sweet_raw = int(round(max_mhz * 0.82))
+    is_ada = any(tok in low_name for tok in ("rtx 40", "4090", "4080", "4070", "4060", "4050", "rtx 6000 ada", "rtx 5000 ada", "rtx 4000 ada", "l40"))
+    eff_raw = int(round(max_mhz * 0.78))
+    sweet_raw = int(round(max_mhz * 0.85))
+    if is_ada:
+        eff_raw = min(eff_raw, 2300)
+        sweet_raw = min(sweet_raw, 2450)
 
     eff = snap_clock_mhz(eff_raw, supported_clocks, min_mhz, max_mhz)
     sweet = snap_clock_mhz(sweet_raw, supported_clocks, min_mhz, max_mhz)

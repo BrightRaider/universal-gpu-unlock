@@ -7,6 +7,12 @@
 
 ---
 
+### Unreleased / Next Update Prep
+
+- **Unified SM Clock-Cap Presets & CLI Shortcuts (`src/win/src/model.rs`, `src/win/src/nvml.rs`, `src/win/src/main.rs`, `tools/gu_system_info.py`):**
+  - Unified `resolve_clock_cap_presets()` around `78%` (`Max Eff`) / `85%` (`Sweetspot`) of GPU `max_mhz`, clamped on Ada (`is_ada`, including `"4050"`) at the AD102-verified `2300 / 2450 MHz` VF knee so RTX 4090 / RTX 6000 Ada stay at `2295 / 2445 MHz` while mid-range and mobile Ada GPUs (`4060 Ti`, `4050 Laptop`) scale smoothly without a `2500 MHz` cliff.
+  - Added `--sweetspot` / `--efficiency` direct preset flags to `gpu-unlock.exe power set-clocks` and synchronized `config.json` `clock_lock` state from `nvml.rs` `set_locked_clocks()` / `reset_locked_clocks()` (preserving `reapply_on_wake`).
+
 ### v2.3.2 operations & fixes
 
 - **Verified RTX 4060 Ti (`AD104`) Device ID `0x2788U` (`src/gpu_device_ids.h`, `tests/test_turing_local.c`, `src/win/src/model.rs`):**
@@ -989,3 +995,10 @@ This section summarizes the finalized `v2.3.0` hardening guarantees integrated a
    - Issue `#35` (`MSI B650`, `RTX 4060 Ti 8GB`) reported `Discovery candidate [1] rejected: unsupported DevID 0x2788`. Verified `{ 0x2788, 0x0000, 0x0000, "NVIDIA GeForce RTX 4060 Ti" }` against `NVIDIA/open-gpu-kernel-modules` (`src/nvidia/generated/g_nv_name_released.h`) and `pci.ids`, added `X(0x2788U) /* RTX 4060 Ti (AD104) */` to `GU_ADA_DEVICE_IDS`, synced the Ada ID tables across `README.md` / `docs/README.de.md` / `docs/README.zh-CN.md`, and covered `0x2788U` in `tests/test_turing_local.c` and `src/win/src/model.rs`.
 2. **MSI Z390 Persistence Follow-Up (`docs/OPERATIONS_AND_PERSISTENCE.md`):**
    - Updated the `#27` operational note to reflect `3/3` verified boots plus automatic unlock re-application across `2` hard shutdowns, `2` resets, and `2` PSU crash cycles via the internal-ESP UEFI Shell `startup.nsh` entry.
+
+### 13.62 Pending (`[Unreleased]`): Unified SM Clock-Cap Curve & CLI Preset Flags
+
+1. **Universal `Max Eff` / `Sweetspot` Scaling (`src/win/src/model.rs`, `tools/gu_system_info.py`, `tests/test_clock_cap.py`):**
+   - Previously, `is_ada && max_mhz >= 2500` pinned `2300 / 2450 MHz` even on lower-boost Ada GPUs (`RTX 4060 Ti` / laptop Ada), leaving `Sweetspot` close to stock boost and causing a steep drop below `2500 MHz`. Both Rust and Python now compute `78% / 85%` of `max_mhz` universally (clamped on Ada to `min(eff, 2300)` / `min(sweet, 2450)`), keeping `RTX 4090` (`2295 / 2445 MHz`) and `RTX 6000 Ada` intact while scaling smoothly for every desktop/mobile SKU.
+2. **CLI Preset Flags & Config Sync (`src/win/src/main.rs`, `src/win/src/nvml.rs`):**
+   - `gpu-unlock.exe power set-clocks` accepts `--sweetspot` or `--efficiency` directly alongside `--max <MHz>` (mutually exclusive), and `set_locked_clocks()` / `reset_locked_clocks()` update `%LOCALAPPDATA%\UniversalGpuUnlock\config.json` (`clock_lock`, preserving `reapply_on_wake`) so CLI and Dashboard stay in sync.

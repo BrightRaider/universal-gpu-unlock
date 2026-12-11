@@ -426,11 +426,9 @@ fn cmd_power(
             }
         }
         "set-clocks" => {
-            let Some(max_str) = flag_value(raw_args, "--max") else {
-                return emit_err("Missing --max <MHz> argument.", json_mode, 2);
-            };
-            let Ok(max_mhz) = max_str.parse::<u32>() else {
-                return emit_err(&format!("Invalid --max value '{max_str}'."), json_mode, 2);
+            let target = match resolve_clock_cap_cli_target(raw_args) {
+                Ok(t) => t,
+                Err(e) => return emit_err(&e, json_mode, 2),
             };
             let min_mhz = match flag_value(raw_args, "--min") {
                 Some(s) => match s.parse::<u32>() {
@@ -439,7 +437,7 @@ fn cmd_power(
                 },
                 None => None,
             };
-            match sess.set_locked_clocks(selector.as_deref(), min_mhz, max_mhz, dry_run, elevate) {
+            match sess.set_locked_clocks(selector.as_deref(), min_mhz, target, dry_run, elevate) {
                 Ok(res) => {
                     if json_mode {
                         print_json(&res);
@@ -824,6 +822,30 @@ fn print_json<T: Serialize>(value: &T) {
     }
 }
 
+fn resolve_clock_cap_cli_target(raw_args: &[String]) -> Result<model::ClockCapTarget, String> {
+    let preset_sweet = raw_args.iter().any(|a| a == "--sweetspot");
+    let preset_eff = raw_args.iter().any(|a| a == "--efficiency");
+    let max_flag = flag_value(raw_args, "--max");
+
+    let count = usize::from(preset_sweet) + usize::from(preset_eff) + usize::from(max_flag.is_some());
+    if count > 1 {
+        return Err("Specify only one of --max <MHz>, --sweetspot, or --efficiency.".into());
+    }
+    if preset_sweet {
+        return Ok(model::ClockCapTarget::Sweetspot);
+    }
+    if preset_eff {
+        return Ok(model::ClockCapTarget::Efficiency);
+    }
+    if let Some(max_str) = max_flag {
+        let mhz = max_str
+            .parse::<u32>()
+            .map_err(|_| format!("Invalid --max value '{max_str}'."))?;
+        return Ok(model::ClockCapTarget::Max(mhz));
+    }
+    Err("Missing clock cap target: pass --sweetspot, --efficiency, or --max <MHz>.".into())
+}
+
 fn emit_err(msg: &str, json_mode: bool, code: u8) -> ExitCode {
     if json_mode {
         let escaped = serde_json::to_string(msg).unwrap_or_else(|_| "\"error\"".to_string());
@@ -847,7 +869,8 @@ SUBCOMMANDS:
   telemetry [--gpu <idx|UUID>] [--json]    Fast NVML telemetry, BAR1/ReBAR, power & clock state
   power info [--gpu <sel>] [--json]        Inspect power limits, supported clocks & preset caps
   power set-limit --watts <W> [OPTIONS]    Set power limit (--gpu, --dry-run, --elevate, --json)
-  power set-clocks --max <MHz> [OPTIONS]   Lock SM clocks (--min <MHz>, --gpu, --dry-run, --elevate, --json)
+  power set-clocks <--max <MHz>|--sweetspot|--efficiency> [OPTIONS]
+                                           Lock SM clocks (--min <MHz>, --gpu, --dry-run, --elevate, --json)
   power reset-clocks [OPTIONS]             Reset SM clock lock (-rgc) (--gpu, --dry-run, --elevate, --json)
   logs scan [--json]                       Scan mounted drives & hidden FAT32 volumes for RUN*.TXT
   logs sync-lang --lang <en|zh|de>         Sync EFI\\BOOT\\lang.cfg (--dry-run, --json)
@@ -877,5 +900,23 @@ mod tests {
             "--json".into(),
         ];
         assert_eq!(extract_positional_args(&args), vec!["install", "usb"]);
+    }
+
+    #[test]
+    fn clock_cap_cli_target_parses_presets_and_rejects_conflicts() {
+        assert_eq!(
+            resolve_clock_cap_cli_target(&["power".into(), "set-clocks".into(), "--sweetspot".into()]),
+            Ok(model::ClockCapTarget::Sweetspot)
+        );
+        assert_eq!(
+            resolve_clock_cap_cli_target(&["power".into(), "set-clocks".into(), "--efficiency".into()]),
+            Ok(model::ClockCapTarget::Efficiency)
+        );
+        assert_eq!(
+            resolve_clock_cap_cli_target(&["power".into(), "set-clocks".into(), "--max".into(), "2100".into()]),
+            Ok(model::ClockCapTarget::Max(2100))
+        );
+        assert!(resolve_clock_cap_cli_target(&["--sweetspot".into(), "--max".into(), "2100".into()]).is_err());
+        assert!(resolve_clock_cap_cli_target(&["power".into(), "set-clocks".into()]).is_err());
     }
 }

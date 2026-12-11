@@ -7,6 +7,14 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [Unreleased]
+
+- **Unified GPU SM Clock-Cap Presets & CLI Shortcuts (`src/win/src/model.rs`, `src/win/src/nvml.rs`, `src/win/src/main.rs`, `tools/gu_system_info.py`, `tests/test_clock_cap.py`):**
+  - Replaced the fixed `>= 2500 MHz` Ada `2300/2450 MHz` cutoff and partial model-token lists with one continuous curve (`78%` `Max Eff` / `85%` `Sweetspot` of `max_mhz`, clamped at Ada's AD102-verified `2300/2450 MHz` knee), preserving `RTX 4090` (`2295/2445`) and `RTX 6000 Ada` while scaling proportionally on `RTX 4060 Ti` (`2100/2280`), `RTX 4050 Laptop`, `RTX 3070`, and `RTX 2050`.
+  - Added `--sweetspot` and `--efficiency` flags to `gpu-unlock.exe power set-clocks` and synced `config.json` `clock_lock` state on CLI `set-clocks`/`reset-clocks` calls (preserving `reapply_on_wake`).
+
+---
+
 ## [v2.3.2] - 2026-12-11
 
 Maintenance patch adding support for the **`AD104`-based RTX 4060 Ti (`0x2788`)** reported in Issue `#35` and updating the MSI Z390 stickless UEFI Shell verification status (`#27`):
