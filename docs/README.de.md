@@ -25,13 +25,13 @@ Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & R
 
 Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lokale KI-Workloads ausführt. NVIDIA drosselt in regulären GeForce-Karten die KI-Matrixrechnung (`FP16/BF16 -> FP32`), während normale Gaming-Performance komplett unberührt bleibt. Dieser UEFI-Pre-Boot-Unlocker schaltet die volle KI-Leistung frei — mit **null VBIOS-Flash**, **automatischem Start ohne USB-Stick (`[I]`)**, **Windows-Standby-Schutz (`[P]` / `[I]`)** sowie **Secure-Boot- und Riot-Vanguard-Kompatibilität** (`0` permanente Änderungen, `0 %` Unterschied beim Spielen).
 
-## Schnellstart
+## 60-Sekunden-Schnellstart
 
 1. **Vorbereiten (`Setup.bat`):** **[Universal_GPU_Unlock_v2.3.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, FAT32-USB-Stick einstecken und **`Setup.bat`** starten:
-   - `[1]` **USB-Stick neu einrichten** / `[2]` **Vorhandenen USB-Stick aktualisieren** *(prüft vorab automatisch BIOS, BitLocker, Secure Boot & Sleep-Support)*
+   - `[1]` **USB-Stick neu einrichten** / `[2]` **Vorhandenen USB-Stick aktualisieren** *(inkl. automatischer BitLocker-, Secure-Boot-, Sleep- & BIOS-Vorabprüfung)*
    - `[3]` **Versteckte `512 MB` `GPU_UNLOCK`-Partition anlegen** *(optional — ermöglicht Boot ohne USB-Stick selbst auf `100 MB` kleinen Windows-Boot-Partitionen)*
    - `[4]` **Dashboard öffnen** / `[5]` **Neuestes Boot-Log exportieren** *(kopiert `RUN*.TXT` nach `Boot-Logs\`)*
-2. **Booten & Entdrosseln (`F8` / `F11` / `F12`):** Vom USB-Stick starten (**`[L]`** schaltet die Sprache `EN` / `简体中文` / `DE` um, **`[Space]`** pausiert):
+2. **Booten & Entdrosseln (`F8` / `F11` / `F12`):** Das groß skalierte UEFI-Menü prüft beim Start live **CSM & Resizable BAR** (**`[L]`** schaltet `EN` / `简体中文` / `DE` um, **`[Space]`** pausiert):
    - `[U]` **Einmalig entsperren:** Nur für diese Sitzung *(nach komplettem Ausschalten wieder Werkszustand)*.
    - `[P]` **Unlock + Windows Standby:** Hält den Unlock über Windows Sleep (`ACPI S3`) aktiv *(für RTX 30/40; auf RTX 20 stattdessen `[U]` oder `[I]` + Ruhezustand)*.
    - `[I]` **Auto-Unlock ohne USB (`Stickless`):** Installiert einen kleinen UEFI-Starttreiber, damit der PC künftig ohne USB-Stick automatisch entsperrt startet — inkl. Standby-Schutz auf **RTX 30/40** *(mit `INSTALL` + Enter bestätigen)*.

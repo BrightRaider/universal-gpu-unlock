@@ -25,13 +25,13 @@ Pre-boot UEFI Tensor Core unlocker for NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RT
 
 I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the same machine. NVIDIA slows down AI matrix math (`FP16/BF16 -> FP32`) in consumer GeForce firmware while keeping normal gaming performance completely untouched. With this pre-boot UEFI unlocker, you get full AI compute speed with **no VBIOS flashing**, **no USB stick needed after setup (`[I]`)**, **Windows Sleep support (`[P]` / `[I]`)**, and **Secure Boot / Riot Vanguard compatibility** (`0` permanent changes, `0%` gaming difference).
 
-## Quick Start
+## 60-Second Quick Start
 
 1. **Prepare (`Setup.bat`):** Download and extract **[Universal_GPU_Unlock_v2.3.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**, plug in a FAT32 USB drive, and run **`Setup.bat`**:
-   - `[1]` **New USB setup** / `[2]` **Update existing USB** *(runs automatic BIOS, BitLocker, Secure Boot & Sleep checks before writing)*
+   - `[1]` **New USB setup** / `[2]` **Update existing USB** *(automatic BitLocker, Secure Boot, Sleep & BIOS pre-flight checks)*
    - `[3]` **Create hidden `512 MB` `GPU_UNLOCK` partition** *(optional — enables stickless boot even if your Windows boot partition is only `100 MB`)*
    - `[4]` **Open Dashboard** / `[5]` **Export Latest Boot Log** *(copies `RUN*.TXT` into `Boot-Logs\`)*
-2. **Boot & Unlock (`F8` / `F11` / `F12`):** Boot from the USB drive (press **`[L]`** to switch language `EN` / `简体中文` / `DE`, or **`[Space]`** to pause):
+2. **Boot & Unlock (`F8` / `F11` / `F12`):** The scaled UEFI menu checks **CSM & Resizable BAR** live on boot (press **`[L]`** to switch language `EN` / `简体中文` / `DE`, or **`[Space]`** to pause):
    - `[U]` **Unlock Once:** Unlocks for this session *(resets when you shut the PC down)*.
    - `[P]` **Unlock + Sleep:** Keeps the unlock active across Windows Sleep (`ACPI S3`) *(RTX 30/40 only; on RTX 20 use `[U]` or `[I]` + Hibernate)*.
    - `[I]` **Auto-Unlock Without USB (`Stickless`):** Installs a small UEFI boot driver so every startup unlocks automatically with no USB attached, and enables Sleep persistence on **RTX 30/40** *(confirm with `INSTALL` + Enter)*.
