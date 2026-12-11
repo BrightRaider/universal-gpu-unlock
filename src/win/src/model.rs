@@ -327,6 +327,10 @@ mod tests {
         let rtx4060 = lookup_gpu_device(0x2808).expect("RTX 4060 AD106");
         assert_eq!(rtx4060.arch, GpuArch::Ada);
 
+        let rtx4060ti_ad104 = lookup_gpu_device(0x2788).expect("RTX 4060 Ti AD104 2788");
+        assert_eq!(rtx4060ti_ad104.arch, GpuArch::Ada);
+        assert!(rtx4060ti_ad104.label.contains("4060 Ti"));
+
         let rtx3050_mob = lookup_gpu_device(0x25e2).expect("RTX 3050 Laptop");
         assert_eq!(rtx3050_mob.arch, GpuArch::Ampere);
 

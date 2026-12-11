@@ -1,6 +1,6 @@
 [package]
 name = "gpu-unlock"
-version = "2.3.1"
+version = "2.3.2"
 edition = "2021"
 license = "GPL-2.0-only"
 description = "Native Windows companion CLI core for Universal GPU Unlock"

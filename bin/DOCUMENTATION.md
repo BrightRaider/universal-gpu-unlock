@@ -1,11 +1,18 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.3.1<br>
+> **Version:** v2.3.2<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
+
+### v2.3.2 operations & fixes
+
+- **Verified RTX 4060 Ti (`AD104`) Device ID `0x2788U` (`src/gpu_device_ids.h`, `tests/test_turing_local.c`, `src/win/src/model.rs`):**
+  - Verified `0x2788` (`"NVIDIA GeForce RTX 4060 Ti"`, `AD104` die variant) against `NVIDIA/open-gpu-kernel-modules` (`g_nv_name_released.h`) and `pci.ids`, added `X(0x2788U)` to `GU_ADA_DEVICE_IDS`, and added unit tests in `tests/test_turing_local.c` and `src/win/src/model.rs` (refs `#35`).
+- **MSI Z390 Follow-Up (`docs/OPERATIONS_AND_PERSISTENCE.md`):**
+  - Updated `#27` notes with `3/3` UEFI Shell `BootOrder` verification plus survival and clean re-unlock across `2` hard shutdowns, `2` resets, and `2` PSU crash reboots.
 
 ### v2.3.1 operations & fixes
 
@@ -975,3 +982,10 @@ This section summarizes the finalized `v2.3.0` hardening guarantees integrated a
    - Verified kernel `HKLM\HARDWARE\ACPI\RSDT` / `XSDT` entries (`xsdt_contains_shadow_fadt()`) for Plan C `ShadowFADT` (`FirmwareCtrl - 0x200`) before accepting a `FirmwareCtrl != RealFACS` fallback without a current-boot `RUN*.TXT`.
    - When an Issue `#27`-style stock boot shifts `RealFACS` (for example `0x8EB1D040 -> 0x8EB1D080` on `MSI MPG Z390 GAMING PLUS`) with an older `RUN*.TXT` on disk, `classify_s3_status_pure()` and `get_s3_armed_status()` now return `UNVERIFIED` (`S3 READY (Log Not Mounted)`) with `"latest log (<name>) is from an earlier boot"` instead of falsely claiming `S3 ARMED`.
    - Documented the `MSI MPG Z390 GAMING PLUS` (`BIOS 1.F0`) intermittent `DriverOrder` dispatch behavior and the `2/2` hardware-verified internal-ESP UEFI Shell `BootOrder` (`startup.nsh` loading `EFI\Drivers\AdaUnlockDxe.efi` before `EFI\Microsoft\Boot\bootmgfw.efi`) workaround in `docs/OPERATIONS_AND_PERSISTENCE.md`, covered both Rust and Python regression paths with unit tests, and linked the Z390/Z790 guidance from `README*.md`.
+
+### 13.61 `v2.3.2` Maintenance: Verified RTX 4060 Ti (`AD104`, `0x2788`) & Z390 `3/3` Follow-Up
+
+1. **RTX 4060 Ti `AD104` Variant (`src/gpu_device_ids.h`, `tests/test_turing_local.c`, `src/win/src/model.rs`):**
+   - Issue `#35` (`MSI B650`, `RTX 4060 Ti 8GB`) reported `Discovery candidate [1] rejected: unsupported DevID 0x2788`. Verified `{ 0x2788, 0x0000, 0x0000, "NVIDIA GeForce RTX 4060 Ti" }` against `NVIDIA/open-gpu-kernel-modules` (`src/nvidia/generated/g_nv_name_released.h`) and `pci.ids`, added `X(0x2788U) /* RTX 4060 Ti (AD104) */` to `GU_ADA_DEVICE_IDS`, synced the Ada ID tables across `README.md` / `docs/README.de.md` / `docs/README.zh-CN.md`, and covered `0x2788U` in `tests/test_turing_local.c` and `src/win/src/model.rs`.
+2. **MSI Z390 Persistence Follow-Up (`docs/OPERATIONS_AND_PERSISTENCE.md`):**
+   - Updated the `#27` operational note to reflect `3/3` verified boots plus automatic unlock re-application across `2` hard shutdowns, `2` resets, and `2` PSU crash cycles via the internal-ESP UEFI Shell `startup.nsh` entry.
