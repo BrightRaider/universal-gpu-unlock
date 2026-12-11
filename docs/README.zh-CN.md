@@ -25,13 +25,13 @@
 
 我是一名 PC 玩家，同时也在同一台主力机上跑本地 AI 任务。NVIDIA 在消费级 GeForce 固件中限制了 AI 矩阵计算性能（`FP16/BF16 -> FP32`），但游戏相关的性能完全保持原样。通过这个 UEFI 预引导解锁工具，你可以恢复完整的 AI 算力——而且**不刷写 VBIOS**、**安装后无需插 U 盘开机（`[I]`）**、**支持 Windows 睡眠保持（`[P]` / `[I]`）**，并兼容 **Secure Boot 与 Riot Vanguard**（零永久写入、游戏性能 `0%` 变化）。
 
-## 快速开始
+## 60 秒快速上手
 
 1. **制作启动盘（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.3.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入 FAT32 格式 U 盘并运行 **`Setup.bat`**：
-   - `[1]` **全新制作启动 U 盘** / `[2]` **更新现有启动 U 盘** *（写入前会自动检查 BIOS、BitLocker、Secure Boot 与睡眠支持）*
+   - `[1]` **全新制作启动 U 盘** / `[2]` **更新现有启动 U 盘** *（写入前自动完成 BitLocker、Secure Boot、睡眠与 BIOS 预检）*
    - `[3]` **创建隐藏的 `512 MB` `GPU_UNLOCK` 分区** *（可选——即使 Windows 引导分区只有 `100 MB`，也能实现免 U 盘启动）*
    - `[4]` **打开控制面板** / `[5]` **导出最新启动日志** *（复制 `RUN*.TXT` 到 `Boot-Logs\`）*
-2. **开机引导与解锁（`F8` / `F11` / `F12`）：** 从 U 盘启动（按 **`[L]`** 可切换 `EN` / `简体中文` / `DE`，按 **`[Space]`** 暂停倒计时）：
+2. **开机引导与解锁（`F8` / `F11` / `F12`）：** 大字版 UEFI 菜单在启动时实时检测 **CSM 与 Resizable BAR**（按 **`[L]`** 切换 `EN` / `简体中文` / `DE`，按 **`[Space]`** 暂停倒计时）：
    - `[U]` **单次解锁：** 仅在本次开机期间有效 *（完全关机断电后自动恢复原厂状态）*。
    - `[P]` **解锁 + Windows 睡眠：** 在 Windows 睡眠唤醒（`ACPI S3`）后保持解锁 *（仅限 RTX 30/40；RTX 20 请改用 `[U]` 或 `[I]` + 休眠）*。
    - `[I]` **免 U 盘自动解锁（`Stickless`）：** 安装一个小巧的 UEFI 引导驱动，之后每次开机无需插 U 盘即可自动解锁，并在 **RTX 30/40** 上同步启用睡眠保持 *（输入 `INSTALL` + Enter 确认）*。
