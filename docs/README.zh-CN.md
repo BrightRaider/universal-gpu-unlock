@@ -141,11 +141,13 @@
 | **FP32 CUDA 浮点算力** | 51.3 TFLOPS | **48.7 TFLOPS** | **原厂持平** *（不影响游戏）* |
 | **VRAM 显存拷贝带宽** | 733.4 GB/s | **707.2 GB/s** | **原厂持平** |
 
-- **精度与 `cuBLASLt` 说明：** `FUSE_SS_FMLA32` 专门限制 **`FP16/BF16 -> FP32`**（`FMLA32`），纯 **`FP16 -> FP16`**（`FMLA16`）在原厂下本就未降速（`Check-GPU-Unlock.bat` 直接验证 `FMLA32/FMLA16` 比值）。开启 `torch.backends.cudnn.benchmark = True`（或 ComfyUI autotune）通常可再释放 **+15% 至 +35%** 性能。
-- **Ada 能效甜点区（`-lgc` 优于 `-pl`）：** 在 RTX 4090 上运行连续 MiniMax-H3 渲染时，使用核心锁频（`Launch-Dashboard.bat` 中的 **Sweetspot** / **Max Eff**，即 `nvidia-smi -lgc 210,2450` / `210,2300` 搭配 `+600–700 MHz` 显存）比 `70%` 功耗墙（`-pl 315`）快高达 **66 秒**且总耗电（Wh）更低。游戏前点一下 **Gaming / Stock**（`-rgc`）即可恢复。*（完整扫描数据见 [DOCUMENTATION.md](../DOCUMENTATION.md#1353-ada-rtx-4090-efficiency-sweetspot--clock-capping-vs-power-limiting)。）*
+- **为什么 AI 明显提速（而游戏性能不变）：** NVIDIA 仅在固件中限制了现代 AI 训练与图像/视频生成常用的混合精度矩阵累加（`FP16/BF16 -> FP32`），传统游戏使用的 `FP32` 着色器与显存带宽保持原厂不变。*（开启 `torch.backends.cudnn.benchmark = True` 或 ComfyUI 自动调优通常还能额外带来 **+15% 至 +35%** 提速。）*
+- **更省电且更快的能效甜点（锁最高频率优于砍功耗墙）：** 相比单纯拉低功耗上限，在 **`Launch-Dashboard.bat`** 中直接点击 **Sweetspot** 或 **Max Eff** 限制最高加速频率，实测在 RTX 4090 长时视频渲染中比 `70%` 功耗墙最快可快 **66 秒**且总耗电量更低；玩游戏前点击 **Gaming / Stock** 即可恢复。*（完整实测数据见 [DOCUMENTATION.md](../DOCUMENTATION.md#1353-ada-rtx-4090-efficiency-sweetspot--clock-capping-vs-power-limiting)。）*
 
 <details>
 <summary><b>技术原理与工作负载加速说明</b></summary>
+
+- **寄存器、`cuBLASLt` 与 `-lgc` 技术细节：** `FUSE_SS_FMLA32` 限制 `FMLA32`（`FP16/BF16 -> FP32`），而纯 `FMLA16`（`FP16 -> FP16`）原厂未限速（`Check-GPU-Unlock.bat` 会直接校验 `FMLA32/FMLA16` 比值；`cudnn.benchmark = True` 可绕开保守的 `cuBLASLt` 启发式选择）。**Sweetspot** / **Max Eff** 在底层调用 `nvidia-smi -lgc`（例如 RTX 4090 为 `210,2450` / `210,2300`，可选搭配 `+600–700 MHz` 显存），**Gaming / Stock** 则执行 `-rgc` 解除锁频。
 
 - **为什么 $4096 \times 4096$ 矩阵提升最明显（+58.1%）？** AD102 拥有 **72 MB L2 缓存**，$4096^2$ FP16 分块可完整驻留片内 L2（>3.5 TB/s，纯计算受限），而 $16384^2$ 会溢出至外部 GDDR6X 显存。实际 AI 训练与扩散采样刚好把张量切在 $1024$–$4096$ 区间。
 - **为什么 `Q4` 量化 LLM 文本生成（Decode）几乎不提速（约 0–5%）？** 单路 `Q4`/`Q4_K_M`/`MoE` Decode 与显存受限滤镜主要取决于未变化的 **VRAM 带宽**（`0%` 变化）；**BF16/FP16 训练**、**ComfyUI / FLUX / 视频 DiT** 与 **长文本 Prefill** 会跑满 Tensor Core 并大幅提速。
