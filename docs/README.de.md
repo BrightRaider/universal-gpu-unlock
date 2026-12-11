@@ -23,20 +23,20 @@ Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & R
 
 ---
 
-Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrechner auch lokale KI-Workloads ausführt. NVIDIA drosselt den **`FP16/BF16 -> FP32`**-Matrix-Akkumulationsdurchsatz (`FMLA32`) der Tensor Cores in der Firmware regulärer GeForce-Karten *(während reines **`FP16 -> FP16`** / `FMLA16` ab Werk ungedrosselt läuft)*. Mein Fokus seit `v2.0.0` lag auf Alltags-Tauglichkeit: stickloser Kaltstart (`[I]`), Überleben von Windows ACPI S3 Sleep (`[P]` / `[I]`), Secure Boot + Riot Vanguard ohne VBIOS-Flash (`0` permanente Schreibzugriffe, `0 %` Unterschied beim Gaming) sowie eine native Windows-CLI (`bin\gpu-unlock.exe`).
+Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lokale KI-Workloads ausführt. NVIDIA drosselt in regulären GeForce-Karten die KI-Matrixrechnung (`FP16/BF16 -> FP32`), während normale Gaming-Performance komplett unberührt bleibt. Dieser UEFI-Pre-Boot-Unlocker schaltet die volle KI-Leistung frei — mit **null VBIOS-Flash**, **automatischem Start ohne USB-Stick (`[I]`)**, **Windows-Standby-Schutz (`[P]` / `[I]`)** sowie **Secure-Boot- und Riot-Vanguard-Kompatibilität** (`0` permanente Änderungen, `0 %` Unterschied beim Spielen).
 
 ## Schnellstart
 
 1. **Vorbereiten (`Setup.bat`):** **[Universal_GPU_Unlock_v2.3.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, FAT32-USB-Stick einstecken und **`Setup.bat`** starten:
-   - `[1]` **USB-Stick neu einrichten** / `[2]` **Vorhandenen USB-Stick aktualisieren** *(prüft BitLocker, Secure Boot, S0ix, BIOS CSM, ReBAR & Stickless-`[I]`-Upgrade-Status)*
-   - `[3]` **Versteckte `512 MB` `GPU_UNLOCK`-Partition anlegen** *(optional — ermöglicht sticklosen Boot auch auf `100 MB` kleinen Windows-ESPs)*
-   - `[4]` **Dashboard Cockpit öffnen** / `[5]` **Neuestes Boot-Log exportieren** *(kopiert `RUN*.TXT` nach `Boot-Logs\`)*
-2. **Booten & Entdrosseln (`F8` / `F11` / `F12`):** Das groß skalierte UEFI-Menü prüft live **BIOS CSM** sowie schreibgeschützt **Resizable BAR** und unterstützt **`[L]`** (`EN` / `简体中文` / `DE`, pausiert Countdown automatisch) sowie **`[Space]`** zum Pausieren:
-   - `[U]` **Standard-Unlock:** Flüchtiger RAM-Unlock nur für diese Sitzung *(nach Kalt-Aus wieder Stock)*.
-   - `[P]` **S3-Persistenz:** Hält den Unlock über Windows ACPI S3 Sleep hinweg aktiv *(auf Turing deaktiviert; `[U]` oder `[I]` + S4 Hibernate / `Fast-Resume Setup` nutzen)*.
-   - `[I]` **Stickloser Auto-Unlock (`NVRAM`):** Installiert `AdaUnlockDxe.efi` (`Driver####`), sodass Kaltstarts, Reboots und S4 Hibernate ohne USB-Stick automatisch entsperren, und schaltet auf **Ampere/Ada** die ACPI-S3-Wake-Persistenz scharf *(Turing-S3 nicht unterstützt; mit `INSTALL` + Enter bestätigen)*.
-   - `[R]` **DXE-Treiber entfernen** *(`REMOVE` + Enter)* / `[S]` **Stock Windows** *(nur schreibgeschützte Diagnose)*.
-   - *Bestehendes Stickless `[I]` aktualisieren?* Vom neuen USB-Stick starten und `[I]` (`INSTALL`) für ein direktes In-Place-Update wählen — bei einem **Turing-Upgrade (`RTX 20`)** ab `<= v2.1.4`, vollen Update-Slots oder ab `<= v2.1.3` zuerst einmal `[R]` ausführen.
+   - `[1]` **USB-Stick neu einrichten** / `[2]` **Vorhandenen USB-Stick aktualisieren** *(prüft vorab automatisch BIOS, BitLocker, Secure Boot & Sleep-Support)*
+   - `[3]` **Versteckte `512 MB` `GPU_UNLOCK`-Partition anlegen** *(optional — ermöglicht Boot ohne USB-Stick selbst auf `100 MB` kleinen Windows-Boot-Partitionen)*
+   - `[4]` **Dashboard öffnen** / `[5]` **Neuestes Boot-Log exportieren** *(kopiert `RUN*.TXT` nach `Boot-Logs\`)*
+2. **Booten & Entdrosseln (`F8` / `F11` / `F12`):** Vom USB-Stick starten (**`[L]`** schaltet die Sprache `EN` / `简体中文` / `DE` um, **`[Space]`** pausiert):
+   - `[U]` **Einmalig entsperren:** Nur für diese Sitzung *(nach komplettem Ausschalten wieder Werkszustand)*.
+   - `[P]` **Unlock + Windows Standby:** Hält den Unlock über Windows Sleep (`ACPI S3`) aktiv *(für RTX 30/40; auf RTX 20 stattdessen `[U]` oder `[I]` + Ruhezustand)*.
+   - `[I]` **Auto-Unlock ohne USB (`Stickless`):** Installiert einen kleinen UEFI-Starttreiber, damit der PC künftig ohne USB-Stick automatisch entsperrt startet — inkl. Standby-Schutz auf **RTX 30/40** *(mit `INSTALL` + Enter bestätigen)*.
+   - `[R]` **Deinstallieren** (`REMOVE` + Enter) / `[S]` **Normal (Stock) starten**.
+   - *Bestehendes Stickless `[I]` aktualisieren?* Vom neuen USB-Stick starten und `[I]` wählen — `Setup.bat` warnt vorab, falls bei älteren Versionen zuerst `[R]` -> Neustart -> `[I]` nötig ist.
 
    <details>
    <summary><b>Vorschau: Vergrößertes UEFI-Bootmenü (<code>[L] EN / 中文 / DE</code>, Live-CSM- &amp; ReBAR-Prüfung)</b></summary>
@@ -44,14 +44,14 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
    <img src="images/uefi-boot-menu-de.png" alt="Universal GPU Unlock Vergrößertes UEFI-Bootmenü mit Live-CSM-, Resizable-BAR-Prüfung und Sprachumschalter" width="760" />
    </details>
 
-3. **Unter Windows prüfen & optimieren:** **`Launch-Dashboard.bat`** starten (GUI Cockpit: Live-`S3 ARMED`-Anzeige, 1-W-Power-Limit, `-lgc`-SM-Clock-Caps mit S3-Wake-Re-Apply, Baseline-Vergleich) oder **`Check-GPU-Unlock.bat`** bzw. **`bin\gpu-unlock.exe verify`** (eigenständige CLI-Prüfung & `FMLA32/16`-Benchmark).
-   - *Setup für Live-TFLOPS-Benchmarks:* **64-Bit-Python (`3.10–3.13`)** + CUDA-PyTorch per `pip install torch --index-url https://download.pytorch.org/whl/cu128` installieren *(veraltetes `cu121` bietet keine Wheels für Python `3.13`/`3.14` oder 32-Bit; `bin\gpu-unlock.exe verify --no-bench` prüft Hardware/S3 auch ohne PyTorch)*.
+3. **Unter Windows prüfen & optimieren:** **`Launch-Dashboard.bat`** öffnen (grafisches Cockpit für Speed-Tests, Sleep-Status, 1-W-Power-Limit und Boost-Taktgrenzen) oder **`Check-GPU-Unlock.bat`** (kurzer Terminal-Check).
+   - *Optionales KI-Benchmark-Setup:* **64-Bit-Python (`3.10–3.13`)** + CUDA-PyTorch per `pip install torch --index-url https://download.pytorch.org/whl/cu128` installieren *(veraltetes `cu121` meiden; `bin\gpu-unlock.exe verify --no-bench` prüft Unlock & Sleep auch ganz ohne Python)*.
 
 > [!IMPORTANT]
-> **BIOS- & Turing-Checkliste vor dem ersten Start:**
-> - **BIOS CSM = Disabled (Pure UEFI)** ist **zwingend**, um schwarze Bildschirme oder Error Code 43 zu vermeiden. **Above 4G Decoding** + **Resizable BAR** sind optionales Tuning (+10–15 % Bandbreite) — ein deaktiviertes ReBAR blockiert den Unlock **nicht**.
-> - **Turing (`RTX 20` / `CMP 40HX`):** `tools\Toggle-Turing-GSP.bat` (oder `bin\gpu-unlock.exe tweak gsp enable`) als Administrator ausführen (`EnableGpuFirmware = 1`) und ggf. neu starten — ohne GSP-Modus meldet der Treiber nach dem echten `v2.1.5+`-Unlock unter Windows sonst **Error Code 43** ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
-> - **Turing & S3 Sleep (`RTX 20`):** Klassischer **ACPI S3 Standby** setzt die GPU zurück und wird auf **Turing nicht unterstützt** (das Boot-Menü blendet `[P]` aus, wenn alle GPUs Turing sind; gemischte Systeme registrieren S3 nur für ihre Ada/Ampere-GPUs; `[I]` greift nur beim UEFI-Start). Nutze **Neustart** oder **`[I]` + S4 Hibernate (`Fast-Resume Setup`)**, falls der Unlock über den Ruhezustand erhalten bleiben soll ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
+> **BIOS- & RTX-20-Checkliste vor dem ersten Start:**
+> - **BIOS CSM = Disabled (Pure UEFI)** ist **zwingend** nötig, um schwarze Bildschirme oder Error Code 43 zu vermeiden. **Above 4G Decoding** + **Resizable BAR** bringen optional +10–15 % Speed und blockieren den Unlock nicht, wenn sie aus sind.
+> - **RTX 20 / `CMP 40HX` (Turing):** `tools\Toggle-Turing-GSP.bat` als Administrator ausführen und neu starten, damit Windows nicht mit **Error Code 43** stoppt ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
+> - **RTX 20 / Turing Standby:** Klassischer Windows-Standby setzt RTX-20-Karten zurück (deshalb ist `[P]` bei reinen RTX-20-Systemen ausgeblendet). Nutze **Neustart** oder **Ruhezustand (`[I]` + `tools\Setup-FastResume.bat`)**, falls der Unlock über den Schlafzustand bleiben soll ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
 
 ---
 
@@ -63,8 +63,8 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Alltagsrech
 | **RTX 30 Serie** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / Laptop, RTX 3080 / Laptop, RTX 3070 Ti / 3070 / Laptop, RTX 3060 Ti / 3060, RTX 3050 Ti / 3050 / Laptop, RTX 2050 Mobile, CMP 90HX | ~85 MB ESP *(bei 100-MB-ESP `Setup.bat [3]` nutzen)* |
 | **RTX 20 Serie** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile & Max-Q, CMP 50HX / 40HX, Quadro RTX | ~28 MB ESP *(passt auf `100 MB`-ESP; erfordert GSP; kein ACPI-S3-Sleep — Neustart oder S4 Hibernate)* |
 
-- **Plattformen & Multi-GPU:** Läuft mit Founders Edition und Custom-Karten auf Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive-/VeraCrypt-UEFI-Systemen sowie **Multi-GPU / Headless Compute** (Bild über iGPU, dedizierte GPU nur für Compute, ab `v2.3.0` inkl. verketteter Multi-GPU-S3-Wake-Persistenz auf Ada/Ampere).
-- **Hardware-Grenzen:** **RTX 50 Serie (Blackwell)** und **GTX 16 Serie (`TU116`/`TU117`)** werden nicht unterstützt. **USB4- / Thunderbolt-eGPUs** sind experimentell/nicht unterstützt. Auf **Notebooks** möglichst **dGPU-Direct (MUX)** wählen oder **Idle Guard** (`tools\Setup-FastResume.bat` / Dashboard) aktivieren, damit Optimus `RTD3` im Leerlauf nicht zurücksetzt.
+- **Plattformen & Multi-GPU:** Läuft mit Founders Edition und Custom-Karten auf Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive-/VeraCrypt-Systemen sowie **Multi-GPU / Headless Compute** (Bild über iGPU, dedizierte GPU für KI, inkl. Multi-GPU-Sleep auf RTX 30/40).
+- **Hardware-Grenzen & Notebooks:** **RTX 50 (Blackwell)**, **GTX 16xx** und **USB4-/Thunderbolt-eGPUs** werden nicht unterstützt. Auf **Notebooks** möglichst im BIOS **dGPU-Direct (MUX)** wählen oder im Dashboard / über `tools\Setup-FastResume.bat` den **Idle Guard** aktivieren, damit Stromsparmechanismen die Karte im Leerlauf nicht zurücksetzen.
 
 <details>
 <summary><b>Alle PCI-Device-IDs &amp; technische Hardware-Grenzen</b></summary>
@@ -136,8 +136,8 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 | :--- | :--- | :--- | :--- |
 | **FLUX.1-dev Sampling** | 1.20 it/s (25.0s) | **1.97 it/s (15.2s)** | **+64.2 % schneller** |
 | **MiniMax-H3 Video DiT** | 15.20 s/it (304s) | **11.15 s/it (223s)** | **+36.3 % schneller** |
-| **FP16 Tensor GEMM ($4096^2$, `FMLA16` / cuBLAS)** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1 %** *(L2-Cache-limitiert)* |
-| **BF16 -> FP32 Tensor GEMM ($8192^2$)** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12.1 %** |
+| **FP16 KI-Matrix ($4096^2$)** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1 %** *(L2-Cache-Sweetspot)* |
+| **BF16 -> FP32 KI-Matrix ($8192^2$)** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12.1 %** |
 | **FP32 CUDA-Shader** | 51.3 TFLOPS | **48.7 TFLOPS** | **Werkszustand** *(kein Einfluss auf Spiele)* |
 | **VRAM-Kopierbandbreite** | 733.4 GB/s | **707.2 GB/s** | **Werkszustand** |
 
@@ -158,19 +158,20 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 
 ## Sicherheit & Anti-Cheat
 
-- **Flüchtig (nur im RAM):** Lebt ausschließlich in GPU-Registern und ist nach einem Kalt-Aus restlos weg (`0` permanente VBIOS-Schreibzugriffe). `ATTEMPT.FLG` sichert gegen Boot-Loops ab.
-- **Offizielle Treiber & Last-Checks:** Läuft mit regulären Game Ready / Studio Treibern (`nvlddmkm.sys`). `Check-GPU-Unlock.bat` und `Launch-Dashboard.bat` prüfen GPU-Last (`> 15 %`) und `FMLA32/FMLA16`-Verhältnisse gegen falsche Stock-Warnungen.
-- **Standby & Ruhezustand:** Enthält `tools\Setup-FastResume.bat` (S4-Ruhezustand + Idle Guard `RMDisableRtd3` / ASPM aus + automatischer Mobile-Root-Port-`D3cold`-Schutz) und `tools\Toggle-Sleep-Button.bat`. Reiner SS-Register-S4-Ruhezustand ist sicher — kombiniere **niemals** externe Pre-Boot-`ReBarDxe`-Mods (`0x610`/`0xBC0`) mit S4 Hibernate (`Kernel-Power 41`).
+- **Nur im RAM (`0` VBIOS-Schreibzugriffe):** Es wird nichts dauerhaft auf die Grafikkarte geflasht. Nach komplettem Ausschalten ist alles wieder im Werkszustand; ein temporäres Boot-Flag (`ATTEMPT.FLG`) schützt bei abgebrochenem Start vor Boot-Loops.
+- **Offizielle NVIDIA-Treiber:** Läuft mit unveränderten Game-Ready- und Studio-Treibern. Dashboard und CLI prüfen Hintergrundlast (`> 15 %`), damit laufende Programme keine falschen Warnungen auslösen.
+- **Standby-, Ruhezustand- & Laptop-Helfer:** Über **Idle Guard** (im Dashboard oder `tools\Setup-FastResume.bat`) lässt sich Windows-Ruhezustand einrichten und verhindern, dass Hybrid-Notebooks den Unlock im Leerlauf zurücksetzen (`tools\Toggle-Sleep-Button.bat` schaltet Standby im Startmenü um).
 
 ### Secure Boot & Anti-Cheat
 
 - **Ohne Kernel-Anti-Cheat (am einfachsten):** **Secure Boot** im BIOS auf **Disabled** (bzw. *Other OS*) stellen.
-- **Mit aktivem Secure Boot (Windows 11):** Im BIOS unter **Security ➔ Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** auf **Append / Enroll DB Key**, `AdaUnlock_SecureBoot.cer` vom USB-Stick wählen und speichern (`F10`). *(Immer **append / anhängen** — niemals Werksschlüssel löschen.)*
-- **Riot Vanguard (*Valorant* / *League of Legends*):** Secure Boot mit Werksschlüsseln aktiviert lassen *(nur falls blockiert `AdaUnlock_SecureBoot.cer` anhängen)*, **`[I]`** (`AdaUnlockDxe.efi`) einmal vom USB-Stick installieren, Stick abziehen und normal über **Windows Boot Manager** (`bootmgfw.efi`) starten. Keine Treiber-Patches, Kernel-Hooks oder Memory-Injection (`UEFISecureBootEnabled = 1`). *(Easy Anti-Cheat, BattlEye und Ricochet wurden nicht systematisch getestet.)*
+- **Mit aktivem Secure Boot (Windows 11):** Im BIOS unter **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** `AdaUnlock_SecureBoot.cer` vom USB-Stick **anhängen (Append)** und speichern (`F10`). *(Niemals Werksschlüssel löschen.)*
+- **Riot Vanguard (*Valorant* / *League of Legends*):** Secure Boot aktiviert lassen *(nur falls blockiert `AdaUnlock_SecureBoot.cer` anhängen)*, Stickless **`[I]`** einmalig installieren, Stick abziehen und normal über **Windows Boot Manager** booten. Keine Treiber-Patches, Kernel-Hooks oder Runtime-Injection. *(EAC, BattlEye und Ricochet wurden nicht systematisch getestet.)*
 
 <details>
-<summary><b>Verifizierte Vanguard-, S3- &amp; Architektur-Hinweise</b></summary>
+<summary><b>Verifizierte Vanguard-, S3- &amp; Technik-Details</b></summary>
 
+- **S4-Ruhezustand & `ReBarDxe`-Hinweis:** Reiner Register-S4-Ruhezustand ist sicher; die Kombination mit fremden Pre-Boot-`ReBarDxe`-Mods (`0x610`/`0xBC0`) unter S4 Hibernate kann jedoch `Kernel-Power 41` auslösen. Idle Guard setzt `RMDisableRtd3=1`, schaltet AC-PCIe-ASPM aus und schützt auf Laptops zusätzlich den Parent-PCIe-Root-Port vor `D3cold` (`D3ColdSupported=0`, `D3ColdEnabled=0`, `PnPCapabilities=24`) inkl. Rollback.
 - **S3 Sleep + Vanguard:** Getestet mit **aktivem Secure Boot** (`Confirm-SecureBootUEFI: True`) und `vgk` / `vgtray` / Riot Client sowohl nach sticklosen Neustarts (**224.52 TFLOPS**) als auch nach ACPI S3 Sleep/Wake (**221.19 TFLOPS**). Verlässliche Sleep-Persistenz erfordert klassisches **ACPI S3** im BIOS; **Modern Standby (`S0ix`)** ist reine Zyklus-Glückssache (stattdessen **ACPI S3**, **Idle Guard** oder **S4-Ruhezustand** nutzen).
 - **Fast Startup:** Falls nach Stromausfall `0xC00000D4` auftritt und `vgk.sys` pausiert, genügt ein normaler Windows-**Neustart** (umgeht `hiberfil.sys`).
 - **Details:** [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md) · [DOCUMENTATION.md](../DOCUMENTATION.md)

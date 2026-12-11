@@ -23,20 +23,20 @@
 
 ---
 
-我是一名 PC 玩家，同时也在同一台主力机上跑本地 AI 任务。NVIDIA 在消费级 GeForce 固件中限制了 **`FP16/BF16 -> FP32`** Tensor Core 矩阵累加速率（`FMLA32`，而纯 **`FP16 -> FP16`** / `FMLA16` 在原厂状态下本就未限速）。从 `v2.0.0` 起，我的重点一直是解决日常使用痛点：免 U 盘冷启动自动解锁（`[I]`）、Windows ACPI S3 睡眠保持（`[P]` / `[I]`）、不刷写 VBIOS 兼容 Secure Boot 与 Riot Vanguard（零永久写入、游戏性能 `0%` 变化），以及原生 Windows CLI（`bin\gpu-unlock.exe`）。
+我是一名 PC 玩家，同时也在同一台主力机上跑本地 AI 任务。NVIDIA 在消费级 GeForce 固件中限制了 AI 矩阵计算性能（`FP16/BF16 -> FP32`），但游戏相关的性能完全保持原样。通过这个 UEFI 预引导解锁工具，你可以恢复完整的 AI 算力——而且**不刷写 VBIOS**、**安装后无需插 U 盘开机（`[I]`）**、**支持 Windows 睡眠保持（`[P]` / `[I]`）**，并兼容 **Secure Boot 与 Riot Vanguard**（零永久写入、游戏性能 `0%` 变化）。
 
 ## 快速开始
 
-1. **制作启动环境（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.3.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入 FAT32 格式的 U 盘并运行 **`Setup.bat`**：
-   - `[1]` **全新制作启动 U 盘** / `[2]` **更新现有启动 U 盘** *（自动检查 BitLocker、Secure Boot、S0ix、BIOS CSM、ReBAR 与免 U 盘 `[I]` 升级状态）*
-   - `[3]` **创建隐藏的 `512 MB` `GPU_UNLOCK` 分区** *（可选——在仅 `100 MB` 的 Windows ESP 上实现免 U 盘启动）*
+1. **制作启动盘（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.3.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入 FAT32 格式 U 盘并运行 **`Setup.bat`**：
+   - `[1]` **全新制作启动 U 盘** / `[2]` **更新现有启动 U 盘** *（写入前会自动检查 BIOS、BitLocker、Secure Boot 与睡眠支持）*
+   - `[3]` **创建隐藏的 `512 MB` `GPU_UNLOCK` 分区** *（可选——即使 Windows 引导分区只有 `100 MB`，也能实现免 U 盘启动）*
    - `[4]` **打开控制面板** / `[5]` **导出最新启动日志** *（复制 `RUN*.TXT` 到 `Boot-Logs\`）*
-2. **开机引导与解锁（`F8` / `F11` / `F12`）：** 放大版 UEFI 菜单会实时检测 **BIOS CSM** 与只读 **Resizable BAR**，支持 **`[L]`**（`EN` / `简体中文` / `DE`，切换后自动暂停倒计时）与 **`[Space]`** 手动暂停：
-   - `[U]` **标准解锁：** 仅在当前会话生效（完全断电关机后自动恢复原厂状态）。
-   - `[P]` **S3 睡眠保持：** 在 Windows ACPI S3 睡眠唤醒后保持解锁*（Turing 已禁用此项，请用 `[U]` 或 `[I]` + S4 休眠 / `Fast-Resume Setup`）*。
-   - `[I]` **免 U 盘自动解锁（`NVRAM`）：** 安装 `AdaUnlockDxe.efi`（`Driver####`），无需插 U 盘即可在冷启动、重启和 S4 休眠唤醒时自动解锁，并在 **Ampere/Ada** 上启用 ACPI S3 睡眠保持*（不支持 Turing S3；输入 `INSTALL` + Enter 确认）*。
-   - `[R]` **卸载 DXE 驱动** *（输入 `REMOVE` + Enter）* / `[S]` **原厂模式启动 Windows** *（仅作只读硬件诊断）*。
-   - *升级现有免 U 盘 `[I]`？* 从新版 U 盘引导并选择 `[I]`（`INSTALL`）即可原地升级；若从 `<= v2.1.4` 升级 **Turing（`RTX 20`）**、更新槽位已满或从 `<= v2.1.3` 升级，请先运行一次 `[R]`。
+2. **开机引导与解锁（`F8` / `F11` / `F12`）：** 从 U 盘启动（按 **`[L]`** 可切换 `EN` / `简体中文` / `DE`，按 **`[Space]`** 暂停倒计时）：
+   - `[U]` **单次解锁：** 仅在本次开机期间有效 *（完全关机断电后自动恢复原厂状态）*。
+   - `[P]` **解锁 + Windows 睡眠：** 在 Windows 睡眠唤醒（`ACPI S3`）后保持解锁 *（仅限 RTX 30/40；RTX 20 请改用 `[U]` 或 `[I]` + 休眠）*。
+   - `[I]` **免 U 盘自动解锁（`Stickless`）：** 安装一个小巧的 UEFI 引导驱动，之后每次开机无需插 U 盘即可自动解锁，并在 **RTX 30/40** 上同步启用睡眠保持 *（输入 `INSTALL` + Enter 确认）*。
+   - `[R]` **卸载驱动**（输入 `REMOVE` + Enter） / `[S]` **原厂模式启动 Windows**。
+   - *升级现有免 U 盘 `[I]`？* 从新版 U 盘启动并选择 `[I]` 即可——若旧版本需要先执行 `[R]` -> 重启 -> `[I]`，`Setup.bat` 会提前明确提示。
 
    <details>
    <summary><b>预览：放大版 UEFI 启动菜单（支持 <code>[L]</code> 中/英/德切换、CSM 与 ReBAR 实时检测）</b></summary>
@@ -44,14 +44,14 @@
    <img src="images/uefi-boot-menu-zh.png" alt="Universal GPU Unlock 中文 UEFI 预引导菜单预览（含 CSM、Resizable BAR 状态与语言切换）" width="760" />
    </details>
 
-3. **在 Windows 中验证与调优：** 运行 **`Launch-Dashboard.bat`**（图形控制面板：实时 `S3 ARMED` 指示、1 W 功耗滑块、支持唤醒重设的 `-lgc` 核心锁频、基准对比）或 **`Check-GPU-Unlock.bat`** / **`bin\gpu-unlock.exe verify`**（独立命令行验证与 `FMLA32/16` 跑分）。
-   - *实时 TFLOPS 跑分环境准备：* 请使用 **64 位 Python（`3.10–3.13`）** 运行 `pip install torch --index-url https://download.pytorch.org/whl/cu128` 安装 CUDA 版 PyTorch*（旧版 `cu121` 源不支持 Python `3.13`/`3.14` 与 32 位环境；`bin\gpu-unlock.exe verify --no-bench` 可不依赖 PyTorch 验证解锁状态）*。
+3. **在 Windows 中验证与调优：** 运行 **`Launch-Dashboard.bat`**（图形控制面板：实时算力测速、睡眠状态、1 W 功耗上限与锁频节能）或 **`Check-GPU-Unlock.bat`**（命令行快速校验）。
+   - *可选 AI 跑分环境准备：* 安装 **64 位 Python（`3.10–3.13`）** + CUDA 版 PyTorch（`pip install torch --index-url https://download.pytorch.org/whl/cu128`，避开旧版 `cu121`）。不装 Python 也可以运行 **`bin\gpu-unlock.exe verify --no-bench`** 检查解锁与睡眠状态。
 
 > [!IMPORTANT]
-> **首次启动 BIOS 与 Turing 检查项：**
-> - 务必在 BIOS 中设置 **CSM = Disabled（纯 UEFI）**，以避免黑屏或 Error Code 43。**Above 4G Decoding** 与 **Resizable BAR** 属于可选优化（+10–15% 带宽），关闭 ReBAR **不会**阻止解锁。
-> - **Turing（`RTX 20` / `CMP 40HX`）：** 请以管理员身份运行一次 `tools\Toggle-Turing-GSP.bat`（或 `bin\gpu-unlock.exe tweak gsp enable`，写入 `EnableGpuFirmware = 1`）并按需重启——在 `v2.1.5+` 真正解锁后，若未开启 GSP 模式，Windows 驱动会报 **Error Code 43**（见 [#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)）。
-> - **Turing 与 S3 睡眠（`RTX 20`）：** 传统 Windows **ACPI S3 睡眠** 会复位显卡寄存器，**Turing 暂不支持 S3 保持**（全部为 Turing 显卡时启动菜单不显示 `[P]`，混合系统只为 Ada/Ampere 显卡注册 S3；`[I]` 仅在 UEFI 启动阶段执行）。如需在休眠后保持解锁，请使用**重启**或 **`[I]` + S4 休眠（`Fast-Resume Setup`）**（见 [#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)）。
+> **首次启动 BIOS 与 RTX 20（Turing）检查项：**
+> - 务必在 BIOS 中设置 **CSM = Disabled（纯 UEFI）**，否则可能黑屏或报 Error Code 43。**Above 4G Decoding** 与 **Resizable BAR** 属于可选加速项（+10–15% 带宽），关闭也不会阻止解锁。
+> - **RTX 20 / `CMP 40HX`（Turing）：** 请以管理员身份运行一次 `tools\Toggle-Turing-GSP.bat` 并重启，否则 Windows 驱动会报 **Error Code 43**（见 [#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)）。
+> - **RTX 20 / Turing 睡眠：** 传统 Windows 睡眠会重置 RTX 20 显卡寄存器（仅含 RTX 20 的机器会在菜单中自动隐藏 `[P]`）。如需跨休眠保持解锁，请使用**重启**或**休眠（`[I]` + `tools\Setup-FastResume.bat`）**（见 [#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)）。
 
 ---
 
@@ -63,8 +63,8 @@
 | **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / Laptop、RTX 3080 / Laptop、RTX 3070 Ti / 3070 / Laptop、RTX 3060 Ti / 3060、RTX 3050 Ti / 3050 / Laptop、RTX 2050 Mobile、CMP 90HX | 约 85 MB ESP *（`100 MB` ESP 请用 `Setup.bat [3]`）* |
 | **RTX 20 系列** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile & Max-Q、CMP 50HX / 40HX、Quadro RTX | 约 28 MB ESP *（可放入 `100 MB` ESP；需开启 GSP；不支持 ACPI S3 睡眠——请用重启或 S4 休眠）* |
 
-- **平台与多卡支持：** 适配 Founders Edition 与非公卡、Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)、多硬盘 / VeraCrypt UEFI 系统，以及**无头计算与多 GPU 混插**（核显输出画面，独显纯计算；从 `v2.3.0` 起支持 Ada/Ampere 多卡串联 ACPI S3 唤醒保持）。
-- **硬件边界：** 不支持 **RTX 50 系列（Blackwell）** 与 **GTX 16 系列（`TU116`/`TU117`）**。**USB4 / 雷电外置显卡坞** 属于实验性/非保证支持。**笔记本电脑**请优先使用 **独显直连（MUX）** 或开启 **Idle Guard**（`tools\Setup-FastResume.bat` / 控制面板），防止 Hybrid/Optimus `RTD3` 在空闲时重置解锁。
+- **平台与多卡支持：** 适配 Founders Edition 与非公卡、Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)、多硬盘 / VeraCrypt 系统，以及**无头计算与多 GPU 混插**（核显输出画面，独显专注 AI 计算，含 RTX 30/40 多卡睡眠保持）。
+- **硬件限制与笔记本提示：** 不支持 **RTX 50（Blackwell）**、**GTX 16 系列** 与 **USB4 / 雷电外置显卡坞**。**笔记本电脑**如支持 **独显直连（MUX）** 请优先在 BIOS 中开启，否则请在控制面板或 `tools\Setup-FastResume.bat` 中开启 **Idle Guard**，避免空闲节能重置解锁状态。
 
 <details>
 <summary><b>完整 PCI 设备 ID 列表与技术限制说明</b></summary>
@@ -136,8 +136,8 @@
 | :--- | :--- | :--- | :--- |
 | **FLUX.1-dev 生图采样** | 1.20 it/s (25.0s) | **1.97 it/s (15.2s)** | **提速 +64.2%** |
 | **MiniMax-H3 视频 DiT** | 15.20 s/it (304s) | **11.15 s/it (223s)** | **提速 +36.3%** |
-| **FP16 Tensor GEMM ($4096^2$, `FMLA16` / cuBLAS)** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1%** *（L2 受限区）* |
-| **BF16 -> FP32 Tensor GEMM ($8192^2$)** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12.1%** |
+| **FP16 AI 矩阵计算（$4096^2$）** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1%** *（L2 缓存甜点区）* |
+| **BF16 -> FP32 AI 矩阵计算（$8192^2$）** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12.1%** |
 | **FP32 CUDA 浮点算力** | 51.3 TFLOPS | **48.7 TFLOPS** | **原厂持平** *（不影响游戏）* |
 | **VRAM 显存拷贝带宽** | 733.4 GB/s | **707.2 GB/s** | **原厂持平** |
 
@@ -158,19 +158,20 @@
 
 ## 安全模式与反作弊
 
-- **纯内存/易失性修改：** 仅改变显卡运行期寄存器，完全断电后自动恢复出厂原貌（**零** VBIOS 刷写）。内置 `ATTEMPT.FLG` 防止异常中断造成无限重启。
-- **官方原版驱动与负载感知：** 兼容未修改的 NVIDIA Game Ready / Studio 驱动（`nvlddmkm.sys`）。`Check-GPU-Unlock.bat` 与 `Launch-Dashboard.bat` 会检测实时 GPU 占用（`> 15%`）与 `FMLA32/FMLA16` 比值，避免后台程序误报。
-- **睡眠与休眠辅助：** 内置 `tools\Setup-FastResume.bat`（S4 休眠 + Idle Guard `RMDisableRtd3`/禁用 ASPM + 移动端自动禁用母 PCIe Root Port `D3cold`）与 `tools\Toggle-Sleep-Button.bat`。纯 SS 寄存器方案可安全使用 S4 休眠——切勿将第三方 `ReBarDxe` 补丁（`0x610`/`0xBC0`）与 S4 休眠混用（易触发 `Kernel-Power 41`）。
+- **纯内存修改（`0` VBIOS 刷写）：** 不会对显卡写入任何永久改动，完全断电关机即恢复出厂状态；内置启动标记（`ATTEMPT.FLG`）会在异常中断后自动回退，防止卡死重启。
+- **官方原版驱动：** 直接兼容未修改的 NVIDIA Game Ready / Studio 驱动。控制面板与命令行会自动检测后台 GPU 负载（`> 15%`），避免误报。
+- **休眠与笔记本辅助：** 通过 **Idle Guard**（控制面板或 `tools\Setup-FastResume.bat`）可配置 Windows S4 休眠并阻止混合模式笔记本在空闲时重置解锁（`tools\Toggle-Sleep-Button.bat` 可切换睡眠按钮显示）。
 
 ### 安全启动与反作弊
 
 - **不玩内核反作弊游戏（最简单）：** 在 BIOS 中关闭 **Secure Boot**（设为 Disabled 或 Other OS）。
-- **保持开启 Secure Boot（Windows 11）：** 在 BIOS 的 **Security ➔ Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 选择 **Append / Enroll DB Key**，选中 U 盘里的 `AdaUnlock_SecureBoot.cer` 并保存（`F10`）。*（务必选择 **Append 追加**，切勿删除原厂密钥。）*
-- **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 保持 Secure Boot 与原厂密钥开启*（仅当主板拦截未签名驱动时追加 `AdaUnlock_SecureBoot.cer`）*，从 U 盘安装一次 **`[I]`**（`AdaUnlockDxe.efi`），拔出 U 盘并通过 **Windows Boot Manager**（`bootmgfw.efi`）正常进入系统。无驱动补丁、内核 Hook 或运行时注入（`UEFISecureBootEnabled = 1`）。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
+- **保持开启 Secure Boot（Windows 11）：** 在 BIOS 的 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）**导入 U 盘里的 `AdaUnlock_SecureBoot.cer` 并保存（`F10`）。*（切勿删除原厂密钥。）*
+- **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 保持 Secure Boot 开启*（仅当被拦截时追加 `AdaUnlock_SecureBoot.cer`）*，安装一次免 U 盘 **`[I]`** 后拔出 U 盘，通过 **Windows Boot Manager** 正常启动。无驱动补丁、内核 Hook 或运行时注入。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
 
 <details>
-<summary><b>Vanguard + 免 U 盘 S3 与架构说明</b></summary>
+<summary><b>Vanguard、睡眠底层与架构补充说明</b></summary>
 
+- **S4 休眠与第三方 `ReBarDxe` 注意事项：** 纯寄存器解锁配合 S4 休眠安全稳定，但若同时加载第三方 pre-boot `ReBarDxe` 补丁（`0x610`/`0xBC0`）再使用 S4 休眠可能触发 `Kernel-Power 41`。Idle Guard 会写入 `RMDisableRtd3=1`、关闭 AC 下的 PCIe ASPM，并在移动端禁用母 PCIe Root Port `D3cold`（`D3ColdSupported=0`、`D3ColdEnabled=0`、`PnPCapabilities=24`）且支持完整回滚。
 - **S3 睡眠 + Vanguard：** 在 **Secure Boot 开启**（`Confirm-SecureBootUEFI: True`）且 `vgk` / `vgtray` / Riot Client 运行下，免 U 盘重启（**224.52 TFLOPS**）与 ACPI S3 唤醒（**221.19 TFLOPS**）均已验证通过。稳定保持需 BIOS 开启经典 **ACPI S3**；**现代待机（`S0ix`）** 仅取决于单次周期电源策略的随机运气（建议改用 **ACPI S3**、**Idle Guard** 或 **S4 休眠**）。
 - **快速启动（Fast Startup）：** 若意外断电触发 `0xC00000D4` 导致 `vgk.sys` 暂停，执行一次正常 Windows **重启（Restart）**（跳过 `hiberfil.sys`）即可。
 - **架构文档：** [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md) · [DOCUMENTATION.md](../DOCUMENTATION.md)
