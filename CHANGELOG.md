@@ -7,6 +7,20 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.3.2] - 2026-12-11
+
+Maintenance patch adding support for the **`AD104`-based RTX 4060 Ti (`0x2788`)** reported in Issue `#35` and updating the MSI Z390 stickless UEFI Shell verification status (`#27`):
+
+### Key Changes
+- **Verified RTX 4060 Ti (`AD104`, `0x2788`) Support (`src/gpu_device_ids.h`, `tests/test_turing_local.c`, `src/win/src/model.rs`, `README.md`, `docs/README.de.md`, `docs/README.zh-CN.md`):**
+  - Verified `0x2788` (`10de:2788`, **`NVIDIA GeForce RTX 4060 Ti`**, `AD104` die variant) against `NVIDIA/open-gpu-kernel-modules` (`src/nvidia/generated/g_nv_name_released.h`) and `pci.ids`, and added `X(0x2788U)` to `GU_ADA_DEVICE_IDS` alongside unit checks in `tests/test_turing_local.c` and `src/win/src/model.rs` (refs `#35`).
+- **MSI Z390 Follow-Up Documentation (`docs/OPERATIONS_AND_PERSISTENCE.md`):**
+  - Updated Issue `#27` notes with `@ArinMn`'s `3/3` boot verification plus successful automatic re-unlock after `2` hard shutdowns, `2` resets, and `2` PSU-induced crashes via the internal-ESP UEFI Shell `startup.nsh` path.
+- **Version & Doc Synchronization (`src/version.h`, `src/win/Cargo.toml`, `bin/version.h`, `README.md`, `docs/README.de.md`, `docs/README.zh-CN.md`, `DOCUMENTATION.md`, `bin/`):**
+  - Bumped all version headers, Cargo metadata, signed EFI binaries (`bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi`), `bin/gpu-unlock.exe`, and co-located `bin/` docs to `v2.3.2`.
+
+---
+
 ## [v2.3.1] - 2026-12-10
 
 Maintenance release adding verified mobile PCI IDs (`0x2460` / `0x28e1`), matching `RTX 3080 Ti Laptop` TFLOPS profiles, Turing Big-WPR architectural documentation, and hardening S3 `ShadowFACS` fallback detection against shifted stock `RealFACS` addresses:

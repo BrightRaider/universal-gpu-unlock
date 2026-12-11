@@ -14,6 +14,7 @@
   X(0x2782U) /* RTX 4070 Ti (AD104) */ \
   X(0x2783U) /* RTX 4070 SUPER (AD104) */ \
   X(0x2786U) /* RTX 4070 (AD104) */ \
+  X(0x2788U) /* RTX 4060 Ti (AD104) */ \
   X(0x27a0U) /* RTX 4080 Laptop (AD104) */ \
   X(0x27e0U) /* RTX 4080 Laptop (AD104) */ \
   X(0x2803U) /* RTX 4060 Ti 8GB (AD106) */ \
