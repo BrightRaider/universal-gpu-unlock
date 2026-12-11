@@ -23,20 +23,20 @@ Pre-boot UEFI Tensor Core unlocker for NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RT
 
 ---
 
-I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the same machine. NVIDIA limits **`FP16/BF16 -> FP32`** Tensor Core matrix accumulation (`FMLA32`) in consumer GeForce firmware *(while native **`FP16 -> FP16`** accumulation, `FMLA16`, remains unthrottled at stock)*. My focus since `v2.0.0` has been solving daily-driver blockers: stickless cold boots (`[I]`), surviving Windows ACPI S3 sleep (`[P]` / `[I]`), Secure Boot + Riot Vanguard compatibility without VBIOS flashing (`0` permanent writes, `0%` gaming impact), and a native Windows CLI (`bin\gpu-unlock.exe`).
+I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the same machine. NVIDIA slows down AI matrix math (`FP16/BF16 -> FP32`) in consumer GeForce firmware while keeping normal gaming performance completely untouched. With this pre-boot UEFI unlocker, you get full AI compute speed with **no VBIOS flashing**, **no USB stick needed after setup (`[I]`)**, **Windows Sleep support (`[P]` / `[I]`)**, and **Secure Boot / Riot Vanguard compatibility** (`0` permanent changes, `0%` gaming difference).
 
 ## Quick Start
 
-1. **Prepare (`Setup.bat`):** Download and extract **[Universal_GPU_Unlock_v2.3.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**, plug in a FAT32 USB flash drive, and run **`Setup.bat`**:
-   - `[1]` **New USB setup** / `[2]` **Update existing USB** *(checks BitLocker, Secure Boot, S0ix, BIOS CSM, ReBAR & Stickless `[I]` upgrade status)*
-   - `[3]` **Create hidden `512 MB` `GPU_UNLOCK` partition** *(optional — enables stickless boot on `100 MB` Windows ESPs)*
-   - `[4]` **Open Dashboard Cockpit** / `[5]` **Export Latest Boot Log** *(copies `RUN*.TXT` into `Boot-Logs\`)*
-2. **Boot & Unlock (`F8` / `F11` / `F12`):** The scaled UEFI menu checks live **BIOS CSM** and read-only **Resizable BAR**, supports **`[L]`** (`EN` / `简体中文` / `DE`, auto-pauses countdown) and **`[Space]`** pause:
-   - `[U]` **Standard Unlock:** Volatile RAM-only unlock *(reverts to stock on power-off)*.
-   - `[P]` **S3 Persistence:** Keeps the unlock active across Windows ACPI S3 sleep *(disabled on Turing; use `[U]`, or `[I]` + S4 Hibernate / `Fast-Resume Setup`)*.
-   - `[I]` **Stickless Auto-Unlock (`NVRAM`):** Installs `AdaUnlockDxe.efi` (`Driver####`) for automatic unlocking on cold boots, reboots, & S4 Hibernate with no USB attached, and arms ACPI S3 wake persistence on **Ampere/Ada** *(Turing S3 is unsupported; confirm by typing `INSTALL` + Enter)*.
-   - `[R]` **Remove DXE Driver** *(type `REMOVE` + Enter)* / `[S]` **Stock Windows** *(read-only diagnostics only)*.
-   - *Upgrading Stickless `[I]`?* Boot from the updated USB and choose `[I]` (`INSTALL`) to update in place — run `[R]` first if upgrading **Turing (`RTX 20`)** from `<= v2.1.4`, when all update slots are full, or from `<= v2.1.3`.
+1. **Prepare (`Setup.bat`):** Download and extract **[Universal_GPU_Unlock_v2.3.2.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**, plug in a FAT32 USB drive, and run **`Setup.bat`**:
+   - `[1]` **New USB setup** / `[2]` **Update existing USB** *(runs automatic BIOS, BitLocker, Secure Boot & Sleep checks before writing)*
+   - `[3]` **Create hidden `512 MB` `GPU_UNLOCK` partition** *(optional — enables stickless boot even if your Windows boot partition is only `100 MB`)*
+   - `[4]` **Open Dashboard** / `[5]` **Export Latest Boot Log** *(copies `RUN*.TXT` into `Boot-Logs\`)*
+2. **Boot & Unlock (`F8` / `F11` / `F12`):** Boot from the USB drive (press **`[L]`** to switch language `EN` / `简体中文` / `DE`, or **`[Space]`** to pause):
+   - `[U]` **Unlock Once:** Unlocks for this session *(resets when you shut the PC down)*.
+   - `[P]` **Unlock + Sleep:** Keeps the unlock active across Windows Sleep (`ACPI S3`) *(RTX 30/40 only; on RTX 20 use `[U]` or `[I]` + Hibernate)*.
+   - `[I]` **Auto-Unlock Without USB (`Stickless`):** Installs a small UEFI boot driver so every startup unlocks automatically with no USB attached, and enables Sleep persistence on **RTX 30/40** *(confirm with `INSTALL` + Enter)*.
+   - `[R]` **Uninstall** (`REMOVE` + Enter) / `[S]` **Boot Windows Normally (Stock)**.
+   - *Upgrading an existing Stickless `[I]` setup?* Boot from the new USB and pick `[I]` — `Setup.bat` will tell you beforehand if an older version needs `[R]` -> reboot -> `[I]` first.
 
    <details>
    <summary><b>Preview: Scaled UEFI Boot Menu (<code>[L] EN / 中文 / DE</code>, Live CSM &amp; Resizable BAR Check)</b></summary>
@@ -44,14 +44,14 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
    <img src="docs/images/uefi-boot-menu.png" alt="Universal GPU Unlock Scaled UEFI Boot Menu with live BIOS CSM, Resizable BAR check, and language switcher" width="760" />
    </details>
 
-3. **Verify & Tune in Windows:** Run **`Launch-Dashboard.bat`** (GUI Cockpit: live `S3 ARMED` indicator, 1-W power limit, `-lgc` SM clock caps with wake re-apply, baseline compare) or **`Check-GPU-Unlock.bat`** / **`bin\gpu-unlock.exe verify`** (standalone CLI check & `FMLA32/16` benchmark).
-   - *Live Tensor Benchmark Setup:* Install **64-bit Python (`3.10–3.13`)** + CUDA PyTorch via `pip install torch --index-url https://download.pytorch.org/whl/cu128` *(avoid legacy `cu121`, which lacks Python `3.13`/`3.14` and 32-bit wheels; `bin\gpu-unlock.exe verify --no-bench` works without PyTorch)*.
+3. **Verify & Tune in Windows:** Open **`Launch-Dashboard.bat`** (visual Dashboard for live speed tests, Sleep status, 1-W Power Limit, and Boost Clock Caps) or **`Check-GPU-Unlock.bat`** (quick terminal check).
+   - *Optional AI Benchmark Setup:* Install **64-bit Python (`3.10–3.13`)** + CUDA PyTorch (`pip install torch --index-url https://download.pytorch.org/whl/cu128`; avoid older `cu121`). You can also run **`bin\gpu-unlock.exe verify --no-bench`** without installing Python.
 
 > [!IMPORTANT]
-> **First-Boot BIOS & Turing Checklist:**
-> - **BIOS CSM = Disabled (Pure UEFI)** is **required** to avoid blank screens or Error Code 43. **Above 4G Decoding** + **Resizable BAR** are optional performance tuning (+10–15% VRAM bandwidth) — disabled ReBAR will **not** block the unlock.
-> - **Turing (`RTX 20` / `CMP 40HX`):** Run `tools\Toggle-Turing-GSP.bat` (or `bin\gpu-unlock.exe tweak gsp enable`) as Administrator (`EnableGpuFirmware = 1`) before or right after booting unlocked (with a reboot) — legacy CPU-RM hits **Error Code 43** after the genuine `v2.1.5+` unlock until GSP mode is enabled ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
-> - **Turing S3 Sleep (`RTX 20`):** Classic Windows **ACPI S3 Standby** resets the GPU and is **not supported on Turing** (the boot menu hides `[P]` when every GPU is Turing, mixed systems register S3 only for their Ada/Ampere GPUs, and `[I]` only runs on UEFI boot). Use **reboot** or **`[I]` + S4 Hibernate (`Fast-Resume Setup`)** to keep the unlock across sleep ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
+> **First-Boot BIOS & RTX 20 (Turing) Checklist:**
+> - **BIOS CSM = Disabled (Pure UEFI)** is **required** to avoid blank screens or Error Code 43. **Above 4G Decoding** + **Resizable BAR** add optional speed (+10–15%) and won't block the unlock if disabled.
+> - **RTX 20 / `CMP 40HX` (Turing):** Run `tools\Toggle-Turing-GSP.bat` as Administrator (and reboot) so Windows does not hit **Error Code 43** ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
+> - **RTX 20 / Turing Sleep:** Standard Windows Sleep resets RTX 20 cards (`[P]` is hidden in the menu when only RTX 20 cards are present). Use **Restart** or **Hibernate (`[I]` + `tools\Setup-FastResume.bat`)** if you need sleep persistence ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
 
 ---
 
@@ -63,8 +63,8 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 | **RTX 30 Series** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / Laptop, RTX 3080 / Laptop, RTX 3070 Ti / 3070 / Laptop, RTX 3060 Ti / 3060, RTX 3050 Ti / 3050 / Laptop, RTX 2050 Mobile, CMP 90HX | ~85 MB ESP *(use `Setup.bat [3]` on 100 MB ESPs)* |
 | **RTX 20 Series** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile & Max-Q, CMP 50HX / 40HX, Quadro RTX | ~28 MB ESP *(fits `100 MB` ESP; requires GSP; no ACPI S3 sleep — use Reboot or S4 Hibernate)* |
 
-- **Platforms & Multi-GPU:** Works across Founders Edition / AIB cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive / VeraCrypt UEFI systems, and **Multi-GPU / Headless Compute** (display on iGPU, discrete GPU compute-only, including chained Multi-GPU S3 wake persistence on Ada/Ampere from `v2.3.0+`).
-- **Hardware Boundaries:** **RTX 50 Series (Blackwell)** and **GTX 16 Series (`TU116`/`TU117`)** are unsupported. **USB4 / Thunderbolt eGPUs** are experimental/unsupported. On **Laptops**, prefer **dGPU-Direct (MUX)** or enable **Idle Guard** (`tools\Setup-FastResume.bat` / Dashboard) to stop Hybrid/Optimus `RTD3` from resetting the unlock on idle.
+- **Platforms & Multi-GPU:** Works across Founders Edition / custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive / VeraCrypt systems, and **Multi-GPU / Headless Compute** (display on iGPU, discrete GPU for AI, including multi-GPU Sleep on RTX 30/40).
+- **Hardware Limits & Laptops:** **RTX 50 (Blackwell)**, **GTX 16xx**, and **USB4 / Thunderbolt eGPUs** are unsupported. On **Laptops**, switch BIOS to **dGPU-Direct (MUX)** if available, or enable **Idle Guard** in the Dashboard / `tools\Setup-FastResume.bat` so power-saving does not reset the GPU when idle.
 
 <details>
 <summary><b>Full PCI Device IDs &amp; Technical Boundaries</b></summary>
@@ -136,8 +136,8 @@ Full ID definitions live in [src/gpu_device_ids.h](src/gpu_device_ids.h):
 | :--- | :--- | :--- | :--- |
 | **FLUX.1-dev Sampling** | 1.20 it/s (25.0s) | **1.97 it/s (15.2s)** | **+64.2% faster** |
 | **MiniMax-H3 Video DiT** | 15.20 s/it (304s) | **11.15 s/it (223s)** | **+36.3% faster** |
-| **FP16 Tensor GEMM ($4096^2$, `FMLA16` / cuBLAS)** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1%** *(L2 cache bound)* |
-| **BF16 -> FP32 Tensor GEMM ($8192^2$)** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12.1%** |
+| **FP16 AI Matrix Math ($4096^2$)** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1%** *(L2 cache sweet spot)* |
+| **BF16 -> FP32 AI Matrix Math ($8192^2$)** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12.1%** |
 | **FP32 CUDA Shaders** | 51.3 TFLOPS | **48.7 TFLOPS** | **Stock parity** *(no gaming impact)* |
 | **VRAM Copy Bandwidth** | 733.4 GB/s | **707.2 GB/s** | **Stock parity** |
 
@@ -158,19 +158,20 @@ Full ID definitions live in [src/gpu_device_ids.h](src/gpu_device_ids.h):
 
 ## Safety & Anti-Cheat
 
-- **Volatile (RAM-only):** Lives strictly in GPU registers and resets on cold power-off (`0` permanent VBIOS writes). Stages a temporary `ATTEMPT.FLG` before hardware writes to revert automatically if a boot is interrupted.
-- **Official NVIDIA Drivers & Load-Aware Checks:** Uses unmodified NVIDIA Game Ready / Studio drivers (`nvlddmkm.sys`). `Check-GPU-Unlock.bat` and `Launch-Dashboard.bat` inspect live GPU load (`> 15%`) and `FMLA32/FMLA16` ratios to prevent false warnings.
-- **Sleep & Hibernation Helpers:** Includes `tools\Setup-FastResume.bat` (S4 Hibernate + Idle Relock Guard `RMDisableRtd3` / ASPM off + automatic mobile parent PCIe Root Port `D3cold` protection) and `tools\Toggle-Sleep-Button.bat`. Pure SS-register S4 Hibernate is safe — **never** combine third-party `ReBarDxe` overrides (`0x610`/`0xBC0`) with S4 Hibernation (`Kernel-Power 41`).
+- **RAM-only (0 VBIOS writes):** Nothing is ever permanently written to your GPU. Shutting down restores 100% factory stock, and a temporary boot flag (`ATTEMPT.FLG`) automatically reverts if a boot fails midway.
+- **Official NVIDIA Drivers:** Uses unmodified Game Ready / Studio drivers. The Dashboard and CLI check background GPU load (`> 15%`) so running apps don't trigger false stock warnings.
+- **Sleep, Hibernate & Laptop Helpers:** Use **Idle Guard** (in the Dashboard or `tools\Setup-FastResume.bat`) to set up Windows S4 Hibernate and stop hybrid laptops from resetting the unlock while idle (`tools\Toggle-Sleep-Button.bat` toggles sleep visibility).
 
 ### Secure Boot & Anti-Cheat
 
-- **Without Anti-Cheat (easiest):** Set **Secure Boot** to **Disabled** (or *Other OS*) in BIOS.
-- **Keep Secure Boot Enabled (Windows 11):** Under **Security ➔ Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)**, choose **Append / Enroll DB Key**, select `AdaUnlock_SecureBoot.cer` from the USB drive, and save (`F10`). *(Always **append** — never delete Microsoft/OEM factory keys.)*
-- **Riot Vanguard (*Valorant* / *League of Legends*):** Keep Secure Boot enabled with factory keys intact *(append `AdaUnlock_SecureBoot.cer` only if blocked)*, install **`[I]`** (`AdaUnlockDxe.efi`) once via USB, unplug USB, and boot via **Windows Boot Manager** (`bootmgfw.efi`). No driver patches, kernel hooks, or runtime memory injection (`UEFISecureBootEnabled = 1`). *(Easy Anti-Cheat, BattlEye, and Ricochet were not systematically tested.)*
+- **No Kernel Anti-Cheat (easiest):** Set **Secure Boot** to **Disabled** (or *Other OS*) in BIOS.
+- **Keep Secure Boot On (Windows 11):** Append `AdaUnlock_SecureBoot.cer` from your USB drive under BIOS **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** and save (`F10`). *(Always **append** — never delete Microsoft/OEM keys.)*
+- **Riot Vanguard (*Valorant* / *League of Legends*):** Keep Secure Boot on *(append `AdaUnlock_SecureBoot.cer` only if blocked)*, install Stickless **`[I]`** once, remove the USB drive, and boot normally via **Windows Boot Manager**. No driver patches, kernel hooks, or runtime memory injection. *(EAC, BattlEye, and Ricochet were not systematically tested.)*
 
 <details>
-<summary><b>Verified Vanguard + Stickless S3 &amp; Architecture Notes</b></summary>
+<summary><b>Verified Vanguard, Sleep Internals &amp; Architecture Notes</b></summary>
 
+- **S4 Hibernate & Third-Party `ReBarDxe` Warning:** Pure register-based S4 Hibernate is safe, whereas combining third-party `ReBarDxe` overrides (`0x610`/`0xBC0`) with S4 Hibernation can trigger `Kernel-Power 41`. Idle Guard writes `RMDisableRtd3=1`, disables AC PCIe ASPM, and disables `D3cold` on mobile parent PCIe Root Ports (`D3ColdSupported=0`, `D3ColdEnabled=0`, `PnPCapabilities=24`) with rollback.
 - **S3 Sleep + Vanguard:** Tested with **Secure Boot enabled** (`Confirm-SecureBootUEFI: True`) and `vgk` / `vgtray` / Riot Client active across stickless reboots (**224.52 TFLOPS**) and ACPI S3 sleep/wake (**221.19 TFLOPS**). Reliable sleep persistence requires classic **ACPI S3** in BIOS; **Modern Standby (`S0ix`)** retention is cycle-dependent luck (use **ACPI S3**, **Idle Guard**, or **S4 Hibernate** instead).
 - **Fast Startup note:** If power loss triggers `0xC00000D4` and temporarily stops `vgk.sys`, run one normal Windows **Restart** (bypasses `hiberfil.sys`).
 - **Deep-Dive:** [OPERATIONS_AND_PERSISTENCE.md](docs/OPERATIONS_AND_PERSISTENCE.md) · [DOCUMENTATION.md](DOCUMENTATION.md)
