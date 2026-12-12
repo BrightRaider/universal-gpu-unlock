@@ -365,6 +365,27 @@ int main(void) {
   CHECK(GuValidateBar0Attributes(Gu.bs, FALSE) == EFI_SUCCESS,
         "64-bit BAR0 fallback must combine BAR0 low + high DWORDs");
 
+  /* 14. InsydeH2O / EDK2 PciBusDxe AddrRangeMax == 0xffffff alignment-mask quirk (refs #36) */
+  ResetHarness(0x6f000000ULL, 0x1000000ULL, 0x1000000ULL);
+  g_mock_desc_min = 0x6f000000ULL;
+  g_mock_desc_max = 0xffffffULL;
+  g_mock_desc_trans = 0ULL;
+  CHECK(GuIsUnlocked() && !Gu.fault,
+        "InsydeH2O AddrRangeMax == 0xffffff with valid 16 MiB AddrLen and Min == bar_base must pass");
+  CHECK(g_alloc_count == g_free_count, "Descriptor must be freed (case 14a)");
+
+  ResetHarness(0x6f000000ULL, 0x1000000ULL, 0x800000ULL);
+  g_mock_desc_min = 0x6f000000ULL;
+  g_mock_desc_max = 0xffffffULL;
+  CHECK(!GuIsUnlocked() && g_mem_read_calls == 0,
+        "AddrRangeMax == 0xffffff must still reject undersized AddrLen without MMIO");
+
+  ResetHarness(0x6f000000ULL, 0x1000000ULL, 0x1000000ULL);
+  g_mock_desc_min = 0x6e000000ULL;
+  g_mock_desc_max = 0xffffffULL;
+  CHECK(!GuIsUnlocked() && g_mem_read_calls == 0,
+        "AddrRangeMax == 0xffffff must still reject mismatched AddrRangeMin without MMIO");
+
   printf("BAR0 pre-MMIO guard tests: %d/%d checks passed\n",
          g_checks - g_failures, g_checks);
   return g_failures ? 1 : 0;

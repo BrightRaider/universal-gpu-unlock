@@ -53,8 +53,14 @@ static EFI_HANDLE const MOCK_GFX_AGENT = (EFI_HANDLE)(UINTN)0x3002;
 static EFI_HANDLE const MOCK_OUT_H     = (EFI_HANDLE)(UINTN)0x4001;
 static EFI_HANDLE const MOCK_IN_H      = (EFI_HANDLE)(UINTN)0x4002;
 static EFI_HANDLE const MOCK_ERR_H     = (EFI_HANDLE)(UINTN)0x4003;
+static EFI_HANDLE const MOCK_SIBLING_H = (EFI_HANDLE)(UINTN)0x5001;
 
 static UINT8 MockCodeRegion[8192];
+static UINT8 MockSiblingCodeRegion[8192];
+static EFI_LOADED_IMAGE_PROTOCOL MockSiblingLoaded;
+static int MockEnableSiblingImage = 0;
+static int MockEnableMmap = 0;
+static EFI_MEMORY_TYPE MockMmapMemType = EfiBootServicesCode;
 static const UINT8 MockPciPath[] = { 1, 1, 6, 0, 0, 1, 0x7f, 0xff, 4, 0 };
 static const UINT8 MockGopPath[] = { 1, 1, 6, 0, 0, 1, 2, 0x10, 8, 0, 0, 0, 0, 0, 0x7f, 0xff, 4, 0 };
 
@@ -106,6 +112,28 @@ static EFI_STATUS EFIAPI StubBarAttrs(EFI_PCI_IO_PROTOCOL *T, UINT8 Bar, UINT64 
   *Res = d;
   return EFI_SUCCESS;
 }
+static EFI_STATUS EFIAPI StubAllocatePool(EFI_MEMORY_TYPE PoolType, UINTN Size, VOID **Buf) {
+  (void)PoolType;
+  if (!Buf || !Size) return EFI_INVALID_PARAMETER;
+  *Buf = malloc(Size);
+  return *Buf ? EFI_SUCCESS : EFI_OUT_OF_RESOURCES;
+}
+static EFI_STATUS EFIAPI StubGetMemoryMap(UINTN *Size, EFI_MEMORY_DESCRIPTOR *Map, UINTN *Key, UINTN *DescSize, UINT32 *DescVer) {
+  if (!MockEnableMmap || !Size || !DescSize) return EFI_UNSUPPORTED;
+  *DescSize = sizeof(EFI_MEMORY_DESCRIPTOR);
+  if (Key) *Key = 1;
+  if (DescVer) *DescVer = 1;
+  if (!Map || *Size < sizeof(EFI_MEMORY_DESCRIPTOR)) {
+    *Size = sizeof(EFI_MEMORY_DESCRIPTOR);
+    return EFI_BUFFER_TOO_SMALL;
+  }
+  memset(Map, 0, sizeof(EFI_MEMORY_DESCRIPTOR));
+  Map->Type = MockMmapMemType;
+  Map->PhysicalStart = (EFI_PHYSICAL_ADDRESS)(UINTN)MockSiblingCodeRegion;
+  Map->NumberOfPages = 2; /* 8192 bytes */
+  *Size = sizeof(EFI_MEMORY_DESCRIPTOR);
+  return EFI_SUCCESS;
+}
 static EFI_STATUS EFIAPI StubHandleProto(EFI_HANDLE H, EFI_GUID *P, VOID **I) {
   *I = NULL;
   if (Guid(P, &GopGuid) && H == MOCK_GOP_H) { *I = &MockGopProto; return EFI_SUCCESS; }
@@ -121,6 +149,7 @@ static EFI_STATUS EFIAPI StubHandleProto(EFI_HANDLE H, EFI_GUID *P, VOID **I) {
   if (Guid(P, &ImageGuid)) {
     if (H == MOCK_NV_AGENT) { *I = &MockNvLoaded; return EFI_SUCCESS; }
     if (H == MOCK_GFX_AGENT) { *I = &MockGfxLoaded; return EFI_SUCCESS; }
+    if (H == MOCK_SIBLING_H) { *I = &MockSiblingLoaded; return EFI_SUCCESS; }
   }
   if (Guid(P, &InputGuid) && MockPfSt.ConsoleInHandle && H == MockPfSt.ConsoleInHandle && MockPfSt.ConIn) {
     *I = MockPfSt.ConIn; return EFI_SUCCESS;
@@ -136,6 +165,10 @@ static EFI_STATUS EFIAPI StubLocateHandles(EFI_LOCATE_SEARCH_TYPE Type, EFI_GUID
   if (Type == ByProtocol && P && Guid(P, &GopGuid)) {
     EFI_HANDLE *h = (EFI_HANDLE *)malloc(sizeof(EFI_HANDLE));
     h[0] = MOCK_GOP_H; *Count = 1; *Buf = h; return EFI_SUCCESS;
+  }
+  if (Type == ByProtocol && P && Guid(P, &ImageGuid) && MockEnableSiblingImage) {
+    EFI_HANDLE *h = (EFI_HANDLE *)malloc(sizeof(EFI_HANDLE));
+    h[0] = MOCK_SIBLING_H; *Count = 1; *Buf = h; return EFI_SUCCESS;
   }
   if (Type == AllHandles) {
     EFI_HANDLE *h = (EFI_HANDLE *)malloc(2 * sizeof(EFI_HANDLE));
@@ -196,6 +229,9 @@ static void InitConsolePreflightMocks(void) {
 
   MockNvLoaded.ImageBase = MockCodeRegion; MockNvLoaded.ImageSize = sizeof(MockCodeRegion); MockNvLoaded.ImageCodeType = EfiBootServicesCode;
   MockGfxLoaded.ImageBase = MockCodeRegion; MockGfxLoaded.ImageSize = sizeof(MockCodeRegion); MockGfxLoaded.ImageCodeType = EfiBootServicesCode;
+  memset(&MockSiblingLoaded, 0, sizeof(MockSiblingLoaded));
+  MockSiblingLoaded.ImageBase = MockSiblingCodeRegion; MockSiblingLoaded.ImageSize = sizeof(MockSiblingCodeRegion); MockSiblingLoaded.ImageCodeType = EfiBootServicesCode;
+  MockEnableSiblingImage = 0; MockEnableMmap = 0; MockMmapMemType = EfiBootServicesCode;
   MockNvBind.Stop = (EFI_DRIVER_BINDING_STOP)(VOID *)(MockCodeRegion + 64); MockNvBind.DriverBindingHandle = MOCK_NV_AGENT; MockNvBind.ImageHandle = MOCK_NV_AGENT; MockNvBind.Version = 0x60012;
   MockGfxBind.Stop = (EFI_DRIVER_BINDING_STOP)(VOID *)(MockCodeRegion + 128); MockGfxBind.DriverBindingHandle = MOCK_GFX_AGENT; MockGfxBind.ImageHandle = MOCK_GFX_AGENT; MockGfxBind.Version = 0x10;
 
@@ -208,6 +244,8 @@ static void InitConsolePreflightMocks(void) {
   MockPfBs.OpenProtocolInformation = StubOpenInfo;
   MockPfBs.LocateHandleBuffer = StubLocateHandles;
   MockPfBs.HandleProtocol = StubHandleProto;
+  MockPfBs.AllocatePool = StubAllocatePool;
+  MockPfBs.GetMemoryMap = StubGetMemoryMap;
   MockPfBs.FreePool = StubFreePool;
   MockPfSt.BootServices = &MockPfBs;
 
@@ -278,6 +316,111 @@ int main(void) {
   MockPfSt.ConsoleOutHandle = MOCK_GOP_H; MockPfSt.ConOut = &MockTextOut;
   CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_NOT_READY);
   CHECK(Plan.ready == FALSE);
+
+  /* InsydeH2O sibling DXE LoadedImage housing redirected Driver(1)->Stop (refs #36) */
+  InitConsolePreflightMocks();
+  MockEnableSiblingImage = 1;
+  MockGfxBind.Stop = (EFI_DRIVER_BINDING_STOP)(VOID *)(MockSiblingCodeRegion + 64);
+  CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_SUCCESS);
+  CHECK(Plan.ready == TRUE && Plan.stop_image[1] == MOCK_SIBLING_H);
+  /* TPL_NOTIFY release re-check must verify pinned sibling image without LocateHandleBuffer */
+  MockPfBs.LocateHandleBuffer = NULL;
+  CHECK(Driver(1) == EFI_SUCCESS);
+
+  /* EfiBootServicesCode memory-map fallback when no LoadedImage owns Stop */
+  InitConsolePreflightMocks();
+  MockEnableMmap = 1;
+  MockGfxBind.Stop = (EFI_DRIVER_BINDING_STOP)(VOID *)(MockSiblingCodeRegion + 128);
+  CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_SUCCESS);
+  CHECK(Plan.ready == TRUE && Plan.stop_mem_verified[1] == TRUE);
+  /* Mutating Stop after Preflight must still fail TPL_NOTIFY check */
+  MockGfxBind.Stop = (EFI_DRIVER_BINDING_STOP)(VOID *)(MockSiblingCodeRegion + 256);
+  CHECK(Driver(1) == EFI_UNSUPPORTED);
+
+  /* Negative guard: Stop inside non-code EfiBootServicesData must be rejected */
+  InitConsolePreflightMocks();
+  MockEnableMmap = 1;
+  MockMmapMemType = EfiBootServicesData;
+  MockGfxBind.Stop = (EFI_DRIVER_BINDING_STOP)(VOID *)(MockSiblingCodeRegion + 128);
+  CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_UNSUPPORTED);
+  CHECK(Plan.ready == FALSE);
+
+  /* Negative guard: External/unowned Stop outside any DXE code image must be rejected */
+  InitConsolePreflightMocks();
+  MockGfxBind.Stop = (EFI_DRIVER_BINDING_STOP)(VOID *)(MockSiblingCodeRegion + 64);
+  CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_UNSUPPORTED);
+  CHECK(Plan.ready == FALSE);
+
+  /* InsydeH2O stage-1 console detach: ConPlatform ConsoleOutDevice/StdErr tags on Plan.gop (refs #36) */
+  {
+    EDGE e;
+    InitConsolePreflightMocks();
+    Plan.pci = MOCK_PCI_H;
+    Plan.gop = MOCK_GOP_H;
+    Plan.console = MOCK_OUT_H;
+    Plan.out_agent = MOCK_OUT_H;
+    Plan.gfx_agent = MOCK_GFX_AGENT;
+    Plan.nv_agent = MOCK_NV_AGENT;
+
+    e.handle = MOCK_GOP_H; e.controller = MOCK_GOP_H; e.agent = MOCK_SIBLING_H;
+    e.attributes = EFI_OPEN_PROTOCOL_BY_DRIVER; e.count = 1;
+    e.protocol = ConsoleOutDevGuid;
+    CHECK(Removed(&e, 1) == TRUE);
+
+    e.protocol = StdErrDevGuid;
+    CHECK(Removed(&e, 1) == TRUE);
+
+    /* Stage 1 must NOT permit removing GOP protocol or NV agent bindings */
+    e.agent = MOCK_GFX_AGENT; e.protocol = GopGuid;
+    CHECK(Removed(&e, 1) == FALSE && Removed(&e, 2) == TRUE);
+
+    e.handle = MOCK_PCI_H; e.controller = MOCK_PCI_H;
+    e.agent = MOCK_NV_AGENT; e.protocol = PciGuid;
+    CHECK(Removed(&e, 1) == FALSE && Removed(&e, 2) == FALSE && Removed(&e, 3) == TRUE);
+
+    /* ConPlatform tag on primary console handle itself must stay protected */
+    e.handle = MOCK_OUT_H; e.controller = MOCK_OUT_H;
+    e.agent = MOCK_SIBLING_H; e.protocol = ConsoleOutDevGuid;
+    CHECK(Removed(&e, 1) == FALSE && Removed(&e, 2) == FALSE && Removed(&e, 3) == FALSE);
+  }
+
+  /* Post-FLR Vendor-Specific Capability payload clear at offset 0xb8 (refs #36) */
+  {
+    UINT32 cfg_now[64];
+    InitConsolePreflightMocks();
+    Gu.flrs = 1;
+    Gu.pcie_cap = 0x78;
+    Plan.config[0x34 / 4] = 0x78U;
+    Plan.config[0x78 / 4] = 0x0002b410U; /* PCIe Cap (0x10), next=0xb4 */
+    Plan.config[0x80 / 4] = 0x00092930U; /* DevSta bits 0x90000 set pre-FLR */
+    Plan.config[0xb4 / 4] = 0x00140009U; /* Vendor Cap (0x09), next=0x00, len=0x14 (0xb4..0xc7) */
+    Plan.config[0xb8 / 4] = 0x06100001U; /* Vendor payload dword reset to 0 on FLR */
+    memcpy(cfg_now, Plan.config, sizeof(cfg_now));
+    cfg_now[0x80 / 4] = 0x00002930U;
+    cfg_now[0xb8 / 4] = 0U;
+    CHECK(ConfigStable(cfg_now) == TRUE);
+
+    /* Setting bits inside vendor payload must stay refused */
+    cfg_now[0xb8 / 4] = 0x06100003U;
+    CHECK(ConfigStable(cfg_now) == FALSE);
+
+    /* Mutating capability header dword at 0xb4 must stay refused */
+    memcpy(cfg_now, Plan.config, sizeof(cfg_now));
+    cfg_now[0xb4 / 4] = 0x00140000U;
+    CHECK(ConfigStable(cfg_now) == FALSE);
+
+    /* Clearing 0xc8 (outside len=0x14) or without FLR must stay refused */
+    memcpy(cfg_now, Plan.config, sizeof(cfg_now));
+    Plan.config[0xc8 / 4] = 0x1U;
+    cfg_now[0xc8 / 4] = 0U;
+    CHECK(ConfigStable(cfg_now) == FALSE);
+
+    Plan.config[0xc8 / 4] = 0U;
+    memcpy(cfg_now, Plan.config, sizeof(cfg_now));
+    cfg_now[0xb8 / 4] = 0U;
+    Gu.flrs = 0;
+    CHECK(ConfigStable(cfg_now) == FALSE);
+  }
 
   if (failures) { printf("test_multi_gpu_second_preflight: %d failure(s)\n", failures); return 1; }
   printf("test_multi_gpu_second_preflight: PASS\n");

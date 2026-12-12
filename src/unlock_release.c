@@ -36,6 +36,7 @@ typedef struct {
   EFI_GRAPHICS_OUTPUT_MODE_INFORMATION info;
   UINT32 config[64];UINT64 attributes;
   UINT32 nv_driver_ver;UINTN nv_driver_size;
+  EFI_HANDLE stop_image[3];UINTN stop_addr[3];BOOLEAN stop_mem_verified[3];
   UINTN stage,reported_additions,reported_removals;BOOLEAN ready,mutated,claimed,headless,csm_video;
 } PLAN;
 static PLAN Plan;
@@ -50,6 +51,8 @@ static EFI_GUID AbsPointerGuid={0x8d59d32b,0xc655,0x4ae9,{0x9b,0x15,0xf2,0x59,0x
 static EFI_GUID UsbHcGuid={0x3e745226,0x9818,0x45b6,{0xa2,0xac,0xd7,0xcd,0x0e,0x8b,0xa2,0xbc}};
 static EFI_GUID BindingGuid=EFI_DRIVER_BINDING_PROTOCOL_GUID,ImageGuid=EFI_LOADED_IMAGE_PROTOCOL_GUID;
 static EFI_GUID LegacyBiosGuid={0xdb9a1e3d,0x45cb,0x4abb,{0x85,0x3b,0xe5,0x38,0x7f,0xdb,0x2e,0x2d}};
+static EFI_GUID ConsoleOutDevGuid={0xd3b36f2c,0xd551,0x11d4,{0x9a,0x46,0,0x90,0x27,0x3f,0xc1,0x4d}};
+static EFI_GUID StdErrDevGuid={0xd3b36f2d,0xd551,0x11d4,{0x9a,0x46,0,0x90,0x27,0x3f,0xc1,0x4d}};
 
 static BOOLEAN Equal(const VOID *a,const VOID *b,UINTN n){return !memcmp(a,b,n);}
 static BOOLEAN Guid(const EFI_GUID *a,const EFI_GUID *b){return Equal(a,b,16);}
@@ -107,7 +110,11 @@ static BOOLEAN SameEdge(const EDGE *a,const EDGE *b) {
     a->attributes==b->attributes&&a->count==b->count&&Guid(&a->protocol,&b->protocol);
 }
 static BOOLEAN Removed(const EDGE *e,UINTN stage) {
-  if(stage>=1&&Plan.gop&&(e->handle==Plan.gop||e->controller==Plan.gop)&&(e->agent==Plan.out_agent||Guid(&e->protocol,&TextGuid)))return TRUE;
+  /* ConPlatformDxe on InsydeH2O binds gEfiConsoleOutDeviceGuid / gEfiStandardErrorDeviceGuid
+   * BY_DRIVER on Plan.gop and tears those console tags down alongside ConOut at stage 1. */
+  if(stage>=1&&Plan.gop&&(e->handle==Plan.gop||e->controller==Plan.gop)&&
+     (e->agent==Plan.out_agent||Guid(&e->protocol,&TextGuid)||
+      Guid(&e->protocol,&ConsoleOutDevGuid)||Guid(&e->protocol,&StdErrDevGuid)))return TRUE;
   if(stage>=2&&Plan.gop&&(e->handle==Plan.gop||e->controller==Plan.gop)&&(e->agent==Plan.gfx_agent||Guid(&e->protocol,&GopGuid)))return TRUE;
   if(stage>=3&&(e->handle==Plan.pci||(Plan.gop&&e->handle==Plan.gop)||e->controller==Plan.pci||(Plan.gop&&e->controller==Plan.gop))&&e->agent==Plan.nv_agent)return TRUE;
   if(stage>=3&&Plan.gop&&e->handle==Plan.gop)return TRUE;
@@ -269,19 +276,29 @@ static VOID NoteEdge(const char *kind,const EDGE *e) {
     (unsigned long long)(UINTN)e->handle,(unsigned long long)(UINTN)e->agent,(unsigned long long)(UINTN)e->controller,
     e->protocol.Data1,e->attributes,e->count);
 }
-/* Name the first stage-3 edge that is missing or unexpected after a failed Expected(). */
+/* Name missing or unexpected edges after a failed Expected() (up to 8 entries). */
 static VOID GraphDiff(UINTN stage,BOOLEAN claimed) {
+  UINTN logged=0;
   for(UINTN i=0;i<Original.count;i++) {
     if(Removed(&Original.edges[i],stage))continue;
     if(!ProtectedEdge(&Original.edges[i]))continue;
     UINTN matches=0;
     for(UINTN j=0;j<Current.count;j++)if(SameEdge(&Original.edges[i],&Current.edges[j]))matches++;
-    if(matches!=1&&!(matches==0&&UsbRemoved(i))){NoteEdge(matches?"duplicate":"missing",&Original.edges[i]);return;}
+    if(matches!=1&&!(matches==0&&UsbRemoved(i))){
+      NoteEdge(matches?"duplicate":"missing",&Original.edges[i]);
+      if(++logged>=8)return;
+    }
   }
   for(UINTN j=0;j<Current.count;j++) {
     const EDGE *e=&Current.edges[j];
-    if(!KnownEdge(e,stage)&&!(claimed&&OwnEdge(e))&&ProtectedEdge(e)&&!PointerAddition(e)){NoteEdge("unexpected",e);return;}
-    for(UINTN k=j+1;k<Current.count;k++)if(SameEdge(e,&Current.edges[k])){NoteEdge("duplicate",e);return;}
+    if(!KnownEdge(e,stage)&&!(claimed&&OwnEdge(e))&&ProtectedEdge(e)&&!PointerAddition(e)){
+      NoteEdge("unexpected",e);
+      if(++logged>=8)return;
+    }
+    for(UINTN k=j+1;k<Current.count;k++)if(SameEdge(e,&Current.edges[k])){
+      NoteEdge("duplicate",e);
+      if(++logged>=8)return;
+    }
   }
 }
 static VOID ReportAdditions(VOID) {
@@ -300,9 +317,86 @@ static VOID ReportAdditions(VOID) {
     Plan.reported_additions=added;
   }
 }
+/* Some InsydeH2O BIOSes redirect GraphicsConsole/ConSplitter DriverBinding.Stop
+ * into a companion DXE thunk outside the binding's primary LoadedImage range.
+ * Resolve the owning EfiBootServicesCode DXE image (or memory map descriptor)
+ * once at TPL_APPLICATION preflight so TPL_NOTIFY release remains allocation-free. */
+static BOOLEAN FindLoadedCodeImageForStop(EFI_BOOT_SERVICES *b, UINTN which, UINTN stop_addr) {
+  EFI_HANDLE *handles = NULL;
+  UINTN count = 0;
+  if (!b || !b->LocateHandleBuffer) return FALSE;
+  if (b->LocateHandleBuffer(ByProtocol, &ImageGuid, NULL, &count, &handles) == EFI_SUCCESS && handles) {
+    for (UINTN i = 0; i < count; i++) {
+      EFI_LOADED_IMAGE_PROTOCOL *cand = NULL;
+      if (Interface(handles[i], &ImageGuid, (VOID **)&cand) == EFI_SUCCESS && cand &&
+          cand->ImageBase && cand->ImageSize >= 4096 &&
+          cand->ImageCodeType == EfiBootServicesCode &&
+          stop_addr >= (UINTN)cand->ImageBase &&
+          stop_addr < (UINTN)cand->ImageBase + cand->ImageSize) {
+        Plan.stop_image[which] = handles[i];
+        Plan.stop_addr[which] = stop_addr;
+        GuLog("Driver(%zu) Stop=%#llx verified in DXE LoadedImage: handle=%#llx base=%#llx size=%zu\n",
+              (size_t)which, (unsigned long long)stop_addr,
+              (unsigned long long)(UINTN)handles[i],
+              (unsigned long long)(UINTN)cand->ImageBase,
+              (size_t)cand->ImageSize);
+        if (b->FreePool) (VOID)b->FreePool(handles);
+        return TRUE;
+      }
+    }
+    if (b->FreePool) (VOID)b->FreePool(handles);
+  }
+  return FALSE;
+}
+
+static BOOLEAN VerifyStopInBootServicesCodeMap(EFI_BOOT_SERVICES *b, UINTN which, UINTN stop_addr) {
+  UINTN mmap_size = 0, map_key = 0, desc_size = 0;
+  UINT32 desc_ver = 0;
+  VOID *buf = NULL;
+  EFI_STATUS ms;
+  BOOLEAN found = FALSE;
+  if (!b || !b->GetMemoryMap || !b->AllocatePool || !b->FreePool) return FALSE;
+  ms = b->GetMemoryMap(&mmap_size, NULL, &map_key, &desc_size, &desc_ver);
+  if (ms != EFI_BUFFER_TOO_SMALL || desc_size < sizeof(EFI_MEMORY_DESCRIPTOR) || mmap_size == 0) {
+    return FALSE;
+  }
+  for (UINTN attempt = 0; attempt < 2; attempt++) {
+    mmap_size += desc_size * 8U;
+    if (b->AllocatePool(EfiBootServicesData, mmap_size, &buf) != EFI_SUCCESS || !buf) {
+      return FALSE;
+    }
+    ms = b->GetMemoryMap(&mmap_size, (EFI_MEMORY_DESCRIPTOR *)buf, &map_key, &desc_size, &desc_ver);
+    if (ms == EFI_SUCCESS) break;
+    (VOID)b->FreePool(buf);
+    buf = NULL;
+    if (ms != EFI_BUFFER_TOO_SMALL) return FALSE;
+  }
+  if (!buf) return FALSE;
+  for (UINTN off = 0; off + sizeof(EFI_MEMORY_DESCRIPTOR) <= mmap_size; off += desc_size) {
+    const EFI_MEMORY_DESCRIPTOR *md = (const EFI_MEMORY_DESCRIPTOR *)((const UINT8 *)buf + off);
+    if (md->Type == EfiBootServicesCode && md->NumberOfPages > 0 &&
+        md->NumberOfPages <= (0xffffffffffffffffULL - md->PhysicalStart) >> 12) {
+      UINT64 start = md->PhysicalStart;
+      UINT64 end = start + (md->NumberOfPages << 12);
+      if ((UINT64)stop_addr >= start && (UINT64)stop_addr < end) {
+        Plan.stop_mem_verified[which] = TRUE;
+        Plan.stop_addr[which] = stop_addr;
+        GuLog("Driver(%zu) Stop=%#llx verified in EfiBootServicesCode map: phys=%#llx pages=%llu\n",
+              (size_t)which, (unsigned long long)stop_addr,
+              (unsigned long long)start, (unsigned long long)md->NumberOfPages);
+        found = TRUE;
+        break;
+      }
+    }
+  }
+  (VOID)b->FreePool(buf);
+  return found;
+}
+
 static EFI_STATUS Driver(UINTN which) {
   EFI_HANDLE a=which==0?Plan.out_agent:which==1?Plan.gfx_agent:Plan.nv_agent;
   EFI_DRIVER_BINDING_PROTOCOL *d=NULL;EFI_LOADED_IMAGE_PROTOCOL *im=NULL;
+  EFI_BOOT_SERVICES *b=Plan.table->BootServices;
   EFI_STATUS s=Interface(a,&BindingGuid,(VOID **)&d);
   if(s!=EFI_SUCCESS||!d->Stop||d->DriverBindingHandle!=a||!d->ImageHandle) {
     GuLog("Driver(%zu) binding check failed: a=%#llx s=%#llx stop=%#llx bh=%#llx ih=%#llx ver=%#x\n",
@@ -316,17 +410,47 @@ static EFI_STATUS Driver(UINTN which) {
     GuLog("Driver(%zu) ImageGuid failed: %#llx\n", (size_t)which, (unsigned long long)s);
     return s;
   }
-  if(!im->ImageBase||im->ImageSize<4096||im->ImageCodeType!=EfiBootServicesCode||
-     (UINTN)d->Stop < (UINTN)im->ImageBase||(UINTN)d->Stop >= (UINTN)im->ImageBase + im->ImageSize) {
-    GuLog("Driver(%zu) image check failed: base=%#llx size=%zu stop=%#llx\n",
-      (size_t)which, (unsigned long long)(UINTN)im->ImageBase, (size_t)im->ImageSize, (unsigned long long)(UINTN)d->Stop);
+  if(!im->ImageBase||im->ImageSize<4096||im->ImageCodeType!=EfiBootServicesCode) {
+    GuLog("Driver(%zu) image check failed: base=%#llx size=%zu type=%u stop=%#llx\n",
+      (size_t)which, (unsigned long long)(UINTN)im->ImageBase, (size_t)im->ImageSize,
+      (unsigned)im->ImageCodeType, (unsigned long long)(UINTN)d->Stop);
+    return EFI_UNSUPPORTED;
+  }
+  UINTN stop_va = (UINTN)d->Stop;
+  BOOLEAN stop_ok = (stop_va >= (UINTN)im->ImageBase && stop_va < (UINTN)im->ImageBase + im->ImageSize);
+  if(!stop_ok && which < 3) {
+    if(Plan.stop_image[which]) {
+      EFI_LOADED_IMAGE_PROTOCOL *stop_im = NULL;
+      if(Interface(Plan.stop_image[which], &ImageGuid, (VOID **)&stop_im) == EFI_SUCCESS && stop_im &&
+         stop_im->ImageBase && stop_im->ImageSize >= 4096 &&
+         stop_im->ImageCodeType == EfiBootServicesCode &&
+         stop_va == Plan.stop_addr[which] &&
+         stop_va >= (UINTN)stop_im->ImageBase &&
+         stop_va < (UINTN)stop_im->ImageBase + stop_im->ImageSize) {
+        stop_ok = TRUE;
+      }
+    } else if(Plan.stop_mem_verified[which]) {
+      if(stop_va == Plan.stop_addr[which]) {
+        stop_ok = TRUE;
+      }
+    } else if(!Plan.ready) {
+      stop_ok = FindLoadedCodeImageForStop(b, which, stop_va) ||
+                VerifyStopInBootServicesCodeMap(b, which, stop_va);
+    }
+  }
+  if(!stop_ok) {
+    GuLog("Driver(%zu) image check failed: base=%#llx size=%zu stop=%#llx (not in LoadedImage or EfiBootServicesCode)\n",
+      (size_t)which, (unsigned long long)(UINTN)im->ImageBase, (size_t)im->ImageSize,
+      (unsigned long long)stop_va);
     return EFI_UNSUPPORTED;
   }
   if(which==2) {
     Plan.nv_driver_ver = d->Version;
     Plan.nv_driver_size = (UINTN)im->ImageSize;
   }
-  GuLog("Driver(%zu) verified OK: ver=%#x size=%zu\n", (size_t)which, d->Version, (size_t)im->ImageSize);
+  if(!Plan.ready) {
+    GuLog("Driver(%zu) verified OK: ver=%#x size=%zu\n", (size_t)which, d->Version, (size_t)im->ImageSize);
+  }
   return EFI_SUCCESS;
 }
 static EFI_STATUS Alive(VOID) {
@@ -406,8 +530,29 @@ static EFI_STATUS ReadConfig(UINT32 c[64]) {
   if(s==EFI_SUCCESS&&!GuTargetConfig(c,seg,bus,dev,fun))s=EFI_UNSUPPORTED;
   return s;
 }
+/* Walk the already-validated capability list in Plan.config and check whether byte
+ * offset `off` lies strictly inside an EFI_PCI_CAPABILITY_ID_VENDOR (0x09) payload
+ * (after its 4-byte capability header). */
+static BOOLEAN ConfigInVendorCapPayload(const UINT32 cfg[64], UINTN off) {
+  UINTN ptr = (UINT8)(cfg[0x34 / 4] & 0xffU);
+  UINTN steps = 0;
+  while (ptr >= 0x40U && ptr <= 0xfcU && (ptr & 3U) == 0U && ++steps <= 64U) {
+    UINT32 hdr = cfg[ptr / 4U];
+    UINT8 id = (UINT8)(hdr & 0xffU);
+    UINT8 next = (UINT8)((hdr >> 8) & 0xffU);
+    UINTN len = (UINTN)((hdr >> 16) & 0xffU);
+    if (id == 0x09U && len >= 4U && len <= 256U - ptr &&
+        off >= ptr + 4U && off < ptr + len) {
+      return TRUE;
+    }
+    ptr = next;
+  }
+  return FALSE;
+}
 /* RUN0002 did not identify PCI drift: do not assume it caused the stop.
- * Only preexisting DevSta/LinkSta error and transaction bits may clear after FLR. */
+ * Only preexisting DevSta/LinkSta error/transaction bits and Vendor-Cap payload
+ * status/telemetry bits (e.g. NVIDIA [b4] Len=14 payload at 0xb8, refs #36)
+ * may clear after FLR. */
 static BOOLEAN ConfigStable(const UINT32 c[64]) {
   for(UINTN i=0;i<64;i++) {
     UINT32 drift=c[i]^Plan.config[i];
@@ -418,7 +563,8 @@ static BOOLEAN ConfigStable(const UINT32 c[64]) {
        * clear upon PCIe FLR reset. On Ada, DevSta is at 0x80/4 (pcie_cap=0x78);
        * on Turing, DevSta is at 0x7c/4 (pcie_cap=0x74). */
       if (i == 0x7c/4 || i == 0x80/4 ||
-          (Gu.pcie_cap && (i == (Gu.pcie_cap + 8) / 4 || i == (Gu.pcie_cap + 0x10) / 4))) {
+          (Gu.pcie_cap && (i == (Gu.pcie_cap + 8) / 4 || i == (Gu.pcie_cap + 0x10) / 4)) ||
+          ConfigInVendorCapPayload(Plan.config, i * 4U)) {
         allowed = TRUE;
       }
     }

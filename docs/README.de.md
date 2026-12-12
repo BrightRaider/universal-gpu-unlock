@@ -7,7 +7,7 @@
 Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RTX 20 (Turing) GPUs.
 
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Release Version](https://img.shields.io/badge/Release-v2.3.3-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.3.3)
+[![Release Version](https://img.shields.io/badge/Release-v2.3.4-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.3.4)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
 [![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#sicherheit--anti-cheat)
@@ -27,7 +27,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 
 ## 60-Sekunden-Schnellstart
 
-1. **Vorbereiten (`Setup.bat`):** **[Universal_GPU_Unlock_v2.3.3.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, FAT32-USB-Stick einstecken und **`Setup.bat`** starten:
+1. **Vorbereiten (`Setup.bat`):** **[Universal_GPU_Unlock_v2.3.4.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, FAT32-USB-Stick einstecken und **`Setup.bat`** starten:
    - `[1]` **USB-Stick neu einrichten** / `[2]` **Vorhandenen USB-Stick aktualisieren** *(inkl. automatischer BitLocker-, Secure-Boot-, Sleep- & BIOS-Vorabprüfung)*
    - `[3]` **Versteckte `512 MB` `GPU_UNLOCK`-Partition anlegen** *(optional — ermöglicht Boot ohne USB-Stick selbst auf `100 MB` kleinen Windows-Boot-Partitionen)*
    - `[4]` **Dashboard öffnen** / `[5]` **Neuestes Boot-Log exportieren** *(kopiert `RUN*.TXT` nach `Boot-Logs\`)*
@@ -106,6 +106,7 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 | **MSI RTX 3090 GAMING X TRIO 24G** | Ampere (GA102) | ASUS ROG STRIX B550-E GAMING (`5800X3D`) | **105.10 TFLOPS** | Community-verifiziert |
 | **EVGA RTX 3090 Ti 24GB** | Ampere (GA102-350) | ASUS PRIME Z490-P (`i7-10700`) | **132.4 TFLOPS FP16 / 136.6 TFLOPS BF16** (`+102 %`) | [@m4ttfx in #495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
 | **Dual-GPU: HP RTX 3090 (`280 W`) + EVGA 3060** | Ampere (GA102 + GA106) | ASUS TUF GAMING Z590-PLUS WIFI | **86.0 TFLOPS BF16 (`3090`) / 49.6 TFLOPS BF16 (`3060`)** | [@speechsyndev in #19](https://github.com/BrightRaider/universal-gpu-unlock/issues/19) |
+| **RTX 4060 Laptop 8GB (`10DE:28A0`)** | Ada (AD107) | Monster Tulpar T5 v23.1.2 (InsydeH2O, `ReBAR 8GB`, `115 W` PL) | **53.93 TFLOPS FP16 / 51.0 TFLOPS BF16** (`+89,2 %` ggü. `28,5`-Referenz, `6.56x` CUDA, `D3cold: PROTECTED`) | [@fadedninna in #36](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
 | **ZOTAC RTX 4080 Trinity OC** | Ada (AD103) | GIGABYTE X870 AORUS ELITE WIFI7 (`9800X3D`) | **174.29 TFLOPS FP16** | [@joobadooby in #9](https://github.com/BrightRaider/universal-gpu-unlock/issues/9) |
 | **PNY RTX 4090 24GB** | Ada (AD102) | Gigabyte Z690 UD AC-Y1 (`i9-13900K`) | **255.0 TFLOPS** (`+59.4 %`, `+15–25 %` ComfyUI) | [@jacyzheng in #444](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/444) |
 | **RTX 4090 24GB** | Ada (AD102) | MSI MPG X670E Carbon WIFI (`7800X3D iGPU`) | **255.0 TFLOPS FP16** (`165 -> 255`, `+54.5 %`, Multi-Drive-ESP, Headless & S3) | [@Lizardon1024 in #8](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) · [#14](https://github.com/BrightRaider/universal-gpu-unlock/issues/14) · [#25](https://github.com/BrightRaider/universal-gpu-unlock/issues/25) |

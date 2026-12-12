@@ -7,6 +7,22 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.3.4] - 2026-12-12
+
+Hardware-verified InsydeH2O laptop unlock fix for Issue `#36` (`Monster Tulpar T5 v23.1.2`, **RTX 4060 Laptop `10DE:28A0` -> `53.93 TFLOPS FP16` / `51.0 TFLOPS BF16` / `+89.2%`**):
+
+### Key Changes
+- **InsydeH2O `AddrRangeMax == 0xffffff` Alignment-Mask Quirk (`src/port.h`, `tests/test_bar0_guard.c`):**
+  - Updated `GuValidateBar0Attributes()` to accept `d->AddrRangeMax == 0xffffffULL` (the EDK2 `PciBusDxe` / InsydeH2O `Length - 1` alignment mask observed on `Min=0x6f000000` with valid `AddrLen=0x1000000`), while keeping strict `16 MiB` (`0x1000000`) alignment, `AddrLen == 0x1000000ULL`, and `AddrRangeMin + AddrTranslationOffset == Gu.bar_base` enforcement (`43/43` checks passing in `test_bar0_guard.c`).
+- **InsydeH2O DXE Thunk `Driver().Stop`, `ConPlatformDxe` Stage-1 Detach & Post-FLR Vendor-Cap Clear (`src/unlock_release.c`, `tests/test_multi_gpu_second_preflight.c`):**
+  - Updated `Driver()` in `src/unlock_release.c` so when a driver's `DriverBinding.Stop` callback lives outside its primary `LoadedImage` (such as InsydeH2O `Driver(1)` at `0x33c78fb0`), preflight resolves the owning `EfiBootServicesCode` `LoadedImage` (or `GetMemoryMap` `EfiBootServicesCode` region) once at `TPL_APPLICATION` and verifies the pinned handle/address with zero allocations during `TPL_NOTIFY` release.
+  - Added `gEfiConsoleOutDeviceGuid` (`0xd3b36f2c`) and `gEfiStandardErrorDeviceGuid` (`0xd3b36f2d`) on `Plan.gop` to `Removed()` at `stage >= 1`, and extended `GraphDiff()` to log up to `8` missing/unexpected edges per check.
+  - Added `ConfigInVendorCapPayload()` in `ConfigStable()` so preexisting bits inside a linked PCI Vendor-Specific Capability (`CapID = 0x09`, e.g. NVIDIA `[b4] Len=14` at `0xb8`/`0xbc`) clearing to `0` upon `Gu.flrs == 1` are cleanly tolerated while header mutations, newly set bits, non-FLR changes, and out-of-range offsets remain refused.
+- **Community Benchmark, Docs & Build Sync (`README.md`, `docs/README.de.md`, `docs/README.zh-CN.md`, `DOCUMENTATION.md`, `src/version.h`, `src/win/Cargo.toml`, `bin/`):**
+  - Added `@fadedninna`'s verified `53.93 TFLOPS FP16` / `51.0 TFLOPS BF16` (`+89.2%`, `6.56x` CUDA) RTX 4060 Laptop InsydeH2O result (`#36`) to all three READMEs, rebuilt signed `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi`, `bin/gpu-unlock.exe`, and synced `bin/` documentation mirrors to `v2.3.4`.
+
+---
+
 ## [v2.3.3] - 2026-12-12
 
 Maintenance & hardening update addressing InsydeH2O BAR0 validation failures (Issue `#36`), adding unified SM clock-cap scaling & CLI preset flags, verifying `RTX 3080 Ti Laptop` (`0x2420`), and documenting `ShellOpt` / Hyper-V `vpcivsp` S4 hibernate troubleshooting:

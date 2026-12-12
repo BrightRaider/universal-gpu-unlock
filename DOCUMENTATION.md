@@ -1,11 +1,16 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.3.3<br>
+> **Version:** v2.3.4<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
+
+### v2.3.4 operations & fixes
+
+- **InsydeH2O Laptop Complete Fix & Hardware Verification (`src/port.h`, `src/unlock_release.c`, `tests/test_bar0_guard.c`, `tests/test_multi_gpu_second_preflight.c`, `refs #36`):**
+  - Fixed all four InsydeH2O firmware quirks discovered sequentially on `Monster Tulpar T5 v23.1.2` (`InsydeH2O 1.07.18RFO`, `RTX 4060 Laptop 10DE:28A0`, `v2.3.4-test1..test4` verified on hardware at **`53.93 TFLOPS FP16`** / **`51.0 TFLOPS BF16`**, **`+89.2%`**): `AddrRangeMax == 0xffffff` BAR0 alignment mask in `GuValidateBar0Attributes()`, sibling `EfiBootServicesCode` `LoadedImage` / memory-map resolution for redirected `Driver(1)->Stop` callbacks, `ConPlatformDxe` `gEfiConsoleOutDeviceGuid` (`0xd3b36f2c`) / `gEfiStandardErrorDeviceGuid` (`0xd3b36f2d`) stage-1 console teardown on `Plan.gop`, and post-FLR (`Gu.flrs == 1`) clearing of linked Vendor-Specific Capability (`CapID = 0x09`) payload DWORDs (`0xb8`, `0xbc`) in `ConfigStable()`.
 
 ### v2.3.3 operations & fixes
 
@@ -1013,3 +1018,12 @@ This section summarizes the finalized `v2.3.0` hardening guarantees integrated a
    - Verified `0x2420` (`NVIDIA GeForce RTX 3080 Ti Laptop GPU`, `GA103M`, `Windows-GPU-UNLOCK#627`) against `NVIDIA/open-gpu-kernel-modules` (`g_nv_name_released.h`) and `pci.ids`, added `X(0x2420U)` to `GU_AMPERE_DEVICE_IDS` and `is_mobile_gpu_device_id()`, and added unit checks and README device-table entries.
 4. **Operations & S4 Troubleshooting Notes (`docs/OPERATIONS_AND_PERSISTENCE.md`, `DOCUMENTATION.md`):**
    - Added `@ArinMn`'s verified `ShellOpt` `"-nomap -noversion -delay:0"` variable (`{158DEF5A-F656-419C-B027-7A3192C079D2}`) for suppressing the UEFI Shell drive map screen ahead of `startup.nsh` (`refs #27`), plus `\Driver\vpcivsp` Event 40 (`0xC0000184`) S4 Hibernate troubleshooting guidance in Section `5`.
+
+### 13.63 `v2.3.4` Maintenance: Full InsydeH2O Laptop Support (`src/port.h`, `src/unlock_release.c`, `refs #36`)
+
+Four incremental hardware-verified fixes (`v2.3.4-test1` through `v2.3.4-test4` on `Monster Tulpar T5 v23.1.2`, `InsydeH2O 1.07.18RFO`, `RTX 4060 Laptop 0x28a0`, achieving `53.93 TFLOPS FP16` / `51.0 TFLOPS BF16`, `+89.2%`, `6.56x CUDA` baseline, `ATTEMPT.FLG` cleaned, `Mobile Root-Port D3cold: PROTECTED`):
+
+1. **EDK2/InsydeH2O `AddrRangeMax == 0xffffff` Mask (`src/port.h`, `tests/test_bar0_guard.c`):** Accepted `d->AddrRangeMax == 0xffffffULL` in `GuValidateBar0Attributes()` while enforcing strict `16 MiB` `AddrLen` and `AddrRangeMin + AddrTranslationOffset == Gu.bar_base` (`43/43` checks).
+2. **Sibling DXE Code Verification for Redirected `Driver().Stop` (`src/unlock_release.c`, `tests/test_multi_gpu_second_preflight.c`):** Added `FindLoadedCodeImageForStop()` and `VerifyStopInBootServicesCodeMap()` during `TPL_APPLICATION` preflight (caching `Plan.stop_image[which]` / `Plan.stop_addr[which]` for zero-allocation re-checks under `TPL_NOTIFY`) when `InsydeH2O` places `GraphicsConsole` `Stop()` in a separate `EfiBootServicesCode` module (`0x33c78fb0`).
+3. **`ConPlatformDxe` Stage-1 Console Tags & Multi-Edge Diff Logging (`src/unlock_release.c`, `tests/test_multi_gpu_second_preflight.c`):** Added `gEfiConsoleOutDeviceGuid` (`0xd3b36f2c`) and companion `gEfiStandardErrorDeviceGuid` (`0xd3b36f2d`) on `Plan.gop` to `Removed()` at `stage >= 1` while leaving `GopGuid`, `Plan.pci`, `Plan.nv_agent`, and `Plan.console` strictly protected, and allowed `GraphDiff()` to log up to `8` edges per check.
+4. **Post-FLR Vendor-Specific Capability Clear (`src/unlock_release.c`, `tests/test_multi_gpu_second_preflight.c`):** Added `ConfigInVendorCapPayload()` in `ConfigStable()` so `Gu.flrs == 1` clearing of linked `CapID = 0x09` payload DWORDs (`0xb8`, `0xbc` inside `[b4] Len=14`) is cleanly tolerated while header mutations, newly set bits, non-FLR drift, and out-of-range offsets remain refused.

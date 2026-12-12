@@ -299,8 +299,12 @@ static inline EFI_STATUS GuValidateBar0Attributes(EFI_BOOT_SERVICES *bs,
     if (hdr_ok) {
       base_ok = (d->AddrRangeMin <= (0xffffffffffffffffULL - d->AddrTranslationOffset)) &&
                 ((d->AddrRangeMin + d->AddrTranslationOffset) == Gu.bar_base);
+      /* Some InsydeH2O / EDK2 PciBusDxe builds place the BAR alignment mask
+       * (Length - 1 = 0xffffff) in AddrRangeMax while keeping valid AddrRangeMin
+       * and strict 16 MiB AddrLen = 0x1000000 (refs #36). */
       max_ok = (d->AddrRangeMax == (d->AddrRangeMin + 0xffffffULL)) ||
-               (d->AddrRangeMax == (d->AddrRangeMin + 0x1000000ULL));
+               (d->AddrRangeMax == (d->AddrRangeMin + 0x1000000ULL)) ||
+               (d->AddrRangeMax == 0xffffffULL);
     }
     if (!hdr_ok || !base_ok || !max_ok) {
       GuLog("BAR0 GetBarAttributes descriptor invalid: attr_s=%#llx support=%#llx bar_base=%#llx bar_size=%#llx\n",
