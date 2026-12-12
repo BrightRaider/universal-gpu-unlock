@@ -26,6 +26,9 @@ static UINT64 g_mock_desc_max = 0xfbffffffULL;
 static UINT64 g_mock_desc_trans = 0;
 static UINT64 g_mock_desc_len = 0x1000000ULL;
 static EFI_STATUS g_mock_bar_attr_status = EFI_SUCCESS;
+static BOOLEAN g_mock_pci_ok = FALSE;
+static UINT32 g_mock_pci_cfg[6] = {0};
+static UINT32 g_mock_pmc_boot_0 = 0x192000a1U;
 
 #define CHECK(cond, msg)                                                       \
   do {                                                                         \
@@ -85,9 +88,15 @@ static EFI_STATUS EFIAPI MockPciRead(EFI_PCI_IO_PROTOCOL *This,
                                      UINT32 Offset, UINTN Count, VOID *Buffer) {
   (void)This;
   (void)Width;
-  (void)Offset;
-  (void)Count;
   g_pci_read_calls++;
+  if (g_mock_pci_ok && Buffer && (Offset % 4U) == 0U &&
+      (Offset / 4U) + Count <= 6U) {
+    UINT32 *out = (UINT32 *)Buffer;
+    for (UINTN i = 0; i < Count; i++) {
+      out[i] = g_mock_pci_cfg[(Offset / 4U) + i];
+    }
+    return EFI_SUCCESS;
+  }
   if (Buffer)
     memset(Buffer, 0xff, sizeof(UINT32));
   return EFI_UNSUPPORTED;
@@ -104,7 +113,7 @@ static EFI_STATUS EFIAPI MockMemRead(EFI_PCI_IO_PROTOCOL *This,
   g_mem_read_calls++;
   UINT32 val = 0xffffffffU;
   if (Offset == 0)
-    val = 0x192000a1U;
+    val = g_mock_pmc_boot_0;
   else if (Offset == 0x82381cULL)
     val = 0x88888888U;
   else if (Offset == 0x823820ULL)
@@ -188,6 +197,9 @@ static void ResetHarness(UINT64 bar_base, UINT64 bar_size, UINT64 desc_len) {
   g_mock_desc_trans = 0;
   g_mock_desc_len = desc_len;
   g_mock_bar_attr_status = EFI_SUCCESS;
+  g_mock_pci_ok = FALSE;
+  memset(g_mock_pci_cfg, 0, sizeof(g_mock_pci_cfg));
+  g_mock_pmc_boot_0 = 0x192000a1U;
 }
 
 int main(void) {
@@ -264,6 +276,94 @@ int main(void) {
   CHECK(g_bar_attr_calls == 1 && g_mem_read_calls == 3 && !Gu.fault,
         "Valid GuIsUnlocked must verify GetBarAttributes once and read PMC+SS0+SS1");
   CHECK(g_alloc_count == g_free_count, "Descriptor must be freed (case 5)");
+
+  /* 6. InsydeH2O GetBarAttributes == EFI_UNSUPPORTED with valid PCI config BAR0 + PMC_BOOT_0 */
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  g_mock_bar_attr_status = EFI_UNSUPPORTED;
+  g_mock_pci_ok = TRUE;
+  g_mock_pci_cfg[0] = 0x28a010deU; /* RTX 4060 Laptop */
+  g_mock_pci_cfg[1] = 0x00100002U; /* MEM decode enabled */
+  g_mock_pci_cfg[2] = 0x03000000U; /* VGA display controller */
+  g_mock_pci_cfg[4] = 0xfb000000U;
+  CHECK(GuValidateBar0Attributes(Gu.bs, FALSE) == EFI_SUCCESS,
+        "GetBarAttributes==EFI_UNSUPPORTED fallback must succeed with valid PCI BAR0 + PMC_BOOT_0");
+  CHECK(GuIsUnlocked(), "GuIsUnlocked must succeed via InsydeH2O PCI+PMC fallback");
+  CHECK(g_pci_read_calls == 2 && g_mem_read_calls == 5,
+        "Fallback must read PCI config + PMC_BOOT_0 before SS0/SS1");
+
+  /* 7. NULL GetBarAttributes with valid PCI config + PMC_BOOT_0 */
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  g_mock_pci.GetBarAttributes = NULL;
+  g_mock_pci_ok = TRUE;
+  g_mock_pci_cfg[0] = 0x28a010deU;
+  g_mock_pci_cfg[1] = 0x00100002U;
+  g_mock_pci_cfg[2] = 0x03000000U;
+  g_mock_pci_cfg[4] = 0xfb000000U;
+  CHECK(GuIsUnlocked(), "NULL GetBarAttributes fallback must succeed with valid PCI BAR0 + PMC_BOOT_0");
+
+  /* 8. Fallback must reject PCI BAR0 mismatch without MMIO */
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  g_mock_bar_attr_status = EFI_UNSUPPORTED;
+  g_mock_pci_ok = TRUE;
+  g_mock_pci_cfg[0] = 0x28a010deU;
+  g_mock_pci_cfg[1] = 0x00100002U;
+  g_mock_pci_cfg[2] = 0x03000000U;
+  g_mock_pci_cfg[4] = 0xfa000000U; /* wrong BAR0 */
+  CHECK(!GuIsUnlocked() && g_mem_read_calls == 0,
+        "Fallback must reject mismatched PCI BAR0 with 0 MMIO reads");
+
+  /* 9. Fallback must reject invalid PMC_BOOT_0 (0xffffffff / 0xbadf0000) */
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  g_mock_bar_attr_status = EFI_UNSUPPORTED;
+  g_mock_pci_ok = TRUE;
+  g_mock_pci_cfg[0] = 0x28a010deU;
+  g_mock_pci_cfg[1] = 0x00100002U;
+  g_mock_pci_cfg[2] = 0x03000000U;
+  g_mock_pci_cfg[4] = 0xfb000000U;
+  g_mock_pmc_boot_0 = 0xbadf0001U;
+  CHECK(!GuIsUnlocked() && GuValidateBar0Attributes(Gu.bs, FALSE) == EFI_UNSUPPORTED,
+        "Fallback must reject 0xbadfxxxx PMC_BOOT_0 readback");
+
+  /* 10. Non-EFI_UNSUPPORTED GetBarAttributes error (e.g. EFI_DEVICE_ERROR) must fail with 0 MMIO */
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  g_mock_bar_attr_status = EFI_DEVICE_ERROR;
+  g_mock_pci_ok = TRUE;
+  g_mock_pci_cfg[0] = 0x28a010deU;
+  g_mock_pci_cfg[1] = 0x00100002U;
+  g_mock_pci_cfg[2] = 0x03000000U;
+  g_mock_pci_cfg[4] = 0xfb000000U;
+  CHECK(GuValidateBar0Attributes(Gu.bs, FALSE) == EFI_DEVICE_ERROR && g_mem_read_calls == 0,
+        "EFI_DEVICE_ERROR from GetBarAttributes must fail without MMIO fallback");
+
+  /* 11. Host-translated ACPI descriptor where AddrRangeMin + AddrTranslationOffset == Gu.bar_base */
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  g_mock_desc_min = 0xd0000000ULL;
+  g_mock_desc_max = 0xd0ffffffULL;
+  g_mock_desc_trans = 0x2b000000ULL;
+  CHECK(GuIsUnlocked() && !Gu.fault,
+        "Host-translated descriptor matching Gu.bar_base must pass");
+  CHECK(g_alloc_count == g_free_count, "Descriptor must be freed (case 11)");
+
+  /* 12. Off-by-one exclusive AddrRangeMax (Min + 0x1000000) with strict AddrLen == 16 MiB */
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  g_mock_desc_max = 0xfb000000ULL + 0x1000000ULL;
+  CHECK(GuIsUnlocked() && !Gu.fault,
+        "Exclusive-style AddrRangeMax == Min + 16 MiB with AddrLen == 16 MiB must pass");
+  CHECK(g_alloc_count == g_free_count, "Descriptor must be freed (case 12)");
+
+  /* 13. 64-bit BAR0 above 4 GiB validated via both GetBarAttributes and fallback */
+  ResetHarness(0x00000010fb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  CHECK(GuIsUnlocked() && !Gu.fault,
+        "64-bit BAR0 descriptor above 4 GiB must pass");
+  g_mock_bar_attr_status = EFI_UNSUPPORTED;
+  g_mock_pci_ok = TRUE;
+  g_mock_pci_cfg[0] = 0x28a010deU;
+  g_mock_pci_cfg[1] = 0x00100002U;
+  g_mock_pci_cfg[2] = 0x03000000U;
+  g_mock_pci_cfg[4] = 0xfb000004U; /* 64-bit MMIO low DWORD */
+  g_mock_pci_cfg[5] = 0x00000010U; /* high DWORD */
+  CHECK(GuValidateBar0Attributes(Gu.bs, FALSE) == EFI_SUCCESS,
+        "64-bit BAR0 fallback must combine BAR0 low + high DWORDs");
 
   printf("BAR0 pre-MMIO guard tests: %d/%d checks passed\n",
          g_checks - g_failures, g_checks);

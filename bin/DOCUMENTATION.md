@@ -1,17 +1,20 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.3.2<br>
+> **Version:** v2.3.3<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
 
-### Unreleased / Next Update Prep
+### v2.3.3 operations & fixes
 
+- **InsydeH2O BAR0 Diagnostics, 64-Bit BAR0 Decoding & Safe Fallback (`src/port.h`, `src/gpu_discovery.h`, `src/gpu_discovery.c`, `src/profile.c`, `src/s3_resume.c`, `refs #36`):**
+  - Added full diagnostic logging on `GuValidateBar0Attributes()` failures (`attr_s`, `support`, `Gu.bar_base`, `Gu.bar_size`, PCI config `c0`/`cmd`/`c4`/`c5`, and ACPI resource descriptor fields), implemented 64-bit `GuExtractBar0Base()` (`(Config[4] & 0x6U) == 0x4U` -> `(UINT64)Config[5] << 32`, with >4 GiB S3 guard in `GuS3PrepareAndRegister()`), and added safe InsydeH2O support (host-translated descriptors matching `Gu.bar_base`, exclusive `Max == Min + 16 MiB`, and read-only PCI BAR0 + `PMC_BOOT_0` fallback when `GetBarAttributes` returns `EFI_UNSUPPORTED`/`NULL`) while keeping the strict `16 MiB` BAR0 guard intact.
 - **Unified SM Clock-Cap Presets & CLI Shortcuts (`src/win/src/model.rs`, `src/win/src/nvml.rs`, `src/win/src/main.rs`, `tools/gu_system_info.py`):**
-  - Unified `resolve_clock_cap_presets()` around `78%` (`Max Eff`) / `85%` (`Sweetspot`) of GPU `max_mhz`, clamped on Ada (`is_ada`, including `"4050"`) at the AD102-verified `2300 / 2450 MHz` VF knee so RTX 4090 / RTX 6000 Ada stay at `2295 / 2445 MHz` while mid-range and mobile Ada GPUs (`4060 Ti`, `4050 Laptop`) scale smoothly without a `2500 MHz` cliff.
-  - Added `--sweetspot` / `--efficiency` direct preset flags to `gpu-unlock.exe power set-clocks` and synchronized `config.json` `clock_lock` state from `nvml.rs` `set_locked_clocks()` / `reset_locked_clocks()` (preserving `reapply_on_wake`).
+  - Unified `resolve_clock_cap_presets()` around `78%` (`Max Eff`) / `85%` (`Sweetspot`) of GPU `max_mhz` clamped on Ada at `2300 / 2450 MHz`, added `--sweetspot` / `--efficiency` CLI flags, and synced `config.json` `clock_lock` updates.
+- **Verified RTX 3080 Ti Laptop (`GA103M`, `0x2420`) & Operations Docs (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `docs/OPERATIONS_AND_PERSISTENCE.md`, `DOCUMENTATION.md`):**
+  - Added kernel/PCI-ID-verified `0x2420U` to `GU_AMPERE_DEVICE_IDS` and `is_mobile_gpu_device_id()`, documented `@ArinMn`'s `ShellOpt` `"-nomap -noversion -delay:0"` (`{158DEF5A-F656-419C-B027-7A3192C079D2}`, `refs #27`), and added S4 Hibernate `\Driver\vpcivsp` Event 40 (`0xC0000184`) / Hyper-V / VBS troubleshooting notes.
 
 ### v2.3.2 operations & fixes
 
@@ -198,6 +201,7 @@ The UEFI binaries (`BOOTX64.EFI` and `AdaUnlockDxe.efi`) are signed with a dedic
 - **`bcdedit /application BOOTAPP` (`0xc000007b`):** `BOOTX64.EFI` is linked as PE32+ `Subsystem = 10` (`EFI_APPLICATION`), not `Subsystem = 16` (`WINDOWS_BOOT_APPLICATION`). Attempting to register `BOOTX64.EFI` with `bcdedit /application BOOTAPP` fails with Windows Boot Manager status `0xc000007b`; always chain via UEFI firmware Boot Order / `F8`/`F11`/`F12` or Stickless `[I]`.
 - **Workload Scaling (`Q4` LLM Decode vs. Training / DiT / Prefill):** Single-batch quantized **`Q4` / `Q4_K_M` LLM decode** is physically VRAM-bandwidth-bound and sees minimal gain (~0–5%); maximum speedups occur in Tensor-Compute-bound **BF16/FP16 training**, **ComfyUI / FLUX / Video DiT**, and **long-context LLM prefill**.
 - **Windows Fast Startup (`HiberbootEnabled = 1`) & Vanguard (`0xC00000D4`):** Standard Fast Startup works normally during routine boots; however, after an unexpected power loss/hard reset (`Kernel-Power 41`) or partition changes, the next Fast Startup resume can fail with `Kernel-Boot ID 29` (`0xC00000D4`), causing `vgk.sys` to fail once with Code `31` (`restartRequired=true` in Riot Client). Performing one normal Windows **Restart** (which bypasses `hiberfil.sys`) resolves this immediately; optionally, Fast Startup alone (`HiberbootEnabled = 0`) can be disabled permanently while keeping S3 sleep unaffected.
+- **S4 Hibernate Black Screen with `\Driver\vpcivsp` Event 40 (`0xC0000184`):** If Windows S4 Hibernation stalls on a black screen with fans/LEDs still running after unlock and Event Viewer logs `\Driver\vpcivsp` / `Kernel-Power 40` (`STATUS_INVALID_DEVICE_STATE 0xC0000184` in `SharedProxyMux::DevicesCanSleep` when Hyper-V VPCI/GPU-PV assigned devices are active), the blocker is typically Hyper-V VM device assignment or VBS/HVCI rather than the GPU unlock itself (`nv-uefi-unlocker@c81e292`). Stop running Hyper-V/Docker VMs (`wsl --shutdown`) before hibernating, and test toggling VBS/HVCI if the stall persists.
 - **VeraCrypt System Encryption (`DcsBoot.efi` at `\EFI\Microsoft\Boot\bootmgfw.efi`, `main` / post-`v2.0.0`, `refs #23`):** VeraCrypt replaces Microsoft's `~1.6 MB` `bootmgfw.efi` with the `~24 KiB` `DcsBoot.efi` UEFI chainloader (preserving Microsoft's binary as `bootmgfw_ms.vc`). `ReadWindowsBinary()` (`src/boot_io.c`) validates full PE32+ x64 EFI Application headers (`>= 4 KiB` up to `32 MiB`) instead of enforcing an artificial `64 KiB` floor, ensuring `DcsBoot.efi` stages and launches cleanly so pre-boot decryption runs before `bootmgfw_ms.vc` and `winload.efi`.
 - **Stickless `[I]` `EFI_UNSUPPORTED` (`0x8000000000000003`) on Fast Boot / Early-BDS Boards (`main` / post-`v2.0.0`, `refs #24`):** Boards where `ConIn`/`StdErr` are `NULL` or split during early `Driver####` dispatch now pass `GuUnlockPreflight()` safely, and `ReadyToBoot` fallback retries cleanly with `ATTEMPT.FLG` / `GuBootOpen()` cleanup if any pre-mutation check defers.
 - **Accessing Logs on Hidden `GPU_UNLOCK` or Protected ESPs (`main` / post-`v2.0.0`):** `Launch-Dashboard.bat` and `Check-GPU-Unlock.bat` read hidden `GPU_UNLOCK` / `UNLOCK_ESP` partitions directly in Windows via Win32 `FindFirstVolumeW` (no drive letter or Admin required). For manual inspection or attaching logs to bug reports, click **`Export Boot Log`** in the Dashboard or run **`Setup.bat [5]`** (`tools\Export-Boot-Log.ps1`), which copies the newest `RUN*.TXT` files into `Boot-Logs\` (automatically using UAC + temporary `mountvol` cleanup if the logs live on a protected Windows ESP) and opens Explorer highlighting the file.
@@ -996,9 +1000,16 @@ This section summarizes the finalized `v2.3.0` hardening guarantees integrated a
 2. **MSI Z390 Persistence Follow-Up (`docs/OPERATIONS_AND_PERSISTENCE.md`):**
    - Updated the `#27` operational note to reflect `3/3` verified boots plus automatic unlock re-application across `2` hard shutdowns, `2` resets, and `2` PSU crash cycles via the internal-ESP UEFI Shell `startup.nsh` entry.
 
-### 13.62 Pending (`[Unreleased]`): Unified SM Clock-Cap Curve & CLI Preset Flags
+### 13.62 `v2.3.3` Maintenance: InsydeH2O BAR0 Validation, RTX 3080 Ti Laptop (`0x2420`), Unified Clock-Cap Curve & S4/Shell Notes
 
-1. **Universal `Max Eff` / `Sweetspot` Scaling (`src/win/src/model.rs`, `tools/gu_system_info.py`, `tests/test_clock_cap.py`):**
+1. **Unified `Max Eff` / `Sweetspot` Scaling & CLI Preset Flags (`src/win/src/model.rs`, `src/win/src/nvml.rs`, `src/win/src/main.rs`, `tools/gu_system_info.py`, `tests/test_clock_cap.py`):**
    - Previously, `is_ada && max_mhz >= 2500` pinned `2300 / 2450 MHz` even on lower-boost Ada GPUs (`RTX 4060 Ti` / laptop Ada), leaving `Sweetspot` close to stock boost and causing a steep drop below `2500 MHz`. Both Rust and Python now compute `78% / 85%` of `max_mhz` universally (clamped on Ada to `min(eff, 2300)` / `min(sweet, 2450)`), keeping `RTX 4090` (`2295 / 2445 MHz`) and `RTX 6000 Ada` intact while scaling smoothly for every desktop/mobile SKU.
-2. **CLI Preset Flags & Config Sync (`src/win/src/main.rs`, `src/win/src/nvml.rs`):**
    - `gpu-unlock.exe power set-clocks` accepts `--sweetspot` or `--efficiency` directly alongside `--max <MHz>` (mutually exclusive), and `set_locked_clocks()` / `reset_locked_clocks()` update `%LOCALAPPDATA%\UniversalGpuUnlock\config.json` (`clock_lock`, preserving `reapply_on_wake`) so CLI and Dashboard stay in sync.
+2. **InsydeH2O BAR0 Diagnostics, 64-Bit BAR0 Support & Safe Fallback (`src/port.h`, `src/gpu_discovery.h`, `src/gpu_discovery.c`, `src/profile.c`, `src/s3_resume.c`, `tests/test_bar0_guard.c`, `tests/test_gpu_discovery.c`, `refs #36`):**
+   - On InsydeH2O systems where `GuDiscoverAllGpus()` succeeds cleanly (`0x28a0` on Monster Tulpar T5 v23.1.2) yet `Config()` stops on `GuValidateBar0Attributes()` (`stage=read-only-cold-profile`), `GuValidateBar0Attributes()` now logs exact failure diagnostics (`attr_s`, `support`, `Gu.bar_base`, `Gu.bar_size`, PCI `c0`/`cmd`/`c4`/`c5`, and ACPI `EFI_ACPI_ADDRESS_SPACE_DESCRIPTOR` fields).
+   - `GuExtractBar0Base()` decodes 64-bit MMIO BAR0 (`(Config[4] & 0x6U) == 0x4U` -> combines `(UINT64)Config[5] << 32`) cleanly across `src/gpu_discovery.c`, `src/profile.c`, and `src/port.h`, and `GuS3PrepareAndRegister()` guards against BAR0 > 4 GiB that cannot fit the 32-bit Real-Mode S3 trampoline.
+   - `GuValidateBar0Attributes()` accepts host-translated descriptors whose `AddrRangeMin + AddrTranslationOffset == Gu.bar_base`, tolerates exclusive-style `AddrRangeMax == AddrRangeMin + 0x1000000` when `AddrLen == 0x1000000` strictly matches, and safely handles `GetBarAttributes == EFI_UNSUPPORTED` / `NULL` via read-only PCI config BAR0 + `PMC_BOOT_0` readback verification (covered by 39 checks in `test_bar0_guard.c` and 28 checks in `test_gpu_discovery.c`).
+3. **Verified RTX 3080 Ti Laptop (`GA103M`, `0x2420`) Support (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `src/win/src/model.rs`, `tests/test_turing_local.c`, `README*.md`):**
+   - Verified `0x2420` (`NVIDIA GeForce RTX 3080 Ti Laptop GPU`, `GA103M`, `Windows-GPU-UNLOCK#627`) against `NVIDIA/open-gpu-kernel-modules` (`g_nv_name_released.h`) and `pci.ids`, added `X(0x2420U)` to `GU_AMPERE_DEVICE_IDS` and `is_mobile_gpu_device_id()`, and added unit checks and README device-table entries.
+4. **Operations & S4 Troubleshooting Notes (`docs/OPERATIONS_AND_PERSISTENCE.md`, `DOCUMENTATION.md`):**
+   - Added `@ArinMn`'s verified `ShellOpt` `"-nomap -noversion -delay:0"` variable (`{158DEF5A-F656-419C-B027-7A3192C079D2}`) for suppressing the UEFI Shell drive map screen ahead of `startup.nsh` (`refs #27`), plus `\Driver\vpcivsp` Event 40 (`0xC0000184`) S4 Hibernate troubleshooting guidance in Section `5`.

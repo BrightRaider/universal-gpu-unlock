@@ -204,30 +204,143 @@ VOID *GuAlloc(size_t Bytes);
 VOID GuFree(VOID *Memory);
 VOID GuStall(UINTN Microseconds);
 
+#ifndef GU_EXTRACT_BAR0_BASE_DEFINED
+#define GU_EXTRACT_BAR0_BASE_DEFINED 1
+static inline UINT64 GuExtractBar0Base(const UINT32 *Config) {
+  UINT64 lo;
+  if (!Config || (Config[4] & 0x1U) != 0U) return 0ULL;
+  lo = (UINT64)(Config[4] & ~0xfU);
+  if ((Config[4] & 0x6U) == 0x4U) {
+    return lo | ((UINT64)Config[5] << 32);
+  }
+  return lo;
+}
+#endif
+
 static inline BOOLEAN GuBarWindowReady(BOOLEAN AllowUnsetSize) {
   return Gu.bar_base != 0ULL && (Gu.bar_base & 0xffffffULL) == 0ULL &&
          (AllowUnsetSize ? (!Gu.bar_size || Gu.bar_size == 0x1000000ULL)
                          : (Gu.bar_size == 0x1000000ULL));
 }
 
+static inline BOOLEAN GuValidateBar0ConfigAndPmcFallback(EFI_STATUS get_bar_status) {
+  UINT32 cfg[6] = {0};
+  EFI_STATUS ps;
+  UINT64 pci_bar0;
+  UINT16 cmd;
+  UINT16 cls;
+  if (!Gu.pci || !Gu.pci->Pci.Read) {
+    GuLog("BAR0 fallback rejected: GetBarAttributes s=%#llx and Pci.Read unavailable (bar_base=%#llx bar_size=%#llx)\n",
+          (unsigned long long)get_bar_status, (unsigned long long)Gu.bar_base,
+          (unsigned long long)Gu.bar_size);
+    return FALSE;
+  }
+  ps = Gu.pci->Pci.Read(Gu.pci, EfiPciIoWidthUint32, 0, 6, cfg);
+  pci_bar0 = !EFI_ERROR(ps) ? GuExtractBar0Base(cfg) : 0ULL;
+  cmd = (UINT16)(cfg[1] & 0xffffU);
+  cls = (UINT16)(cfg[2] >> 16);
+  if (EFI_ERROR(ps) || !GuIsSupportedPciId(cfg[0]) ||
+      (cls != 0x0300U && cls != 0x0302U) || (cmd & 0x0002U) == 0U ||
+      pci_bar0 == 0ULL || (pci_bar0 & 0xffffffULL) != 0ULL ||
+      pci_bar0 != Gu.bar_base) {
+    GuLog("BAR0 fallback rejected: attr_s=%#llx pci_s=%#llx c0=%#x c2=%#x cmd=%#x c4=%#x c5=%#x pci_bar0=%#llx bar_base=%#llx bar_size=%#llx\n",
+          (unsigned long long)get_bar_status, (unsigned long long)ps,
+          cfg[0], cfg[2], (unsigned)cmd, cfg[4], cfg[5],
+          (unsigned long long)pci_bar0, (unsigned long long)Gu.bar_base,
+          (unsigned long long)Gu.bar_size);
+    return FALSE;
+  }
+  if (!Gu.pci->Mem.Read) {
+    GuLog("BAR0 fallback rejected: Mem.Read unavailable (attr_s=%#llx bar_base=%#llx bar_size=%#llx c4=%#x c5=%#x)\n",
+          (unsigned long long)get_bar_status, (unsigned long long)Gu.bar_base,
+          (unsigned long long)Gu.bar_size, cfg[4], cfg[5]);
+    return FALSE;
+  }
+  {
+    UINT32 pmc = 0;
+    EFI_STATUS ms = Gu.pci->Mem.Read(Gu.pci, EfiPciIoWidthUint32, 0, 0, 1, &pmc);
+    if (EFI_ERROR(ms) || pmc == 0U || pmc == 0xffffffffU ||
+        (pmc & 0xffff0000U) == 0xbadf0000U || (pmc >> 24) < 0x10U) {
+      GuLog("BAR0 fallback PMC rejected: attr_s=%#llx pmc_s=%#llx pmc=%#x c4=%#x c5=%#x bar_base=%#llx bar_size=%#llx\n",
+            (unsigned long long)get_bar_status, (unsigned long long)ms,
+            pmc, cfg[4], cfg[5], (unsigned long long)Gu.bar_base,
+            (unsigned long long)Gu.bar_size);
+      return FALSE;
+    }
+    GuLog("BAR0 fallback accepted via PCI BAR0 + PMC_BOOT_0: attr_s=%#llx bar_base=%#llx c4=%#x c5=%#x pmc=%#x\n",
+          (unsigned long long)get_bar_status, (unsigned long long)Gu.bar_base,
+          cfg[4], cfg[5], pmc);
+    return TRUE;
+  }
+}
+
 static inline EFI_STATUS GuValidateBar0Attributes(EFI_BOOT_SERVICES *bs,
                                                   BOOLEAN allow_unset_size) {
   EFI_ACPI_ADDRESS_SPACE_DESCRIPTOR *d = NULL;
   UINT64 support = 0;
-  if (!Gu.pci || !GuBarWindowReady(allow_unset_size) ||
-      !Gu.pci->GetBarAttributes) {
+  EFI_STATUS s;
+  if (!Gu.pci || !GuBarWindowReady(allow_unset_size)) {
+    GuLog("BAR0 pre-check failed: pci=%p allow_unset=%u bar_base=%#llx bar_size=%#llx\n",
+          (void *)Gu.pci, allow_unset_size ? 1U : 0U,
+          (unsigned long long)Gu.bar_base, (unsigned long long)Gu.bar_size);
     return EFI_UNSUPPORTED;
   }
-  EFI_STATUS s = Gu.pci->GetBarAttributes(Gu.pci, 0, &support, (VOID **)&d);
-  if (s == EFI_SUCCESS &&
-      (!d || d->Desc != 0x8a || d->Len != 43 || d->ResType != 0 ||
-       d->AddrRangeMin != Gu.bar_base ||
-       d->AddrRangeMax != (Gu.bar_base + 0xffffffULL) ||
-       d->AddrTranslationOffset != 0 || d->AddrLen != 0x1000000ULL)) {
-    s = EFI_UNSUPPORTED;
+  if (!Gu.pci->GetBarAttributes) {
+    return GuValidateBar0ConfigAndPmcFallback(EFI_UNSUPPORTED) ? EFI_SUCCESS
+                                                               : EFI_UNSUPPORTED;
   }
-  if (d && bs && bs->FreePool && bs->FreePool(d) != EFI_SUCCESS) {
-    s = EFI_DEVICE_ERROR;
+  s = Gu.pci->GetBarAttributes(Gu.pci, 0, &support, (VOID **)&d);
+  if (s == EFI_SUCCESS) {
+    BOOLEAN hdr_ok = d && d->Desc == 0x8a &&
+                     (d->Len == 43 || d->Len == sizeof(*d)) &&
+                     d->ResType == 0 && d->AddrLen == 0x1000000ULL;
+    BOOLEAN base_ok = FALSE;
+    BOOLEAN max_ok = FALSE;
+    if (hdr_ok) {
+      base_ok = (d->AddrRangeMin <= (0xffffffffffffffffULL - d->AddrTranslationOffset)) &&
+                ((d->AddrRangeMin + d->AddrTranslationOffset) == Gu.bar_base);
+      max_ok = (d->AddrRangeMax == (d->AddrRangeMin + 0xffffffULL)) ||
+               (d->AddrRangeMax == (d->AddrRangeMin + 0x1000000ULL));
+    }
+    if (!hdr_ok || !base_ok || !max_ok) {
+      GuLog("BAR0 GetBarAttributes descriptor invalid: attr_s=%#llx support=%#llx bar_base=%#llx bar_size=%#llx\n",
+            (unsigned long long)s, (unsigned long long)support,
+            (unsigned long long)Gu.bar_base, (unsigned long long)Gu.bar_size);
+      if (d) {
+        GuLog("BAR0 descriptor: Desc=%#x Len=%u ResType=%u Gen=%#x Spec=%#x Gran=%#llx Min=%#llx Max=%#llx Trans=%#llx AddrLen=%#llx\n",
+              (unsigned)d->Desc, (unsigned)d->Len, (unsigned)d->ResType,
+              (unsigned)d->GenFlag, (unsigned)d->SpecificFlag,
+              (unsigned long long)d->AddrSpaceGranularity,
+              (unsigned long long)d->AddrRangeMin,
+              (unsigned long long)d->AddrRangeMax,
+              (unsigned long long)d->AddrTranslationOffset,
+              (unsigned long long)d->AddrLen);
+      } else {
+        GuLog("BAR0 descriptor: NULL\n");
+      }
+      s = EFI_UNSUPPORTED;
+    }
+    if (d && bs && bs->FreePool && bs->FreePool(d) != EFI_SUCCESS) {
+      GuLog("BAR0 GetBarAttributes FreePool failed\n");
+      s = EFI_DEVICE_ERROR;
+    }
+    return s;
+  }
+  if (d && bs && bs->FreePool) {
+    (VOID)bs->FreePool(d);
+  }
+  if (s == EFI_UNSUPPORTED) {
+    return GuValidateBar0ConfigAndPmcFallback(s) ? EFI_SUCCESS : EFI_UNSUPPORTED;
+  }
+  {
+    UINT32 cfg[6] = {0};
+    EFI_STATUS ps = Gu.pci->Pci.Read
+                        ? Gu.pci->Pci.Read(Gu.pci, EfiPciIoWidthUint32, 0, 6, cfg)
+                        : EFI_UNSUPPORTED;
+    GuLog("BAR0 GetBarAttributes error: attr_s=%#llx support=%#llx bar_base=%#llx bar_size=%#llx pci_s=%#llx c4=%#x c5=%#x\n",
+          (unsigned long long)s, (unsigned long long)support,
+          (unsigned long long)Gu.bar_base, (unsigned long long)Gu.bar_size,
+          (unsigned long long)ps, cfg[4], cfg[5]);
   }
   return s;
 }

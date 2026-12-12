@@ -88,6 +88,8 @@ int main(void) {
   CHECK(!GuIsTuringDeviceId(0x1234U), "Unknown device must NOT match Turing");
 
   /* New desktop & mobile Ampere device ID tests */
+  CHECK(GuIsAmpereDeviceId(0x2420U), "RTX 3080 Ti Laptop GA103M (2420) must match Ampere");
+  CHECK(!GuIsAdaDeviceId(0x2420U) && !GuIsTuringDeviceId(0x2420U), "RTX 3080 Ti Laptop (2420) must not match Ada/Turing");
   CHECK(GuIsAmpereDeviceId(0x2460U), "RTX 3080 Ti Laptop GA103M (2460) must match Ampere");
   CHECK(!GuIsAdaDeviceId(0x2460U) && !GuIsTuringDeviceId(0x2460U), "RTX 3080 Ti Laptop (2460) must not match Ada/Turing");
   CHECK(GuIsAmpereDeviceId(0x249cU), "RTX 3080 Laptop GA104 (249c) must match Ampere");
@@ -153,6 +155,7 @@ int main(void) {
   CHECK(GuIsSupportedPciId(0x280810deU), "RTX 4060 AD106 0x280810de must be supported");
   CHECK(GuIsSupportedPciId(0x288210deU), "RTX 4060 Desktop 0x288210de must be supported");
   CHECK(GuIsSupportedPciId(0x220610deU), "RTX 3080 0x220610de must be supported");
+  CHECK(GuIsSupportedPciId(0x242010deU), "RTX 3080 Ti Laptop GA103M 0x242010de must be supported");
   CHECK(GuIsSupportedPciId(0x246010deU), "RTX 3080 Ti Laptop GA103M 0x246010de must be supported");
   CHECK(GuIsSupportedPciId(0x28e110deU), "RTX 4050 Laptop AD107M 0x28e110de must be supported");
   CHECK(GuIsSupportedPciId(0x249c10deU), "RTX 3080 Laptop GA104 0x249c10de must be supported");

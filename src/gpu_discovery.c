@@ -144,8 +144,8 @@ static VOID GuSlotRevive(EFI_BOOT_SERVICES *bs, EFI_HANDLE handle,
 
   /* Step 5: Refresh config space */
   (VOID)io->Pci.Read(io, EfiPciIoWidthUint32, 0, 64, config);
-  GuLog("SLOT-REVIVE: Post-revive check: DevID=0x%08x cmd=0x%04x bar0=0x%08x\n",
-        config[0], (unsigned)(config[1] & 0xffff), config[4]);
+  GuLog("SLOT-REVIVE: Post-revive check: DevID=0x%08x cmd=0x%04x bar0=0x%08x bar0_hi=0x%08x\n",
+        config[0], (unsigned)(config[1] & 0xffff), config[4], config[5]);
 }
 
 static UINT8 GuReadPmiState(EFI_PCI_IO_PROTOCOL *io, UINT8 cap_ptr, UINT16 *out_pmcsr) {
@@ -349,8 +349,8 @@ static EFI_STATUS DiscoverGpus(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,
         }
       }
 #endif
-      GuLog("Discovery candidate [%zu] rejected: config check failed (cmd=0x%x bar0=0x%x rom=0x%x)\n",
-            i + 1, (unsigned)(config[1] & 0xffff), config[4], config[0x30 / 4]);
+      GuLog("Discovery candidate [%zu] rejected: config check failed (cmd=0x%x bar0=0x%x bar0_hi=0x%x rom=0x%x)\n",
+            i + 1, (unsigned)(config[1] & 0xffff), config[4], config[5], config[0x30 / 4]);
       continue;
     }
 #ifndef GU_DISCOVERY_HOST_TEST
@@ -361,7 +361,7 @@ candidate_accepted:
     d->handle = (EFI_HANDLE)p->handle;
     d->io = io;
     d->device_id = (UINT16)(p->pci_id >> 16);
-    d->bar_base = (config[4] & ~0xfU);
+    d->bar_base = GuExtractBar0Base(config);
     d->pm_cap = caps.pm;
     d->pcie_cap = caps.pcie;
     d->pcie_version = caps.pcie_version;

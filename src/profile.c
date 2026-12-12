@@ -124,8 +124,8 @@ static BOOLEAN Config(VOID) {
     GuLog("Config: GuCheckConfig failed (seg=%u bus=%u dev=%u fun=%u)\n", (unsigned)s, (unsigned)b, (unsigned)d, (unsigned)f);
     return FALSE;
   }
-  if(!GuIsSupportedPciId(c[0]) || ((c[2]>>16)!=0x0300U && (c[2]>>16)!=0x0302U) || (c[4]&~0xfU)!=Gu.bar_base) {
-    GuLog("Config: mismatch c0=0x%x c2=0x%x c4=0x%x bar_base=0x%llx\n", c[0], c[2], c[4], (unsigned long long)Gu.bar_base);
+  if(!GuIsSupportedPciId(c[0]) || ((c[2]>>16)!=0x0300U && (c[2]>>16)!=0x0302U) || GuExtractBar0Base(c)!=Gu.bar_base) {
+    GuLog("Config: mismatch c0=0x%x c2=0x%x c4=0x%x c5=0x%x bar_base=0x%llx\n", c[0], c[2], c[4], c[5], (unsigned long long)Gu.bar_base);
     return FALSE;
   }
   if(!(caps.pm==Gu.pm_cap && caps.pcie==Gu.pcie_cap && caps.pcie_version==Gu.pcie_version && caps.msi==Gu.msi_cap && caps.msix==Gu.msix_cap)) {

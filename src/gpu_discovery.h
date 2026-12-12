@@ -14,12 +14,25 @@ typedef struct {
   EFI_HANDLE handle;
   EFI_PCI_IO_PROTOCOL *io;
   UINT16 device_id;
-  UINT32 bar_base;
+  UINT64 bar_base;
   UINT16 pm_cap, pcie_cap, msi_cap, msix_cap;
   UINT8 pcie_version;
   UINT8 is_ampere;
   UINT8 is_turing;
 } GU_DISCOVERED_DEVICE;
+
+#ifndef GU_EXTRACT_BAR0_BASE_DEFINED
+#define GU_EXTRACT_BAR0_BASE_DEFINED 1
+static inline UINT64 GuExtractBar0Base(const UINT32 *Config) {
+  UINT64 lo;
+  if (!Config || (Config[4] & 0x1U) != 0U) return 0ULL;
+  lo = (UINT64)(Config[4] & ~0xfU);
+  if ((Config[4] & 0x6U) == 0x4U) {
+    return lo | ((UINT64)Config[5] << 32);
+  }
+  return lo;
+}
+#endif
 
 /* Multi-GPU discovery: populates up to max_devices verified NVIDIA GPUs. */
 EFI_STATUS GuDiscoverAllGpus(EFI_HANDLE image, EFI_SYSTEM_TABLE *table,

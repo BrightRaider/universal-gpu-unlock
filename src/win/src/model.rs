@@ -345,6 +345,10 @@ mod tests {
         assert_eq!(rtx4050_mob2.arch, GpuArch::Ada);
         assert!(rtx4050_mob2.label.contains("4050"));
 
+        let rtx3080ti_mob_2420 = lookup_gpu_device(0x2420).expect("RTX 3080 Ti Laptop 2420");
+        assert_eq!(rtx3080ti_mob_2420.arch, GpuArch::Ampere);
+        assert!(rtx3080ti_mob_2420.label.contains("3080 Ti Laptop"));
+
         let rtx3080ti_mob = lookup_gpu_device(0x2460).expect("RTX 3080 Ti Laptop 2460");
         assert_eq!(rtx3080ti_mob.arch, GpuArch::Ampere);
         assert!(rtx3080ti_mob.label.contains("3080 Ti Laptop"));

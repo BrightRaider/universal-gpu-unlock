@@ -179,6 +179,23 @@ int main(void) {
   CHECK(status == EFI_SUCCESS && dev_count == 2 && devs[1].is_ampere);
   CHECK(gpu[1].dwords[1] == 0x00100000U);
 
+  /* 9. 64-bit MMIO BAR0 must combine BAR0 low + high DWORDs */
+  ResetPair(); count = 1;
+  gpu[0].dwords[4] = 0xfb000004U;
+  gpu[0].dwords[5] = 0x00000010U;
+  status = GuDiscoverGpusReadOnly((EFI_HANDLE)1, &system_table, devs, GU_MAX_DISCOVERED_DEVICES, &dev_count);
+  CHECK(status == EFI_SUCCESS && dev_count == 1);
+  CHECK(devs[0].bar_base == 0x00000010fb000000ULL);
+  GuBindDevice(system_table.BootServices, (EFI_HANDLE)1, &devs[0]);
+  CHECK(Gu.bar_base == 0x00000010fb000000ULL && Gu.bar_size == 0x1000000ULL);
+
+  ResetPair(); count = 1;
+  gpu[0].dwords[4] = 0x00000004U;
+  gpu[0].dwords[5] = 0x00000010U;
+  status = GuDiscoverGpusReadOnly((EFI_HANDLE)1, &system_table, devs, GU_MAX_DISCOVERED_DEVICES, &dev_count);
+  CHECK(status == EFI_SUCCESS && dev_count == 1);
+  CHECK(devs[0].bar_base == 0x0000001000000000ULL);
+
   printf("PASS UEFI discovery adapter: %u checks; mocked protocols only\n", checks);
   return 0;
 }

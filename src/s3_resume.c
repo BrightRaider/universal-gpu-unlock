@@ -109,6 +109,13 @@ EFI_STATUS GuS3PrepareAndRegister(EFI_SYSTEM_TABLE *t) {
     Gu.s3_status = EFI_UNSUPPORTED;
     return EFI_UNSUPPORTED;
   }
+  if (Gu.bar_base > 0xffffffffULL) {
+    GuLog("GuS3PrepareAndRegister: 64-bit BAR0 above 4 GiB (%#llx) is unsupported for S3 real-mode wake; use [U] cold-boot or [I] stickless DXE unlock\n",
+          (unsigned long long)Gu.bar_base);
+    Gu.s3_registered = FALSE;
+    Gu.s3_status = EFI_UNSUPPORTED;
+    return EFI_UNSUPPORTED;
+  }
 
   /* 1. Allocate 64 pages (256 KB) of EfiACPIMemoryNVS.
    * ACPI NVS is preserved in DRAM across S3 sleep and is NEVER touched or overwritten by Windows. */

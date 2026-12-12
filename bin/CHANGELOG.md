@@ -7,11 +7,23 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
-## [Unreleased]
+## [v2.3.3] - 2026-12-12
 
+Maintenance & hardening update addressing InsydeH2O BAR0 validation failures (Issue `#36`), adding unified SM clock-cap scaling & CLI preset flags, verifying `RTX 3080 Ti Laptop` (`0x2420`), and documenting `ShellOpt` / Hyper-V `vpcivsp` S4 hibernate troubleshooting:
+
+### Key Changes
+- **InsydeH2O BAR0 Diagnostics, 64-Bit BAR0 Decoding & Safe `GetBarAttributes` Fallback (`src/port.h`, `src/gpu_discovery.h`, `src/gpu_discovery.c`, `src/profile.c`, `src/s3_resume.c`, `tests/test_bar0_guard.c`, `tests/test_gpu_discovery.c`):**
+  - Added full diagnostic logging inside `GuValidateBar0Attributes()` on descriptor or `GetBarAttributes` failures (`attr_s`, `support`, `Gu.bar_base`, `Gu.bar_size`, PCI `c0`/`cmd`/`c4`/`c5`, and decoded `EFI_ACPI_ADDRESS_SPACE_DESCRIPTOR` fields `Desc`, `Len`, `ResType`, `GenFlag`, `SpecificFlag`, `AddrSpaceGranularity`, `AddrRangeMin`, `AddrRangeMax`, `AddrTranslationOffset`, `AddrLen`) so `RUN*.TXT` pinpoints firmware mismatches immediately (refs `#36`).
+  - Replaced 32-bit-only BAR0 masking with `GuExtractBar0Base()` (`(Config[4] & 0x6U) == 0x4U` -> combines `(UINT64)Config[5] << 32`) in `src/gpu_discovery.c`, `src/profile.c`, and `src/port.h`, plus a guard in `GuS3PrepareAndRegister()` rejecting BAR0 addresses above 4 GiB for the 32-bit Real-Mode FACS trampoline.
+  - Hardened `GuValidateBar0Attributes()` against valid InsydeH2O quirks without relaxing the strict `16 MiB` (`0x1000000`) BAR0 invariant: accepts host-translated descriptors whose `AddrRangeMin + AddrTranslationOffset == Gu.bar_base`, accepts exclusive-style `AddrRangeMax == AddrRangeMin + 0x1000000` when `AddrLen == 0x1000000`, and falls back safely when `GetBarAttributes` is `NULL` or returns `EFI_UNSUPPORTED` only after read-only verification of PCI ID/class/`Memory Decode`/`BAR0` matching `Gu.bar_base` and valid `PMC_BOOT_0` MMIO readback (verified across 39 checks in `test_bar0_guard.c` and 28 checks in `test_gpu_discovery.c`).
 - **Unified GPU SM Clock-Cap Presets & CLI Shortcuts (`src/win/src/model.rs`, `src/win/src/nvml.rs`, `src/win/src/main.rs`, `tools/gu_system_info.py`, `tests/test_clock_cap.py`):**
   - Replaced the fixed `>= 2500 MHz` Ada `2300/2450 MHz` cutoff and partial model-token lists with one continuous curve (`78%` `Max Eff` / `85%` `Sweetspot` of `max_mhz`, clamped at Ada's AD102-verified `2300/2450 MHz` knee), preserving `RTX 4090` (`2295/2445`) and `RTX 6000 Ada` while scaling proportionally on `RTX 4060 Ti` (`2100/2280`), `RTX 4050 Laptop`, `RTX 3070`, and `RTX 2050`.
   - Added `--sweetspot` and `--efficiency` flags to `gpu-unlock.exe power set-clocks` and synced `config.json` `clock_lock` state on CLI `set-clocks`/`reset-clocks` calls (preserving `reapply_on_wake`).
+- **Verified RTX 3080 Ti Laptop (`GA103M`, `0x2420`) Support (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `src/win/src/model.rs`, `tests/test_turing_local.c`, `README*.md`):**
+  - Verified `0x2420` (`"NVIDIA GeForce RTX 3080 Ti Laptop GPU"`, `GA103M`, `Windows-GPU-UNLOCK#627`) against `NVIDIA/open-gpu-kernel-modules` (`g_nv_name_released.h`) and `pci.ids`, added `X(0x2420U)` to `GU_AMPERE_DEVICE_IDS` and `is_mobile_gpu_device_id()` (pairing with existing `"3080 ti laptop"` profiles in `tools/gu_system_info.py`), and covered it with unit tests and README tables.
+- **Documentation & Build Sync (`docs/OPERATIONS_AND_PERSISTENCE.md`, `DOCUMENTATION.md`, `src/version.h`, `src/win/Cargo.toml`, `bin/`):**
+  - Added `@ArinMn`'s verified `ShellOpt` `"-nomap -noversion -delay:0"` variable (`{158DEF5A-F656-419C-B027-7A3192C079D2}`) for clean UEFI Shell boot screens (`refs #27`) and documented S4 Hibernate black-screen troubleshooting for `\Driver\vpcivsp` Event 40 (`0xC0000184` / Hyper-V GPU-PV / VBS, `nv-uefi-unlocker@c81e292`).
+  - Rebuilt signed `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi`, `bin/gpu-unlock.exe`, and synced `bin/` documentation mirrors to `v2.3.3`.
 
 ---
 
