@@ -33,7 +33,7 @@
    - `[4]` **打开控制面板** / `[5]` **导出最新启动日志** *（复制 `RUN*.TXT` 到 `Boot-Logs\`）*
 2. **开机引导与解锁（`F8` / `F11` / `F12`）：** 大字版 UEFI 菜单在启动时实时检测 **CSM 与 Resizable BAR**（按 **`[L]`** 切换 `EN` / `简体中文` / `DE`，按 **`[Space]`** 暂停倒计时）：
    - `[U]` **单次解锁：** 仅在本次开机期间有效 *（完全关机断电后自动恢复原厂状态）*。
-   - `[P]` **解锁 + Windows 睡眠：** 在 Windows 睡眠唤醒（`ACPI S3`）后保持解锁 *（仅限 RTX 30/40；RTX 20 请改用 `[U]` 或 `[I]` + 休眠）*。
+   - `[P]` **解锁 + Windows 睡眠：** 在 Windows 睡眠唤醒（`ACPI S3`）后保持解锁 *（支持全系 RTX 30/40 单卡与多卡；RTX 20 请改用 `[U]` 或 `[I]` + 休眠）*。
    - `[I]` **免 U 盘自动解锁（`Stickless`）：** 安装一个小巧的 UEFI 引导驱动，之后每次开机无需插 U 盘即可自动解锁，并在 **RTX 30/40** 上同步启用睡眠保持 *（输入 `INSTALL` + Enter 确认）*。
    - `[R]` **卸载驱动**（输入 `REMOVE` + Enter） / `[S]` **原厂模式启动 Windows**。
    - *升级现有免 U 盘 `[I]`？* 从新版 U 盘启动并选择 `[I]` 即可——若旧版本需要先执行 `[R]` -> 重启 -> `[I]`，`Setup.bat` 会提前明确提示。
@@ -59,11 +59,11 @@
 
 | 世代 | 架构 | 支持显卡型号 | 免 U 盘 `[I]` ESP / 备注 |
 | :--- | :--- | :--- | :--- |
-| **RTX 40 系列** | **Ada Lovelace** | RTX 4090 / 4090D、RTX 4080 / SUPER、RTX 4070 Ti SUPER / Ti / SUPER / 4070、RTX 4060 Ti (8GB/16GB) / 4060、RTX 4090–4050 笔记本 | 约 85 MB ESP *（`100 MB` ESP 请用 `Setup.bat [3]`）* |
-| **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / Laptop、RTX 3080 / Laptop、RTX 3070 Ti / 3070 / Laptop、RTX 3060 Ti / 3060、RTX 3050 Ti / 3050 / Laptop、RTX 2050 Mobile、CMP 90HX | 约 85 MB ESP *（`100 MB` ESP 请用 `Setup.bat [3]`）* |
+| **RTX 40 系列** | **Ada Lovelace** | RTX 4090 / 4090D、RTX 4080 / SUPER、RTX 4070 Ti SUPER / Ti / SUPER / 4070、RTX 4060 Ti (8GB/16GB) / 4060、RTX 4090–4050 笔记本 | 约 85 MB ESP *（`100 MB` ESP 请用 `Setup.bat [3]`；支持单卡与多卡 ACPI S3 睡眠）* |
+| **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / Laptop、RTX 3080 / Laptop、RTX 3070 Ti / 3070 / Laptop、RTX 3060 Ti / 3060、RTX 3050 Ti / 3050 / Laptop、RTX 2050 Mobile、CMP 90HX | 约 85 MB ESP *（`100 MB` ESP 请用 `Setup.bat [3]`；支持单卡与多卡 ACPI S3 睡眠）* |
 | **RTX 20 系列** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile & Max-Q、CMP 50HX / 40HX、Quadro RTX | 约 28 MB ESP *（可放入 `100 MB` ESP；需开启 GSP；不支持 ACPI S3 睡眠——请用重启或 S4 休眠）* |
 
-- **平台与多卡支持：** 适配 Founders Edition 与非公卡、Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)、多硬盘 / VeraCrypt 系统，以及**无头计算与多 GPU 混插**（核显输出画面，独显专注 AI 计算，含 RTX 30/40 多卡睡眠保持）。
+- **平台与多卡支持：** 适配 Founders Edition 与非公卡、Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)、多硬盘 / VeraCrypt 系统，以及**无头计算与多 GPU 混插**（核显输出画面，独显专注 AI 计算，支持全系 RTX 30/40 单卡与多卡 S3 睡眠保持）。
 - **硬件限制与笔记本提示：** 不支持 **RTX 50（Blackwell）**、**GTX 16 系列** 与 **USB4 / 雷电外置显卡坞**。**笔记本电脑**如支持 **独显直连（MUX）** 请优先在 BIOS 中开启，否则请在控制面板或 `tools\Setup-FastResume.bat` 中开启 **Idle Guard**，避免空闲节能重置解锁状态。
 
 <details>

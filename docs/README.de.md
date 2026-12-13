@@ -33,7 +33,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
    - `[4]` **Dashboard öffnen** / `[5]` **Neuestes Boot-Log exportieren** *(kopiert `RUN*.TXT` nach `Boot-Logs\`)*
 2. **Booten & Entdrosseln (`F8` / `F11` / `F12`):** Das groß skalierte UEFI-Menü prüft beim Start live **CSM & Resizable BAR** (**`[L]`** schaltet `EN` / `简体中文` / `DE` um, **`[Space]`** pausiert):
    - `[U]` **Einmalig entsperren:** Nur für diese Sitzung *(nach komplettem Ausschalten wieder Werkszustand)*.
-   - `[P]` **Unlock + Windows Standby:** Hält den Unlock über Windows Sleep (`ACPI S3`) aktiv *(für RTX 30/40; auf RTX 20 stattdessen `[U]` oder `[I]` + Ruhezustand)*.
+   - `[P]` **Unlock + Windows Standby:** Hält den Unlock über Windows Sleep (`ACPI S3`) aktiv *(unterstützt auf allen RTX 30/40 — Single- & Multi-GPU; auf RTX 20 stattdessen `[U]` oder `[I]` + Ruhezustand)*.
    - `[I]` **Auto-Unlock ohne USB (`Stickless`):** Installiert einen kleinen UEFI-Starttreiber, damit der PC künftig ohne USB-Stick automatisch entsperrt startet — inkl. Standby-Schutz auf **RTX 30/40** *(mit `INSTALL` + Enter bestätigen)*.
    - `[R]` **Deinstallieren** (`REMOVE` + Enter) / `[S]` **Normal (Stock) starten**.
    - *Bestehendes Stickless `[I]` aktualisieren?* Vom neuen USB-Stick starten und `[I]` wählen — `Setup.bat` warnt vorab, falls bei älteren Versionen zuerst `[R]` -> Neustart -> `[I]` nötig ist.
@@ -59,11 +59,11 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 
 | Generation | Architektur | Unterstützte Modelle | Stickless `[I]` ESP / Hinweis |
 | :--- | :--- | :--- | :--- |
-| **RTX 40 Serie** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti (8GB/16GB) / 4060, RTX 4090–4050 Laptop | ~85 MB ESP *(bei 100-MB-ESP `Setup.bat [3]` nutzen)* |
-| **RTX 30 Serie** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / Laptop, RTX 3080 / Laptop, RTX 3070 Ti / 3070 / Laptop, RTX 3060 Ti / 3060, RTX 3050 Ti / 3050 / Laptop, RTX 2050 Mobile, CMP 90HX | ~85 MB ESP *(bei 100-MB-ESP `Setup.bat [3]` nutzen)* |
+| **RTX 40 Serie** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti (8GB/16GB) / 4060, RTX 4090–4050 Laptop | ~85 MB ESP *(bei 100-MB-ESP `Setup.bat [3]` nutzen; ACPI-S3-Sleep unterstützt — Single & Multi-GPU)* |
+| **RTX 30 Serie** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / Laptop, RTX 3080 / Laptop, RTX 3070 Ti / 3070 / Laptop, RTX 3060 Ti / 3060, RTX 3050 Ti / 3050 / Laptop, RTX 2050 Mobile, CMP 90HX | ~85 MB ESP *(bei 100-MB-ESP `Setup.bat [3]` nutzen; ACPI-S3-Sleep unterstützt — Single & Multi-GPU)* |
 | **RTX 20 Serie** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile & Max-Q, CMP 50HX / 40HX, Quadro RTX | ~28 MB ESP *(passt auf `100 MB`-ESP; erfordert GSP; kein ACPI-S3-Sleep — Neustart oder S4 Hibernate)* |
 
-- **Plattformen & Multi-GPU:** Läuft mit Founders Edition und Custom-Karten auf Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive-/VeraCrypt-Systemen sowie **Multi-GPU / Headless Compute** (Bild über iGPU, dedizierte GPU für KI, inkl. Multi-GPU-Sleep auf RTX 30/40).
+- **Plattformen & Multi-GPU:** Läuft mit Founders Edition und Custom-Karten auf Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive-/VeraCrypt-Systemen sowie **Multi-GPU / Headless Compute** (Bild über iGPU, dedizierte GPU für KI, inkl. Single- und Multi-GPU-Sleep auf allen unterstützten RTX-30/40-Karten).
 - **Hardware-Grenzen & Notebooks:** **RTX 50 (Blackwell)**, **GTX 16xx** und **USB4-/Thunderbolt-eGPUs** werden nicht unterstützt. Auf **Notebooks** möglichst im BIOS **dGPU-Direct (MUX)** wählen oder im Dashboard / über `tools\Setup-FastResume.bat` den **Idle Guard** aktivieren, damit Stromsparmechanismen die Karte im Leerlauf nicht zurücksetzen.
 
 <details>

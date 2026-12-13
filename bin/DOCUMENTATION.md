@@ -104,7 +104,7 @@
 - NVRAM actions require confirmation in the UEFI menu. Type `INSTALL` after `[I]` or `REMOVE` after `[R]`, then press Enter. Escape or a 30-second confirmation timeout returns to the menu. The menu countdown defaults to Stock Windows.
 - USB setup accepts a verified external USB partition. It checks the source package before formatting and verifies copied files before reporting success.
 - The internal partition assistant verifies the disk identity, the original partition, and the newly created partition. A partial failure ends the operation and leaves the resulting layout available in Windows Disk Management.
-- The DXE installer preserves an existing installation when files differ. When replacing an older DXE binary, use `[R]` before `[I]`. `[I]` skips mixed architectures, and firmware S3 registration is disabled for multi-GPU sessions.
+- The DXE installer preserves an existing installation when files differ. When replacing an older DXE binary, use `[R]` before `[I]`. *(Historical `v2.1.3` behavior: `[I]` previously skipped mixed architectures and disabled multi-GPU S3; since `v2.3.0`, mixed rigs and multi-GPU Ada/Ampere S3 chaining are supported cleanly — see Sections 13.59 and 10.2.)*
 - The Windows dashboard uses GPU UUIDs for tuning and wake targets. Re-enable wake tuning once to replace a task created by an older version. The current task calls the system NVIDIA executable with fixed arguments.
 - The release-signing build step updates the published `bin` output only when the matching private key is available. The [release checklist](docs/SYNCHRONIZATION_MATRIX.md) and [DXE dispatch diagnostics](docs/OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27) describe the remaining verification.
 
@@ -127,7 +127,7 @@ When booting from the USB flash drive, a 30-second countdown menu appears:
 | Key | Mode | Description |
 | :---: | :--- | :--- |
 | **`[U]`** | **Standard Unlock** | Proven, robust volatile unlock in RAM. Reverts cleanly to factory stock on cold power-off. |
-| **`[P]`** | **S3 Persistence Unlock** | Verified S3 persistence architecture (Tier 1 Boot Script + Tier 2 Universal ACPI FACS Shadow Trampoline & Arena) that keeps the unlock alive across classic ACPI S3 sleep/wake cycles. |
+| **`[P]`** | **S3 Persistence Unlock** | Verified S3 persistence architecture (Tier 1 Boot Script + Tier 2 Universal ACPI FACS Shadow Trampoline & Arena) keeping the unlock alive across classic ACPI S3 sleep/wake cycles for **all supported RTX 30 (Ampere) and RTX 40 (Ada) GPUs** in both **single-GPU and multi-GPU** configurations (disabled on RTX 20 / Turing; hidden when only Turing GPUs are present). |
 | **`[I]`** | **Install to NVRAM** | Copies `AdaUnlockDxe.efi` + architecture assets onto the best internal FAT32 volume (`v1.9.5`/`v1.9.6` checks free bytes via `EFI_FILE_SYSTEM_INFO` across primary ESP, `GPU_UNLOCK`/`UNLOCK_ESP`, and small FAT32 volumes `<= 2 GiB`, creates directories recursively, streams in `1 MiB` chunks with rollback on `VOLUME_FULL`) and registers the driver in UEFI NVRAM `DriverOrder` (including `ReadyToBoot`, `StartImage`, and live ACPI refresh Plan-C activation). |
 | **`[R]`** | **Remove DXE Driver** | Cleanly removes the DXE driver from UEFI NVRAM and all internal FAT32 partitions. |
 | **`[S]`** | **Stock Windows** | Performs hardware diagnostic scans and logs to the USB drive, skips the unlock, and boots stock Windows. |
@@ -215,6 +215,8 @@ The UEFI binaries (`BOOTX64.EFI` and `AdaUnlockDxe.efi`) are signed with a dedic
 
 ## 6. S3 Persistence Architecture & Boot Script Dispatch (`[P]` Mode)
 
+Applies universally across **all supported NVIDIA Ada Lovelace (RTX 40) and Ampere (RTX 30)** desktop/mobile GPUs in both **single-GPU** (including headless compute + iGPU configurations) and **multi-GPU** systems (`<= 8` chained trampolines). Turing (`RTX 20` / `CMP 40HX` / `50HX`) GPUs do not support ACPI S3 wake persistence and skip S3 registration intentionally.
+
 ### 6.1 The Hardware Challenge of S3 Sleep (Suspend-to-RAM)
 When entering ACPI S3 sleep, the OS and motherboard power management remove power from the GPU (power gating). On resume (S3 wake), the GPU undergoes a hardware power-on reset:
 - All internal GPU control and configuration registers revert to factory defaults.
@@ -259,7 +261,7 @@ To solve this universally across motherboard vendors, I implemented a two-tier p
    - **Result:** 100% volatile, vendor-agnostic S3 persistence with zero VBIOS flash and zero SMM dependency.
 
 ### 6.4 Advanced S3 Architecture: Teardown, Reserved Memory Arena & Live Telemetry (from v1.8.59)
-For Ada Lovelace GPUs (RTX 4090 / AD102) using GSP firmware and WPR2 partitioning, the S3 trampoline implements a multi-stage hardware control flow:
+Initially brought up on Ada Lovelace (RTX 4090 / AD102) and generalized across all Ampere & Ada GPUs in `v1.9.0+` (`src/s3_resume.c`, `src/s3_facs.c`) using GSP firmware and WPR2 partitioning, the S3 trampoline implements a multi-stage hardware control flow:
 1. **4-Stage Hardware Teardown & PCIe FLR (v1.8.59):**
    - Isolates and resets GPU engines cleanly before SEC2 execution:
      - Root Port `0:3:1` upstream bridge routing (`Offset 0x18`) is kept active (`0x002D2D00`: `Sec=0x2D`, `Sub=0x2D`) for Windows handoff.
@@ -1027,3 +1029,10 @@ Four incremental hardware-verified fixes (`v2.3.4-test1` through `v2.3.4-test4` 
 2. **Sibling DXE Code Verification for Redirected `Driver().Stop` (`src/unlock_release.c`, `tests/test_multi_gpu_second_preflight.c`):** Added `FindLoadedCodeImageForStop()` and `VerifyStopInBootServicesCodeMap()` during `TPL_APPLICATION` preflight (caching `Plan.stop_image[which]` / `Plan.stop_addr[which]` for zero-allocation re-checks under `TPL_NOTIFY`) when `InsydeH2O` places `GraphicsConsole` `Stop()` in a separate `EfiBootServicesCode` module (`0x33c78fb0`).
 3. **`ConPlatformDxe` Stage-1 Console Tags & Multi-Edge Diff Logging (`src/unlock_release.c`, `tests/test_multi_gpu_second_preflight.c`):** Added `gEfiConsoleOutDeviceGuid` (`0xd3b36f2c`) and companion `gEfiStandardErrorDeviceGuid` (`0xd3b36f2d`) on `Plan.gop` to `Removed()` at `stage >= 1` while leaving `GopGuid`, `Plan.pci`, `Plan.nv_agent`, and `Plan.console` strictly protected, and allowed `GraphDiff()` to log up to `8` edges per check.
 4. **Post-FLR Vendor-Specific Capability Clear (`src/unlock_release.c`, `tests/test_multi_gpu_second_preflight.c`):** Added `ConfigInVendorCapPayload()` in `ConfigStable()` so `Gu.flrs == 1` clearing of linked `CapID = 0x09` payload DWORDs (`0xb8`, `0xbc` inside `[b4] Len=14`) is cleanly tolerated while header mutations, newly set bits, non-FLR drift, and out-of-range offsets remain refused.
+
+### 13.64 Unreleased Preparations (Post-v2.3.4)
+
+1. **`UEFI ConfigurationTable` Plaintext GUID Labels (`src/s3_facs.h`, `src/s3_facs.c`, `tests/test_s3_resume.c`, `refs #37`):**
+   - Added `GuConfigTableGuidLabel()` mapping well-known UEFI/ACPI/SMBIOS/EDK2 `VendorGuid` values (`ACPI_20`, `ACPI_10`, `SMBIOS`, `SMBIOS3`, `DXE_SERVICES`, `HOB_LIST`, `MEM_TYPE_INFO`, `DEBUG_IMAGE_INFO`, `MEM_ATTR_TABLE`, `PROPERTIES_TABLE`, `RT_PROPERTIES`, `ESRT`, `CONFORMANCE_PROFILES`, `MPS`, `SAL`, `LZMA_DECOMPRESS`, `MEM_STATUS_CODE`, `FDT`) to short plaintext tags in `UEFI ConfigurationTable Forensic` boot log lines while emitting unknown GUIDs cleanly without extra brackets (`TestGuConfigTableGuidLabel()` + end-to-end logging assertions in `test_s3_resume.c`).
+2. **Documentation S3 Scope Clarity (`README.md`, `docs/README.de.md`, `docs/README.zh-CN.md`, `DOCUMENTATION.md`, `docs/OPERATIONS_AND_PERSISTENCE.md`, `refs #37`):**
+   - Explicitly clarified across all READMEs and technical docs that ACPI S3 sleep persistence (`[P]` / `[I]`) applies to **all supported RTX 30 (Ampere) and RTX 40 (Ada) GPUs in both single-GPU and multi-GPU** configurations (including headless iGPU compute setups), updating the stale pre-`v2.3.0` multi-GPU/mixed-architecture note in Section `v2.1.3 operations` and `docs/OPERATIONS_AND_PERSISTENCE.md`, while keeping RTX 20 (Turing) explicitly excluded from S3.

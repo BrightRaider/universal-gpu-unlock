@@ -90,7 +90,7 @@ If there is no phase, send the installation `RUN*.TXT` and the output from that 
 
 ### Boot Behavior
 - **Windows selection:** A volume with `bootmgfw.efi` always beats a generic `bootx64.efi`. If several qualify, the first active matching entry in the firmware's `BootOrder` wins. USB volumes are never selected.
-- **Multiple GPUs:** The boot app processes eligible GPUs sequentially. In v2.1.3 S3 registration is skipped when multiple GPUs are discovered. `[I]` refuses a detected mix of architectures.
+- **Multiple GPUs & S3 Scope:** The boot app processes eligible GPUs sequentially. *(Historical note: in `v2.1.3`, S3 registration was skipped for multiple GPUs and `[I]` refused mixed architectures. Since `v2.3.0`, ACPI S3 persistence `[P]` / `[I]` applies to **all supported RTX 30 (Ampere) and RTX 40 (Ada) GPUs** in both **single-GPU** and **multi-GPU** configurations — up to `8` chained trampolines — and mixed Turing + Ada/Ampere setups keep S3 enabled on the Ada/Ampere cards while skipping S3 only on Turing.)*
 - **Display:** Only a GOP on the target GPU is detached, so a monitor on the integrated GPU keeps working.
 - **VBIOS:** The check only confirms that the ROM is readable and plausible. It does not compare against a per-card hash.
 - **Errors:** Messages stay enabled after the unlock starts. Once the NVIDIA display driver is detached, they are only visible on another display, so check the `RUNxxxx.TXT` log on the USB drive.

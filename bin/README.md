@@ -33,7 +33,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
    - `[4]` **Open Dashboard** / `[5]` **Export Latest Boot Log** *(copies `RUN*.TXT` into `Boot-Logs\`)*
 2. **Boot & Unlock (`F8` / `F11` / `F12`):** The scaled UEFI menu checks **CSM & Resizable BAR** live on boot (press **`[L]`** to switch language `EN` / `简体中文` / `DE`, or **`[Space]`** to pause):
    - `[U]` **Unlock Once:** Unlocks for this session *(resets when you shut the PC down)*.
-   - `[P]` **Unlock + Sleep:** Keeps the unlock active across Windows Sleep (`ACPI S3`) *(RTX 30/40 only; on RTX 20 use `[U]` or `[I]` + Hibernate)*.
+   - `[P]` **Unlock + Sleep:** Keeps the unlock active across Windows Sleep (`ACPI S3`) *(supported on all RTX 30/40 GPUs — single & multi-GPU; on RTX 20 use `[U]` or `[I]` + Hibernate)*.
    - `[I]` **Auto-Unlock Without USB (`Stickless`):** Installs a small UEFI boot driver so every startup unlocks automatically with no USB attached, and enables Sleep persistence on **RTX 30/40** *(confirm with `INSTALL` + Enter)*.
    - `[R]` **Uninstall** (`REMOVE` + Enter) / `[S]` **Boot Windows Normally (Stock)**.
    - *Upgrading an existing Stickless `[I]` setup?* Boot from the new USB and pick `[I]` — `Setup.bat` will tell you beforehand if an older version needs `[R]` -> reboot -> `[I]` first.
@@ -59,11 +59,11 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 
 | Generation | Architecture | Supported Models | Stickless `[I]` ESP / Notes |
 | :--- | :--- | :--- | :--- |
-| **RTX 40 Series** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti (8GB/16GB) / 4060, RTX 4090–4050 Laptop | ~85 MB ESP *(use `Setup.bat [3]` on 100 MB ESPs)* |
-| **RTX 30 Series** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / Laptop, RTX 3080 / Laptop, RTX 3070 Ti / 3070 / Laptop, RTX 3060 Ti / 3060, RTX 3050 Ti / 3050 / Laptop, RTX 2050 Mobile, CMP 90HX | ~85 MB ESP *(use `Setup.bat [3]` on 100 MB ESPs)* |
+| **RTX 40 Series** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti (8GB/16GB) / 4060, RTX 4090–4050 Laptop | ~85 MB ESP *(use `Setup.bat [3]` on 100 MB ESPs; ACPI S3 sleep supported — single & multi-GPU)* |
+| **RTX 30 Series** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / Laptop, RTX 3080 / Laptop, RTX 3070 Ti / 3070 / Laptop, RTX 3060 Ti / 3060, RTX 3050 Ti / 3050 / Laptop, RTX 2050 Mobile, CMP 90HX | ~85 MB ESP *(use `Setup.bat [3]` on 100 MB ESPs; ACPI S3 sleep supported — single & multi-GPU)* |
 | **RTX 20 Series** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile & Max-Q, CMP 50HX / 40HX, Quadro RTX | ~28 MB ESP *(fits `100 MB` ESP; requires GSP; no ACPI S3 sleep — use Reboot or S4 Hibernate)* |
 
-- **Platforms & Multi-GPU:** Works across Founders Edition / custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive / VeraCrypt systems, and **Multi-GPU / Headless Compute** (display on iGPU, discrete GPU for AI, including multi-GPU Sleep on RTX 30/40).
+- **Platforms & Multi-GPU:** Works across Founders Edition / custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive / VeraCrypt systems, and **Multi-GPU / Headless Compute** (display on iGPU, discrete GPU for AI, with both Single- and Multi-GPU ACPI S3 Sleep across all supported RTX 30/40 cards).
 - **Hardware Limits & Laptops:** **RTX 50 (Blackwell)**, **GTX 16xx**, and **USB4 / Thunderbolt eGPUs** are unsupported. On **Laptops**, switch BIOS to **dGPU-Direct (MUX)** if available, or enable **Idle Guard** in the Dashboard / `tools\Setup-FastResume.bat` so power-saving does not reset the GPU when idle.
 
 <details>
