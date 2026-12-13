@@ -187,6 +187,27 @@ foreach ($tweakCmd in @(
     Assert ($LASTEXITCODE -eq 0 -and $tw.ok) "Tweak check failed: $($tweakCmd -join ' ')"
 }
 
+& {
+    $expFile = Join-Path $root 'tools\Export-Boot-Log.ps1'
+    $expTokens = $null
+    $expErrors = $null
+    $expAst = [System.Management.Automation.Language.Parser]::ParseFile($expFile, [ref]$expTokens, [ref]$expErrors)
+    $fnAst = $expAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq 'Get-GuBootLogInfoLines'
+    }, $true)
+    Assert ($null -ne $fnAst) 'Get-GuBootLogInfoLines helper missing from Export-Boot-Log.ps1.'
+    . ([scriptblock]::Create($fnAst.Extent.Text))
+    $sampleLatest = [pscustomobject]@{
+        Path   = 'C:\Users\TestUser\Desktop\Release\Boot-Logs\RUN0007.TXT'
+        Source = 'Drive F: (USB)'
+    }
+    $noteOut = (Get-GuBootLogInfoLines -Latest $sampleLatest -ExportedCount 1 -AttemptPresent $false) -join "`n"
+    Assert ($noteOut.Contains('Latest exported log: RUN0007.TXT')) 'BOOT_LOG_INFO.txt must use relative filename.'
+    Assert (-not $noteOut.Contains('TestUser') -and -not $noteOut.Contains('C:\Users')) 'BOOT_LOG_INFO.txt leaked full host path.'
+}
+
 $temp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('gu-test-' + [guid]::NewGuid().ToString('N')))
 try {
     Set-Content -LiteralPath (Join-Path $temp.FullName 'unrelated.txt') -Value 'not a capture'

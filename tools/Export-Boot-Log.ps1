@@ -107,6 +107,22 @@ function Get-CandidateBootLogs {
     return @($found | Sort-Object LastWriteUtc, Name -Descending)
 }
 
+function Get-GuBootLogInfoLines {
+    param(
+        [Parameter(Mandatory = $true)]$Latest,
+        [Parameter(Mandatory = $true)][int]$ExportedCount,
+        [Parameter(Mandatory = $true)][bool]$AttemptPresent
+    )
+
+    $latestFileName = [System.IO.Path]::GetFileName([string]$Latest.Path)
+    return @(
+        "Latest exported log: $latestFileName",
+        "Source: $($Latest.Source)",
+        "Exported files: $ExportedCount",
+        "ATTEMPT.FLG present: $AttemptPresent"
+    )
+}
+
 function Copy-ExportLogs {
     param(
         [Parameter(Mandatory = $true)]$Logs,
@@ -191,12 +207,7 @@ try {
 
     $attemptDirs = @($logs | Where-Object { $_.HasAttempt } | Select-Object -ExpandProperty Folder -Unique)
     $notePath = Join-Path $Destination "BOOT_LOG_INFO.txt"
-    $noteLines = @(
-        "Latest exported log: $($latest.Path)",
-        "Source: $($latest.Source)",
-        "Exported files: $($exported.Count)",
-        "ATTEMPT.FLG present: $($attemptDirs.Count -gt 0)"
-    )
+    $noteLines = Get-GuBootLogInfoLines -Latest $latest -ExportedCount $exported.Count -AttemptPresent ($attemptDirs.Count -gt 0)
     [System.IO.File]::WriteAllLines($notePath, $noteLines, [System.Text.Encoding]::UTF8)
 
     if (-not $Quiet) {
