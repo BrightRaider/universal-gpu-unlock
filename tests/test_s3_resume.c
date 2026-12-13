@@ -608,13 +608,19 @@ static void TestGuAcpiFacsDiscoveryAndPatching(void) {
   mock_bs.AllocatePages = MockAllocatePages;
   mock_bs.LocateProtocol = MockLocateProtocol;
 
-  EFI_CONFIGURATION_TABLE config_tables[1];
+  EFI_CONFIGURATION_TABLE config_tables[3];
   EFI_GUID acpi20_guid = GU_EFI_ACPI_20_TABLE_GUID;
+  EFI_GUID smbios3_guid = { 0xf2fd1544U, 0x9794U, 0x4a2cU, { 0x99U, 0x2eU, 0xe5U, 0xbbU, 0xcfU, 0x20U, 0xe3U, 0x94U } };
+  EFI_GUID unknown_guid = { 0x11223344U, 0x5566U, 0x7788U, { 0x99U, 0xaaU, 0xbbU, 0xccU, 0xddU, 0xeeU, 0xffU, 0x01U } };
   config_tables[0].VendorGuid = acpi20_guid;
   config_tables[0].VendorTable = &mock_rsdp;
+  config_tables[1].VendorGuid = smbios3_guid;
+  config_tables[1].VendorTable = (VOID *)(UINTN)0x12345678ULL;
+  config_tables[2].VendorGuid = unknown_guid;
+  config_tables[2].VendorTable = (VOID *)(UINTN)0x87654321ULL;
 
   memset(&mock_st, 0, sizeof(mock_st));
-  mock_st.NumberOfTableEntries = 1;
+  mock_st.NumberOfTableEntries = 3;
   mock_st.ConfigurationTable = config_tables;
   mock_st.BootServices = &mock_bs;
 
@@ -781,6 +787,12 @@ static void TestGuAcpiFacsDiscoveryAndPatching(void) {
   /* Verify Forensics Logging */
   CHECK(strstr(g_log_history, "RealFADT Forensic: FirmwareCtrl=") != NULL, "RealFADT forensic must be logged");
   CHECK(strstr(g_log_history, "UEFI ConfigurationTable Forensic") != NULL, "ConfigurationTable forensic must be logged");
+  CHECK(strstr(g_log_history, "[00] GUID={8868e871-e4f1-11d3-bc22-0080c73c8881} [ACPI_20] Table=") != NULL,
+        "Known ConfigurationTable GUID [00] must emit [ACPI_20] label");
+  CHECK(strstr(g_log_history, "[01] GUID={f2fd1544-9794-4a2c-992e-e5bbcf20e394} [SMBIOS3] Table=") != NULL,
+        "Known ConfigurationTable GUID [01] must emit [SMBIOS3] label");
+  CHECK(strstr(g_log_history, "[02] GUID={11223344-5566-7788-99aa-bbccddeeff01} Table=") != NULL,
+        "Unknown ConfigurationTable GUID [02] must log cleanly without extra label brackets");
   CHECK(strstr(g_log_history, "AcpiS3Save->S3Save Code Hex Dump") != NULL, "S3Save code hex dump must be logged");
 
   /* 6. Verify Deferred ConfigurationTable Patching */
@@ -2685,6 +2697,43 @@ static void TestMultiGpuShadowFacsChain(void) {
   printf("[12] Multi-GPU S3 ShadowFACS Trampoline Chaining: OK!\n");
 }
 
+static void TestGuConfigTableGuidLabel(void) {
+  printf("[13] Testing UEFI ConfigurationTable GUID plaintext labels...\n");
+  CHECK(GuConfigTableGuidLabel(NULL) == NULL, "NULL GUID must return NULL");
+
+  static const struct {
+    EFI_GUID guid;
+    const char *expected;
+  } cases[] = {
+    { GU_EFI_ACPI_20_TABLE_GUID, "ACPI_20" },
+    { GU_EFI_ACPI_10_TABLE_GUID, "ACPI_10" },
+    { { 0xeb9d2d31U, 0x2d88U, 0x11d3U, { 0x9aU, 0x16U, 0x00U, 0x90U, 0x27U, 0x3fU, 0xc1U, 0x4dU } }, "SMBIOS" },
+    { { 0xf2fd1544U, 0x9794U, 0x4a2cU, { 0x99U, 0x2eU, 0xe5U, 0xbbU, 0xcfU, 0x20U, 0xe3U, 0x94U } }, "SMBIOS3" },
+    { { 0x05ad34baU, 0x6f02U, 0x4214U, { 0x95U, 0x2eU, 0x4dU, 0xa0U, 0x39U, 0x8eU, 0x2bU, 0xb9U } }, "DXE_SERVICES" },
+    { { 0x7739f24cU, 0x93d7U, 0x11d4U, { 0x9aU, 0x3aU, 0x00U, 0x90U, 0x27U, 0x3fU, 0xc1U, 0x4dU } }, "HOB_LIST" },
+    { { 0x4c19049fU, 0x4137U, 0x4dd3U, { 0x9cU, 0x10U, 0x8bU, 0x97U, 0xa8U, 0x3fU, 0xfdU, 0xfaU } }, "MEM_TYPE_INFO" },
+    { { 0x49152e77U, 0x1adaU, 0x4764U, { 0xb7U, 0xa2U, 0x7aU, 0xfeU, 0xfeU, 0xd9U, 0x5eU, 0x8bU } }, "DEBUG_IMAGE_INFO" },
+    { { 0xdcfa911dU, 0x26ebU, 0x469fU, { 0xa2U, 0x20U, 0x38U, 0xb7U, 0xdcU, 0x46U, 0x12U, 0x20U } }, "MEM_ATTR_TABLE" },
+    { { 0x880aaca3U, 0x4adcU, 0x4a04U, { 0x90U, 0x79U, 0xb7U, 0x47U, 0x34U, 0x08U, 0x25U, 0xe5U } }, "PROPERTIES_TABLE" },
+    { { 0xeb66918aU, 0x7eefU, 0x402aU, { 0x84U, 0x2eU, 0x93U, 0x1dU, 0x21U, 0xc3U, 0x8aU, 0xe9U } }, "RT_PROPERTIES" },
+    { { 0xb122a263U, 0x3661U, 0x4f68U, { 0x99U, 0x29U, 0x78U, 0xf8U, 0xb0U, 0xd6U, 0x21U, 0x80U } }, "ESRT" },
+    { { 0x36122546U, 0xf7e7U, 0x4c8fU, { 0xbdU, 0x9bU, 0xebU, 0x85U, 0x25U, 0xb5U, 0x0cU, 0x0bU } }, "CONFORMANCE_PROFILES" },
+    { { 0xeb9d2d2fU, 0x2d88U, 0x11d3U, { 0x9aU, 0x16U, 0x00U, 0x90U, 0x27U, 0x3fU, 0xc1U, 0x4dU } }, "MPS" },
+    { { 0xeb9d2d32U, 0x2d88U, 0x11d3U, { 0x9aU, 0x16U, 0x00U, 0x90U, 0x27U, 0x3fU, 0xc1U, 0x4dU } }, "SAL" },
+    { { 0xee4e5898U, 0x3914U, 0x4259U, { 0x9dU, 0x6eU, 0xdcU, 0x7bU, 0xd7U, 0x94U, 0x03U, 0xcfU } }, "LZMA_DECOMPRESS" },
+    { { 0x060cc026U, 0x4c0dU, 0x4ddaU, { 0x8fU, 0x41U, 0x59U, 0x5fU, 0xefU, 0x00U, 0xa5U, 0x02U } }, "MEM_STATUS_CODE" },
+    { { 0xb1b621d5U, 0xf19cU, 0x41a5U, { 0x83U, 0x0bU, 0xd9U, 0x15U, 0x2cU, 0x69U, 0xaaU, 0xe0U } }, "FDT" },
+  };
+  for (size_t i = 0; i < (sizeof(cases) / sizeof(cases[0])); i++) {
+    const char *got = GuConfigTableGuidLabel(&cases[i].guid);
+    CHECK(got != NULL && strcmp(got, cases[i].expected) == 0, "Known ConfigurationTable GUID label mismatch");
+  }
+
+  EFI_GUID unknown = { 0xdeadbeefU, 0x1234U, 0x5678U, { 0x9aU, 0xbcU, 0xdeU, 0xf0U, 0x12U, 0x34U, 0x56U, 0x78U } };
+  CHECK(GuConfigTableGuidLabel(&unknown) == NULL, "Unknown GUID must return NULL");
+  printf("[13] UEFI ConfigurationTable GUID plaintext labels: OK!\n");
+}
+
 int main(void) {
   setvbuf(stdout, NULL, _IONBF, 0);
   printf("=== Universal S3 Persistence Resume Engine Test Suite ===\n");
@@ -2702,6 +2751,7 @@ int main(void) {
   TestGuS3ArenaConsolidation();
   TestGuS3UniversalTopologiesAndHardening();
   TestMultiGpuShadowFacsChain();
+  TestGuConfigTableGuidLabel();
 
   printf("=== ALL S3 RESUME TESTS PASSED (%u checks) [OK] ===\n", g_checks);
   fflush(stdout);

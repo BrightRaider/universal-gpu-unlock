@@ -254,4 +254,10 @@ UINT32 GuAcpiBuildTrampolineCode(
 
 VOID GuAcpiSetChainMode(IN BOOLEAN Enable);
 
+/*
+ * Returns a short plaintext label (e.g. "ACPI_20", "SMBIOS3") for well-known
+ * standard UEFI ConfigurationTable GUIDs, or NULL if unknown.
+ */
+const char *GuConfigTableGuidLabel(IN CONST EFI_GUID *Guid OPTIONAL);
+
 #endif /* GU_S3_FACS_H */
