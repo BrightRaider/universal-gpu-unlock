@@ -1720,7 +1720,10 @@ CARD_PROFILES = {
     "3060 ti": {"min_unlocked": 55.0, "threshold": 46.0, "stock_typical": 34.0},
     "3060": {"min_unlocked": 40.0, "threshold": 32.0, "stock_typical": 24.0},
     "3050": {"min_unlocked": 28.0, "threshold": 22.0, "stock_typical": 15.0},
-    "2050": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 13.0},
+    "2050 max-q": {"min_unlocked": 20.0, "threshold": 15.5, "stock_typical": 12.0},
+    "2050 laptop": {"min_unlocked": 22.0, "threshold": 17.0, "stock_typical": 13.0},
+    "2050 mobile": {"min_unlocked": 22.0, "threshold": 17.0, "stock_typical": 13.0},
+    "2050": {"min_unlocked": 22.0, "threshold": 17.0, "stock_typical": 13.0},
     # Turing Architecture (sm_75): 2nd-gen Tensor Cores.
     # threshold = stock/FP32-accum floor (512 ops/SM/cycle); full_threshold = FMLA16/GSP target above stock.
     "titan rtx": {"min_unlocked": 95.0, "threshold": 45.0, "full_threshold": 78.0, "stock_typical": 55.0},
@@ -2067,6 +2070,7 @@ def classify_unlock_status(
     gpu_name=None,
     boot_log=None,
     gsp_enabled=None,
+    tflops_bf16=None,
 ):
     """Determine unlock verdict without misclassifying external load or Turing stock baselines.
 
@@ -2098,8 +2102,14 @@ def classify_unlock_status(
     fmla_ratio = fmla_info.get("ratio") if (fmla_info and fmla_info.get("supported")) else None
     supports_fmla_verdict = (major == 8 and minor != 9)
     fmla_unlocked = supports_fmla_verdict and (fmla_ratio is not None) and (fmla_ratio >= 0.80)
+    bf16_ok = (
+        supports_fmla_verdict
+        and fmla_unlocked
+        and (tflops_bf16 is not None)
+        and (tflops_bf16 >= profile["threshold"])
+    )
 
-    if tflops_ok:
+    if tflops_ok or bf16_ok:
         return {
             "code": "UNLOCKED",
             "is_unlocked": True,
@@ -2108,6 +2118,7 @@ def classify_unlock_status(
             "gpu_util": gpu_util,
             "fmla_ratio": fmla_ratio,
             "supports_fmla_verdict": supports_fmla_verdict,
+            "unlocked_via": "fp16" if tflops_ok else "bf16",
             "full_threshold": full_threshold,
             "gsp_enabled": gsp_enabled,
         }

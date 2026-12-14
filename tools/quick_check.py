@@ -152,6 +152,7 @@ def run_gpu_benchmark(torch_mod, dev_idx):
         gpu_name=gpu_name,
         boot_log=latest_log,
         gsp_enabled=gsp_enabled,
+        tflops_bf16=tflops_bf16 if has_bf16 else None,
     )
     ratio = tflops_fp16 / tflops_fp32 if tflops_fp32 > 0 else 1.0
     bar1, fb, rebar_active = get_rebar_info(gpu_uuid)
@@ -313,7 +314,10 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
     print("-" * 72)
 
     if code == "UNLOCKED":
-        print(f"  {C_GREEN_BOLD}STATUS: [OK] FULLY UNLOCKED! ({tflops_fp16:.1f} TFLOPS){C_RESET}")
+        if verdict.get("unlocked_via") == "bf16" and tflops_bf16 > tflops_fp16:
+            print(f"  {C_GREEN_BOLD}STATUS: [OK] FULLY UNLOCKED! ({tflops_bf16:.1f} TFLOPS BF16 | {tflops_fp16:.1f} FP16){C_RESET}")
+        else:
+            print(f"  {C_GREEN_BOLD}STATUS: [OK] FULLY UNLOCKED! ({tflops_fp16:.1f} TFLOPS){C_RESET}")
         print(f"  {C_GREEN}Hardware rate-limiter is INACTIVE.{C_RESET}")
         print(f"  {C_GREEN}GPU is running at 100% full unrestricted tensor compute capacity.{C_RESET}")
         if util_info.get("under_load"):

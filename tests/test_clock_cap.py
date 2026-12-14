@@ -202,6 +202,9 @@ class ClockCapTests(unittest.TestCase):
         p_laptop_3050_4gb = gsi.resolve_card_profile("NVIDIA GeForce RTX 3050 4GB Laptop GPU", 8, 6, 16)
         p_laptop_3050_6gb = gsi.resolve_card_profile("NVIDIA GeForce RTX 3050 6GB Laptop GPU", 8, 6, 20)
         p_mobile_3050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 3050 Mobile", 8, 6, 16)
+        p_2050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2050", 8, 6, 16)
+        p_laptop_2050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2050 Laptop GPU", 8, 6, 16)
+        p_maxq_2050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2050 Max-Q", 8, 6, 16)
         p_mobile_3080 = gsi.resolve_card_profile("NVIDIA GeForce RTX 3080 16GB Laptop GPU", 8, 6, 48)
         p_maxq_3080 = gsi.resolve_card_profile("NVIDIA GeForce RTX 3080 Max-Q", 8, 6, 48)
         p_desktop_4060 = gsi.resolve_card_profile("NVIDIA GeForce RTX 4060", 8, 9, 24)
@@ -235,6 +238,10 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(p_laptop_3050_4gb["threshold"], 18.0)
         self.assertEqual(p_laptop_3050_6gb["threshold"], 20.0)
         self.assertEqual(p_mobile_3050["threshold"], 18.0)
+        self.assertEqual(p_2050["threshold"], 17.0)
+        self.assertEqual(p_laptop_2050["threshold"], 17.0)
+        self.assertEqual(p_maxq_2050["threshold"], 15.5)
+        self.assertEqual(p_2050["stock_typical"], 13.0)
 
         p_desktop_2070s = gsi.resolve_card_profile("NVIDIA GeForce RTX 2070 SUPER", 7, 5, 40)
         p_mobile_2070s = gsi.resolve_card_profile("NVIDIA GeForce RTX 2070 SUPER Mobile", 7, 5, 40)
@@ -403,6 +410,29 @@ class ClockCapTests(unittest.TestCase):
         v_3080m_low = gsi.classify_unlock_status(35.1, prof_3080m, {}, {"supported": True, "ratio": 0.96}, 8, 6, gpu_name="NVIDIA GeForce RTX 3080 Laptop GPU")
         self.assertEqual(v_3080m_low["code"], "UNLOCKED_LOW_TFLOPS")
         self.assertTrue(v_3080m_low["is_unlocked"])
+
+        prof_2050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2050", 8, 6, 16)
+        v_2050_bf16 = gsi.classify_unlock_status(
+            14.95, prof_2050, {}, {"supported": True, "ratio": 1.00}, 8, 6,
+            gpu_name="NVIDIA GeForce RTX 2050", tflops_bf16=26.81,
+        )
+        self.assertEqual(v_2050_bf16["code"], "UNLOCKED")
+        self.assertTrue(v_2050_bf16["is_unlocked"])
+        self.assertEqual(v_2050_bf16["unlocked_via"], "bf16")
+
+        v_2050_stock = gsi.classify_unlock_status(
+            13.67, prof_2050, {}, {"supported": True, "ratio": 0.50}, 8, 6,
+            gpu_name="NVIDIA GeForce RTX 2050", tflops_bf16=13.0,
+        )
+        self.assertEqual(v_2050_stock["code"], "STOCK")
+        self.assertFalse(v_2050_stock["is_unlocked"])
+
+        v_2050_low = gsi.classify_unlock_status(
+            12.0, prof_2050, {}, {"supported": True, "ratio": 1.00}, 8, 6,
+            gpu_name="NVIDIA GeForce RTX 2050", tflops_bf16=13.5,
+        )
+        self.assertEqual(v_2050_low["code"], "UNLOCKED_LOW_TFLOPS")
+        self.assertTrue(v_2050_low["is_unlocked"])
 
         badge_low = gsi.build_quick_check_summary_badge([
             {

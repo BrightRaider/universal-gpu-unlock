@@ -1496,6 +1496,7 @@ class GpuUnlockApp(tk.Tk):
                 gpu_name=gpu_name,
                 boot_log=latest_log,
                 gsp_enabled=gsp_enabled,
+                tflops_bf16=tflops_bf16 if has_bf16 else None,
             )
             ratio = tflops_fp16 / tflops_fp32 if tflops_fp32 > 0 else 1.0
 
