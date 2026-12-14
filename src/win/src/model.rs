@@ -333,6 +333,10 @@ mod tests {
         let rtx3050_mob = lookup_gpu_device(0x25e2).expect("RTX 3050 Laptop");
         assert_eq!(rtx3050_mob.arch, GpuArch::Ampere);
 
+        let rtx2050_mob = lookup_gpu_device(0x25ad).expect("RTX 2050 Laptop 25ad");
+        assert_eq!(rtx2050_mob.arch, GpuArch::Ampere);
+        assert!(rtx2050_mob.label.contains("2050"));
+
         let rtx3050ti_mob = lookup_gpu_device(0x25e0).expect("RTX 3050 Ti Laptop 25e0");
         assert_eq!(rtx3050ti_mob.arch, GpuArch::Ampere);
         assert!(rtx3050ti_mob.label.contains("3050 Ti"));

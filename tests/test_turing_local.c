@@ -104,6 +104,8 @@ int main(void) {
   CHECK(GuIsAmpereDeviceId(0x25a5U), "RTX 3050 Laptop GA107 (25a5) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25e2U), "RTX 3050 Laptop GA107 (25e2) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25ecU), "RTX 3050 6GB Laptop (25ec) must match Ampere");
+  CHECK(GuIsAmpereDeviceId(0x25adU), "RTX 2050 Mobile / Laptop GA107 (25ad) must match Ampere");
+  CHECK(!GuIsAdaDeviceId(0x25adU) && !GuIsTuringDeviceId(0x25adU), "RTX 2050 Mobile / Laptop (25ad) must not match Ada/Turing");
   CHECK(GuIsAmpereDeviceId(0x25edU), "RTX 2050 Mobile (25ed) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x2560U), "RTX 3060 FrankenCard (2560) must match Ampere");
 
@@ -168,6 +170,7 @@ int main(void) {
   CHECK(GuIsSupportedPciId(0x25a510deU), "RTX 3050 Laptop GA107 0x25a510de must be supported");
   CHECK(GuIsSupportedPciId(0x25e210deU), "RTX 3050 Laptop GA107 0x25e210de must be supported");
   CHECK(GuIsSupportedPciId(0x25ec10deU), "RTX 3050 Laptop 0x25ec10de must be supported");
+  CHECK(GuIsSupportedPciId(0x25ad10deU), "RTX 2050 Mobile / Laptop 0x25ad10de must be supported");
   CHECK(GuIsSupportedPciId(0x25ed10deU), "RTX 2050 Mobile 0x25ed10de must be supported");
   CHECK(GuIsSupportedPciId(0x256010deU), "RTX 3060 FrankenCard 0x256010de must be supported");
   CHECK(!GuIsSupportedPciId(0x1e041002U), "Non-NVIDIA vendor must be rejected");

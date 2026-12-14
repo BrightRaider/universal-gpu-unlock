@@ -56,7 +56,7 @@
   X(0x25a0U) X(0x25e0U) /* RTX 3050 Ti Laptop (GA107) */ \
   X(0x25a2U) X(0x25a5U) X(0x25e2U) /* RTX 3050 Laptop (GA107) */ \
   X(0x25ecU) /* RTX 3050 6GB Laptop (GA107) */ \
-  X(0x25edU) /* RTX 2050 Mobile (GA107) */
+  X(0x25adU) X(0x25edU) /* RTX 2050 Mobile / Laptop (GA107) */
 
 #define GU_TURING_DEVICE_IDS(X) \
   X(0x1e04U) X(0x1e07U) X(0x1e02U) /* RTX 2080 Ti, TITAN RTX (TU102) */ \
