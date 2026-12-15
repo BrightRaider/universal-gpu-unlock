@@ -1,4 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-label="A USB stick">
-<rect x="2" y="2" width="316" height="176" rx="16" fill="#f1f6f2" stroke="#cfe0d5" stroke-width="2"/>
-<g transform="translate(160 90) rotate(-18)"><rect x="-74" y="-28" width="96" height="56" rx="10" fill="#08713d"/><rect x="22" y="-19" width="44" height="38" fill="#c9d3cc"/><rect x="34" y="-9" width="8" height="7" fill="#5f6f65"/><rect x="34" y="3" width="8" height="7" fill="#5f6f65"/><circle cx="-54" cy="0" r="6" fill="#f1f6f2"/><path d="M-30 0h30m-11-9 11 9-11 9" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>
-</svg>

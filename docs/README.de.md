@@ -1,145 +1,143 @@
-<div align="center">
-
 # Universal GPU Unlock
 
-[English](../README.md) | [简体中文](README.zh-CN.md) | **Deutsch**
+[English](../README.md) | [简体中文](README.zh-CN.md) | **Deutsch** · [Projektseite mit Karten-Check](https://brightraider.github.io/universal-gpu-unlock/?lang=de)
 
-<a href="https://brightraider.github.io/universal-gpu-unlock/?lang=de"><img src="images/readme-hero-de.svg" alt="Schnellere KI auf deiner GeForce: Ein FLUX-Bild dauert mit einer RTX 4090 nur 15 statt 25 Sekunden" width="100%"></a>
+[![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
+[![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20Me%20A%20Coffee-ff5e5b?style=flat&logo=kofi&logoColor=white)](https://ko-fi.com/brightraider)
 
-<a href="https://brightraider.github.io/universal-gpu-unlock/?lang=de"><img src="images/readme-check-de.svg" alt="Meine Karte prüfen"></a>
-&nbsp;
-<a href="https://github.com/BrightRaider/universal-gpu-unlock/releases/latest"><img src="images/readme-download-de.svg" alt="Herunterladen"></a>
+Ich bin PC-Gamer und lasse auf demselben Rechner lokale KI laufen. NVIDIA drosselt auf normalen GeForce-Karten die KI-Berechnungen, während Spiele mit voller Leistung laufen. Universal GPU Unlock hebt diese Drossel auf, für RTX 20, 30 und 40. Es läuft vor Windows, braucht keine veränderten Treiber und schreibt nichts dauerhaft auf die Grafikkarte.
 
-</div>
+Auf meiner RTX 4090 braucht ein FLUX-Bild damit 15,2 statt 25 Sekunden und ein MiniMax-H3-Video 223 statt 304 Sekunden. **Und der Unlock bleibt auch nach dem Standby aktiv.** Das kann meines Wissens kein anderer unter Windows.
 
-Ich bin PC-Gamer und lasse auf demselben Rechner KI laufen. NVIDIA bremst KI-Berechnungen auf normalen GeForce-Karten aus, deshalb habe ich dieses Programm gebaut. Es löst die Bremse, bevor Windows startet. Deine Spiele laufen wie vorher, und an deiner Karte wird nichts dauerhaft verändert.
+<img src="images/dashboard-v2.0.0.png" alt="Das Dashboard auf meinem PC: RTX 4090, entsperrt, 216 TFLOPS" width="640" />
 
-## Was ist hier anders?
+## Der Unlock bleibt nach dem Standby aktiv
 
-**Soweit ich weiß, ist das der einzige Unlock für Windows, der auch nach dem Standby (S3) aktiv bleibt.** Du schickst den PC schlafen, weckst ihn auf und arbeitest weiter. Ohne Neustart und ohne USB-Stick.
+Geht der PC in den Standby, verliert die Karte den Strom und damit auch den Unlock. Bei anderen Windows-Lösungen heißt das: neu starten, oft wieder mit USB-Stick. Meine entsperrt die Karte beim Aufwachen erneut, noch bevor Windows weiterläuft. Auf meinem PC waren es 224,5 TFLOPS nach dem Start und 221,2 TFLOPS nach dem Standby, mit eingeschaltetem Secure Boot und laufendem Riot Vanguard.
 
-|  | Universal GPU Unlock | Andere Unlocks für Windows |
-| :--- | :--- | :--- |
-| **Nach dem Standby** | ✅ Bleibt entsperrt (RTX 30 und 40) | ❌ Weg oder nicht getestet |
-| **Einrichten** | ✅ Herunterladen, doppelklicken, Taste drücken | Manche musst du selbst bauen |
-| **Karten** | ✅ RTX 20, 30 und 40, Laptops, mehrere Karten in einem PC | Oft nur ein Teil davon |
-| **Secure Boot** | ✅ Kann anbleiben, mit Riot Vanguard getestet | Muss meistens aus sein |
+Im Dezember 2026 habe ich die Beschreibungen von 18 anderen Windows-Projekten durchgesehen und bei keinem etwas Vergleichbares gefunden. Falls du eins kennst, schreib mir.
 
-<sub>Ich habe im Dezember 2026 die Beschreibungen von 18 anderen Windows-Projekten verglichen. Stimmt etwas nicht mehr? Sag mir bitte Bescheid.</sub>
+Es funktioniert mit RTX 30 und 40, auch mit mehreren Karten, und braucht den klassischen Standby (ACPI S3). Viele neuere Laptops haben nur noch Modern Standby. Dort und mit RTX 20 hilft der Ruhezustand oder ein Neustart.
 
 ## 60-Sekunden-Schnellstart
 
 > [!IMPORTANT]
-> **Vorher im BIOS:** Schalte **CSM** aus, sonst kann der Bildschirm schwarz bleiben. Schalte auch **Secure Boot** aus oder [füge meinen Schlüssel hinzu](#secure-boot--anti-cheat). Ist deine Festplatte mit BitLocker verschlüsselt? Dann schreib dir vorher den Wiederherstellungsschlüssel auf.
+> Im BIOS muss **CSM ausgeschaltet** sein, sonst bleibt der Bildschirm womöglich schwarz oder Windows meldet Error Code 43. **Secure Boot** schaltest du aus, oder du [trägst meinen Schlüssel ein](#secure-boot--anti-cheat). Ist dein Laufwerk mit BitLocker verschlüsselt, schreib dir vorher den Wiederherstellungsschlüssel auf.
 
-<table>
-<tr>
-<td width="33%" valign="top" align="center">
-<img src="images/readme-step1.svg" alt="" width="220"><br>
-<b>1. USB-Stick vorbereiten</b><br>
-ZIP herunterladen und entpacken, <code>Setup.bat</code> doppelklicken, <kbd>1</kbd> drücken.
-</td>
-<td width="33%" valign="top" align="center">
-<img src="images/readme-step2.svg" alt="" width="220"><br>
-<b>2. Vom Stick starten, U drücken</b><br>
-PC neu starten, im Boot-Menü den Stick wählen, <kbd>U</kbd> drücken.
-</td>
-<td width="33%" valign="top" align="center">
-<img src="images/readme-step3.svg" alt="" width="220"><br>
-<b>3. Prüfen</b><br>
-<code>Check-GPU-Unlock.bat</code> doppelklicken. Dort muss <code>UNLOCKED</code> stehen.
-</td>
-</tr>
-</table>
+**1. Stick vorbereiten.** Lade das [neueste ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest) herunter, entpacke es, stecke einen FAT32-Stick ein und starte `Setup.bat`:
 
-**Es klappt? Dann drücke einmal <kbd>I</kbd>.** Starte noch einmal vom Stick, drücke <kbd>I</kbd> und tippe <code>INSTALL</code>. Der PC startet dann von selbst neu. **Schalte ihn dabei nicht aus.** Ab dann ist deine Karte bei jedem Start und auch nach dem Standby entsperrt, und der Stick kann in die Schublade.
+- `1` richtet einen neuen Stick ein, `2` aktualisiert einen vorhandenen.
+- `3` legt eine versteckte 512-MB-Partition an. Die brauchst du nur, wenn auf deiner Windows-Startpartition zu wenig Platz ist.
+- `4` öffnet das Dashboard, `5` speichert das letzte Boot-Log.
 
-| Taste | Was sie macht | Ohne Stick | Nach dem Standby |
-| :---: | :--- | :---: | :---: |
-| <kbd>U</kbd> | Einmal entsperren, bis du den PC ausschaltest | Nein | Nein |
-| <kbd>P</kbd> | Einmal entsperren, bleibt nach dem Standby aktiv | Nein | ✅ Ja |
-| <kbd>I</kbd> | **Bei jedem Start automatisch entsperren** | ✅ Ja | ✅ Ja |
-| <kbd>R</kbd> | Automatisches Entsperren entfernen |  |  |
-| <kbd>S</kbd> | Windows normal starten |  |  |
+**2. Vom Stick starten.** Drücke beim Einschalten `F8` (ASUS), `F11` (MSI, ASRock) oder `F12` (Gigabyte) und wähle den Stick. Dann erscheint dieses Menü:
 
-Der Standby klappt mit RTX 30 und 40 auf PCs mit klassischem Standby (S3). Viele neue Laptops haben nur Modern Standby: Starte dort nach dem Standby neu oder nimm den Ruhezustand. Auch mit RTX 20 nimmst du den Ruhezustand.
+<img src="images/uefi-boot-menu-de.png" alt="Das Boot-Menü" width="760" />
 
-**[Zeig mir jeden Schritt mit Bildern](https://brightraider.github.io/universal-gpu-unlock/?lang=de#steps)**
+- `U` entsperrt einmal. Nach dem Ausschalten ist alles wieder wie vorher. Zum Ausprobieren ist das der richtige Weg.
+- `P` entsperrt ebenfalls einmal, hält aber auch den Standby durch.
+- `I` installiert einen kleinen Starttreiber. Danach ist die Karte bei jedem Start entsperrt, ohne Stick, und mit RTX 30 und 40 auch nach dem Standby. Zur Bestätigung tippst du `INSTALL`. **Der PC startet dann von selbst neu, schalte ihn dabei nicht aus.**
+- `R` entfernt den Starttreiber wieder (`REMOVE` tippen), `S` startet Windows ohne Unlock.
 
-<details>
-<summary><b>RTX 20 und Taste fürs Boot-Menü</b></summary>
+Mit `L` wechselst du die Sprache, mit der Leertaste hältst du den Countdown an.
 
-- **Nur RTX 20:** Rechtsklick auf `tools\Toggle-Turing-GSP.bat`, „Als Administrator ausführen“ wählen, dann Windows neu starten.
-- **Taste fürs Boot-Menü:** `F8` (ASUS), `F11` (MSI, ASRock), `F12` (Gigabyte).
+**3. In Windows prüfen.** `Check-GPU-Unlock.bat` misst die Geschwindigkeit, `Launch-Dashboard.bat` zeigt alles in einem Fenster. Beide brauchen 64-Bit-Python (3.10 bis 3.13). Zum Messen brauchst du zusätzlich PyTorch mit CUDA:
 
-</details>
+```text
+pip install torch --index-url https://download.pytorch.org/whl/cu128
+```
 
-<details>
-<summary><b>Etwas klappt nicht</b></summary>
+Ohne Python geht es auch: `.\bin\gpu-unlock.exe verify --no-bench` in einer Eingabeaufforderung im entpackten Ordner. Steht am Ende `LOG_UNLOCK_OK`, ist die Karte entsperrt.
 
-- **Schwarzer Bildschirm:** Warte zwei Minuten, halte den Einschaltknopf gedrückt, bis der PC aus ist, und starte ihn wieder. Der nächste Start überspringt die Entsperrung, und Windows startet normal.
-- **Nicht entsperrt:** Starte noch einmal neu. Wurde der letzte Start unterbrochen, wird die Entsperrung einmal übersprungen.
-- **Nach dem Standby weg:** Starte den PC neu und nimm beim nächsten Mal `P` oder `I`.
-- **Nichts hilft?** Starte `Setup.bat`, drücke `5` und hänge das Protokoll aus dem Ordner `Boot-Logs` an eine [neue Meldung auf GitHub](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose).
+Mit einer **RTX 20** startest du vorher noch `tools\Toggle-Turing-GSP.bat` als Administrator und danach Windows neu. Sonst stoppt der NVIDIA-Treiber mit Error Code 43.
 
-</details>
+Eine Anleitung, die du beim Neustart auf dem Handy mitlesen kannst, gibt es auf der [Projektseite](https://brightraider.github.io/universal-gpu-unlock/?lang=de#steps).
 
-<details>
-<summary><b>Ist es sicher? Wie werde ich es wieder los?</b></summary>
+## Unterstützte Karten
 
-- An der Karte wird nichts dauerhaft gespeichert. Ist der PC aus, ist sie wieder im Originalzustand.
-- **Entfernen:** Vom Stick starten, `R` drücken, `REMOVE` tippen und Enter drücken.
-- Das ist mein privates Projekt, und es ist kostenlos. Eine Garantie kann ich nicht geben, du nutzt es auf eigenes Risiko.
-- Es klappt auch mit Linux, weil es vor dem Betriebssystem läuft. Die Programme im ZIP sind für Windows gemacht.
+| Reihe | Modelle | Standby |
+| :--- | :--- | :--- |
+| **RTX 40** | 4090, 4090 D, 4080, 4080 SUPER, 4070 Ti SUPER, 4070 Ti, 4070 SUPER, 4070, 4060 Ti, 4060, Laptops von 4050 bis 4090 | ja |
+| **RTX 30** | 3090 Ti, 3090, 3080 Ti, 3080, 3070 Ti, 3070, 3060 Ti, 3060, 3050, viele Laptops ab RTX 2050, CMP 90HX | ja |
+| **RTX 20** | TITAN RTX, 2080 Ti, 2080, 2070, 2060 (auch SUPER), einige Laptops, Quadro RTX, CMP 40HX und 50HX | nein, Ruhezustand nutzen |
 
-</details>
+RTX 50 geht nicht, dafür kennt bisher niemand einen Weg. GTX 16 hat keine Tensor-Kerne, da gibt es nichts zu entsperren. Grafikkarten in externen USB4- oder Thunderbolt-Gehäusen werden auch nicht unterstützt. Die genaue Liste mit allen Geräte-IDs steht in den [Details](DETAILS.de.md#unterstützte-hardware).
 
-## Klappt es mit meiner Karte?
+Bei **Laptops** stellst du im BIOS am besten auf die dedizierte Grafikkarte um. Geht das nicht, schalte im Dashboard **Idle Guard** ein, sonst kann die Karte den Unlock im Leerlauf verlieren. Unterwegs schaltest du ihn wieder aus, weil er Akku kostet.
 
-✅ **RTX 40** und **RTX 30**<br>
-✅ **RTX 20**, mit einem Extra-Schritt (siehe oben)<br>
-✅ Die meisten **Laptops** mit diesen Karten<br>
-❌ RTX 50, GTX, AMD, Intel
+## Gemessen von Nutzern
 
-Nicht sicher? Die [Startseite](https://brightraider.github.io/universal-gpu-unlock/?lang=de) erkennt deine Karte meist selbst und zeigt, wie viel schneller sie wird.
+Diese Werte kommen von Leuten aus den Issues und Discussions. Vorher und nachher stammen jeweils vom selben PC, in TFLOPS bei FP16, sofern nichts anderes dabeisteht.
 
-## Was wird schneller?
+| Karte | PC | Vorher | Nachher | |
+| :--- | :--- | ---: | ---: | :--- |
+| RTX 4090 | MSI X670E Carbon, 7800X3D | 165 | **255** | [@Lizardon1024](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) |
+| RTX 4080 | Gigabyte X870 AORUS ELITE, 9800X3D | | **174** | [@joobadooby](https://github.com/BrightRaider/universal-gpu-unlock/issues/9) |
+| RTX 4060 Laptop | Monster Tulpar T5 | 28,5 | **53,9** | [@fadedninna](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
+| RTX 4060 Laptop | ASUS ROG Zephyrus G16 | 32,3 | **53,8** | [@KunalSoude](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
+| RTX 3090 Ti | ASUS PRIME Z490-P, i7-10700 | 67,5 | **136,6** (BF16) | [@m4ttfx](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
+| RTX 3090 | Gigabyte TRX40 AORUS MASTER, 3960X | | **117** | [@williarob](https://github.com/BrightRaider/universal-gpu-unlock/issues/13) |
+| RTX 3080 Ti | MSI X570-A PRO | 64,5 | **119** | [@Tank-99](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
+| RTX 3080 10 GB | ASRock A520M-HVS | 54,8 | **106** | [@KaengiSchmaengi](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
+| RTX 3080 Laptop | 155 Watt | 39,4 | **73,7** | [@offbyoneBB](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
+| RTX 3070 | ASUS TUF B550M-PLUS, 5600G | 36,9 | **71,9** | [@orouge97](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
+| RTX 3060 Ti | MSI PRO Z790-A, i5-14600KF | 30,0 | **61,2** | [@karadeveci](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
+| RTX 3060 12 GB | Gigabyte B760M D2H | 24,2 | **47,0** | [@henry-richard7](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
+| RTX 2050 Laptop | ASUS TUF A15 | 15,4 | **26,7** (BF16) | [@Udder664](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
+| RTX 2080 Ti | SDXL-Bild in 33 statt 42 s | | **96,0** | [@tesintest](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
+| RTX 2060 | 172 Watt | 26,4 | **40,0** | [@SugarFluff-WildHeart](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
-| Beispiel | Karte | Vorher | Nachher | Schneller um |
-| :--- | :--- | ---: | ---: | ---: |
-| Ein KI-Bild (FLUX) | RTX 4090 | 25,0 s | **15,2 s** | +64 % |
-| Ein KI-Video (MiniMax-H3) | RTX 4090 | 304 s | **223 s** | +36 % |
-| Ein KI-Bild (SDXL) | RTX 2080 Ti | 42 s | **33 s** | +27 % |
-| Reine KI-Berechnungen | RTX 3070 | 36,9 TFLOPS | **71,9 TFLOPS** | +95 % |
-| Reine KI-Berechnungen | RTX 3060 Ti | 30,0 TFLOPS | **61,2 TFLOPS** | +104 % |
+<a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26"><img src="https://github.com/user-attachments/assets/9b17608a-89c6-40f1-8744-65a2beb0d66f" alt="RTX 3080 Laptop von offbyoneBB mit 73,72 TFLOPS" width="620" /></a>
 
-Auch das Training und das Einlesen langer Texte mit einem lokalen Chatbot werden schneller. Spiele und die Schreibgeschwindigkeit der meisten lokalen Chatbots bleiben gleich. [Alle Messwerte](DETAILS.de.md)
+<sub>Screenshot von @offbyoneBB: RTX 3080 Laptop mit 73,72 TFLOPS.</sub>
+
+Deine Karte fehlt? Schick mir dein Ergebnis über die [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) oder [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions), dann trage ich es ein.
+
+## Was schneller wird und was nicht
+
+Am meisten bringt es bei Bildern und Videos (FLUX, SDXL, ComfyUI), beim Training und wenn ein lokales Sprachmodell lange Texte einliest. Beim Schreiben der Antwort bremst dagegen der Grafikspeicher, da ändert sich mit Q4-Modellen kaum etwas. Spiele laufen genauso schnell wie vorher.
+
+Im Dashboard kannst du außerdem den Takt begrenzen. Auf meiner 4090 war die Einstellung **Sweetspot** in langen MiniMax-H3-Läufen bis zu 66 Sekunden schneller als ein Power-Limit von 70 %. Vor dem Spielen klickst du auf **Gaming / Stock**.
 
 ## Secure Boot & Anti-Cheat
 
-- **Am einfachsten:** Schalte Secure Boot im BIOS aus.
-- **Anlassen:** Öffne im BIOS **Secure Boot → Key Management → Authorized Signatures (db)**, wähle **Append** (anhängen) und dann `AdaUnlock_SecureBoot.cer` vom Stick. Lösche nie die vorhandenen Schlüssel.
-- **Valorant, League of Legends (Riot Vanguard):** Getestet mit eingeschaltetem Secure Boot und der automatischen Entsperrung (`I`). EAC, BattlEye und Ricochet sind nicht richtig getestet.
+Am einfachsten ist es, Secure Boot im BIOS auszuschalten.
 
-## Das Dashboard
+Willst du es anlassen, öffne im BIOS **Secure Boot → Key Management → Authorized Signatures (db)** und hänge `AdaUnlock_SecureBoot.cer` vom Stick an. Wichtig ist **Append** (anhängen), lösche nie die vorhandenen Schlüssel.
 
-Zeigt, ob deine Karte entsperrt ist, misst das Tempo und spart Strom, während deine KI arbeitet. Starte es mit `Launch-Dashboard.bat`.
+Mit Riot Vanguard (Valorant, League of Legends) habe ich es getestet: Secure Boot an, einmal `I`, Stick abziehen, normal starten. EAC, BattlEye und Ricochet habe ich nicht systematisch getestet.
 
-<div align="center">
-<img src="images/dashboard.png" alt="Das Dashboard in Windows" width="560">
-</div>
+## Wenn etwas nicht klappt
+
+**Der Bildschirm bleibt schwarz.** Warte zwei Minuten, halte dann den Einschaltknopf gedrückt und starte neu. Der nächste Start überspringt den Unlock automatisch und Windows kommt normal hoch. Prüfe dann, ob CSM im BIOS ausgeschaltet ist.
+
+**Nach dem Start ist die Karte nicht entsperrt.** Wurde der letzte Start unterbrochen, setzt der Unlock zur Sicherheit einmal aus. Starte noch einmal neu. Auf manchen ASUS- und MSI-Boards musst du im BIOS Fast Boot ausschalten, damit `I` funktioniert.
+
+**Du kommst nicht weiter?** Starte `Setup.bat`, drücke `5` und hänge das Log an ein [Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose). Ohne Log kann ich leider nur raten.
+
+## Ist das sicher?
+
+Auf die Karte wird nichts geflasht. Der Unlock steckt nur in flüchtigen Registern und ist weg, sobald der PC aus ist. Mit `I` liegen zusätzlich ein Treiber auf der Startpartition und ein Eintrag im UEFI, beides entfernst du mit `R`.
+
+Das ist trotzdem mein privates Projekt und greift tief in den Startvorgang ein. Eine Garantie kann ich nicht geben, du nutzt es auf eigenes Risiko.
 
 ## Mehr
 
-[Alle Messwerte und technischen Details](DETAILS.de.md) · [So funktioniert der Standby](OPERATIONS_AND_PERSISTENCE.md) · [Handbuch](../DOCUMENTATION.md) · [Änderungen](../CHANGELOG.md) · [Selbst bauen](DETAILS.de.md#build-tests--dokumentation) · [Auf Ko-fi unterstützen](https://ko-fi.com/brightraider)
+- [Details](DETAILS.de.md): alle Messwerte, Geräte-IDs und technischen Hintergründe
+- [Standby und automatischer Start](OPERATIONS_AND_PERSISTENCE.md), [Handbuch](../DOCUMENTATION.md) und [Changelog](../CHANGELOG.md), auf Englisch
+- [Selbst bauen](DETAILS.de.md#build-tests--dokumentation)
 
-<details>
-<summary><b>Danke</b></summary>
+## Danke an
 
-* **[geodnb](https://github.com/geodnb) / [Ablation Lab](https://github.com/Ablation-Lab):** Pionierforschung zu GPU-Cold-States und Registerarchitektur ([GitHub](https://github.com/Ablation-Lab) · [YouTube @AblationLab](https://www.youtube.com/@AblationLab)).
-* **Zagitta & WildFlash1st:** Vorarbeit bei Linux `gpu-unlock` und `cmp90hx-unlock`.
-* **[Ahsan Umair (@ahsanumair)](https://github.com/ahsanumair):** Frühes Windows-WPF-Layout (inzwischen durch Python-Cockpit und `gpu-unlock.exe` ersetzt).
-* **TOTORONG & JustAResearcher:** Frühe Windows-UEFI-Proof-of-Concepts.
-* **Igor Wallossek (Igor'sLAB):** Technische Analysen, Leistungsverifikation und Community-Austausch.
+- **[geodnb](https://github.com/geodnb) / [Ablation Lab](https://github.com/Ablation-Lab)** für die Grundlagenforschung zu Kaltstart-Zuständen und Registern ([YouTube](https://www.youtube.com/@AblationLab))
+- **Zagitta & WildFlash1st** für `gpu-unlock` unter Linux und `cmp90hx-unlock`
+- **[Ahsan Umair](https://github.com/ahsanumair)** für die erste Windows-Oberfläche
+- **TOTORONG & JustAResearcher** für die frühen UEFI-Prototypen unter Windows
+- **Igor Wallossek (Igor'sLAB)** für Analysen und Leistungsmessungen
+- und alle, die mir Logs und Messwerte geschickt haben
 
-</details>
+Wenn dir das Projekt Zeit spart, freue ich mich über einen Kaffee:
+
+<a href="https://ko-fi.com/brightraider"><img height="36" src="https://storage.ko-fi.com/cdn/kofi2.png?v=3" alt="Buy Me a Coffee at ko-fi.com" /></a>
