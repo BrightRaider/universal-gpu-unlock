@@ -7,6 +7,37 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.4.1] - 2026-12-16
+
+Easy-to-use release: every screen now uses plain words, and every check ends with a clear answer. It also fixes the check script on PCs without Python. The unlock and S3 code is unchanged from `v2.3.5`:
+
+### Key Changes
+- **Check Without Python (`Check-GPU-Unlock.bat`, `Launch-Dashboard.bat`):**
+  - Since `v2.2.0`, `Check-GPU-Unlock.bat` ended with a syntax error on every PC without Python, so it showed no result. Both scripts also took the Microsoft Store placeholder `python.exe` for a real Python. They now test whether Python really runs. Without it, the check uses `gpu-unlock.exe`, and the Dashboard explains how to get Python and offers the check.
+- **One Clear Answer (`src/win/src/logs.rs`, `src/win/src/verify.rs`, `src/win/src/main.rs`, `tools/quick_check.py`, `tools/gu_boot_logs.py`):**
+  - Every check ends with one `RESULT` line: unlocked, not unlocked or not sure, and what to do next. The answer comes from the boot log, so it needs no benchmark. It also notices when the PC was in sleep mode after an unlock without S3 persistence.
+  - If the boot-loop safeguard skipped the unlock because the last start was interrupted, the check, the Dashboard and the boot menu now say so and ask for a restart. Before, this looked like a normal start without the unlock.
+- **Plain Boot Menu (`src/uefi_lang.h`, `tests/test_boot_select.c`):**
+  - All menu texts and messages are rewritten in English, German and Chinese. The keys and their functions are the same. After `[I]`, the screen now says not to switch the PC off during the restart.
+  - Several Chinese messages used characters without a glyph and were drawn with gaps. A test now checks every text for missing glyphs and for the 75-column limit.
+- **Guided Setup (`tools/Setup-AdaUnlock.ps1`, `Setup.bat`, `tools/Update-USB.bat`):**
+  - Setup works in three steps in English, German or Chinese and shows only what needs attention. The question about hiding `[P]` is gone, and the RTX 20 setting can be made right away.
+  - A FAT32 stick is never formatted. Other sticks are formatted only after typing `DELETE`. Setup refuses to format the stick it runs from and explains the 32 GB limit of Windows.
+  - At the end, Setup can restart the PC into the Windows menu that starts from a USB device.
+- **Plain Dashboard (`tools/dashboard_i18n.py`, `tools/gpu_dashboard.py`):**
+  - Simple texts in all three languages. The first card shows if this start was unlocked, without a benchmark.
+- **Project Page & READMEs (`docs/index.html`, `docs/technical.html`, `README.md`, `docs/README.*.md`, `docs/DETAILS*.md`):**
+  - New start page that finds the graphics card and leads through five steps. The READMEs keep their sections and the community benchmarks, with about half the text. They are written in the first person and say first that the unlock survives sleep mode. Device IDs and technical notes moved to `docs/DETAILS*.md` and `docs/technical.html`.
+
+### Internal
+- **JSON changes for scripts:** `preflight`, `verify` and `logs scan` additionally contain `boot_result` (`code`, `text`), and boot logs contain `safeguard_skipped`. `s3_status.code` can be `SAFEGUARD`, and the `verify` badge can be `LOG_SKIPPED_ONCE`.
+
+### Tested on Hardware
+- RTX 4090 (driver 621.14, Secure Boot on): `[I]` over an installed `v2.4.0`, automatic unlock at the next start, S3 sleep and wake. After the wake, two speed tests showed `228.8` and `223.0 TFLOPS` FP16.
+- Not tested on a real PC yet: formatting a stick in the new setup and its restart into the Windows USB menu. The menu pictures in `docs/images/` are drawn from the firmware fonts and texts.
+
+---
+
 ## [v2.4.0] - 2026-12-15
 
 Usability & hardware release: the Dashboard no longer stalls every 15 seconds, laptops get a live battery warning for Idle Guard, the **RTX 2060 Mobile (`0x1F11`)** is supported, the RTX 2050 no longer gets a wrong benchmark verdict (`#40`), and the Windows tools are split into clear modules with one source per query. The unlock and S3 code is unchanged from `v2.3.5`:

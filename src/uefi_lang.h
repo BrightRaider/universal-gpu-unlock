@@ -790,13 +790,13 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
   /* FAIL_FTR */
   {
      L"\r\n"
-     L" Need help? Send us this log file on GitHub.\r\n"
+     L" Need help? Send me this log file on GitHub.\r\n"
      L" Windows starts in 5 seconds...\r\n",
      L"\r\n"
      L" " L"\x5982" L"\x6709" L"\x5F02" L"\x5E38" L"\xFF0C" L"\x8BF7" L"\x5C06" L"\x65E5" L"\x5FD7" L"\x53CD" L"\x9988" L"\x81F3" L" GitHub" L"\x3002" L"\r\n"
      L" 5 " L"\x79D2" L"\x540E" L"\x542F" L"\x52A8" L" Windows...\r\n",
      L"\r\n"
-     L" Brauchst du Hilfe? Schick uns diese Log-Datei auf GitHub.\r\n"
+     L" Brauchst du Hilfe? Schick mir diese Log-Datei auf GitHub.\r\n"
      L" Windows startet in 5 Sekunden...\r\n",
   },
   /* SAFEGUARD */

@@ -1,11 +1,14 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.4.0<br>
+> **Version:** v2.4.1<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
+
+### v2.4.1 operations & fixes
+- **Check without Python, one clear answer & plain words:** `Check-GPU-Unlock.bat` works without Python again, every check ends with a `RESULT` line, and boot menu, setup and Dashboard use simple texts. Details: sections 13.67 and 13.68. The unlock and S3 code is unchanged from `v2.3.5`.
 
 ### v2.4.0 operations & fixes
 
@@ -1122,11 +1125,28 @@ Four incremental hardware-verified fixes (`v2.3.4-test1` through `v2.3.4-test4` 
 
 4. **`src/win/src/install.rs`:** `install_usb`, `install_partition` and `uninstall` are split into steps (`select_usb_target`, `format_usb_target`, `create_partition_script`, `uninstall_nvram`, `remove_driver_slots`, `uninstall_files`, ...). Order of operations, rollback and messages are unchanged, and the PowerShell scripts for formatting and partitioning are identical line by line. The dry-run output matches the code before the split. A real format, partition or uninstall run has not been repeated.
 
-### 13.67 Unreleased (after `v2.4.0`): simple project page & short READMEs
+### 13.67 Release `v2.4.1`: simple project page & short READMEs
 
 1. **New start page (`docs/index.html`):** It answers "Does my card work?" first, then shows what gets faster, a short checklist, five steps and help for common problems, in English, German and Chinese. It loads nothing from other servers.
    - Chrome and Edge report the graphics card through WebGL, so the page can select it. This runs in the browser and nothing is sent. Firefox only reports a similar card, which is ignored.
    - The card list contains all 90 IDs of `src/gpu_device_ids.h`. A new device ID must be added to `CARDS` in `docs/index.html` and to `PCI_IDS` in `docs/technical.html`.
    - For a release, change only `VERSION` and `SIZE_MB` at the top of the script.
 2. **Technical page (`docs/technical.html`):** The former start page with all benchmarks, the setup compass, the comparison and the PCI IDs. It no longer contains a version number or the empty video placeholder. The anchor `#demo-preview` exists on both pages.
-3. **Short READMEs:** `README.md`, `docs/README.de.md` and `docs/README.zh-CN.md` now contain only what a new user needs (about 750 instead of 3500 words). The PCI IDs, benchmarks, community results, boot menu options, Secure Boot background and build notes moved unchanged to `docs/DETAILS.md`, `docs/DETAILS.de.md` and `docs/DETAILS.zh-CN.md`. New measurements and device IDs belong there. The READMEs contain no version number any more; they link to the latest release.
+3. **Short READMEs:** `README.md`, `docs/README.de.md` and `docs/README.zh-CN.md` keep the sections, titles and tables of the former READMEs, with about half the text (1800 instead of 3500 words). Sleep mode (S3) comes first, and they are written in the first person. The community table shows platform, throughput and gain of every result; test details such as `FMLA32` values are in the details files. The comparison is based on the READMEs of 18 other Windows projects, checked in December 2026; none of them describes an unlock that survives S3. The Linux project `Zagitta/gpu-unlock` does handle a resume, so the claim is limited to Windows. The PCI IDs, benchmarks, community results, boot menu options, Secure Boot background and build notes moved unchanged to `docs/DETAILS.md`, `docs/DETAILS.de.md` and `docs/DETAILS.zh-CN.md`. New measurements and device IDs belong there. The READMEs contain no version number any more; they link to the latest release.
+
+### 13.68 Release `v2.4.1`: plain words, one clear answer & check without Python
+
+1. **`Check-GPU-Unlock.bat` without Python.** In the branch without Python, `%BENCH_ERR%` was expanded before it was set, because it stood in the same parenthesized block. `cmd` then stopped with a syntax error. The script now uses labels instead of blocks. `:TryPython` accepts only a Python that runs `import sys` (Dashboard: `import tkinter`), because a new Windows has a placeholder that opens the Microsoft Store. `test_start_scripts_work_without_python` covers both cases.
+2. **`boot_result`.** `classify_boot_result()` in `logs.rs` turns the newest boot log into one sentence:
+
+   | Code | Meaning |
+   |---|---|
+   | `UNLOCKED` | The log of this start reports a finished unlock |
+   | `UNLOCKED_BEFORE_SLEEP` | Unlocked, but the PC woke up later and S3 persistence is not armed |
+   | `SKIPPED_ONCE` | The boot-loop safeguard skipped the unlock (`[SAFEGUARD ACTIVE]` in the log) |
+   | `NOT_UNLOCKED` | Started without the unlock, or the unlock did not finish |
+   | `UNKNOWN` | No log from this start |
+
+   Python reads it through `gu_boot_logs.get_boot_result()`. `quick_check.py` prefers its speed test and uses the log when the test cannot tell. `s3_status.code` is `SAFEGUARD` after a skipped unlock.
+3. **Boot menu texts (`src/uefi_lang.h`).** New texts may only use ASCII, the German characters and the CJK glyphs in that file, with at most 75 columns per line (a CJK character takes two). `GuGopPickLineColor()` finds the color by words such as `[OK]`, `[!]`, `REFUSED` or `LEGACY CSM VIDEO`, so these must stay. `tests/test_boot_select.c` checks glyphs, width and colors of every text.
+4. **Setup (`tools/Setup-AdaUnlock.ps1`).** The checks come from `gpu-unlock.exe preflight --json`, the copy from `gpu-unlock.exe install usb`. The file needs a UTF-8 BOM for PowerShell 5.1. `-LoadOnly` loads the functions for `tests/Run-WindowsHostTests.ps1`, which checks texts, findings and the decision between copying and formatting.

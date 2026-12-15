@@ -85,7 +85,7 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.94em;background:var(
 .keypick select{width:auto;min-width:200px;font-size:1rem;min-height:46px;border-width:1px;border-color:var(--key-edge)}
 .shotbox{position:relative;margin-top:14px}
 .shot{display:block;width:100%;height:auto;border-radius:10px}
-.ring{position:absolute;left:5%;top:49.3%;width:68%;height:5.2%;border:2px solid #ffd24a;border-radius:6px}
+.ring{position:absolute;left:5%;top:45%;width:64%;height:5.2%;border:2px solid #ffd24a;border-radius:6px}
 dl.legend{display:grid;grid-template-columns:max-content 1fr;gap:10px 14px;margin:16px 0 0;align-items:baseline}
 dl.legend dd{margin:0}
 details{border-bottom:1px solid var(--line)}
@@ -104,7 +104,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
   ol.steps>li{grid-template-columns:1fr;gap:10px}
   .btn{width:100%}
   .langs button{padding:4px 9px}
-  .ring{top:48.2%;height:7.4%;border-width:1px}
+  .ring{top:43.8%;height:7.4%;border-width:1px}
 }
 @media print{header,footer,.picker,.qr,#gains,.btn{display:none!important}}
 </style>
@@ -156,11 +156,11 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
   <h2 data-t="prep_h">Before you start</h2>
   <div class="prep">
     <div class="panel" id="checks">
-      <label class="check"><input type="checkbox"><span data-t="c_usb"><strong>A USB stick</strong>1 GB is enough. It must be formatted as FAT32. Setup can do that for you, but it deletes everything on the stick.</span></label>
+      <label class="check"><input type="checkbox"><span data-t="c_usb"><strong>A USB stick</strong>1 GB is enough, up to 32 GB. If the stick has to be formatted, Setup asks you first.</span></label>
       <label class="check"><input type="checkbox"><span data-t="c_csm"><strong>CSM is switched off in the BIOS</strong>On Windows 11 PCs it usually already is. Setup checks it and tells you.</span></label>
       <label class="check"><input type="checkbox"><span data-t="c_sb"><strong>Secure Boot is switched off in the BIOS</strong>This is the easiest way. Do you play Valorant or League of Legends? Then leave it on and <a href="https://github.com/BrightRaider/universal-gpu-unlock#secure-boot--anti-cheat">add my key instead</a>.</span></label>
       <label class="check"><input type="checkbox"><span data-t="c_bl"><strong>Your BitLocker key, if your drive is encrypted</strong>Windows may ask for it after a BIOS change. You find it in your Microsoft account. Write it down first.</span></label>
-      <label class="check" id="c_gsp"><input type="checkbox"><span data-t="c_gsp"><strong>One extra step for RTX 20 cards</strong>After unpacking the ZIP, open the folder <code>tools</code>, right-click <code>Toggle-Turing-GSP.bat</code> and choose "Run as administrator". Then restart Windows.</span></label>
+      <label class="check" id="c_gsp"><input type="checkbox"><span data-t="c_gsp"><strong>One extra setting for RTX 20 cards</strong>Setup asks you about it. Just press <kbd>Enter</kbd> there.</span></label>
       <p class="small" style="margin-top:14px" data-t="bios">How to open the BIOS: restart the PC and press <kbd>Del</kbd> or <kbd>F2</kbd> again and again.</p>
     </div>
     <div class="qr">
@@ -175,13 +175,13 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
   <ol class="steps">
     <li><span class="num" aria-hidden="true">1</span><div class="panel">
       <h3 data-t="s1_h">Prepare the USB stick</h3>
-      <div data-t="s1"><ol><li>Download the ZIP file and unpack it: right-click, then "Extract All".</li><li>Plug in the USB stick.</li><li>Double-click <code>Setup.bat</code>, press <kbd>1</kbd> and then <kbd>Enter</kbd>.</li><li>Setup asks whether to format the stick. Press <kbd>Y</kbd> only if everything on it may be deleted.</li><li>For the question about <code>[P]</code>, just press <kbd>Enter</kbd>.</li></ol></div>
+      <div data-t="s1"><ol><li>Download the ZIP file and unpack it: right-click, then "Extract All".</li><li>Plug in the USB stick.</li><li>Double-click <code>Setup.bat</code>, press <kbd>1</kbd> and then <kbd>Enter</kbd>.</li><li>Setup checks your PC and tells you if something has to be changed first.</li></ol></div>
       <div class="row"><a class="btn main dl" href="https://github.com/BrightRaider/universal-gpu-unlock/releases/latest" data-t="dl">Download</a></div>
     </div></li>
 
     <li><span class="num" aria-hidden="true">2</span><div class="panel">
       <h3 data-t="s2_h">Start the PC from the stick</h3>
-      <p data-t="s2">Restart the PC and press this key again and again, right from the start. Then choose the entry with "USB".</p>
+      <p data-t="s2">At the end, Setup can restart the PC for you. In the blue menu, choose "Use a device" and then your stick. Is the stick not listed? Then restart and press this key again and again, right from the start:</p>
       <div class="keypick">
         <select id="board" aria-label="Mainboard"><option value="" data-t="board0">Which mainboard?</option><option value="F8">ASUS</option><option value="F11">MSI</option><option value="F11">ASRock</option><option value="F12">Gigabyte</option><option value="" data-t="other">Other or unknown</option></select>
         <span id="keys"></span>
@@ -205,7 +205,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
 
     <li><span class="num" aria-hidden="true">4</span><div class="panel">
       <h3 data-t="s4_h">Check if it worked</h3>
-      <p data-t="s4">Double-click <code>Check-GPU-Unlock.bat</code>. If you read <code>UNLOCKED</code> or <code>LOG_UNLOCK_OK</code>, your card is unlocked.</p>
+      <p data-t="s4">Double-click <code>Check-GPU-Unlock.bat</code>. The line <code>RESULT</code> tells you in one sentence if your card is unlocked, and what to do if it is not.</p>
       <p class="small" data-t="s4b">You only need Python and PyTorch if you also want to measure the speed.</p>
     </div></li>
 
@@ -222,7 +222,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
 <section id="help">
   <h2 data-t="help_h">Quick help</h2>
   <details><summary data-t="q1">Black screen at the first start</summary><div data-t="a1"><p>Wait two minutes. Then hold the power button until the PC is off, and switch it on again. The next start skips the unlock and Windows starts normally.</p><p>Check that CSM is switched off in the BIOS. If it is on, the screen can stay black.</p></div></details>
-  <details><summary data-t="q2">Stick and Secure Boot</summary><div data-t="a2"><p>Switch off Secure Boot in the BIOS and try another USB port. If that does not help, run <code>Setup.bat</code> again and let it format the stick.</p></div></details>
+  <details><summary data-t="q2">Stick and Secure Boot</summary><div data-t="a2"><p>Switch off Secure Boot in the BIOS and try another USB port. If that does not help, run <code>Setup.bat</code> again or use another stick.</p></div></details>
   <details><summary data-t="q3">Switch the unlock on again</summary><div data-t="a3"><p>Restart once more. If the PC was switched off during the last start, the unlock is skipped one time to protect you.</p><p>If you use the stick, you have to press <kbd>U</kbd> at every start.</p></div></details>
   <details><summary data-t="q4">Keep the unlock in sleep mode</summary><div data-t="a4"><p>Restart the PC, then the card is unlocked again. To keep the unlock during sleep, use <kbd>P</kbd> or <kbd>I</kbd>. This works on RTX 30 and 40 if your PC uses the classic sleep mode (S3). On many new laptops it does not, so use Hibernate there.</p></div></details>
   <details><summary data-t="q5">Ask me</summary><div data-t="a5"><p>Run <code>Setup.bat</code> and press <kbd>5</kbd>. It saves a log in the folder <code>Boot-Logs</code>. <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose">Open a new issue</a>, attach the log and tell me your card and mainboard.</p></div></details>
@@ -253,7 +253,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
 (function(){
 "use strict";
 // The only place to change for a new release.
-var VERSION="2.4.0", SIZE_MB=87;
+var VERSION="2.4.1", SIZE_MB=87;
 var REPO="https://github.com/BrightRaider/universal-gpu-unlock";
 
 // [name, group, laptop, PCI IDs from src/gpu_device_ids.h, before, after, source]. Values: README.md, same PC and format.
@@ -303,26 +303,26 @@ gains_h:"Was wird schneller?",fast_h:"Schneller",fast_l:"<li>KI-Bilder erstellen
 same_h:"Bleibt gleich",same_l:"<li>Spiele</li><li>Die Schreibgeschwindigkeit der meisten lokalen Chatbots</li><li>Der Grafikspeicher</li>",
 cases_p:"Drei echte Beispiele. Je kürzer der Balken, desto weniger wartest du.",
 prep_h:"Bevor du anfängst",
-c_usb:"<strong>Ein USB-Stick</strong>1 GB reicht. Er muss mit FAT32 formatiert sein. Das kann das Setup für dich machen, dabei wird aber alles auf dem Stick gelöscht.",
+c_usb:"<strong>Ein USB-Stick</strong>1 GB reicht, höchstens 32 GB. Muss der Stick formatiert werden, fragt dich das Setup vorher.",
 c_csm:"<strong>CSM ist im BIOS ausgeschaltet</strong>Auf PCs mit Windows 11 ist das meistens schon so. Das Setup prüft es und sagt dir Bescheid.",
 c_sb:"<strong>Secure Boot ist im BIOS ausgeschaltet</strong>Das ist der einfachste Weg. Du spielst Valorant oder League of Legends? Dann lass es an und <a href=\"https://github.com/BrightRaider/universal-gpu-unlock/blob/main/docs/README.de.md#secure-boot--anti-cheat\">füge stattdessen meinen Schlüssel hinzu</a>.",
 c_bl:"<strong>Dein BitLocker-Schlüssel, falls deine Festplatte verschlüsselt ist</strong>Windows kann nach einer BIOS-Änderung danach fragen. Du findest ihn in deinem Microsoft-Konto. Schreib ihn vorher auf.",
-c_gsp:"<strong>Ein Extra-Schritt für RTX-20-Karten</strong>Öffne nach dem Entpacken den Ordner <code>tools</code>, klicke mit rechts auf <code>Toggle-Turing-GSP.bat</code> und wähle „Als Administrator ausführen“. Starte danach Windows neu.",
+c_gsp:"<strong>Eine Extra-Einstellung für RTX-20-Karten</strong>Das Setup fragt dich danach. Drücke dort einfach <kbd>Enter</kbd>.",
 bios:"So kommst du ins BIOS: PC neu starten und immer wieder <kbd>Entf</kbd> oder <kbd>F2</kbd> drücken.",
 qr:"Dein PC startet zwischendurch neu. Scanne den Code, dann hast du die Anleitung auf dem Handy.",
 board0:"Welches Mainboard?",steps_h:"Schritt für Schritt",s1_h:"USB-Stick vorbereiten",
-s1:"<ol><li>Lade die ZIP-Datei herunter und entpacke sie: Rechtsklick, dann „Alle extrahieren“.</li><li>Stecke den USB-Stick ein.</li><li>Doppelklicke auf <code>Setup.bat</code>, drücke <kbd>1</kbd> und dann <kbd>Enter</kbd>.</li><li>Das Setup fragt, ob es den Stick formatieren soll. Drücke <kbd>J</kbd> nur, wenn alles darauf gelöscht werden darf.</li><li>Bei der Frage zu <code>[P]</code> drückst du einfach <kbd>Enter</kbd>.</li></ol>",
-s2_h:"PC vom Stick starten",s2:"Starte den PC neu und drücke von Anfang an immer wieder diese Taste. Wähle dann den Eintrag mit „USB“.",other:"Andere oder unbekannt",
+s1:"<ol><li>Lade die ZIP-Datei herunter und entpacke sie: Rechtsklick, dann „Alle extrahieren“.</li><li>Stecke den USB-Stick ein.</li><li>Doppelklicke auf <code>Setup.bat</code>, drücke <kbd>1</kbd> und dann <kbd>Enter</kbd>.</li><li>Das Setup prüft deinen PC und sagt dir, ob vorher etwas zu ändern ist.</li></ol>",
+s2_h:"PC vom Stick starten",s2:"Am Ende kann das Setup den PC für dich neu starten. Wähle im blauen Menü „Ein Gerät verwenden“ und dann deinen Stick. Steht er dort nicht? Dann starte neu und drücke von Anfang an immer wieder diese Taste:",other:"Andere oder unbekannt",
 s3_h:"Drücke U",s3:"Das war es schon. Die Karte wird entsperrt und Windows startet von selbst. Wenn du 30 Sekunden nichts drückst, startet Windows ohne Entsperrung.",
 keys_h:"Was machen die anderen Tasten?",k_u:"Einmal ausprobieren. Beim Ausschalten ist alles wieder weg.",k_p:"Wie U, die Karte bleibt aber auch nach dem Standby entsperrt (RTX 30 und 40).",k_i:"Bei jedem Start automatisch entsperren, ohne Stick.",k_r:"Die automatische Entsperrung wieder entfernen.",k_s:"Windows normal starten, ohne Entsperrung.",
-s4_h:"Prüfen, ob es geklappt hat",s4:"Doppelklicke auf <code>Check-GPU-Unlock.bat</code>. Steht dort <code>UNLOCKED</code> oder <code>LOG_UNLOCK_OK</code>, ist deine Karte entsperrt.",s4b:"Python und PyTorch brauchst du nur, wenn du auch die Geschwindigkeit messen willst.",
+s4_h:"Prüfen, ob es geklappt hat",s4:"Doppelklicke auf <code>Check-GPU-Unlock.bat</code>. Steht in der Zeile <code>RESULT</code> das Wort <code>UNLOCKED</code>, ist deine Karte entsperrt. Sonst steht dort auf Englisch, was du tun sollst.",s4b:"Python und PyTorch brauchst du nur, wenn du auch die Geschwindigkeit messen willst.",
 s5_h:"Zufrieden? Dann dauerhaft einrichten",s5:"<ol><li>Starte noch einmal vom Stick und drücke <kbd>I</kbd>.</li><li>Tippe <code>INSTALL</code> und drücke <kbd>Enter</kbd>.</li><li>Der PC startet von selbst neu. <strong>Schalte ihn dabei nicht aus.</strong></li><li>Sobald Windows läuft, ziehst du den Stick ab. Ab jetzt ist die Karte bei jedem Start entsperrt.</li></ol>",
 s5b:"Steht dort, dass der USB-Stick stecken bleiben muss? Dann ist auf deiner Windows-Startpartition zu wenig Platz. Starte <code>Setup.bat</code>, drücke <kbd>3</kbd> und wiederhole danach diesen Schritt.",
 n_turing:"RTX 20: Nach dem Standby ist die Entsperrung weg. Starte den PC dann neu oder nimm den Ruhezustand statt Standby.",
 n_laptop:"Laptop: Wenn dein BIOS „Nur dedizierte Grafik“ anbietet, wähle das aus. Sonst öffne <code>Launch-Dashboard.bat</code> und schalte Idle Guard ein. Im Akkubetrieb schaltest du es wieder aus, weil es mehr Strom braucht.",
 help_h:"Schnelle Hilfe",
 q1:"Schwarzer Bildschirm beim ersten Start",a1:"<p>Warte zwei Minuten. Halte dann den Einschaltknopf gedrückt, bis der PC aus ist, und schalte ihn wieder ein. Der nächste Start überspringt die Entsperrung, und Windows startet normal.</p><p>Prüfe, ob CSM im BIOS ausgeschaltet ist. Ist es an, kann der Bildschirm schwarz bleiben.</p>",
-q2:"Stick und Secure Boot",a2:"<p>Schalte Secure Boot im BIOS aus und probiere einen anderen USB-Anschluss. Hilft das nicht, starte <code>Setup.bat</code> noch einmal und lass den Stick formatieren.</p>",
+q2:"Stick und Secure Boot",a2:"<p>Schalte Secure Boot im BIOS aus und probiere einen anderen USB-Anschluss. Hilft das nicht, starte <code>Setup.bat</code> noch einmal oder nimm einen anderen Stick.</p>",
 q3:"Entsperrung wieder einschalten",a3:"<p>Starte noch einmal neu. Wurde der PC beim letzten Start ausgeschaltet, wird die Entsperrung zum Schutz einmal übersprungen.</p><p>Wenn du den Stick benutzt, musst du bei jedem Start <kbd>U</kbd> drücken.</p>",
 q4:"Entsperrung im Standby behalten",a4:"<p>Starte den PC neu, dann ist die Karte wieder entsperrt. Damit sie im Standby entsperrt bleibt, nimm <kbd>P</kbd> oder <kbd>I</kbd>. Das geht mit RTX 30 und 40, wenn dein PC den klassischen Standby (S3) nutzt. Viele neue Laptops tun das nicht, nimm dort den Ruhezustand.</p>",
 q5:"Frag mich",a5:"<p>Starte <code>Setup.bat</code> und drücke <kbd>5</kbd>. Im Ordner <code>Boot-Logs</code> liegt dann ein Protokoll. <a href=\"https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose\">Melde das Problem auf GitHub</a>, hänge das Protokoll an und schreib dazu, welche Karte und welches Mainboard du hast.</p>",
@@ -354,26 +354,26 @@ pick:"你用的是哪款显卡？",howto:"不确定？右键点击 Windows 徽�
 gains_h:"哪些会变快？",fast_h:"更快",fast_l:"<li>生成 AI 图片（FLUX、SDXL、ComfyUI）</li><li>生成 AI 视频</li><li>训练 AI 模型</li><li>本地聊天机器人读取长文本</li>",
 same_h:"保持不变",same_l:"<li>游戏</li><li>大多数本地聊天机器人的输出速度</li><li>显存</li>",
 cases_p:"三个真实例子。条形越短，等待时间越少。",prep_h:"开始之前",
-c_usb:"<strong>一个 U 盘</strong>1 GB 就够。需要 FAT32 格式。安装程序可以帮你格式化，但会删除 U 盘上的所有内容。",
+c_usb:"<strong>一个 U 盘</strong>1 GB 就够，最大 32 GB。如果需要格式化，安装程序会先询问。",
 c_csm:"<strong>在 BIOS 中关闭 CSM</strong>Windows 11 电脑通常已经关闭。安装程序会检查并提示你。",
 c_sb:"<strong>在 BIOS 中关闭 Secure Boot（安全启动）</strong>这是最简单的方法。如果你玩《无畏契约》或《英雄联盟》，请保持开启，并<a href=\"https://github.com/BrightRaider/universal-gpu-unlock/blob/main/docs/README.zh-CN.md\">添加我的密钥</a>。",
 c_bl:"<strong>BitLocker 密钥（如果硬盘已加密）</strong>更改 BIOS 后 Windows 可能会要求输入。可以在你的 Microsoft 账户中找到，请提前记下来。",
-c_gsp:"<strong>RTX 20 显卡需要多做一步</strong>解压 ZIP 后打开 <code>tools</code> 文件夹，右键点击 <code>Toggle-Turing-GSP.bat</code>，选择“以管理员身份运行”，然后重启 Windows。",
+c_gsp:"<strong>RTX 20 显卡需要多一项设置</strong>安装程序会询问，直接按 <kbd>Enter</kbd> 即可。",
 bios:"进入 BIOS 的方法：重启电脑，反复按 <kbd>Del</kbd> 或 <kbd>F2</kbd>。",
 qr:"中途电脑会重启。用手机扫码，就能继续看步骤。",
 board0:"哪个品牌的主板？",steps_h:"一步一步来",s1_h:"准备 U 盘",
-s1:"<ol><li>下载 ZIP 文件并解压：右键点击，选择“全部解压缩”。</li><li>插入 U 盘。</li><li>双击 <code>Setup.bat</code>，按 <kbd>1</kbd>，再按 <kbd>Enter</kbd>。</li><li>安装程序会问是否格式化 U 盘。只有在可以删除全部内容时才按 <kbd>Y</kbd>。</li><li>关于 <code>[P]</code> 的问题，直接按 <kbd>Enter</kbd>。</li></ol>",
-s2_h:"从 U 盘启动电脑",s2:"重启电脑，从一开始就反复按这个键。然后选择带有“USB”的选项。",other:"其他或不清楚",
+s1:"<ol><li>下载 ZIP 文件并解压：右键点击，选择“全部解压缩”。</li><li>插入 U 盘。</li><li>双击 <code>Setup.bat</code>，按 <kbd>1</kbd>，再按 <kbd>Enter</kbd>。</li><li>安装程序会检查电脑，并告诉你是否需要先更改什么。</li></ol>",
+s2_h:"从 U 盘启动电脑",s2:"最后，安装程序可以帮你重启电脑。在蓝色菜单中选择“使用设备”，再选择你的 U 盘。如果没有列出 U 盘，请重启并从一开始就反复按这个键：",other:"其他或不清楚",
 s3_h:"按 U",s3:"这样就完成了。显卡会被解锁，Windows 自动启动。如果 30 秒内没有按键，Windows 会在未解锁的状态下启动。",
 keys_h:"其他按键有什么用？",k_u:"试用一次，关机后自动恢复。",k_p:"和 U 一样，但睡眠后仍保持解锁（RTX 30 和 40）。",k_i:"每次开机自动解锁，不需要 U 盘。",k_r:"移除自动解锁。",k_s:"正常启动 Windows，不解锁。",
-s4_h:"检查是否成功",s4:"双击 <code>Check-GPU-Unlock.bat</code>。如果看到 <code>UNLOCKED</code> 或 <code>LOG_UNLOCK_OK</code>，说明显卡已解锁。",s4b:"只有想测量速度时才需要 Python 和 PyTorch。",
+s4_h:"检查是否成功",s4:"双击 <code>Check-GPU-Unlock.bat</code>。如果 <code>RESULT</code> 一行显示 <code>UNLOCKED</code>，说明显卡已解锁；否则会用英文提示下一步。",s4b:"只有想测量速度时才需要 Python 和 PyTorch。",
 s5_h:"满意吗？设为永久生效",s5:"<ol><li>再次从 U 盘启动，按 <kbd>I</kbd>。</li><li>输入 <code>INSTALL</code>，按 <kbd>Enter</kbd>。</li><li>电脑会自动重启。<strong>重启过程中不要关机。</strong></li><li>进入 Windows 后拔掉 U 盘。以后每次开机都会自动解锁。</li></ol>",
 s5b:"如果提示必须保持 U 盘连接，说明 Windows 启动分区空间不足。运行 <code>Setup.bat</code>，按 <kbd>3</kbd>，然后重复这一步。",
 n_turing:"RTX 20：睡眠后解锁会失效。请重启电脑，或者用休眠代替睡眠。",
 n_laptop:"笔记本：如果 BIOS 提供“仅独立显卡”选项，请选择它。否则打开 <code>Launch-Dashboard.bat</code> 并开启 Idle Guard。使用电池时请关闭它，因为会更耗电。",
 help_h:"快速帮助",
 q1:"首次启动时黑屏",a1:"<p>等待两分钟，然后长按电源键关机，再重新开机。下一次启动会跳过解锁，Windows 会正常启动。</p><p>请检查 BIOS 中的 CSM 是否已关闭。如果开启，屏幕可能会一直黑屏。</p>",
-q2:"U 盘与 Secure Boot",a2:"<p>在 BIOS 中关闭 Secure Boot，并换一个 USB 接口。如果还不行，再次运行 <code>Setup.bat</code> 并让它格式化 U 盘。</p>",
+q2:"U 盘与 Secure Boot",a2:"<p>在 BIOS 中关闭 Secure Boot，并换一个 USB 接口。如果还不行，请再次运行 <code>Setup.bat</code>，或换一个 U 盘。</p>",
 q3:"重新启用解锁",a3:"<p>请再重启一次。如果上次启动时电脑被关闭，为了安全，会跳过一次解锁。</p><p>使用 U 盘时，每次开机都要按 <kbd>U</kbd>。</p>",
 q4:"睡眠后保持解锁",a4:"<p>重启电脑即可重新解锁。想在睡眠后保持解锁，请使用 <kbd>P</kbd> 或 <kbd>I</kbd>。这适用于使用传统睡眠模式（S3）的 RTX 30 和 40 电脑。许多新笔记本不支持，请改用休眠。</p>",
 q5:"联系我",a5:"<p>运行 <code>Setup.bat</code>，按 <kbd>5</kbd>，日志会保存在 <code>Boot-Logs</code> 文件夹。<a href=\"https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose\">在 GitHub 上提交问题</a>，附上日志，并写明你的显卡和主板。</p>",

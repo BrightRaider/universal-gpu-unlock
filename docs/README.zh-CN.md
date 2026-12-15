@@ -47,13 +47,13 @@
    </details>
 
 3. **在 Windows 中验证与调优：** 运行 **`Launch-Dashboard.bat`** 查看实时测速、睡眠状态、功耗上限与频率限制，或运行 **`Check-GPU-Unlock.bat`** 快速检查。
-   - *Python：* 两者都使用 64 位 Python（`3.10–3.13`），测速还需要 CUDA 版 PyTorch（`pip install torch --index-url https://download.pytorch.org/whl/cu128`）。没有 Python 时可运行 **`bin\gpu-unlock.exe verify --no-bench`**，显示 `LOG_UNLOCK_OK` 即表示已解锁。
+   - *Python：* 控制面板需要 64 位 Python（`3.10–3.13`），测速还需要 CUDA 版 PyTorch（`pip install torch --index-url https://download.pytorch.org/whl/cu128`）。`Check-GPU-Unlock.bat` 两者都不需要：`RESULT` 一行会告诉你显卡是否已解锁。
 
 > [!IMPORTANT]
 > **首次启动检查项：**
 > - **BIOS：** 设置 **CSM = Disabled**（纯 UEFI），这是正常显示画面和驱动正常启动的前提。**Above 4G Decoding** 与 **Resizable BAR** 为可选项，可以提速。
 > - **Secure Boot：** 关闭，或者[添加我的密钥](#安全启动与反作弊)。使用 BitLocker 时请准备好恢复密钥。
-> - **RTX 20：** 以管理员身份运行 `tools\Toggle-Turing-GSP.bat` 并重启。需要睡眠时请使用**休眠**（`tools\Setup-FastResume.bat`）。
+> - **RTX 20：** 请确认 `Setup.bat` 提示的额外设置。需要睡眠时请使用**休眠**（`tools\Setup-FastResume.bat`）。
 
 ---
 
@@ -124,7 +124,7 @@
 | **VRAM 显存拷贝带宽** | 733.4 GB/s | **707.2 GB/s** | **原厂持平** |
 
 - **为什么 AI 明显提速（而游戏性能不变）：** NVIDIA 只限制了图像、视频生成与 AI 训练使用的混合精度计算（`FP16/BF16 -> FP32`）。游戏着色器（`FP32`）与显存在解锁前后都保持原厂速度。
-- **更省电也更快（锁频优于降低功耗墙）：** 在控制面板中点击 **Sweetspot**。在我的 RTX 4090 上渲染 MiniMax-H3 时，比 `70%` 功耗墙最多快 **66 秒**，总耗电量也更低。玩游戏前点击 **Gaming / Stock**。
+- **更省电也更快（锁频优于降低功耗墙）：** 在控制面板中点击 **平衡**。在我的 RTX 4090 上渲染 MiniMax-H3 时，比 `70%` 功耗墙最多快 **66 秒**，总耗电量也更低。玩游戏前点击 **游戏 / 默认**。
 
 更多内容见[技术细节](DETAILS.zh-CN.md)。
 

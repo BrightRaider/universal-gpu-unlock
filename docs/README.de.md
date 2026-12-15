@@ -47,13 +47,13 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
    </details>
 
 3. **Unter Windows prüfen & optimieren:** **`Launch-Dashboard.bat`** öffnen für Live-Speed-Tests, Standby-Status, Power-Limit und Taktgrenzen, oder **`Check-GPU-Unlock.bat`** für einen kurzen Check.
-   - *Python:* Beide nutzen 64-Bit-Python (`3.10–3.13`), der Speed-Test zusätzlich CUDA-PyTorch (`pip install torch --index-url https://download.pytorch.org/whl/cu128`). Ohne Python startest du **`bin\gpu-unlock.exe verify --no-bench`**. `LOG_UNLOCK_OK` heißt: Deine Karte ist entsperrt.
+   - *Python:* Das Dashboard braucht 64-Bit-Python (`3.10–3.13`), der Speed-Test zusätzlich CUDA-PyTorch (`pip install torch --index-url https://download.pytorch.org/whl/cu128`). `Check-GPU-Unlock.bat` läuft ohne beides: Die Zeile `RESULT` sagt dir, ob deine Karte entsperrt ist.
 
 > [!IMPORTANT]
 > **Checkliste vor dem ersten Start:**
 > - **BIOS:** **CSM = Disabled** einstellen (Pure UEFI). Das ist nötig für ein Bild und einen sauberen Treiberstart. **Above 4G Decoding** + **Resizable BAR** sind optional und bringen Tempo.
 > - **Secure Boot:** Ausschalten oder [meinen Schlüssel hinzufügen](#secure-boot--anti-cheat). Mit BitLocker den Wiederherstellungsschlüssel bereithalten.
-> - **RTX 20:** `tools\Toggle-Turing-GSP.bat` als Administrator ausführen und neu starten. Für den Standby den **Ruhezustand** nutzen (`tools\Setup-FastResume.bat`).
+> - **RTX 20:** Die Extra-Einstellung bestätigen, die `Setup.bat` anbietet. Für den Standby den **Ruhezustand** nutzen (`tools\Setup-FastResume.bat`).
 
 ---
 
@@ -124,7 +124,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **VRAM-Kopierbandbreite** | 733.4 GB/s | **707.2 GB/s** | **Werkszustand** |
 
 - **Warum KI schneller wird (und Spiele gleich bleiben):** NVIDIA drosselt nur die gemischte Rechnung (`FP16/BF16 -> FP32`), die Bild- und Videogeneratoren und KI-Training nutzen. Spiele-Shader (`FP32`) und VRAM laufen vorher wie nachher mit Werksleistung.
-- **Mehr Leistung pro Watt (Taktgrenze schlägt Power-Limit):** Klicke im Dashboard auf **Sweetspot**. In meinen MiniMax-H3-Renderings auf der RTX 4090 war das bis zu **66 s schneller** als ein `70 %`-Power-Limit und hat insgesamt weniger Strom verbraucht. Vor dem Spielen klickst du auf **Gaming / Stock**.
+- **Mehr Leistung pro Watt (Taktgrenze schlägt Power-Limit):** Klicke im Dashboard auf **Ausgewogen**. In meinen MiniMax-H3-Renderings auf der RTX 4090 war das bis zu **66 s schneller** als ein `70 %`-Power-Limit und hat insgesamt weniger Strom verbraucht. Vor dem Spielen klickst du auf **Für Spiele / Normal**.
 
 Mehr in den [technischen Details](DETAILS.de.md).
 

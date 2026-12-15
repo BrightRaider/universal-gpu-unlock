@@ -47,13 +47,13 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
    </details>
 
 3. **Verify & Tune in Windows:** Open **`Launch-Dashboard.bat`** for live speed tests, Sleep status, Power Limit and Clock Caps, or run **`Check-GPU-Unlock.bat`** for a quick check.
-   - *Python:* Both use 64-bit Python (`3.10–3.13`), the speed test also CUDA PyTorch (`pip install torch --index-url https://download.pytorch.org/whl/cu128`). Without Python, run **`bin\gpu-unlock.exe verify --no-bench`**. `LOG_UNLOCK_OK` means your card is unlocked.
+   - *Python:* The Dashboard needs 64-bit Python (`3.10–3.13`), the speed test also CUDA PyTorch (`pip install torch --index-url https://download.pytorch.org/whl/cu128`). `Check-GPU-Unlock.bat` works without both: the line `RESULT` tells you if your card is unlocked.
 
 > [!IMPORTANT]
 > **First-Boot Checklist:**
 > - **BIOS:** Set **CSM = Disabled** (Pure UEFI). This is required for a picture and a clean driver start. **Above 4G Decoding** + **Resizable BAR** are optional and add speed.
 > - **Secure Boot:** Switch it off or [add my key](#secure-boot--anti-cheat). With BitLocker, keep your recovery key at hand.
-> - **RTX 20:** Run `tools\Toggle-Turing-GSP.bat` as Administrator and reboot. For sleep, use **Hibernate** (`tools\Setup-FastResume.bat`).
+> - **RTX 20:** Confirm the extra setting that `Setup.bat` offers. For sleep, use **Hibernate** (`tools\Setup-FastResume.bat`).
 
 ---
 
@@ -124,7 +124,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 | **VRAM Copy Bandwidth** | 733.4 GB/s | **707.2 GB/s** | **Stock parity** |
 
 - **Why AI Speeds Up (and Gaming Stays Untouched):** NVIDIA only throttles the mixed-precision math (`FP16/BF16 -> FP32`) that image and video generators and AI training use. Gaming shaders (`FP32`) and VRAM run at factory speed, before and after.
-- **Better Efficiency (Clock Cap beats Power Limit):** Click **Sweetspot** in the Dashboard. In my MiniMax-H3 renders on the RTX 4090, that was up to **66s faster** than a `70%` power limit and used less total energy. Click **Gaming / Stock** before you play.
+- **Better Efficiency (Clock Cap beats Power Limit):** Click **Balanced** in the Dashboard. In my MiniMax-H3 renders on the RTX 4090, that was up to **66s faster** than a `70%` power limit and used less total energy. Click **For Games / Normal** before you play.
 
 More in the [technical details](docs/DETAILS.md).
 
