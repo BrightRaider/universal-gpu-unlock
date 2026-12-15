@@ -43,13 +43,18 @@
 
 按 `L` 切换语言，按空格键暂停倒计时。
 
-**3. 在 Windows 中检查。** `Check-GPU-Unlock.bat` 测试速度，`Launch-Dashboard.bat` 在一个窗口中显示全部信息。两者都需要 64 位 Python（3.10 至 3.13）。测试速度还需要支持 CUDA 的 PyTorch：
+**3. 在 Windows 中检查。** 在解压后的文件夹中打开终端，运行 `.\bin\gpu-unlock.exe verify --no-bench`。如果最后显示 `LOG_UNLOCK_OK`，说明显卡已解锁。
+
+<details>
+<summary><b>测试速度并打开控制面板（需要 Python）</b></summary>
+
+`Check-GPU-Unlock.bat` 测试速度，`Launch-Dashboard.bat` 在一个窗口中显示全部信息。两者都需要 64 位 Python（3.10 至 3.13）。测试速度还需要支持 CUDA 的 PyTorch：
 
 ```text
 pip install torch --index-url https://download.pytorch.org/whl/cu128
 ```
 
-没有 Python 也可以：在解压后的文件夹中打开终端，运行 `.\bin\gpu-unlock.exe verify --no-bench`。如果最后显示 `LOG_UNLOCK_OK`，说明显卡已解锁。
+</details>
 
 使用 **RTX 20** 时，请先以管理员身份运行 `tools\Toggle-Turing-GSP.bat`，然后重启 Windows。否则 NVIDIA 驱动会以错误代码 43 停止。
 
@@ -74,24 +79,34 @@ RTX 50 不支持，目前还没有人找到方法。GTX 16 没有 Tensor 核心�
 | 显卡 | 电脑 | 之前 | 之后 | |
 | :--- | :--- | ---: | ---: | :--- |
 | RTX 4090 | MSI X670E Carbon, 7800X3D | 165 | **255** | [@Lizardon1024](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) |
-| RTX 4080 | Gigabyte X870 AORUS ELITE, 9800X3D | | **174** | [@joobadooby](https://github.com/BrightRaider/universal-gpu-unlock/issues/9) |
 | RTX 4060 Laptop | Monster Tulpar T5 | 28.5 | **53.9** | [@fadedninna](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
+| RTX 3080 10 GB | ASRock A520M-HVS | 54.8 | **106** | [@KaengiSchmaengi](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
+| RTX 3070 | ASUS TUF B550M-PLUS, 5600G | 36.9 | **71.9** | [@orouge97](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
+| RTX 3060 12 GB | Gigabyte B760M D2H | 24.2 | **47.0** | [@henry-richard7](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
+| RTX 2060 | 172 W | 26.4 | **40.0** | [@SugarFluff-WildHeart](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
+
+<details>
+<summary><b>全部 15 个结果和截图</b></summary>
+
+其他结果：
+
+| 显卡 | 电脑 | 之前 | 之后 | |
+| :--- | :--- | ---: | ---: | :--- |
+| RTX 4080 | Gigabyte X870 AORUS ELITE, 9800X3D | | **174** | [@joobadooby](https://github.com/BrightRaider/universal-gpu-unlock/issues/9) |
 | RTX 4060 Laptop | ASUS ROG Zephyrus G16 | 32.3 | **53.8** | [@KunalSoude](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
 | RTX 3090 Ti | ASUS PRIME Z490-P, i7-10700 | 67.5 | **136.6** (BF16) | [@m4ttfx](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
 | RTX 3090 | Gigabyte TRX40 AORUS MASTER, 3960X | | **117** | [@williarob](https://github.com/BrightRaider/universal-gpu-unlock/issues/13) |
 | RTX 3080 Ti | MSI X570-A PRO | 64.5 | **119** | [@Tank-99](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
-| RTX 3080 10 GB | ASRock A520M-HVS | 54.8 | **106** | [@KaengiSchmaengi](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
 | RTX 3080 Laptop | 155 W | 39.4 | **73.7** | [@offbyoneBB](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
-| RTX 3070 | ASUS TUF B550M-PLUS, 5600G | 36.9 | **71.9** | [@orouge97](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
 | RTX 3060 Ti | MSI PRO Z790-A, i5-14600KF | 30.0 | **61.2** | [@karadeveci](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
-| RTX 3060 12 GB | Gigabyte B760M D2H | 24.2 | **47.0** | [@henry-richard7](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
 | RTX 2050 Laptop | ASUS TUF A15 | 15.4 | **26.7** (BF16) | [@Udder664](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
 | RTX 2080 Ti | SDXL 图片从 42 秒缩短到 33 秒 | | **96.0** | [@tesintest](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
-| RTX 2060 | 172 W | 26.4 | **40.0** | [@SugarFluff-WildHeart](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26"><img src="https://github.com/user-attachments/assets/9b17608a-89c6-40f1-8744-65a2beb0d66f" alt="offbyoneBB 的 RTX 3080 Laptop，73.72 TFLOPS" width="620" /></a>
 
 <sub>截图来自 @offbyoneBB：RTX 3080 Laptop，73.72 TFLOPS。</sub>
+
+</details>
 
 没有你的显卡？欢迎通过 [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) 或 [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) 把结果发给我，我会加进来。
 
@@ -111,11 +126,26 @@ RTX 50 不支持，目前还没有人找到方法。GTX 16 没有 Tensor 核心�
 
 ## 遇到问题时
 
-**屏幕一直黑屏。** 等待两分钟，然后长按电源键关机，再重新开机。下一次启动会自动跳过解锁，Windows 会正常启动。之后请检查 BIOS 中的 CSM 是否已关闭。
+<details>
+<summary><b>屏幕一直黑屏</b></summary>
 
-**启动后显卡没有解锁。** 如果上次启动被中断，为了安全会跳过一次解锁，再重启一次即可。部分华硕和微星主板需要在 BIOS 中关闭 Fast Boot，`I` 才能生效。
+等待两分钟，然后长按电源键关机，再重新开机。下一次启动会自动跳过解锁，Windows 会正常启动。之后请检查 BIOS 中的 CSM 是否已关闭。
 
-**还是不行？** 运行 `Setup.bat`，按 `5`，然后把日志附到 [Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose)。没有日志我只能猜测。
+</details>
+
+<details>
+<summary><b>启动后显卡没有解锁</b></summary>
+
+如果上次启动被中断，为了安全会跳过一次解锁，再重启一次即可。部分华硕和微星主板需要在 BIOS 中关闭 Fast Boot，`I` 才能生效。
+
+</details>
+
+<details>
+<summary><b>还是不行</b></summary>
+
+运行 `Setup.bat`，按 `5`，然后把日志附到 [Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose)。没有日志我只能猜测。
+
+</details>
 
 ## 安全吗？
 

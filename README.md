@@ -43,13 +43,18 @@ It works with RTX 30 and 40, also with several cards, and needs the classic slee
 
 `L` changes the language, the space bar stops the countdown.
 
-**3. Check it in Windows.** `Check-GPU-Unlock.bat` measures the speed, `Launch-Dashboard.bat` shows everything in one window. Both need 64-bit Python (3.10 to 3.13). To measure, you also need PyTorch with CUDA:
+**3. Check it in Windows.** Open a terminal in the unpacked folder and run `.\bin\gpu-unlock.exe verify --no-bench`. If the summary says `LOG_UNLOCK_OK`, your card is unlocked.
+
+<details>
+<summary><b>Measure the speed and open the Dashboard (needs Python)</b></summary>
+
+`Check-GPU-Unlock.bat` measures the speed, `Launch-Dashboard.bat` shows everything in one window. Both need 64-bit Python (3.10 to 3.13). To measure, you also need PyTorch with CUDA:
 
 ```text
 pip install torch --index-url https://download.pytorch.org/whl/cu128
 ```
 
-It also works without Python: run `.\bin\gpu-unlock.exe verify --no-bench` in a terminal in the unpacked folder. If the summary says `LOG_UNLOCK_OK`, your card is unlocked.
+</details>
 
 With an **RTX 20**, first run `tools\Toggle-Turing-GSP.bat` as administrator and restart Windows. Otherwise the NVIDIA driver stops with Error Code 43.
 
@@ -74,24 +79,34 @@ These numbers come from people in the issues and discussions. Before and after a
 | Card | PC | Before | After | |
 | :--- | :--- | ---: | ---: | :--- |
 | RTX 4090 | MSI X670E Carbon, 7800X3D | 165 | **255** | [@Lizardon1024](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) |
-| RTX 4080 | Gigabyte X870 AORUS ELITE, 9800X3D | | **174** | [@joobadooby](https://github.com/BrightRaider/universal-gpu-unlock/issues/9) |
 | RTX 4060 Laptop | Monster Tulpar T5 | 28.5 | **53.9** | [@fadedninna](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
+| RTX 3080 10 GB | ASRock A520M-HVS | 54.8 | **106** | [@KaengiSchmaengi](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
+| RTX 3070 | ASUS TUF B550M-PLUS, 5600G | 36.9 | **71.9** | [@orouge97](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
+| RTX 3060 12 GB | Gigabyte B760M D2H | 24.2 | **47.0** | [@henry-richard7](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
+| RTX 2060 | 172 W | 26.4 | **40.0** | [@SugarFluff-WildHeart](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
+
+<details>
+<summary><b>All 15 results and a screenshot</b></summary>
+
+The other results:
+
+| Card | PC | Before | After | |
+| :--- | :--- | ---: | ---: | :--- |
+| RTX 4080 | Gigabyte X870 AORUS ELITE, 9800X3D | | **174** | [@joobadooby](https://github.com/BrightRaider/universal-gpu-unlock/issues/9) |
 | RTX 4060 Laptop | ASUS ROG Zephyrus G16 | 32.3 | **53.8** | [@KunalSoude](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
 | RTX 3090 Ti | ASUS PRIME Z490-P, i7-10700 | 67.5 | **136.6** (BF16) | [@m4ttfx](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
 | RTX 3090 | Gigabyte TRX40 AORUS MASTER, 3960X | | **117** | [@williarob](https://github.com/BrightRaider/universal-gpu-unlock/issues/13) |
 | RTX 3080 Ti | MSI X570-A PRO | 64.5 | **119** | [@Tank-99](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
-| RTX 3080 10 GB | ASRock A520M-HVS | 54.8 | **106** | [@KaengiSchmaengi](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
 | RTX 3080 Laptop | 155 W | 39.4 | **73.7** | [@offbyoneBB](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
-| RTX 3070 | ASUS TUF B550M-PLUS, 5600G | 36.9 | **71.9** | [@orouge97](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
 | RTX 3060 Ti | MSI PRO Z790-A, i5-14600KF | 30.0 | **61.2** | [@karadeveci](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
-| RTX 3060 12 GB | Gigabyte B760M D2H | 24.2 | **47.0** | [@henry-richard7](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
 | RTX 2050 Laptop | ASUS TUF A15 | 15.4 | **26.7** (BF16) | [@Udder664](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
 | RTX 2080 Ti | SDXL image in 33 instead of 42 s | | **96.0** | [@tesintest](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
-| RTX 2060 | 172 W | 26.4 | **40.0** | [@SugarFluff-WildHeart](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26"><img src="https://github.com/user-attachments/assets/9b17608a-89c6-40f1-8744-65a2beb0d66f" alt="RTX 3080 Laptop of offbyoneBB at 73.72 TFLOPS" width="620" /></a>
 
 <sub>Screenshot by @offbyoneBB: RTX 3080 Laptop at 73.72 TFLOPS.</sub>
+
+</details>
 
 Is your card missing? Send me your result through the [issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) or [discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) and I will add it.
 
@@ -111,11 +126,26 @@ I tested it with Riot Vanguard (Valorant, League of Legends): Secure Boot on, `I
 
 ## If something does not work
 
-**The screen stays black.** Wait two minutes, then hold the power button and start again. The next start skips the unlock by itself and Windows comes up normally. Then check that CSM is off in the BIOS.
+<details>
+<summary><b>The screen stays black</b></summary>
 
-**The card is not unlocked after a start.** If the last start was interrupted, the unlock pauses once to be safe. Restart once more. On some ASUS and MSI boards you have to switch off Fast Boot in the BIOS so that `I` works.
+Wait two minutes, then hold the power button and start again. The next start skips the unlock by itself and Windows comes up normally. Then check that CSM is off in the BIOS.
 
-**You are stuck?** Start `Setup.bat`, press `5` and attach the log to an [issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose). Without the log I can only guess.
+</details>
+
+<details>
+<summary><b>The card is not unlocked after a start</b></summary>
+
+If the last start was interrupted, the unlock pauses once to be safe. Restart once more. On some ASUS and MSI boards you have to switch off Fast Boot in the BIOS so that `I` works.
+
+</details>
+
+<details>
+<summary><b>You are stuck</b></summary>
+
+Start `Setup.bat`, press `5` and attach the log to an [issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose). Without the log I can only guess.
+
+</details>
 
 ## Is it safe?
 
