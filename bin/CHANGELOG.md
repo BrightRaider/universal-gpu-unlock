@@ -33,7 +33,7 @@ Usability & hardware release: the Dashboard no longer stalls every 15 seconds, l
 ### Internal
 - `tools/gu_system_info.py` (2400 lines) is split into eight modules (`gu_cli`, `gu_config`, `gu_gpu`, `gu_tuning`, `gu_boot_logs`, `gu_idle_guard`, `gu_benchmark`, `gu_system_info`). Wake time, S3 status, boot logs, Idle Guard and the DXE phase now come only from `gpu-unlock.exe`; the `nvidia-smi` path for GPU values stays for WSL and Linux.
 - `quick_check.py` and the Dashboard share one benchmark (`run_tensor_benchmark()`), both EFI build scripts share `src/Build-EfiCommon.ps1` (same compiler and linker commands as before), and the Idle Guard, `preflight`, USB install, partition and uninstall code is split into small functions.
-- Tests can no longer reach the real `gpu-unlock.exe`, and production code no longer checks whether a test is running.
+- Tests can no longer reach the real `gpu-unlock.exe` or write to real drives, and production code no longer checks whether a test is running.
 - **JSON changes for scripts:** `preflight --json` additionally contains `ac_online`, `battery_percent`, `battery_saver` and `idle_guard_battery_warning`. In `dxe_boot_phase`, `version`, `phase` and `efi_status` replace `phase`, `status_code` and `gpu_data`.
 
 ### Not Tested on Hardware

@@ -45,8 +45,12 @@ class ClockCapTests(unittest.TestCase):
         # Tests that cover the CLI path patch gu_cli.find_gpu_unlock_cli and gu_cli.run_cli_json themselves.
         self._cli_patch = mock.patch.object(gu_cli, "find_gpu_unlock_cli", return_value=None)
         self._cli_patch.start()
+        # Saving a language writes lang.cfg to every boot volume: no test may touch a plugged-in stick.
+        self._roots_patch = mock.patch.object(gu_boot_logs, "_list_log_search_roots", return_value=[])
+        self._roots_patch.start()
 
     def tearDown(self):
+        self._roots_patch.stop()
         self._cli_patch.stop()
         self._cfg_patch.stop()
         self._tmp.cleanup()
