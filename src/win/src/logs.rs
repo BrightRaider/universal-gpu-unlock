@@ -29,6 +29,8 @@ pub struct RunLogCandidate {
     pub s3_tier2: bool,
     pub unlock_ok: bool,
     pub stock_mode: bool,
+    /// The boot-loop safeguard skipped the unlock because the start before was interrupted.
+    pub safeguard_skipped: bool,
     pub shadow_facs: Option<u64>,
     pub real_facs: Option<u64>,
     pub plm_hex: Option<String>,
@@ -54,6 +56,14 @@ pub struct LogScanReport {
     pub latest: Option<RunLogCandidate>,
     pub logs: Vec<RunLogCandidate>,
     pub s3_status: S3ArmedReport,
+    pub boot_result: BootResult,
+}
+
+/// The answer to "is my card unlocked?" from the newest boot log, in one plain sentence.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct BootResult {
+    pub code: &'static str,
+    pub text: &'static str,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -80,12 +90,56 @@ pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
     let logs = collect_run_log_candidates(boot_ts);
     let latest = logs.first().cloned();
     let s3_status = evaluate_s3_status(s3_caps, latest.as_ref());
+    let boot_result = classify_boot_result(
+        latest.as_ref(),
+        &s3_status.code,
+        win32::get_last_wake_unix(),
+    );
     LogScanReport {
         total_found: logs.len(),
         latest,
         logs,
         s3_status,
+        boot_result,
     }
+}
+
+pub fn classify_boot_result(
+    log: Option<&RunLogCandidate>,
+    s3_code: &str,
+    last_wake_unix: Option<f64>,
+) -> BootResult {
+    let (code, text) = match log.filter(|l| l.from_current_boot) {
+        None => (
+            "UNKNOWN",
+            "NOT SURE. There is no log from this start. If you use the USB stick, leave it plugged in and check again.",
+        ),
+        Some(l) if l.safeguard_skipped => (
+            "SKIPPED_ONCE",
+            "NOT UNLOCKED. The last start was interrupted, so the unlock was skipped once to be safe. Restart the PC.",
+        ),
+        Some(l) if l.unlock_ok => {
+            // Firmware and Windows clocks can differ a little, and waking takes time after the log.
+            let slept = last_wake_unix.is_some_and(|wake| wake > l.mtime_unix + 180.0);
+            if slept && s3_code != "ARMED" {
+                (
+                    "UNLOCKED_BEFORE_SLEEP",
+                    "NOT SURE. Your card was unlocked at this start, but the PC was in sleep mode since then. Restart the PC to be safe.",
+                )
+            } else {
+                ("UNLOCKED", "UNLOCKED. Your card was unlocked at this start.")
+            }
+        }
+        Some(l) if l.stock_mode => (
+            "NOT_UNLOCKED",
+            "NOT UNLOCKED. This start was without the unlock. Start from the USB stick and press U.",
+        ),
+        Some(_) => (
+            "NOT_UNLOCKED",
+            "NOT UNLOCKED. The unlock did not finish at this start. Run Setup.bat and press 5 to save the log for a help request.",
+        ),
+    };
+    BootResult { code, text }
 }
 
 pub fn collect_run_log_candidates(boot_ts: Option<f64>) -> Vec<RunLogCandidate> {
@@ -136,6 +190,7 @@ pub fn collect_run_log_candidates(boot_ts: Option<f64>) -> Vec<RunLogCandidate> 
                     s3_tier2: parsed.s3_tier2,
                     unlock_ok: parsed.unlock_ok,
                     stock_mode: parsed.stock_mode,
+                    safeguard_skipped: parsed.safeguard_skipped,
                     shadow_facs: parsed.shadow_facs,
                     real_facs: parsed.real_facs,
                     plm_hex: parsed.plm_hex,
@@ -161,6 +216,7 @@ struct ParsedLogFields {
     s3_tier2: bool,
     unlock_ok: bool,
     stock_mode: bool,
+    safeguard_skipped: bool,
     shadow_facs: Option<u64>,
     real_facs: Option<u64>,
     plm_hex: Option<String>,
@@ -179,6 +235,7 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         || txt.contains("post-FLR SEC2 reset released");
     let low = txt.to_ascii_lowercase();
     let stock_mode = txt.contains("Stock Windows") || low.contains("skipping unlock");
+    let safeguard_skipped = txt.contains("[SAFEGUARD ACTIVE]");
 
     let shadow_facs = find_hex_field(txt, "ShadowFACS=");
     let real_facs = find_hex_field(txt, "RealFACS=");
@@ -196,6 +253,7 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         s3_tier2,
         unlock_ok,
         stock_mode,
+        safeguard_skipped,
         shadow_facs,
         real_facs,
         plm_hex,
@@ -295,6 +353,21 @@ pub fn classify_s3_status_pure(
     known_real_facs: Option<u64>,
     fw_ctrl: Option<u32>,
 ) -> S3ArmedReport {
+    if let Some(l) = log.filter(|l| l.from_current_boot && l.safeguard_skipped) {
+        return S3ArmedReport {
+            code: "SAFEGUARD".to_string(),
+            label: "UNLOCK SKIPPED ONCE".to_string(),
+            detail: format!(
+                "The last start was interrupted ({}). Restart the PC to unlock your card again.",
+                l.name
+            ),
+            s3_supported: caps.s3_supported,
+            s0ix_active: caps.s0ix_active,
+            firmware_ctrl: fw_ctrl,
+            shadow_facs: None,
+            log_name: Some(l.name.clone()),
+        };
+    }
     if caps.s0ix_active || caps.s3_supported == Some(false) {
         return S3ArmedReport {
             code: "S0IX_WARN".to_string(),
@@ -608,6 +681,7 @@ pub fn export_boot_logs(
                 s3_tier2: false,
                 unlock_ok: false,
                 stock_mode: false,
+                safeguard_skipped: false,
                 shadow_facs: None,
                 real_facs: None,
                 plm_hex: None,
@@ -769,6 +843,76 @@ fn copy_candidates(
 mod tests {
     use super::*;
 
+    fn boot_log(text: &str, from_current_boot: bool) -> RunLogCandidate {
+        let p = parse_run_log_text(text);
+        RunLogCandidate {
+            path: String::new(),
+            name: "RUN0025.TXT".into(),
+            folder: String::new(),
+            volume_label: String::new(),
+            filesystem: "FAT32".into(),
+            is_hidden: true,
+            mtime_unix: 1_000_000.0,
+            from_current_boot,
+            attempt_flag_present: false,
+            s3_tier1: p.s3_tier1,
+            s3_tier2: p.s3_tier2,
+            unlock_ok: p.unlock_ok,
+            stock_mode: p.stock_mode,
+            safeguard_skipped: p.safeguard_skipped,
+            shadow_facs: p.shadow_facs,
+            real_facs: p.real_facs,
+            plm_hex: p.plm_hex,
+            plm_summary: p.plm_summary,
+            relock_detected: p.relock_detected,
+        }
+    }
+
+    #[test]
+    fn boot_result_answers_whether_the_card_is_unlocked() {
+        let code = |log: Option<&RunLogCandidate>, s3: &str, wake: Option<f64>| {
+            let r = classify_boot_result(log, s3, wake);
+            assert!(!r.text.is_empty());
+            r.code
+        };
+        let ok = boot_log("DXE-DRIVER: TRANSACTION OK: 1 of 1 GPU(s) unlocked", true);
+        assert_eq!(code(Some(&ok), "NOT_ARMED", None), "UNLOCKED");
+        // Slept before this start, or shortly after the log was written.
+        assert_eq!(code(Some(&ok), "NOT_ARMED", Some(900_000.0)), "UNLOCKED");
+        // Slept after the unlock: only the armed S3 hook keeps the card unlocked.
+        assert_eq!(code(Some(&ok), "NOT_ARMED", Some(1_001_000.0)), "UNLOCKED_BEFORE_SLEEP");
+        assert_eq!(code(Some(&ok), "ARMED", Some(1_001_000.0)), "UNLOCKED");
+
+        // Real logs of an interrupted start, from the DXE driver and from the USB stick.
+        for text in [
+            "DXE-DRIVER: [SAFEGUARD ACTIVE] ATTEMPT.FLG detected! Skipping unlock to prevent boot loop.",
+            "[SAFEGUARD ACTIVE] Previous unlock attempt detected (ATTEMPT.FLG present)!\n\
+             [SAFEGUARD ACTIVE] Bypassing hardware unlock to prevent boot loop. Chainloading stock Windows.",
+        ] {
+            let skipped = boot_log(text, true);
+            assert_eq!(code(Some(&skipped), "SAFEGUARD", None), "SKIPPED_ONCE");
+            let caps = S3Capabilities {
+                s3_supported: Some(false),
+                s4_supported: Some(true),
+                s0ix_active: true,
+                fadt: None,
+            };
+            let s3 = classify_s3_status_pure(&caps, Some(&skipped), None, None);
+            assert_eq!(s3.code, "SAFEGUARD");
+            assert!(s3.detail.contains("Restart"));
+        }
+        // A normal start also writes "Safeguard: Staged ATTEMPT.FLG" and must not count as skipped.
+        assert!(!boot_log("Safeguard: Staged ATTEMPT.FLG before hardware mutation", true).safeguard_skipped);
+
+        let stock = boot_log("Booting Stock Windows", true);
+        assert_eq!(code(Some(&stock), "NOT_ARMED", None), "NOT_UNLOCKED");
+        let aborted = boot_log("FWSEC: reading PROM at 0x300000", true);
+        assert_eq!(code(Some(&aborted), "NOT_ARMED", None), "NOT_UNLOCKED");
+        let old = boot_log("TRANSACTION OK", false);
+        assert_eq!(code(Some(&old), "ARMED", None), "UNKNOWN");
+        assert_eq!(code(None, "UNVERIFIED", None), "UNKNOWN");
+    }
+
     #[test]
     fn parses_run_log_markers_and_last_plm() {
         let log_txt = "\
@@ -809,6 +953,7 @@ TRANSACTION OK PLM=0xffffffff\n";
             s3_tier2: true,
             unlock_ok: true,
             stock_mode: false,
+            safeguard_skipped: false,
             shadow_facs: Some(0xDC63_7400),
             real_facs: Some(0xDC60_0000),
             plm_hex: Some("0xffffffff".into()),

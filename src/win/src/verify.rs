@@ -2,7 +2,7 @@ use crate::install::{
     discover_repo_root, format_boot_current_summary, format_driver_order_summary,
     read_firmware_boot_diagnostic, FirmwareBootDiagnostic,
 };
-use crate::logs::{self, LogScanReport, RunLogCandidate, S3ArmedReport};
+use crate::logs::{self, BootResult, LogScanReport, RunLogCandidate, S3ArmedReport};
 use crate::model::{is_gtx16_no_tensor, VERSION_STRING, VERSION_TAG};
 use crate::nvml::{NvmlSession, TelemetryReport};
 use crate::tweak;
@@ -141,6 +141,7 @@ pub struct VerifyReport {
     pub firmware_boot: FirmwareBootDiagnostic,
     pub s3_status: S3ArmedReport,
     pub latest_boot_log: Option<RunLogCandidate>,
+    pub boot_result: BootResult,
     pub display_adapters: Vec<DisplayAdapterInfo>,
     pub nvml: TelemetryReport,
     pub turing_gsp_enabled: Option<bool>,
@@ -270,6 +271,7 @@ pub fn run_verify(
         firmware_boot,
         s3_status: log_scan.s3_status,
         latest_boot_log: log_scan.latest,
+        boot_result: log_scan.boot_result,
         display_adapters,
         nvml,
         turing_gsp_enabled,
@@ -609,6 +611,7 @@ pub fn build_verify_summary_badge(
         };
         let boot_tag = match &log_scan.latest {
             Some(log) if log.from_current_boot && log.unlock_ok => "LOG_UNLOCK_OK",
+            Some(log) if log.from_current_boot && log.safeguard_skipped => "LOG_SKIPPED_ONCE",
             Some(log) if log.from_current_boot && log.stock_mode => "LOG_STOCK",
             _ => "NATIVE_ONLY",
         };
@@ -895,6 +898,12 @@ pub fn print_verify_human(rep: &VerifyReport) {
     }
     println!("------------------------------------------------------------------------");
     println!("  Summary: {}", rep.summary_badge);
+    // A finished benchmark is the better answer than the boot log.
+    match rep.unlocked {
+        Some(true) => println!("  RESULT: UNLOCKED. The speed test confirms it."),
+        Some(false) => {}
+        None => println!("  RESULT: {}", rep.boot_result.text),
+    }
     println!("========================================================================");
 }
 
@@ -1092,6 +1101,7 @@ mod tests {
                 shadow_facs: None,
                 log_name: None,
             },
+            boot_result: logs::classify_boot_result(None, "NOT_ARMED", None),
         };
         let diag = crate::install::evaluate_firmware_boot_diagnostic(
             win32::UefiBootCurrentInfo {

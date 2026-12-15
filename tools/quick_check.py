@@ -15,7 +15,7 @@ from gu_benchmark import (  # noqa: E402
     get_torch_install_guidance,
     run_tensor_benchmark,
 )
-from gu_boot_logs import get_s3_armed_status  # noqa: E402
+from gu_boot_logs import get_boot_result, get_s3_armed_status  # noqa: E402
 from gu_gpu import (  # noqa: E402
     cuda_gpu_uuid,
     get_pcie_info,
@@ -449,6 +449,24 @@ def _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time):
         print(f"  * Last Wake (S3/S4)  : {wake_time}")
 
 
+def build_result_sentence(status_codes, boot):
+    """The last line for the user: is the card unlocked? Speed test first, boot log if the test cannot tell."""
+    codes = [c for c in status_codes if c != "NO_TENSOR_CORES"]
+    if status_codes and not codes:
+        return "NOT SUPPORTED. GTX 16 cards have no AI cores, so there is nothing to unlock."
+    if codes and all(c in ("UNLOCKED", "UNLOCKED_UNDER_LOAD") for c in codes):
+        return "UNLOCKED. The speed test confirms it."
+    if "STOCK" in codes:
+        if boot["code"] in ("SKIPPED_ONCE", "UNLOCKED_BEFORE_SLEEP", "NOT_UNLOCKED"):
+            return boot["text"]
+        return "NOT UNLOCKED. The speed test shows normal factory speed. Start from the USB stick and press U."
+    if "EXTERNAL_LOAD" in codes:
+        return f"{boot['text']} (Another program is using the card, so the speed test was not exact.)"
+    if codes:
+        return f"{boot['text']} (The speed test alone could not confirm it.)"
+    return boot["text"]
+
+
 def _print_dxe_phase():
     """Print what the DXE driver reported on this boot; returns the exit code."""
     report = get_dxe_boot_phase()
@@ -514,9 +532,12 @@ def main():
         print(f"    {guide['command']}")
         if guide["note"]:
             print(f"  [!] Note: {guide['note']}")
-        print("  Tip: Or run 'bin\\gpu-unlock.exe verify --no-bench' to verify the unlock without PyTorch.")
+        boot = get_boot_result()
+        print("-" * 72)
+        print(f"  RESULT: {boot['text']}")
+        print("  (PyTorch is only needed to measure the speed, not for the unlock.)")
         print("=" * 72)
-        sys.exit(0)
+        sys.exit(1 if boot["code"] in ("SKIPPED_ONCE", "NOT_UNLOCKED") else 0)
 
     if not torch.cuda.is_available():
         guide = get_torch_install_guidance(force_reinstall=True)
@@ -601,6 +622,10 @@ def main():
     else:
         print(f"  {C_CYAN}Summary: {summary_badge}{C_RESET}")
 
+    print("-" * 72)
+    sentence = build_result_sentence([r.get("status_code") for r in results], get_boot_result())
+    color = C_GREEN_BOLD if sentence.startswith("UNLOCKED") else (C_YELLOW if sentence.startswith("NOT SURE") else C_RED_BOLD)
+    print(f"  {color}RESULT: {sentence}{C_RESET}")
     print("=" * 72)
     sys.exit(0 if all_unlocked else 1)
 

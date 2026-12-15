@@ -2400,6 +2400,7 @@ mod tests {
             s3_tier2: true,
             unlock_ok: true,
             stock_mode: false,
+            safeguard_skipped: false,
             shadow_facs: Some(0x1234),
             real_facs: Some(0x5678),
             plm_hex: Some("0xffffffff".into()),

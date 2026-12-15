@@ -443,7 +443,19 @@ pub fn get_s3_capabilities() -> S3Capabilities {
     }
 }
 
+/// Local time of the last wake from sleep or hibernation, for display.
 pub fn get_last_wake_time() -> Option<String> {
+    last_wake_event_xml().and_then(|xml| parse_event_xml_local_timestamp(&xml))
+}
+
+/// The same wake as Unix time, to compare it with the time of a boot log.
+pub fn get_last_wake_unix() -> Option<f64> {
+    last_wake_event_xml()
+        .and_then(|xml| parse_event_xml_utc(&xml))
+        .map(|t| unix_from_utc(&t))
+}
+
+fn last_wake_event_xml() -> Option<String> {
     unsafe {
         let ch = to_wide_null("System");
         let q = to_wide_null(
@@ -494,12 +506,23 @@ pub fn get_last_wake_time() -> Option<String> {
         {
             return None;
         }
-        let xml = from_wide_slice(&buf);
-        parse_event_xml_local_timestamp(&xml)
+        Some(from_wide_slice(&buf))
     }
 }
 
-fn parse_event_xml_local_timestamp(xml: &str) -> Option<String> {
+/// Seconds since 1970 for a UTC date (proleptic Gregorian calendar).
+fn unix_from_utc(t: &SYSTEMTIME) -> f64 {
+    let (y, m, d) = (i64::from(t.wYear), i64::from(t.wMonth), i64::from(t.wDay));
+    let y = if m <= 2 { y - 1 } else { y };
+    let day_of_year = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let days = 365 * y + y / 4 - y / 100 + y / 400 + day_of_year - 719_468;
+    (days * 86_400
+        + i64::from(t.wHour) * 3_600
+        + i64::from(t.wMinute) * 60
+        + i64::from(t.wSecond)) as f64
+}
+
+fn parse_event_xml_utc(xml: &str) -> Option<SYSTEMTIME> {
     let key = "SystemTime=";
     let pos = xml.find(key)?;
     let after = &xml[pos + key.len()..];
@@ -522,7 +545,7 @@ fn parse_event_xml_local_timestamp(xml: &str) -> Option<String> {
     let minute: u16 = t_it.next()?.parse().ok()?;
     let second: u16 = t_it.next()?.parse().ok()?;
 
-    let utc = SYSTEMTIME {
+    Some(SYSTEMTIME {
         wYear: year,
         wMonth: month,
         wDayOfWeek: 0,
@@ -531,7 +554,11 @@ fn parse_event_xml_local_timestamp(xml: &str) -> Option<String> {
         wMinute: minute,
         wSecond: second,
         wMilliseconds: 0,
-    };
+    })
+}
+
+fn parse_event_xml_local_timestamp(xml: &str) -> Option<String> {
+    let utc = parse_event_xml_utc(xml)?;
     let mut local: SYSTEMTIME = unsafe { std::mem::zeroed() };
     unsafe {
         if SystemTimeToTzSpecificLocalTime(null(), &utc, &mut local) != 0 {
@@ -547,7 +574,8 @@ fn parse_event_xml_local_timestamp(xml: &str) -> Option<String> {
         }
     }
     Some(format!(
-        "{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}Z"
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}Z",
+        utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute, utc.wSecond
     ))
 }
 
@@ -2081,6 +2109,16 @@ pub fn run_powershell_encoded(script: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wake_event_time_becomes_unix_time() {
+        let xml = "<TimeCreated SystemTime='2026-12-15T16:28:30.5Z'/>";
+        let t = parse_event_xml_utc(xml).unwrap();
+        assert_eq!(unix_from_utc(&t), 1_797_352_110.0);
+        let leap = parse_event_xml_utc("SystemTime='2024-02-29T00:00:00Z'").unwrap();
+        assert_eq!(unix_from_utc(&leap), 1_709_164_800.0);
+        assert!(parse_event_xml_utc("SystemTime='broken'").is_none());
+    }
 
     #[test]
     fn validates_nvidia_smi_tuning_allowlist() {

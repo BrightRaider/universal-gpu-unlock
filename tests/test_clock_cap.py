@@ -6,6 +6,8 @@ import os
 import re
 import string
 import sys
+import shutil
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -931,6 +933,56 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("run as Administrator", out)
         self.assertEqual(run(None)[0], 1)
+
+    def test_result_sentence_is_always_clear(self):
+        import quick_check
+
+        boot = {"code": "UNLOCKED", "text": "UNLOCKED. Your card was unlocked at this start."}
+        skipped = {"code": "SKIPPED_ONCE", "text": "NOT UNLOCKED. The last start was interrupted."}
+        unknown = {"code": "UNKNOWN", "text": "NOT SURE. There is no log from this start."}
+        for codes, log, start in (
+            (["UNLOCKED"], unknown, "UNLOCKED. The speed test"),
+            (["UNLOCKED", "NO_TENSOR_CORES"], unknown, "UNLOCKED. The speed test"),
+            (["UNLOCKED", "STOCK"], boot, "NOT UNLOCKED."),
+            (["STOCK"], skipped, "NOT UNLOCKED. The last start was interrupted."),
+            (["EXTERNAL_LOAD"], boot, "UNLOCKED. Your card was unlocked at this start. (Another program"),
+            (["TURING_UNVERIFIED"], unknown, "NOT SURE."),
+            (["NO_TENSOR_CORES"], boot, "NOT SUPPORTED."),
+            ([], skipped, "NOT UNLOCKED."),
+        ):
+            with self.subTest(codes=codes, boot=log["code"]):
+                self.assertTrue(quick_check.build_result_sentence(codes, log).startswith(start))
+
+        # Without gpu-unlock.exe the answer names the missing file.
+        self.assertEqual(gu_boot_logs.get_boot_result()["code"], "UNKNOWN")
+        with mock.patch.object(gu_cli, "find_gpu_unlock_cli", return_value="x"), \
+                mock.patch.object(gu_cli, "cli_available", return_value=True), \
+                mock.patch.object(gu_cli, "run_cli_json", return_value=(0, {"boot_result": skipped})):
+            self.assertEqual(gu_boot_logs.get_boot_result(), skipped)
+
+    @unittest.skipUnless(os.name == "nt", "batch files")
+    def test_start_scripts_work_without_python(self):
+        """No Python, or only the Microsoft Store placeholder: the check must still give an answer."""
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "a b", "bin"))
+            os.makedirs(os.path.join(tmp, "a b", "tools"))
+            for name in ("Check-GPU-Unlock.bat", "Launch-Dashboard.bat"):
+                shutil.copy(os.path.join(repo, name), os.path.join(tmp, "a b"))
+            open(os.path.join(tmp, "a b", "tools", "quick_check.py"), "w").close()
+            # Stand-in for gpu-unlock.exe: where.exe ends with an error code and prints a line.
+            shutil.copy(os.path.join(os.environ["SystemRoot"], "System32", "where.exe"),
+                        os.path.join(tmp, "a b", "bin", "gpu-unlock.exe"))
+            stub = os.path.join(tmp, "stub")
+            os.makedirs(stub)
+            with open(os.path.join(stub, "python.bat"), "w") as f:
+                f.write("@exit /b 9009\n")
+            env = dict(os.environ, PATH=os.path.join(os.environ["SystemRoot"], "System32") + ";" + stub,
+                       USERPROFILE=tmp, CONDA_PREFIX="")
+            run = subprocess.run(["cmd", "/c", os.path.join(tmp, "a b", "Check-GPU-Unlock.bat"), "--no-pause"],
+                                 capture_output=True, text=True, errors="replace", env=env, timeout=30)
+            self.assertIn("The line RESULT above", run.stdout)
+            self.assertNotIn("quick_check", run.stdout + run.stderr)
 
     def test_every_python_tool_is_deployed_to_usb(self):
         """The tools import each other, so one file missing on the stick breaks all of them."""

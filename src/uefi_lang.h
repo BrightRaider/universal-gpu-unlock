@@ -373,380 +373,563 @@ static const UINT8 *GuLookupWideGlyph(CHAR16 ch) {
 static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
   /* SEP_LINE */
   {
-    L"=======================================================================\r\n",
-    L"=======================================================================\r\n",
-    L"=======================================================================\r\n"
+     L"=======================================================================\r\n",
+     L"=======================================================================\r\n",
+     L"=======================================================================\r\n",
   },
   /* MENU_TITLE */
   {
-    L" UNIVERSAL GPU UNLOCK " GU_VERSION_TAG_WIDE L" (Multi-Gen Edition)\r\n",
-    L" UNIVERSAL GPU UNLOCK " GU_VERSION_TAG_WIDE L" (" L"\x901A" L"\x7528" L"\x591A" L"\x4EE3" L"\x663E" L"\x5361" L"\x89E3" L"\x9501" L")\r\n",
-    L" UNIVERSAL GPU UNLOCK " GU_VERSION_TAG_WIDE L" (Multi-Gen Edition)\r\n"
+     L" UNIVERSAL GPU UNLOCK " GU_VERSION_TAG_WIDE L"\r\n",
+     L" UNIVERSAL GPU UNLOCK " GU_VERSION_TAG_WIDE L"\r\n",
+     L" UNIVERSAL GPU UNLOCK " GU_VERSION_TAG_WIDE L"\r\n",
   },
   /* MENU_TIMER_HDR */
   {
-    L" >>> 30-SECOND TIMER ACTIVE - PRESS [U] OR [P] TO UNLOCK <<<\r\n",
-    L" >>> 30 " L"\x79D2" L"\x5012" L"\x8BA1" L"\x65F6" L"\x4E2D" L" - " L"\x8BF7" L"\x6309" L" [U] " L"\x6216" L" [P] " L"\x5F00" L"\x59CB" L"\x89E3" L"\x9501" L" <<<\r\n",
-    L" >>> 30-SEKUNDEN-TIMER AKTIV - [U] ODER [P] ZUM ENTSPERREN <<<\r\n"
+     L" >>> Press [U] to unlock your graphics card <<<\r\n",
+     L" >>> " L"\x6309" L" [U] " L"\x89E3" L"\x9501" L"\x663E" L"\x5361" L" <<<\r\n",
+     L" >>> Dr" L"\x00FC" L"cke [U], um deine Grafikkarte zu entsperren <<<\r\n",
   },
   /* MENU_HINT_LINE */
   {
-    L" [Space] Pause   |   [L] Language (pauses): EN / " L"\x4E2D" L"\x6587" L" / DE\r\n",
-    L" [" L"\x7A7A" L"\x683C" L"] " L"\x6682" L"\x505C" L"     |   [L] " L"\x8BED" L"\x8A00" L"(" L"\x6682" L"\x505C" L"): EN / " L"\x7B80" L"\x4F53" L"\x4E2D" L"\x6587" L" / DE\r\n",
-    L" [Leertaste] Pause   |   [L] Sprache (pausiert): EN / " L"\x4E2D" L"\x6587" L" / DE\r\n"
+     L" [Space] Pause   |   [L] Language: EN / " L"\x4E2D" L"\x6587" L" / DE\r\n",
+     L" [" L"\x7A7A" L"\x683C" L"] " L"\x6682" L"\x505C" L"     |   [L] " L"\x8BED" L"\x8A00" L": EN / " L"\x4E2D" L"\x6587" L" / DE\r\n",
+     L" [Leertaste] Pause   |   [L] Sprache: EN / " L"\x4E2D" L"\x6587" L" / DE\r\n",
   },
   /* MENU_HINT_ASCII */
   {
-    L" (Press [Space] to pause countdown and read in peace)\r\n",
-    L" (Press [Space] to pause countdown and read in peace)\r\n",
-    L" (Press [Space] to pause countdown and read in peace)\r\n"
+     L" (Press [Space] to stop the countdown)\r\n",
+     L" (Press [Space] to stop the countdown)\r\n",
+     L" (Press [Space] to stop the countdown)\r\n",
   },
   /* CSM_OFF */
   {
-    L" [OK] BIOS CSM: OFF (Pure UEFI mode)\r\n",
-    L" [OK] BIOS CSM: " L"\x5DF2" L"\x5173" L"\x95ED" L" (" L"\x7EAF" L" UEFI " L"\x6A21" L"\x5F0F" L")\r\n",
-    L" [OK] BIOS CSM: AUS (Reiner UEFI-Modus)\r\n"
+     L" [OK] BIOS: CSM is off (that is correct)\r\n",
+     L" [OK] BIOS: CSM " L"\x5DF2" L"\x5173" L"\x95ED" L" (" L"\x6B63" L"\x5E38" L")\r\n",
+     L" [OK] BIOS: CSM ist aus (so ist es richtig)\r\n",
   },
   /* CSM_LEGACY_BIOS */
   {
-    L" [!] BIOS CSM: ENABLED - Set CSM = Disabled in BIOS\r\n",
-    L" [!] BIOS CSM: " L"\x5DF2" L"\x5F00" L"\x542F" L" - " L"\x8BF7" L"\x5728" L" BIOS " L"\x4E2D" L"\x5C06" L" CSM " L"\x8BBE" L"\x4E3A" L" Disabled\r\n",
-    L" [!] BIOS CSM: AKTIV - Im BIOS bitte auf Disabled stellen\r\n"
+     L" [!] BIOS: CSM is on. Set it to Disabled, or the screen may stay black\r\n",
+     L" [!] BIOS: CSM " L"\x5DF2" L"\x5F00" L"\x542F" L"\xFF0C" L"\x8BF7" L"\x8BBE" L"\x4E3A" L" Disabled (" L"\x9632" L"\x6B62" L"\x65E0" L"\x663E" L"\x793A" L")\r\n",
+     L" [!] BIOS: CSM ist an. Stelle es auf Disabled, sonst evtl. kein Bild\r\n",
   },
   /* CSM_VIDEO_ACTIVE */
   {
-    L" [!] LEGACY CSM VIDEO ACTIVE - Set BIOS CSM = Disabled (Code 43 risk)\r\n",
-    L" [!] " L"\x4F20" L"\x7EDF" L" CSM " L"\x663E" L"\x793A" L"\x6A21" L"\x5F0F" L"\x6FC0" L"\x6D3B" L" - " L"\x8BF7" L"\x5173" L"\x95ED" L" BIOS CSM (" L"\x9632" L"\x6B62" L" Code 43)\r\n",
-    L" [!] LEGACY CSM VIDEO AKTIV - BIOS CSM deaktivieren (Code 43 Risiko)\r\n"
+     L" [!] LEGACY CSM VIDEO is on: first set CSM = Disabled in the BIOS\r\n",
+     L" [!] " L"\x4F20" L"\x7EDF" L" CSM " L"\x663E" L"\x793A" L"\x6A21" L"\x5F0F" L"\x5DF2" L"\x5F00" L"\x542F" L": " L"\x8BF7" L"\x5728" L" BIOS " L"\x4E2D" L"\x5C06" L" CSM " L"\x8BBE" L"\x4E3A" L" Disabled\r\n",
+     L" [!] LEGACY CSM VIDEO ist an: Stelle im BIOS zuerst CSM = Disabled ein\r\n",
   },
   /* REBAR_ON */
   {
-    L" [OK] Resizable BAR: ON (BIOS aperture enabled)\r\n",
-    L" [OK] Resizable BAR: " L"\x5DF2" L"\x5F00" L"\x542F" L" (BIOS " L"\x5927" L"\x5185" L"\x5B58" L"\x6620" L"\x5C04" L"\x5DF2" L"\x6FC0" L"\x6D3B" L")\r\n",
-    L" [OK] Resizable BAR: AN (Im BIOS aktiviert)\r\n"
+     L" [OK] BIOS: Resizable BAR is on (good for speed)\r\n",
+     L" [OK] BIOS: Resizable BAR " L"\x5DF2" L"\x5F00" L"\x542F" L"\r\n",
+     L" [OK] BIOS: Resizable BAR ist an (gut f" L"\x00FC" L"r das Tempo)\r\n",
   },
   /* REBAR_OFF */
   {
-    L" [TIP] Resizable BAR: OFF (optional - does NOT block GPU unlock)\r\n",
-    L" [" L"\x63D0" L"\x793A" L"] Resizable BAR: " L"\x672A" L"\x5F00" L"\x542F" L" (" L"\x4EC5" L"\x53EF" L"\x9009" L"\x4F18" L"\x5316" L"\xFF0C" L"\x4E0D" L"\x5F71" L"\x54CD" L" GPU " L"\x89E3" L"\x9501" L")\r\n",
-    L" [TIP] Resizable BAR: AUS (optional - blockiert Unlock nicht)\r\n"
+     L" [TIP] Resizable BAR is off. The unlock still works, only a bit slower\r\n",
+     L" [" L"\x63D0" L"\x793A" L"] Resizable BAR " L"\x672A" L"\x5F00" L"\x542F" L"\xFF0C" L"\x4E0D" L"\x5F71" L"\x54CD" L"\x89E3" L"\x9501" L"\r\n",
+     L" [TIP] Resizable BAR ist aus. Es klappt trotzdem, nur etwas langsamer\r\n",
   },
   /* REBAR_NA */
   {
-    L" [i] Resizable BAR: N/A (not used on this GPU - unlock unaffected)\r\n",
-    L" [i] Resizable BAR: " L"\x4E0D" L"\x652F" L"\x6301" L" (" L"\x5F53" L"\x524D" L"\x663E" L"\x5361" L"\x65E0" L"\x9700" L"\x5F00" L"\x542F" L"\xFF0C" L"\x4E0D" L"\x5F71" L"\x54CD" L"\x89E3" L"\x9501" L")\r\n",
-    L" [i] Resizable BAR: N/V (GPU ohne ReBAR - Unlock unbeeinflusst)\r\n"
+     L" [i] Resizable BAR: not available on this card (no problem)\r\n",
+     L" [i] Resizable BAR: " L"\x6B64" L"\x663E" L"\x5361" L"\x4E0D" L"\x652F" L"\x6301" L"\xFF0C" L"\x4E0D" L"\x5F71" L"\x54CD" L"\x89E3" L"\x9501" L"\r\n",
+     L" [i] Resizable BAR: gibt es bei dieser Karte nicht (kein Problem)\r\n",
   },
   /* ALREADY_UNLOCKED */
   {
-    L" [OK] GPU Silicon: ALREADY UNLOCKED (DXE POST) - press [P] for S3\r\n",
-    L" [OK] GPU " L"\x72B6" L"\x6001" L": " L"\x5DF2" L"\x89E3" L"\x9501" L" (" L"\x5F00" L"\x673A" L" DXE " L"\x5B8C" L"\x6210" L") - " L"\x53EF" L"\x6309" L" [P] " L"\x542F" L"\x7528" L" S3 " L"\x7761" L"\x7720" L"\r\n",
-    L" [OK] GPU-Status: BEREITS ENTSPERRT (DXE POST) - [P] f" L"\x00FC" L"r S3 w" L"\x00E4" L"hlen\r\n"
+     L" [OK] Your card is ALREADY UNLOCKED\r\n",
+     L" [OK] " L"\x663E" L"\x5361" L"\x5DF2" L"\x89E3" L"\x9501" L"\r\n",
+     L" [OK] Deine Karte ist BEREITS ENTSPERRT\r\n",
   },
   /* OPT_U_NOS3 */
   {
-    L"  [U] Full GPU Unlock (RAM-only)\r\n",
-    L"  [U] " L"\x5B8C" L"\x6574" L" GPU " L"\x89E3" L"\x9501" L" (" L"\x4EC5" L"\x672C" L"\x6B21" L"\x5F00" L"\x673A" L"\x6709" L"\x6548" L")\r\n",
-    L"  [U] Vollst" L"\x00E4" L"ndiger GPU-Unlock (nur im RAM)\r\n"
+     L"  [U] Unlock once (until you switch the PC off)\r\n",
+     L"  [U] " L"\x89E3" L"\x9501" L"\x4E00" L"\x6B21" L" (" L"\x5173" L"\x673A" L"\x540E" L"\x6062" L"\x590D" L"\x539F" L"\x72B6" L")\r\n",
+     L"  [U] Einmal entsperren (bis du den PC ausschaltest)\r\n",
   },
   /* OPT_U_STD */
   {
-    L"  [U] Standard Unlock (RAM-only, no S3 hook)\r\n",
-    L"  [U] " L"\x6807" L"\x51C6" L"\x89E3" L"\x9501" L" (" L"\x4EC5" L"\x672C" L"\x6B21" L"\x4F1A" L"\x8BDD" L"\x6709" L"\x6548" L"\xFF0C" L"\x65AD" L"\x7535" L"\x81EA" L"\x52A8" L"\x6062" L"\x590D" L")\r\n",
-    L"  [U] Standard-Unlock (nur RAM, ohne S3-Persistenz)\r\n"
+     L"  [U] Unlock once (until you switch the PC off)\r\n",
+     L"  [U] " L"\x89E3" L"\x9501" L"\x4E00" L"\x6B21" L" (" L"\x5173" L"\x673A" L"\x540E" L"\x6062" L"\x590D" L"\x539F" L"\x72B6" L")\r\n",
+     L"  [U] Einmal entsperren (bis du den PC ausschaltest)\r\n",
   },
   /* OPT_P */
   {
-    L"  [P] S3 Standby Persistence Unlock (ACPI FACS Trampoline)\r\n",
-    L"  [P] S3 " L"\x7761" L"\x7720" L"\x4FDD" L"\x6301" L"\x89E3" L"\x9501" L" (Windows " L"\x4F11" L"\x7720" L"\x5524" L"\x9192" L"\x540E" L"\x4FDD" L"\x6301" L"\x751F" L"\x6548" L")\r\n",
-    L"  [P] S3-Standby-Persistenz-Unlock (ACPI FACS Trampoline)\r\n"
+     L"  [P] Like U, but the card also stays unlocked after sleep mode\r\n",
+     L"  [P] " L"\x89E3" L"\x9501" L"\x4E00" L"\x6B21" L"\xFF0C" L"\x7761" L"\x7720" L"\x5524" L"\x9192" L"\x540E" L"\x4FDD" L"\x6301" L"\x89E3" L"\x9501" L"\r\n",
+     L"  [P] Wie U, die Karte bleibt aber auch nach dem Standby entsperrt\r\n",
   },
   /* OPT_I_NOS3 */
   {
-    L"  [I] Install DXE Driver to internal ESP & NVRAM (Auto-boot)\r\n",
-    L"  [I] " L"\x5B89" L"\x88C5" L" DXE " L"\x9A71" L"\x52A8" L"\x81F3" L"\x5185" L"\x7F6E" L"\x5206" L"\x533A" L"\x4E0E" L" NVRAM (" L"\x514D" L" U " L"\x76D8" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L")\r\n",
-    L"  [I] DXE-Treiber in ESP & NVRAM installieren (Auto-Boot)\r\n"
+     L"  [I] Always unlock automatically (without the USB stick)\r\n",
+     L"  [I] " L"\x6BCF" L"\x6B21" L"\x5F00" L"\x673A" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L" (" L"\x65E0" L"\x9700" L" U " L"\x76D8" L")\r\n",
+     L"  [I] Immer automatisch entsperren (ohne USB-Stick)\r\n",
   },
   /* OPT_I_S3 */
   {
-    L"  [I] Install DXE Driver to internal ESP & NVRAM (Auto-boot/S3)\r\n",
-    L"  [I] " L"\x5B89" L"\x88C5" L" DXE " L"\x9A71" L"\x52A8" L"\x81F3" L"\x5185" L"\x7F6E" L"\x5206" L"\x533A" L"\x4E0E" L" NVRAM (" L"\x514D" L" U " L"\x76D8" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L" + S3)\r\n",
-    L"  [I] DXE-Treiber in ESP & NVRAM installieren (Auto-Boot / S3)\r\n"
+     L"  [I] Always unlock automatically (without the USB stick)\r\n",
+     L"  [I] " L"\x6BCF" L"\x6B21" L"\x5F00" L"\x673A" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L" (" L"\x65E0" L"\x9700" L" U " L"\x76D8" L")\r\n",
+     L"  [I] Immer automatisch entsperren (ohne USB-Stick)\r\n",
   },
   /* OPT_R */
   {
-    L"  [R] Remove DXE Driver from UEFI NVRAM\r\n",
-    L"  [R] " L"\x4ECE" L" UEFI NVRAM " L"\x79FB" L"\x9664" L" DXE " L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L"\x9A71" L"\x52A8" L"\r\n",
-    L"  [R] DXE-Treiber aus UEFI NVRAM entfernen\r\n"
+     L"  [R] Remove the automatic unlock\r\n",
+     L"  [R] " L"\x79FB" L"\x9664" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L"\r\n",
+     L"  [R] Automatisches Entsperren wieder entfernen\r\n",
   },
   /* OPT_S */
   {
-    L"  [S] Stock Windows (Diagnostic scan, USB log, normal boot)\r\n",
-    L"  [S] " L"\x539F" L"\x5382" L"\x6A21" L"\x5F0F" L"\x542F" L"\x52A8" L" Windows (" L"\x4EC5" L"\x786C" L"\x4EF6" L"\x68C0" L"\x6D4B" L"\x5E76" L"\x4FDD" L"\x5B58" L"\x65E5" L"\x5FD7" L")\r\n",
-    L"  [S] Stock Windows (Diagnose-Scan, USB-Log, normaler Boot)\r\n"
+     L"  [S] Start Windows normally, without unlocking\r\n",
+     L"  [S] " L"\x6B63" L"\x5E38" L"\x542F" L"\x52A8" L" Windows (" L"\x4E0D" L"\x89E3" L"\x9501" L")\r\n",
+     L"  [S] Windows normal starten, ohne Entsperren\r\n",
   },
   /* TIMER_PFX */
   {
-    L"--> TIMER: ",
-    L"--> " L"\x5012" L"\x8BA1" L"\x65F6" L": ",
-    L"--> TIMER: "
+     L"--> Windows starts without unlocking in ",
+     L"--> ",
+     L"--> Windows startet ohne Entsperren in ",
   },
   /* TIMER_SFX_NOS3 */
   {
-    L"s left (default: Stock Windows) - Select [U/I/R/S]: ",
-    L" " L"\x79D2" L"\x540E" L"\x9ED8" L"\x8BA4" L"\x542F" L"\x52A8" L" Windows - " L"\x8BF7" L"\x9009" L"\x62E9" L" [U/I/R/S]: ",
-    L"s (Standard: Stock Windows) - Wahl [U/I/R/S]: "
+     L" s. Your choice [U/I/R/S]: ",
+     L" " L"\x79D2" L"\x540E" L"\x542F" L"\x52A8" L" Windows (" L"\x4E0D" L"\x89E3" L"\x9501" L") - " L"\x8BF7" L"\x9009" L"\x62E9" L" [U/I/R/S]: ",
+     L" s. Deine Wahl [U/I/R/S]: ",
   },
   /* TIMER_SFX_ALL */
   {
-    L"s left (default: Stock Windows) - Select [U/P/I/R/S]: ",
-    L" " L"\x79D2" L"\x540E" L"\x9ED8" L"\x8BA4" L"\x542F" L"\x52A8" L" Windows - " L"\x8BF7" L"\x9009" L"\x62E9" L" [U/P/I/R/S]: ",
-    L"s (Standard: Stock Windows) - Wahl [U/P/I/R/S]: "
+     L" s. Your choice [U/P/I/R/S]: ",
+     L" " L"\x79D2" L"\x540E" L"\x542F" L"\x52A8" L" Windows (" L"\x4E0D" L"\x89E3" L"\x9501" L") - " L"\x8BF7" L"\x9009" L"\x62E9" L" [U/P/I/R/S]: ",
+     L" s. Deine Wahl [U/P/I/R/S]: ",
   },
   /* PAUSED_NOS3 */
   {
-    L"\r[PAUSED] Countdown stopped. Select [U/I/R/S]: ",
-    L"\r[" L"\x5DF2" L"\x6682" L"\x505C" L"] " L"\x5012" L"\x8BA1" L"\x65F6" L"\x5DF2" L"\x505C" L"\x6B62" L"\x3002" L"\x8BF7" L"\x9009" L"\x62E9" L" [U/I/R/S]: ",
-    L"\r[PAUSIERT] Countdown gestoppt. Wahl [U/I/R/S]: "
+     L"\r[PAUSED] The countdown stopped, take your time. Your choice [U/I/R/S]: ",
+     L"\r[" L"\x5DF2" L"\x6682" L"\x505C" L"] " L"\x5012" L"\x8BA1" L"\x65F6" L"\x5DF2" L"\x505C" L"\x6B62" L"\xFF0C" L"\x8BF7" L"\x9009" L"\x62E9" L" [U/I/R/S]: ",
+     L"\r[PAUSIERT] Der Countdown steht, lass dir Zeit. Deine Wahl [U/I/R/S]: ",
   },
   /* PAUSED_ALL */
   {
-    L"\r[PAUSED] Countdown stopped. Select [U/P/I/R/S]: ",
-    L"\r[" L"\x5DF2" L"\x6682" L"\x505C" L"] " L"\x5012" L"\x8BA1" L"\x65F6" L"\x5DF2" L"\x505C" L"\x6B62" L"\x3002" L"\x8BF7" L"\x9009" L"\x62E9" L" [U/P/I/R/S]: ",
-    L"\r[PAUSIERT] Countdown gestoppt. Wahl [U/P/I/R/S]: "
+     L"\r[PAUSED] The countdown stopped, take your time. Your choice [U/P/I/R/S]: ",
+     L"\r[" L"\x5DF2" L"\x6682" L"\x505C" L"] " L"\x5012" L"\x8BA1" L"\x65F6" L"\x5DF2" L"\x505C" L"\x6B62" L"\xFF0C" L"\x8BF7" L"\x9009" L"\x62E9" L" [U/P/I/R/S]: ",
+     L"\r[PAUSIERT] Der Countdown steht, lass dir Zeit. Deine Wahl [U/P/I/R/S]: ",
   },
   /* TIMEOUT_HDR */
   {
-    L"\r\n\r\n[TIMEOUT] 30s elapsed - booting Stock Windows.\r\n  Diagnostic log: ",
-    L"\r\n\r\n[" L"\x8D85" L"\x65F6" L"] 30 " L"\x79D2" L"\x5DF2" L"\x8FC7" L" - " L"\x6B63" L"\x5728" L"\x4EE5" L"\x539F" L"\x5382" L"\x6A21" L"\x5F0F" L"\x542F" L"\x52A8" L" Windows" L"\x3002" L"\r\n  " L"\x8BCA" L"\x65AD" L"\x65E5" L"\x5FD7" L": ",
-    L"\r\n\r\n[TIMEOUT] 30s abgelaufen - starte Stock Windows.\r\n  Diagnose-Log: "
+     L"\r\n"
+     L"\r\n"
+     L"[TIMEOUT] No key pressed. Windows starts without unlocking.\r\n"
+     L"  Log file: ",
+     L"\r\n"
+     L"\r\n"
+     L"[" L"\x8D85" L"\x65F6" L"] " L"\x672A" L"\x6309" L"\x952E" L"\xFF0C" L"\x6B63" L"\x5728" L"\x542F" L"\x52A8" L" Windows (" L"\x4E0D" L"\x89E3" L"\x9501" L")" L"\x3002" L"\r\n"
+     L"  " L"\x65E5" L"\x5FD7" L": ",
+     L"\r\n"
+     L"\r\n"
+     L"[TIMEOUT] Keine Taste gedr" L"\x00FC" L"ckt. Windows startet ohne Entsperren.\r\n"
+     L"  Log-Datei: ",
   },
   /* TIMEOUT_FTR */
   {
-    L"\r\n  Issues: https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n\r\n",
-    L"\r\n  " L"\x53CD" L"\x9988" L": https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n\r\n",
-    L"\r\n  Support: https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n\r\n"
+     L"\r\n"
+     L"  Help: https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n"
+     L"\r\n",
+     L"\r\n"
+     L"  " L"\x53CD" L"\x9988" L": https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n"
+     L"\r\n",
+     L"\r\n"
+     L"  Hilfe: https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n"
+     L"\r\n",
   },
   /* STATUS_HDR */
   {
-    L"\r\n=======================================================================\r\n UNIVERSAL GPU UNLOCK " GU_VERSION_TAG_WIDE L" - Status Monitor\r\n=======================================================================\r\n",
-    L"\r\n=======================================================================\r\n UNIVERSAL GPU UNLOCK " GU_VERSION_TAG_WIDE L" - " L"\x72B6" L"\x6001" L"\x76D1" L"\x63A7" L"\r\n=======================================================================\r\n",
-    L"\r\n=======================================================================\r\n UNIVERSAL GPU UNLOCK " GU_VERSION_TAG_WIDE L" - Statusmonitor\r\n=======================================================================\r\n"
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" UNIVERSAL GPU UNLOCK " GU_VERSION_TAG_WIDE L" - Please wait\r\n"
+     L"=======================================================================\r\n",
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" UNIVERSAL GPU UNLOCK " GU_VERSION_TAG_WIDE L" - " L"\x7B49" L"\x5F85" L"\x4E2D" L"\r\n"
+     L"=======================================================================\r\n",
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" UNIVERSAL GPU UNLOCK " GU_VERSION_TAG_WIDE L" - Bitte warten\r\n"
+     L"=======================================================================\r\n",
   },
   /* ST_STEP12 */
   {
-    L" [1/4] GPU and PCIe Topology Discovery ..... [ OK ]\r\n [2/4] Firmware Hashes and VBIOS Parse ..... [ OK ]\r\n",
-    L" [1/4] GPU " L"\x4E0E" L" PCIe " L"\x62D3" L"\x6251" L"\x8BC6" L"\x522B" L" ................ [ OK ]\r\n [2/4] " L"\x56FA" L"\x4EF6" L"\x54C8" L"\x5E0C" L"\x4E0E" L" VBIOS " L"\x89E3" L"\x6790" L" ............... [ OK ]\r\n",
-    L" [1/4] GPU- & PCIe-Erkennung ............... [ OK ]\r\n [2/4] Firmware-Hashes & VBIOS-Pr" L"\x00FC" L"fung ..... [ OK ]\r\n"
+     L" [1/4] Find the graphics card ................ [ OK ]\r\n"
+     L" [2/4] Check the files ....................... [ OK ]\r\n",
+     L" [1/4] " L"\x8BC6" L"\x522B" L"\x663E" L"\x5361" L" .............................. [ OK ]\r\n"
+     L" [2/4] " L"\x68C0" L"\x6D4B" L"\x6587" L"\x4EF6" L" .............................. [ OK ]\r\n",
+     L" [1/4] Grafikkarte suchen .................... [ OK ]\r\n"
+     L" [2/4] Dateien pr" L"\x00FC" L"fen ........................ [ OK ]\r\n",
   },
   /* ST_ALREADY3 */
   {
-    L" [3/4] Hardware Silicon Status ............. [ ALREADY UNLOCKED ]\r\n",
-    L" [3/4] " L"\x786C" L"\x4EF6" L"\x5BC4" L"\x5B58" L"\x5668" L"\x72B6" L"\x6001" L" ...................... [ ALREADY UNLOCKED ]\r\n",
-    L" [3/4] Hardware-Status ..................... [ ALREADY UNLOCKED ]\r\n"
+     L" [3/4] Unlock the card ....................... [ ALREADY UNLOCKED ]\r\n",
+     L" [3/4] " L"\x89E3" L"\x9501" L"\x663E" L"\x5361" L" .............................. [ ALREADY UNLOCKED ]\r\n",
+     L" [3/4] Karte entsperren ...................... [ BEREITS ENTSPERRT ]\r\n",
   },
   /* ST_S3_REG */
   {
-    L" [4/4] S3 Sleep Persistence ................ [ REGISTERING ]\r\n",
-    L" [4/4] S3 " L"\x7761" L"\x7720" L"\x4FDD" L"\x6301" L"\x914D" L"\x7F6E" L" ..................... [ " L"\x6B63" L"\x5728" L"\x6CE8" L"\x518C" L" ]\r\n",
-    L" [4/4] S3-Standby-Persistenz ............... [ REGISTRIERE ]\r\n"
+     L" [4/4] Prepare for sleep mode ................ [ WORKING ]\r\n",
+     L" [4/4] " L"\x7761" L"\x7720" L"\x4FDD" L"\x6301" L" .............................. [ " L"\x6B63" L"\x5728" L"\x914D" L"\x7F6E" L" ]\r\n",
+     L" [4/4] F" L"\x00FC" L"r den Standby vorbereiten ........... [ L" L"\x00C4" L"UFT ]\r\n",
   },
   /* ST_S3_SKIP */
   {
-    L" [4/4] S3 Sleep Persistence ................ [ SKIPPED ]\r\n",
-    L" [4/4] S3 " L"\x7761" L"\x7720" L"\x4FDD" L"\x6301" L"\x914D" L"\x7F6E" L" ..................... [ " L"\x5DF2" L"\x8DF3" L"\x8FC7" L" ]\r\n",
-    L" [4/4] S3-Standby-Persistenz ............... [ " L"\x00DC" L"BERSPRUNGEN ]\r\n"
+     L" [4/4] Prepare for sleep mode ................ [ SKIPPED ]\r\n",
+     L" [4/4] " L"\x7761" L"\x7720" L"\x4FDD" L"\x6301" L" .............................. [ " L"\x5DF2" L"\x8DF3" L"\x8FC7" L" ]\r\n",
+     L" [4/4] F" L"\x00FC" L"r den Standby vorbereiten ........... [ " L"\x00DC" L"BERSPRUNGEN ]\r\n",
   },
   /* ST_PEND34 */
   {
-    L" [3/4] Display Handover .................... [ PENDING ]\r\n [4/4] Hardware SEC2 and MSR Unlock ........ [ PENDING ]\r\n\r\n --> Starting GPU unlock...\r\n",
-    L" [3/4] " L"\x663E" L"\x793A" L"\x8F93" L"\x51FA" L"\x63A5" L"\x7BA1" L"\x51C6" L"\x5907" L" .................... [ " L"\x7B49" L"\x5F85" L"\x4E2D" L" ]\r\n [4/4] " L"\x786C" L"\x4EF6" L" SEC2 " L"\x4E0E" L" MSR " L"\x89E3" L"\x9501" L" ............... [ " L"\x7B49" L"\x5F85" L"\x4E2D" L" ]\r\n\r\n --> " L"\x6B63" L"\x5728" L"\x6267" L"\x884C" L" GPU " L"\x89E3" L"\x9501" L"...\r\n",
-    L" [3/4] Display-" L"\x00DC" L"bergabe .................... [ WARTEND ]\r\n [4/4] Hardware SEC2 & MSR-Unlock .......... [ WARTEND ]\r\n\r\n --> Starte GPU-Unlock...\r\n"
+     L" [3/4] Prepare the screen .................... [ WAITING ]\r\n"
+     L" [4/4] Unlock the card ....................... [ WAITING ]\r\n"
+     L"\r\n"
+     L" --> Unlocking now. Do not switch off the PC...\r\n",
+     L" [3/4] " L"\x663E" L"\x793A" L"\x51C6" L"\x5907" L" .............................. [ " L"\x7B49" L"\x5F85" L"\x4E2D" L" ]\r\n"
+     L" [4/4] " L"\x89E3" L"\x9501" L"\x663E" L"\x5361" L" .............................. [ " L"\x7B49" L"\x5F85" L"\x4E2D" L" ]\r\n"
+     L"\r\n"
+     L" --> " L"\x6B63" L"\x5728" L"\x89E3" L"\x9501" L"\xFF0C" L"\x4E0D" L"\x53EF" L"\x5173" L"\x673A" L"...\r\n",
+     L" [3/4] Bildschirm vorbereiten ................ [ WARTET ]\r\n"
+     L" [4/4] Karte entsperren ...................... [ WARTET ]\r\n"
+     L"\r\n"
+     L" --> Wird entsperrt. Schalte den PC jetzt nicht aus...\r\n",
   },
   /* ST_DISP_OK */
   {
-    L" [3/4] Display Handover .................... [ OK ]\r\n",
-    L" [3/4] " L"\x663E" L"\x793A" L"\x8F93" L"\x51FA" L"\x63A5" L"\x7BA1" L" ........................ [ OK ]\r\n",
-    L" [3/4] Display-" L"\x00DC" L"bergabe .................... [ OK ]\r\n"
+     L" [3/4] Prepare the screen .................... [ OK ]\r\n",
+     L" [3/4] " L"\x663E" L"\x793A" L"\x51C6" L"\x5907" L" .............................. [ OK ]\r\n",
+     L" [3/4] Bildschirm vorbereiten ................ [ OK ]\r\n",
   },
   /* ST_S3_DONE */
   {
-    L" [4/4] Hardware SEC2 and S3 Persistence .... [ OK ]\r\n",
-    L" [4/4] " L"\x786C" L"\x4EF6" L"\x89E3" L"\x9501" L"\x4E0E" L" S3 " L"\x7761" L"\x7720" L"\x4FDD" L"\x6301" L" .............. [ OK ]\r\n",
-    L" [4/4] Hardware-Unlock & S3-Persistenz ..... [ OK ]\r\n"
+     L" [4/4] Unlock the card and sleep mode ........ [ OK ]\r\n",
+     L" [4/4] " L"\x89E3" L"\x9501" L"\x663E" L"\x5361" L"\x4E0E" L"\x7761" L"\x7720" L"\x4FDD" L"\x6301" L" .................... [ OK ]\r\n",
+     L" [4/4] Karte entsperren und Standby .......... [ OK ]\r\n",
   },
   /* ST_S3_FAIL */
   {
-    L" [4/4] Hardware SEC2 [OK] | S3 Reg ......... [ FAILED ]\r\n",
-    L" [4/4] " L"\x786C" L"\x4EF6" L"\x89E3" L"\x9501" L" [OK] | S3 " L"\x6CE8" L"\x518C" L" ............. [ FAILED ]\r\n",
-    L" [4/4] Hardware [OK] | S3-Registrierung .... [ FAILED ]\r\n"
+     L" [4/4] Unlock the card [OK] | Sleep mode ..... [ FAILED ]\r\n",
+     L" [4/4] " L"\x89E3" L"\x9501" L"\x663E" L"\x5361" L" [OK] | " L"\x7761" L"\x7720" L"\x4FDD" L"\x6301" L" .............. [ FAILED ]\r\n",
+     L" [4/4] Karte entsperrt [OK] | Standby ........ [ FAILED ]\r\n",
   },
   /* ST_UNLOCK_OK */
   {
-    L" [4/4] Hardware SEC2 and MSR Unlock ........ [ OK ]\r\n",
-    L" [4/4] " L"\x786C" L"\x4EF6" L" SEC2 " L"\x4E0E" L" MSR " L"\x89E3" L"\x9501" L" ............... [ OK ]\r\n",
-    L" [4/4] Hardware SEC2 & MSR-Unlock .......... [ OK ]\r\n"
+     L" [4/4] Unlock the card ....................... [ OK ]\r\n",
+     L" [4/4] " L"\x89E3" L"\x9501" L"\x663E" L"\x5361" L" .............................. [ OK ]\r\n",
+     L" [4/4] Karte entsperren ...................... [ OK ]\r\n",
   },
   /* WARN_CSM_POST */
   {
-    L"\r\n [!] BIOS WARNING: Legacy CSM Video Mode Detected!\r\n     If resolution is low or Code 43 appears, set BIOS CSM = Disabled.\r\n\r\n",
-    L"\r\n [!] BIOS " L"\x8B66" L"\x544A" L": " L"\x68C0" L"\x6D4B" L"\x5230" L"\x4F20" L"\x7EDF" L" CSM " L"\x663E" L"\x793A" L"\x6A21" L"\x5F0F" L"!\r\n     " L"\x5982" L"\x9047" L"\x4F4E" L"\x5206" L"\x8FA8" L"\x7387" L"\x6216" L"\x8BBE" L"\x5907" L"\x7BA1" L"\x7406" L"\x5668" L" Code 43" L"\xFF0C" L"\x8BF7" L"\x5728" L" BIOS " L"\x5173" L"\x95ED" L" CSM" L"\x3002" L"\r\n\r\n",
-    L"\r\n [!] BIOS-WARNUNG: Legacy CSM Video aktiv!\r\n     Bei Code 43 oder geringer Aufl" L"\x00F6" L"sung im BIOS CSM auf Disabled setzen.\r\n\r\n"
+     L"\r\n"
+     L" [!] BIOS: CSM is on.\r\n"
+     L"     If the picture is wrong or Windows shows Code 43, set CSM = Disabled.\r\n"
+     L"\r\n",
+     L"\r\n"
+     L" [!] BIOS: " L"\x68C0" L"\x6D4B" L"\x5230" L"\x4F20" L"\x7EDF" L" CSM " L"\x663E" L"\x793A" L"\x6A21" L"\x5F0F" L"\x3002" L"\r\n"
+     L"     " L"\x5982" L"\x663E" L"\x793A" L"\x5F02" L"\x5E38" L"\x6216" L"\x51FA" L"\x73B0" L" Code 43" L"\xFF0C" L"\x8BF7" L"\x5C06" L" CSM " L"\x8BBE" L"\x4E3A" L" Disabled" L"\x3002" L"\r\n"
+     L"\r\n",
+     L"\r\n"
+     L" [!] BIOS: CSM ist an.\r\n"
+     L"     Stimmt das Bild nicht oder zeigt Windows Code 43: CSM = Disabled.\r\n"
+     L"\r\n",
   },
   /* WARN_S0IX */
   {
-    L"\r\n [!] ACPI S3 WARNING: Board advertises Modern Standby (S0ix)!\r\n     Classic S3 sleep may not resume unlock. Check BIOS ACPI settings.\r\n\r\n",
-    L"\r\n [!] ACPI " L"\x8B66" L"\x544A" L": " L"\x4E3B" L"\x677F" L"\x5F53" L"\x524D" L"\x542F" L"\x7528" L"\x4E86" L"\x73B0" L"\x4EE3" L"\x5F85" L"\x673A" L" (S0ix)!\r\n     " L"\x4F20" L"\x7EDF" L" S3 " L"\x4F11" L"\x7720" L"\x53EF" L"\x80FD" L"\x65E0" L"\x6CD5" L"\x6062" L"\x590D" L"\x89E3" L"\x9501" L"\xFF0C" L"\x8BF7" L"\x68C0" L"\x67E5" L" BIOS " L"\x7535" L"\x6E90" L" ACPI " L"\x9009" L"\x9879" L"\x3002" L"\r\n\r\n",
-    L"\r\n [!] ACPI-WARNUNG: Board meldet Modern Standby (S0ix)!\r\n     Klassischer S3-Standby greift ggf. nicht. BIOS-ACPI pr" L"\x00FC" L"fen.\r\n\r\n"
+     L"\r\n"
+     L" [!] This PC uses Modern Standby.\r\n"
+     L"     The unlock may be gone after sleep mode. Then restart the PC.\r\n"
+     L"\r\n",
+     L"\r\n"
+     L" [!] " L"\x5DF2" L"\x542F" L"\x7528" L"\x73B0" L"\x4EE3" L"\x5F85" L"\x673A" L" (Modern Standby)" L"\x3002" L"\r\n"
+     L"     " L"\x7761" L"\x7720" L"\x5524" L"\x9192" L"\x540E" L"\x89E3" L"\x9501" L"\x53EF" L"\x80FD" L"\x5931" L"\x6548" L"\xFF0C" L"\x8BF7" L"\x91CD" L"\x542F" L"\x3002" L"\r\n"
+     L"\r\n",
+     L"\r\n"
+     L" [!] Dieser PC nutzt Modern Standby.\r\n"
+     L"     Nach dem Standby kann die Karte gesperrt sein. Dann neu starten.\r\n"
+     L"\r\n",
   },
   /* HANDOFF_WIN */
   {
-    L" Handing over control to Windows Boot Manager in 3 seconds...\r\n\r\n",
-    L" " L"\x5C06" L"\x5728" L" 3 " L"\x79D2" L"\x540E" L"\x79FB" L"\x4EA4" L"\x63A7" L"\x5236" L"\x6743" L"\x7ED9" L" Windows " L"\x542F" L"\x52A8" L"\x7BA1" L"\x7406" L"\x5668" L"...\r\n\r\n",
-    L" " L"\x00DC" L"bergebe in 3 Sekunden an Windows Boot Manager...\r\n\r\n"
+     L" Windows starts in 3 seconds...\r\n"
+     L"\r\n",
+     L" 3 " L"\x79D2" L"\x540E" L"\x542F" L"\x52A8" L" Windows...\r\n"
+     L"\r\n",
+     L" Windows startet in 3 Sekunden...\r\n"
+     L"\r\n",
   },
   /* INST_ESP_OK */
   {
-    L"\r\n[OK] AdaUnlock DXE Driver installed to internal ESP and UEFI NVRAM.\r\nIt runs during UEFI POST on every cold boot. The USB can be removed.\r\nRebooting system in 3 seconds...\r\n",
-    L"\r\n[OK] AdaUnlock DXE " L"\x9A71" L"\x52A8" L"\x5DF2" L"\x5199" L"\x5165" L"\x5185" L"\x7F6E" L"\x5206" L"\x533A" L"\x4E0E" L" UEFI NVRAM" L"\x3002" L"\r\n" L"\x4E4B" L"\x540E" L"\x6BCF" L"\x6B21" L"\x51B7" L"\x542F" L"\x52A8" L"\x4F1A" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L"\xFF0C" L"\x73B0" L"\x53EF" L"\x5B89" L"\x5168" L"\x62D4" L"\x6389" L" U " L"\x76D8" L"\x3002" L"\r\n" L"\x7CFB" L"\x7EDF" L"\x5C06" L"\x5728" L" 3 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
-    L"\r\n[OK] AdaUnlock DXE-Treiber in ESP und UEFI NVRAM installiert.\r\nEr l" L"\x00E4" L"uft bei jedem Kaltstart automatisch. Der USB-Stick kann ab.\r\nSystem startet in 3 Sekunden neu...\r\n"
+     L"\r\n"
+     L"[OK] Done. Your card will be unlocked at every start.\r\n"
+     L"The PC restarts in 3 seconds. DO NOT SWITCH IT OFF during this restart.\r\n"
+     L"Remove the USB stick when Windows is running.\r\n",
+     L"\r\n"
+     L"[OK] " L"\x5B8C" L"\x6210" L"\x3002" L"\x4E4B" L"\x540E" L"\x6BCF" L"\x6B21" L"\x5F00" L"\x673A" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L"\x3002" L"\r\n"
+     L"3 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"\xFF0C" L"\x91CD" L"\x542F" L"\x65F6" L"\x4E0D" L"\x53EF" L"\x5173" L"\x673A" L"!\r\n"
+     L"\x8FDB" L"\x5165" L" Windows " L"\x540E" L"\x53EF" L"\x62D4" L"\x6389" L" U " L"\x76D8" L"\x3002" L"\r\n",
+     L"\r\n"
+     L"[OK] Fertig. Deine Karte wird ab jetzt bei jedem Start entsperrt.\r\n"
+     L"Der PC startet in 3 Sekunden neu. SCHALTE IHN DABEI NICHT AUS.\r\n"
+     L"Zieh den USB-Stick ab, sobald Windows l" L"\x00E4" L"uft.\r\n",
   },
   /* INST_USB_OK */
   {
-    L"\r\n[OK] AdaUnlock DXE Driver registered in UEFI NVRAM (on USB drive).\r\n[!] Internal ESP unavailable or <85 MB. Keep USB connected.\r\nRebooting system in 3 seconds...\r\n",
-    L"\r\n[OK] AdaUnlock DXE " L"\x9A71" L"\x52A8" L"\x5DF2" L"\x6CE8" L"\x518C" L"\x5230" L" UEFI NVRAM (" L"\x4F4D" L"\x4E8E" L"\x5F53" L"\x524D" L" U " L"\x76D8" L")" L"\x3002" L"\r\n[!] " L"\x5185" L"\x7F6E" L" ESP " L"\x7A7A" L"\x95F4" L"\x4E0D" L"\x8DB3" L" ~85 MB " L"\x6216" L"\x4E0D" L"\x53EF" L"\x7528" L"\xFF0C" L"\x8BF7" L"\x4FDD" L"\x7559" L"\x8FDE" L"\x63A5" L" U " L"\x76D8" L"\x3002" L"\r\n" L"\x7CFB" L"\x7EDF" L"\x5C06" L"\x5728" L" 3 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
-    L"\r\n[OK] AdaUnlock DXE-Treiber im UEFI NVRAM registriert (USB).\r\n[!] Interner ESP <85 MB oder nicht verf" L"\x00FC" L"gbar. USB stecken lassen.\r\nSystem startet in 3 Sekunden neu...\r\n"
+     L"\r\n"
+     L"[OK] Done, but the files are only on the USB stick.\r\n"
+     L"[!] Too little space on the internal boot partition. Keep USB connected.\r\n"
+     L"The PC restarts in 3 seconds. Do not switch it off during this restart.\r\n",
+     L"\r\n"
+     L"[OK] " L"\x5DF2" L"\x5B89" L"\x88C5" L" (" L"\x6587" L"\x4EF6" L"\x5728" L" U " L"\x76D8" L"\x4E0A" L")" L"\x3002" L"\r\n"
+     L"[!] " L"\x5185" L"\x7F6E" L"\x5206" L"\x533A" L"\x7A7A" L"\x95F4" L"\x4E0D" L"\x8DB3" L"\xFF0C" L"\x8BF7" L"\x4FDD" L"\x6301" L" U " L"\x76D8" L"\x8FDE" L"\x63A5" L"\x3002" L"\r\n"
+     L"3 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"\xFF0C" L"\x91CD" L"\x542F" L"\x65F6" L"\x4E0D" L"\x53EF" L"\x5173" L"\x673A" L"!\r\n",
+     L"\r\n"
+     L"[OK] Fertig, die Dateien liegen aber nur auf dem USB-Stick.\r\n"
+     L"[!] Zu wenig Platz auf der internen Startpartition. Stick stecken lassen.\r\n"
+     L"Der PC startet in 3 Sekunden neu. Schalte ihn dabei nicht aus.\r\n",
   },
   /* INST_ERR */
   {
-    L"\r\n[ERROR] Failed to install DXE Driver to NVRAM! Nothing changed.\r\nVerify EFI\\Drivers\\AdaUnlockDxe.efi exists on this USB drive.\r\nRebooting in 5 seconds...\r\n",
-    L"\r\n[ERROR] " L"\x5199" L"\x5165" L" DXE " L"\x9A71" L"\x52A8" L"\x5230" L" NVRAM " L"\x5931" L"\x8D25" L"\xFF0C" L"\x672A" L"\x4F5C" L"\x66F4" L"\x6539" L"!\r\n" L"\x8BF7" L"\x68C0" L"\x67E5" L" U " L"\x76D8" L"\x4E2D" L"\x662F" L"\x5426" L"\x5B58" L"\x5728" L" EFI\\Drivers\\AdaUnlockDxe.efi" L"\x3002" L"\r\n" L"\x5C06" L"\x5728" L" 5 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
-    L"\r\n[ERROR] Installation im UEFI NVRAM fehlgeschlagen!\r\nPr" L"\x00FC" L"fe ob EFI\\Drivers\\AdaUnlockDxe.efi auf dem USB-Stick liegt.\r\nNeustart in 5 Sekunden...\r\n"
+     L"\r\n"
+     L"[ERROR] The installation failed. Nothing was changed.\r\n"
+     L"Update the USB stick with Setup.bat in Windows and try again.\r\n"
+     L"The PC restarts in 5 seconds...\r\n",
+     L"\r\n"
+     L"[ERROR] " L"\x5B89" L"\x88C5" L"\x5931" L"\x8D25" L"\xFF0C" L"\x672A" L"\x4F5C" L"\x66F4" L"\x6539" L"\x3002" L"\r\n"
+     L"\x8BF7" L"\x5728" L" Windows " L"\x4E2D" L"\x7528" L" Setup.bat " L"\x91CD" L"\x5199" L" U " L"\x76D8" L"\x3002" L"\r\n"
+     L"5 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
+     L"\r\n"
+     L"[ERROR] Die Installation hat nicht geklappt. Nichts wurde ge" L"\x00E4" L"ndert.\r\n"
+     L"Aktualisiere den USB-Stick in Windows mit Setup.bat und versuch es nochmal.\r\n"
+     L"Der PC startet in 5 Sekunden neu...\r\n",
   },
   /* INST_DRIVER_CONFLICT */
   {
-    L"\r\nThe installed files differ or all DXE update slots are in use.\r\n"
-    L"The existing driver was kept. Press [R] (REMOVE), reboot, then [I] (INSTALL).\r\n",
-    L"\r\n" L"\x73b0" L"\x6709" L"\x6587" L"\x4ef6" L"\x4e0d" L"\x540c" L"\xff0c" L"\x6216" L" DXE " L"\x66f4" L"\x65b0" L"\x69fd" L"\x5df2" L"\x6ee1" L"\x3002" L"\x539f" L"\x9a71" L"\x52a8" L"\x5df2" L"\x4fdd" L"\x7559" L"\x3002" L"\x8bf7" L"\x6309" L" [R] " L"\x79fb" L"\x9664" L"\x5e76" L"\x91cd" L"\x542f" L"\xff0c" L"\x540e" L"\x6309" L" [I] " L"\x5b89" L"\x88c5" L"\x3002" L"\r\n",
-    L"\r\nInstallierte Dateien weichen ab oder alle DXE-Update-Slots sind belegt.\r\n"
-    L"Vorhandener Treiber behalten. F" L"\x00FC" L"r Neuinstall: [R] REMOVE, Neustart, dann [I] INSTALL.\r\n"
+     L"\r\n"
+     L"[!] Another version is already installed. It was kept.\r\n"
+     L"First press [R] and restart, then press [I] again.\r\n",
+     L"\r\n"
+     L"[!] " L"\x5DF2" L"\x6709" L"\x5B89" L"\x88C5" L"\xFF0C" L"\x539F" L"\x6587" L"\x4EF6" L"\x5DF2" L"\x4FDD" L"\x7559" L"\x3002" L"\r\n"
+     L"\x8BF7" L"\x6309" L" [R] " L"\x79FB" L"\x9664" L"\x5E76" L"\x91CD" L"\x542F" L"\xFF0C" L"\x540E" L"\x6309" L" [I]" L"\x3002" L"\r\n",
+     L"\r\n"
+     L"[!] Eine andere Version ist schon installiert. Sie bleibt erhalten.\r\n"
+     L"Dr" L"\x00FC" L"cke zuerst [R] und starte neu, danach noch einmal [I].\r\n",
   },
   /* INST_VOLUME_FULL */
   {
-    L"\r\nNot enough free space on the EFI partition for the update.\r\n"
-    L"The existing driver file was kept.\r\n",
-    L"\r\nEFI " L"\x5206" L"\x533a" L"\x7a7a" L"\x95f4" L"\x4e0d" L"\x8db3" L"\xff0c" L"\x65e0" L"\x6cd5" L"\x66f4" L"\x65b0" L"\x3002" L"\x539f" L"\x9a71" L"\x52a8" L"\x5df2" L"\x4fdd" L"\x7559" L"\x3002" L"\r\n",
-    L"\r\nZu wenig freier Platz auf der EFI-Partition.\r\n"
-    L"Die vorhandene Treiberdatei bleibt erhalten.\r\n"
+     L"\r\n"
+     L"[!] Not enough free space on the boot partition.\r\n"
+     L"The installed version was kept.\r\n",
+     L"\r\n"
+     L"[!] " L"\x5206" L"\x533A" L"\x7A7A" L"\x95F4" L"\x4E0D" L"\x8DB3" L"\xFF0C" L"\x65E0" L"\x6CD5" L"\x5B89" L"\x88C5" L"\x3002" L"\x539F" L"\x6587" L"\x4EF6" L"\x5DF2" L"\x4FDD" L"\x7559" L"\x3002" L"\r\n",
+     L"\r\n"
+     L"[!] Auf der Startpartition ist zu wenig Platz.\r\n"
+     L"Die installierte Version bleibt erhalten.\r\n",
   },
   /* REM_OK */
   {
-    L"\r\n[OK] AdaUnlock DXE Driver removed from UEFI NVRAM & Internal ESP.\r\nRebooting system in 3 seconds...\r\n",
-    L"\r\n[OK] AdaUnlock DXE " L"\x9A71" L"\x52A8" L"\x5DF2" L"\x4ECE" L" UEFI NVRAM " L"\x4E0E" L"\x5185" L"\x7F6E" L"\x5206" L"\x533A" L"\x79FB" L"\x9664" L"\x3002" L"\r\n" L"\x7CFB" L"\x7EDF" L"\x5C06" L"\x5728" L" 3 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
-    L"\r\n[OK] AdaUnlock DXE-Treiber aus UEFI NVRAM & ESP entfernt.\r\nSystem startet in 3 Sekunden neu...\r\n"
+     L"\r\n"
+     L"[OK] The automatic unlock was removed.\r\n"
+     L"The PC restarts in 3 seconds...\r\n",
+     L"\r\n"
+     L"[OK] " L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L"\x5DF2" L"\x79FB" L"\x9664" L"\x3002" L"\r\n"
+     L"3 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
+     L"\r\n"
+     L"[OK] Das automatische Entsperren ist entfernt.\r\n"
+     L"Der PC startet in 3 Sekunden neu...\r\n",
   },
   /* REM_NOTFOUND */
   {
-    L"\r\n[INFO] No AdaUnlock DXE Driver entry found. Nothing was changed.\r\nRebooting system in 3 seconds...\r\n",
-    L"\r\n[INFO] " L"\x672A" L"\x53D1" L"\x73B0" L"\x5DF2" L"\x5B89" L"\x88C5" L"\x7684" L" DXE " L"\x9A71" L"\x52A8" L"\x6761" L"\x76EE" L"\xFF0C" L"\x672A" L"\x4F5C" L"\x66F4" L"\x6539" L"\x3002" L"\r\n" L"\x7CFB" L"\x7EDF" L"\x5C06" L"\x5728" L" 3 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
-    L"\r\n[INFO] Kein DXE-Treiber-Eintrag gefunden. Nichts ge" L"\x00E4" L"ndert.\r\nSystem startet in 3 Sekunden neu...\r\n"
+     L"\r\n"
+     L"[INFO] No automatic unlock is installed. Nothing was changed.\r\n"
+     L"The PC restarts in 3 seconds...\r\n",
+     L"\r\n"
+     L"[INFO] " L"\x672A" L"\x5B89" L"\x88C5" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L"\xFF0C" L"\x672A" L"\x4F5C" L"\x66F4" L"\x6539" L"\x3002" L"\r\n"
+     L"3 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
+     L"\r\n"
+     L"[INFO] Es ist kein automatisches Entsperren installiert. Nichts ge" L"\x00E4" L"ndert.\r\n"
+     L"Der PC startet in 3 Sekunden neu...\r\n",
   },
   /* REM_ERR */
   {
-    L"\r\n[ERROR] Could not remove AdaUnlock DXE Driver. Check USB log.\r\nRebooting system in 3 seconds...\r\n",
-    L"\r\n[ERROR] " L"\x65E0" L"\x6CD5" L"\x79FB" L"\x9664" L" DXE " L"\x9A71" L"\x52A8" L"\xFF0C" L"\x8BF7" L"\x67E5" L"\x770B" L" U " L"\x76D8" L"\x65E5" L"\x5FD7" L"\x3002" L"\r\n" L"\x7CFB" L"\x7EDF" L"\x5C06" L"\x5728" L" 3 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
-    L"\r\n[ERROR] DXE-Treiber konnte nicht entfernt werden. USB-Log pr" L"\x00FC" L"fen.\r\nSystem startet in 3 Sekunden neu...\r\n"
+     L"\r\n"
+     L"[ERROR] The automatic unlock could not be removed. See the log file.\r\n"
+     L"The PC restarts in 3 seconds...\r\n",
+     L"\r\n"
+     L"[ERROR] " L"\x65E0" L"\x6CD5" L"\x79FB" L"\x9664" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L"\xFF0C" L"\x8BF7" L"\x67E5" L"\x770B" L"\x65E5" L"\x5FD7" L"\x3002" L"\r\n"
+     L"3 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
+     L"\r\n"
+     L"[ERROR] Das Entfernen hat nicht geklappt. Sieh in die Log-Datei.\r\n"
+     L"Der PC startet in 3 Sekunden neu...\r\n",
   },
   /* FAIL_HDR */
   {
-    L"\r\n=======================================================================\r\n UNIVERSAL GPU UNLOCK - PREFLIGHT REFUSED\r\n=======================================================================\r\n Preflight refused unlock. Hardware remains stock.\r\n Diagnostic log saved to USB: ",
-    L"\r\n=======================================================================\r\n UNIVERSAL GPU UNLOCK - " L"\x9884" L"\x68C0" L"\x62D2" L"\x7EDD" L" (PREFLIGHT REFUSED)\r\n=======================================================================\r\n " L"\x5B89" L"\x5168" L"\x9884" L"\x68C0" L"\x5DF2" L"\x4E2D" L"\x6B62" L"\x89E3" L"\x9501" L"\xFF0C" L"\x786C" L"\x4EF6" L"\x4FDD" L"\x6301" L"\x539F" L"\x5382" L"\x72B6" L"\x6001" L"\x3002" L"\r\n " L"\x8BCA" L"\x65AD" L"\x65E5" L"\x5FD7" L"\x5DF2" L"\x4FDD" L"\x5B58" L"\x81F3" L" U " L"\x76D8" L": ",
-    L"\r\n=======================================================================\r\n UNIVERSAL GPU UNLOCK - PREFLIGHT ABGELEHNT\r\n=======================================================================\r\n Sicherheitspr" L"\x00FC" L"fung hat Unlock gestoppt. Hardware bleibt Stock.\r\n Diagnose-Log auf USB: "
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" UNIVERSAL GPU UNLOCK - NOT UNLOCKED (PREFLIGHT REFUSED)\r\n"
+     L"=======================================================================\r\n"
+     L" The safety check stopped the unlock. Your card was not changed.\r\n"
+     L" Log file on the USB stick: ",
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" UNIVERSAL GPU UNLOCK - " L"\x672A" L"\x89E3" L"\x9501" L" (PREFLIGHT REFUSED)\r\n"
+     L"=======================================================================\r\n"
+     L" " L"\x5B89" L"\x5168" L"\x68C0" L"\x6D4B" L"\x5DF2" L"\x505C" L"\x6B62" L"\x89E3" L"\x9501" L"\xFF0C" L"\x663E" L"\x5361" L"\x672A" L"\x4F5C" L"\x66F4" L"\x6539" L"\x3002" L"\r\n"
+     L" U " L"\x76D8" L"\x65E5" L"\x5FD7" L": ",
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" UNIVERSAL GPU UNLOCK - NICHT ENTSPERRT (PREFLIGHT ABGELEHNT)\r\n"
+     L"=======================================================================\r\n"
+     L" Die Sicherheitspr" L"\x00FC" L"fung hat gestoppt. Deine Karte wurde nicht ver" L"\x00E4" L"ndert.\r\n"
+     L" Log-Datei auf dem USB-Stick: ",
   },
   /* FAIL_FTR */
   {
-    L"\r\n Report unexpected issues on GitHub.\r\n Booting Windows in stock mode in 5 seconds...\r\n",
-    L"\r\n " L"\x5982" L"\x6709" L"\x5F02" L"\x5E38" L"\x8BF7" L"\x5728" L" GitHub " L"\x53CD" L"\x9988" L"\x6B64" L"\x65E5" L"\x5FD7" L"\x3002" L"\r\n " L"\x5C06" L"\x5728" L" 5 " L"\x79D2" L"\x540E" L"\x4EE5" L"\x539F" L"\x5382" L"\x6A21" L"\x5F0F" L"\x542F" L"\x52A8" L" Windows...\r\n",
-    L"\r\n Unerwartete Fehler bitte auf GitHub melden.\r\n Starte Stock Windows in 5 Sekunden...\r\n"
+     L"\r\n"
+     L" Need help? Send us this log file on GitHub.\r\n"
+     L" Windows starts in 5 seconds...\r\n",
+     L"\r\n"
+     L" " L"\x5982" L"\x6709" L"\x5F02" L"\x5E38" L"\xFF0C" L"\x8BF7" L"\x5C06" L"\x65E5" L"\x5FD7" L"\x53CD" L"\x9988" L"\x81F3" L" GitHub" L"\x3002" L"\r\n"
+     L" 5 " L"\x79D2" L"\x540E" L"\x542F" L"\x52A8" L" Windows...\r\n",
+     L"\r\n"
+     L" Brauchst du Hilfe? Schick uns diese Log-Datei auf GitHub.\r\n"
+     L" Windows startet in 5 Sekunden...\r\n",
   },
   /* SAFEGUARD */
   {
-    L"\r\n=======================================================================\r\n [SAFEGUARD ACTIVE] BOOT-LOOP PROTECTION TRIGGERED\r\n=======================================================================\r\n Previous incomplete attempt detected (ATTEMPT.FLG).\r\n Skipping unlock and clearing flag. Chainloading Windows in 3s...\r\n",
-    L"\r\n=======================================================================\r\n [SAFEGUARD ACTIVE] " L"\x5DF2" L"\x89E6" L"\x53D1" L"\x9632" L"\x6B7B" L"\x5FAA" L"\x73AF" L"\x5F00" L"\x673A" L"\x4FDD" L"\x62A4" L"\r\n=======================================================================\r\n " L"\x68C0" L"\x6D4B" L"\x5230" L"\x4E0A" L"\x6B21" L"\x89E3" L"\x9501" L"\x5F02" L"\x5E38" L"\x4E2D" L"\x65AD" L" (ATTEMPT.FLG)" L"\x3002" L"\r\n " L"\x5DF2" L"\x8DF3" L"\x8FC7" L"\x89E3" L"\x9501" L"\x5E76" L"\x6E05" L"\x9664" L"\x6807" L"\x5FD7" L"\xFF0C" L"3 " L"\x79D2" L"\x540E" L"\x539F" L"\x5382" L"\x6A21" L"\x5F0F" L"\x8FDB" L"\x5165" L" Windows...\r\n",
-    L"\r\n=======================================================================\r\n [SAFEGUARD ACTIVE] BOOT-LOOP-SCHUTZ AKTIVIERT\r\n=======================================================================\r\n Vorheriger Unlock-Versuch unvollst" L"\x00E4" L"ndig (ATTEMPT.FLG).\r\n " L"\x00DC" L"berspringe Unlock, Flag gel" L"\x00F6" L"scht. Starte Windows in 3s...\r\n"
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" [SAFEGUARD ACTIVE] THE LAST START WAS INTERRUPTED\r\n"
+     L"=======================================================================\r\n"
+     L" To be safe, the unlock is skipped this one time.\r\n"
+     L" Windows starts in 3 seconds. Restart the PC to unlock your card again.\r\n"
+     L"\r\n",
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" [SAFEGUARD ACTIVE] " L"\x4E0A" L"\x6B21" L"\x542F" L"\x52A8" L"\x5F02" L"\x5E38" L"\x4E2D" L"\x65AD" L"\r\n"
+     L"=======================================================================\r\n"
+     L" " L"\x5DF2" L"\x8DF3" L"\x8FC7" L"\x6B64" L"\x6B21" L"\x89E3" L"\x9501" L"\x3002" L"\r\n"
+     L" 3 " L"\x79D2" L"\x540E" L"\x542F" L"\x52A8" L" Windows" L"\x3002" L"\x91CD" L"\x542F" L"\x540E" L"\x53EF" L"\x6062" L"\x590D" L"\x89E3" L"\x9501" L"\x3002" L"\r\n"
+     L"\r\n",
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" [SAFEGUARD ACTIVE] DER LETZTE START WURDE UNTERBROCHEN\r\n"
+     L"=======================================================================\r\n"
+     L" Zur Sicherheit wird das Entsperren dieses eine Mal " L"\x00FC" L"bersprungen.\r\n"
+     L" Windows startet in 3 Sekunden. Starte neu, um wieder zu entsperren.\r\n"
+     L"\r\n",
   },
   /* MULTIGPU_INFO */
   {
-    L"\r\n[INFO] Multi-GPU system detected: All supported GPUs will be unlocked.\r\n",
-    L"\r\n[INFO] " L"\x68C0" L"\x6D4B" L"\x5230" L"\x591A" L"\x5361" L"\x73AF" L"\x5883" L": " L"\x5C06" L"\x6309" L"\x987A" L"\x5E8F" L"\x89E3" L"\x9501" L"\x6240" L"\x6709" L"\x652F" L"\x6301" L"\x7684" L" GPU" L"\x3002" L"\r\n",
-    L"\r\n[INFO] Multi-GPU-System erkannt: Alle unterst" L"\x00FC" L"tzten GPUs werden entsperrt.\r\n"
+     L"\r\n"
+     L"[INFO] More than one card found. All supported cards will be unlocked.\r\n",
+     L"\r\n"
+     L"[INFO] " L"\x68C0" L"\x6D4B" L"\x5230" L"\x591A" L"\x5361" L"\xFF0C" L"\x5C06" L"\x89E3" L"\x9501" L"\x6240" L"\x6709" L"\x652F" L"\x6301" L"\x7684" L"\x663E" L"\x5361" L"\x3002" L"\r\n",
+     L"\r\n"
+     L"[INFO] Mehrere Karten gefunden. Alle unterst" L"\x00FC" L"tzten werden entsperrt.\r\n",
   },
   /* HALT_HDR */
   {
-    L"\r\n=======================================================================\r\n UNIVERSAL GPU UNLOCK - TRANSACTION HALTED\r\n=======================================================================\r\n [!] Unlock could not complete safely. Next reboot resets GPU.\r\n [+] Diagnostic log: ",
-    L"\r\n=======================================================================\r\n UNIVERSAL GPU UNLOCK - " L"\x4E8B" L"\x52A1" L"\x5DF2" L"\x5B89" L"\x5168" L"\x4E2D" L"\x6B62" L" (HALTED)\r\n=======================================================================\r\n [!] " L"\x89E3" L"\x9501" L"\x8FC7" L"\x7A0B" L"\x672A" L"\x80FD" L"\x5B89" L"\x5168" L"\x5B8C" L"\x6210" L"\xFF0C" L"\x4E0B" L"\x4E00" L"\x6B21" L"\x91CD" L"\x542F" L"\x5C06" L"\x81EA" L"\x52A8" L"\x91CD" L"\x7F6E" L" GPU" L"\x3002" L"\r\n [+] " L"\x8BCA" L"\x65AD" L"\x65E5" L"\x5FD7" L": ",
-    L"\r\n=======================================================================\r\n UNIVERSAL GPU UNLOCK - VORGANG GESTOPPT (HALTED)\r\n=======================================================================\r\n [!] Unlock nicht sicher abschlie" L"\x00DF" L"bar. Neustart setzt GPU zur" L"\x00FC" L"ck.\r\n [+] Diagnose-Log: "
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" UNIVERSAL GPU UNLOCK - STOPPED (HALTED)\r\n"
+     L"=======================================================================\r\n"
+     L" [!] The unlock could not be finished. A restart resets your card.\r\n"
+     L" [+] Log file: ",
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" UNIVERSAL GPU UNLOCK - " L"\x5DF2" L"\x5B89" L"\x5168" L"\x4E2D" L"\x6B62" L" (HALTED)\r\n"
+     L"=======================================================================\r\n"
+     L" [!] " L"\x89E3" L"\x9501" L"\x672A" L"\x5B8C" L"\x6210" L"\xFF0C" L"\x91CD" L"\x542F" L"\x540E" L"\x663E" L"\x5361" L"\x6062" L"\x590D" L"\x539F" L"\x72B6" L"\x3002" L"\r\n"
+     L" [+] " L"\x65E5" L"\x5FD7" L": ",
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" UNIVERSAL GPU UNLOCK - GESTOPPT (HALTED)\r\n"
+     L"=======================================================================\r\n"
+     L" [!] Das Entsperren hat nicht geklappt. Neustart setzt die Karte zur" L"\x00FC" L"ck.\r\n"
+     L" [+] Log-Datei: ",
   },
   /* HALT_FTR */
   {
-    L"\r\n=======================================================================\r\n Issues: https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n\r\n",
-    L"\r\n=======================================================================\r\n Issues: https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n\r\n",
-    L"\r\n=======================================================================\r\n Issues: https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n\r\n"
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" Help: https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n"
+     L"\r\n",
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" " L"\x53CD" L"\x9988" L": https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n"
+     L"\r\n",
+     L"\r\n"
+     L"=======================================================================\r\n"
+     L" Hilfe: https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n"
+     L"\r\n",
   },
   /* REBOOT_PFX_INIT */
   {
-    L"Rebooting in ",
-    L"\x5C06" L"\x5728" L" ",
-    L"Neustart in "
+     L"Restart in ",
+     L"\x5C06" L"\x5728" L" ",
+     L"Neustart in ",
   },
   /* REBOOT_PFX_OVER */
   {
-    L"\rRebooting in ",
-    L"\r" L"\x5C06" L"\x5728" L" ",
-    L"\rNeustart in "
+     L"\rRestart in ",
+     L"\r" L"\x5C06" L"\x5728" L" ",
+     L"\rNeustart in ",
   },
   /* REBOOT_SFX */
   {
-    L"s (press any key to reboot now)... ",
-    L" " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L" (" L"\x6309" L"\x4EFB" L"\x610F" L"\x952E" L"\x7ACB" L"\x5373" L"\x91CD" L"\x542F" L")... ",
-    L"s (beliebige Taste f" L"\x00FC" L"r Neustart)... "
+     L" s (press any key to restart now)... ",
+     L" " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L" (" L"\x6309" L"\x4EFB" L"\x610F" L"\x952E" L"\x7ACB" L"\x5373" L"\x91CD" L"\x542F" L")... ",
+     L" s (beliebige Taste: sofort neu starten)... ",
   },
   /* REBOOT_NOW */
   {
-    L"\r\nRebooting now...\r\n",
-    L"\r\n" L"\x6B63" L"\x5728" L"\x91CD" L"\x542F" L"...\r\n",
-    L"\r\nStarte jetzt neu...\r\n"
+     L"\r\n"
+     L"Restarting now...\r\n",
+     L"\r\n"
+     L"\x6B63" L"\x5728" L"\x91CD" L"\x542F" L"...\r\n",
+     L"\r\n"
+     L"Starte jetzt neu...\r\n",
   },
   /* NVRAM_CONFIRM_NOTE */
   {
-    L"  [I] and [R] require confirmation.\r\n",
-    L"  [I] / [R] " L"\x9700" L"\x8F93" L"\x5165" L" INSTALL / REMOVE\r\n",
-    L"  [I] und [R] erfordern eine Best" L"\x00E4" L"tigung.\r\n"
+     L"  (For [I] and [R] you type a word to confirm.)\r\n",
+     L"  ([I] / [R] " L"\x9700" L"\x8F93" L"\x5165" L" INSTALL / REMOVE)\r\n",
+     L"  (Bei [I] und [R] tippst du zur Sicherheit ein Wort ein.)\r\n",
   },
   /* CONFIRM_INSTALL */
   {
-    L"\r\nInstall the DXE driver on disk and register it in UEFI NVRAM.\r\n"
-    L"Type INSTALL and press Enter. Esc cancels. Expires after 30s.\r\n",
-    L"\r\n" L"\x5B89" L"\x88C5" L" DXE " L"\x9A71" L"\x52A8" L"\x81F3"
-    L"\x5185" L"\x7F6E" L"\x5206" L"\x533A" L"\x4E0E" L" UEFI NVRAM.\r\n"
-    L"\x8F93" L"\x5165" L" INSTALL " L"\x540E" L"\x6309" L" Enter. Esc / 30s.\r\n",
-    L"\r\nDXE-Treiber auf der Partition und im UEFI-NVRAM installieren.\r\n"
-    L"INSTALL eingeben und Enter dr" L"\x00FC" L"cken. Esc bricht ab. Frist 30s.\r\n"
+     L"\r\n"
+     L"Your card will be unlocked automatically at every start.\r\n"
+     L"Type INSTALL and press Enter. Esc = cancel. You have 30 seconds.\r\n",
+     L"\r\n"
+     L"\x4E4B" L"\x540E" L"\x6BCF" L"\x6B21" L"\x5F00" L"\x673A" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L"\x3002" L"\r\n"
+     L"\x8F93" L"\x5165" L" INSTALL " L"\x540E" L"\x6309" L" Enter" L"\x3002" L" Esc / 30 " L"\x79D2" L"\r\n",
+     L"\r\n"
+     L"Deine Karte wird dann bei jedem Start automatisch entsperrt.\r\n"
+     L"Tippe INSTALL und dr" L"\x00FC" L"cke Enter. Esc = Abbrechen. Du hast 30 Sekunden.\r\n",
   },
   /* CONFIRM_REMOVE */
   {
-    L"\r\nRemove the DXE driver and its UEFI NVRAM registration.\r\n"
-    L"Type REMOVE and press Enter. Esc cancels. Expires after 30s.\r\n",
-    L"\r\n" L"\x79FB" L"\x9664" L" DXE " L"\x9A71" L"\x52A8" L"\x4E0E" L" UEFI NVRAM.\r\n"
-    L"\x8F93" L"\x5165" L" REMOVE " L"\x540E" L"\x6309" L" Enter. Esc / 30s.\r\n",
-    L"\r\nDXE-Treiber und seinen UEFI-NVRAM-Eintrag entfernen.\r\n"
-    L"REMOVE eingeben und Enter dr" L"\x00FC" L"cken. Esc bricht ab. Frist 30s.\r\n"
+     L"\r\n"
+     L"The automatic unlock will be removed.\r\n"
+     L"Type REMOVE and press Enter. Esc = cancel. You have 30 seconds.\r\n",
+     L"\r\n"
+     L"\x79FB" L"\x9664" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L"\x3002" L"\r\n"
+     L"\x8F93" L"\x5165" L" REMOVE " L"\x540E" L"\x6309" L" Enter" L"\x3002" L" Esc / 30 " L"\x79D2" L"\r\n",
+     L"\r\n"
+     L"Das automatische Entsperren wird entfernt.\r\n"
+     L"Tippe REMOVE und dr" L"\x00FC" L"cke Enter. Esc = Abbrechen. Du hast 30 Sekunden.\r\n",
   },
   /* CONFIRM_CANCELLED */
   {
-    L"Action cancelled.\r\n",
-    L"\x672A" L"\x6267" L"\x884C" L".\r\n",
-    L"Aktion abgebrochen.\r\n"
+     L"Cancelled.\r\n",
+     L"\x672A" L"\x6267" L"\x884C" L"\x3002" L"\r\n",
+     L"Abgebrochen.\r\n",
   },
 };
 

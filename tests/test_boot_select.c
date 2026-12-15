@@ -554,6 +554,36 @@ int main(void) {
       CHECK(GuGopPickLineColor(GuTr(l, GU_STR_REBAR_NA)) == 0x58A6FFU);
     }
 
+    /* Every UI text: only characters with a glyph, and no line wider than 75 columns */
+    for (UINT32 id = 0; id < GU_STR_COUNT; id++) {
+      for (UINT32 l = 0; l < GU_LANG_COUNT; l++) {
+        const CHAR16 *text = GuTr(l, (GU_STR_ID)id);
+        UINT32 col = 0, widest = 0, missing = 0;
+        for (UINTN k = 0; text[k]; k++) {
+          CHAR16 ch = text[k];
+          if (ch == L'\r' || ch == L'\n') { col = 0; continue; }
+          BOOLEAN wide = ch >= 0x2000U && GuLookupWideGlyph(ch) != NULL;
+          if (!wide && (ch < 0x20U || ch > 0x7EU) && GuLookupGermanGlyph(ch) < 0) missing++;
+          col += wide ? 2U : 1U;
+          if (col > widest) widest = col;
+        }
+        if (missing || widest > 75U)
+          printf("UI text %u lang %u: %u missing glyphs, %u columns\n", id, l, missing, widest);
+        CHECK(missing == 0U);
+        CHECK(widest <= 75U);
+      }
+    }
+    /* The countdown line is built from two texts and two digits. */
+    for (UINT32 l = 0; l < GU_LANG_COUNT; l++) {
+      UINT32 col = 2U;
+      const CHAR16 *parts[2] = {GuTr(l, GU_STR_TIMER_PFX), GuTr(l, GU_STR_TIMER_SFX_ALL)};
+      CHECK(GuStrLen(parts[0]) < 62U);
+      for (UINTN p = 0; p < 2U; p++)
+        for (UINTN k = 0; parts[p][k]; k++)
+          col += parts[p][k] >= 0x2000U ? 2U : 1U;
+      CHECK(col <= 75U);
+    }
+
     /* Boot menu with ReBAR status must stay within 20 rows and 0 OOB */
     (VOID)GuBootClose();
     InitMockLogFs();

@@ -40,6 +40,7 @@ struct PreflightReport {
     nvml: nvml::TelemetryReport,
     s3_status: logs::S3ArmedReport,
     latest_boot_log: Option<logs::RunLogCandidate>,
+    boot_result: logs::BootResult,
     warnings: Vec<String>,
     blockers: Vec<String>,
 }
@@ -134,6 +135,7 @@ fn collect_preflight_report() -> PreflightReport {
         nvml,
         s3_status: log_scan.s3_status,
         latest_boot_log: log_scan.latest,
+        boot_result: log_scan.boot_result,
         warnings: Vec::new(),
         blockers: Vec::new(),
     };
@@ -230,6 +232,7 @@ fn print_preflight_human(report: &PreflightReport) {
         "BitLocker C:  : {}",
         report.bitlocker_c.state
     );
+    println!("Result        : {}", report.boot_result.text);
     println!(
         "S3 Persistence: {} - {}",
         report.s3_status.label, report.s3_status.detail
