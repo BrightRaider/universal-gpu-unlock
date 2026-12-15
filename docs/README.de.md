@@ -7,7 +7,7 @@
 Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RTX 20 (Turing) GPUs.
 
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Release Version](https://img.shields.io/badge/Release-v2.3.5-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.3.5)
+[![Release Version](https://img.shields.io/badge/Release-v2.3.6-blue?logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/tag/v2.3.6)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
 [![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#sicherheit--anti-cheat)
@@ -30,7 +30,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 
 ## 60-Sekunden-Schnellstart
 
-1. **Vorbereiten (`Setup.bat`):** **[Universal_GPU_Unlock_v2.3.5.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, FAT32-USB-Stick einstecken und **`Setup.bat`** starten:
+1. **Vorbereiten (`Setup.bat`):** **[Universal_GPU_Unlock_v2.3.6.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, FAT32-USB-Stick einstecken und **`Setup.bat`** starten:
    - `[1]` **USB-Stick neu einrichten** / `[2]` **Vorhandenen USB-Stick aktualisieren** *(inkl. automatischer BitLocker-, Secure-Boot-, Sleep- & BIOS-Vorabprüfung)*
    - `[3]` **Versteckte `512 MB` `GPU_UNLOCK`-Partition anlegen** *(optional — ermöglicht Boot ohne USB-Stick selbst auf `100 MB` kleinen Windows-Boot-Partitionen)*
    - `[4]` **Dashboard öffnen** / `[5]` **Neuestes Boot-Log exportieren** *(kopiert `RUN*.TXT` nach `Boot-Logs\`)*
@@ -107,7 +107,7 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 | **RTX 3060 Ti 8GB (`10DE:2489`)** | Ampere (GA104) | MSI PRO Z790-A WIFI DDR4 (`i5-14600KF`) | **61.23 TFLOPS FP16 (`+104.4 %`) / 61.97 TFLOPS BF16** (`60.19 BF16` bei `74 %` Last) | [@karadeveci in #22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
 | **RTX 3060 Ti 8GB (`10DE:2489`)** | Ampere (GA104) | VeraCrypt `1.25.9` UEFI + Dual-GPU (`GTX 1660 SUPER` übersprungen, `ReBAR 8GB`, `S3`) | **60.95 TFLOPS FP16 / 69.34 TFLOPS BF16** (`S3 ARMED`) | [@V85Sf in #23](https://github.com/BrightRaider/universal-gpu-unlock/issues/23) |
 | **RTX 3070 8GB (`10DE:2484`)** | Ampere (GA104) | ASUS TUF GAMING B550M-PLUS (`5600G` iGPU, `ReBAR 8GB`, `GPU_UNLOCK`, Fast Boot aus) | **71.92 TFLOPS FP16 / 72.11 TFLOPS BF16** (`+94,6 %` ggü. `36,9`, `35.63 TF32`, `S3 ARMED`) | [@orouge97 in #37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
-| **Gainward RTX 3080 Phoenix 10GB** | Ampere (GA102) | ASRock A520M-HVS (`AM4`) | **106.05 TFLOPS FP16** (`54.76 -> 106.05`, `+95.7 %`) | [@KaengiSchmaengi in #17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
+| **Gainward RTX 3080 Phoenix 10GB** | Ampere (GA102) | ASRock A520M-HVS (`AM4`) | **106.05 TFLOPS FP16** (`54.76 -> 106.05`, `+93.7 %`) | [@KaengiSchmaengi in #17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
 | **RTX 3080 Laptop 16GB (`10DE:249c`)** | Ampere (GA104) | Notebook UEFI (Hybrid, `ReBAR 16GB`, `155 W` TGP) | **73.72 TFLOPS FP16** (`+87,1 %` ggü. `39,4`-Referenz, `7.00x` CUDA, `0 %` Vorlast; CLI `70.70` / `76.34` BF16) | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
 | **EVGA RTX 3080 Ti 12GB** | Ampere (GA102) | ASUS PRIME Z690-A | **127.61 TFLOPS FP16** | [@crdobbs in #16](https://github.com/BrightRaider/universal-gpu-unlock/issues/16) |
 | **EVGA RTX 3080 Ti 12GB** | Ampere (GA102) | MSI X570-A PRO | **119.0 TFLOPS** (`64.5 -> 119.0`, `+84.5 %`) | [@Tank-99 in #12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |

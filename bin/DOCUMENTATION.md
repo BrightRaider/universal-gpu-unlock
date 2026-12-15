@@ -1,11 +1,19 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.3.5<br>
+> **Version:** v2.3.6<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
+
+### v2.3.6 operations & fixes
+
+- **Dashboard Without Stalls & Battery-Aware Idle Guard (`tools/gpu_dashboard.py`, `tools/gu_system_info.py`, `src/win/src/`):**
+  - All hardware queries run in the background (longest stall 453 ms -> 6 ms), and an active Idle Guard on battery power is flagged within 15 s of unplugging.
+- **RTX 2060 Mobile (`0x1F11`) & RTX 2050 Verdict (`src/gpu_device_ids.h`, `tools/gu_system_info.py`, `refs #40`):**
+  - Added the RTX 2060 Mobile ID and profiles. The RTX 2050 verdict requires the `BF16` result, because stock cards already show an `FMLA32/FMLA16` ratio of about `1.01x`.
+- Details: section 13.65. The unlock and S3 code is unchanged from `v2.3.5`.
 
 ### v2.3.5 operations & fixes
 
@@ -979,7 +987,7 @@ This section summarizes the finalized `v2.3.0` hardening guarantees integrated a
    - **Mobile detection & naming:** `system_is_portable()` (lid switch or non-short-term system battery) or an NVIDIA mobile PCI ID (`is_mobile_gpu_device_id()`). Desktops with a USB UPS (`BatteriesAreShortTerm`) stay desktop platforms with Root Ports untouched. Indirect `@pci.inf,...;` strings are trimmed by `clean_device_desc()`, and mobile `tweak idle-guard status` responses always name `"RootPort D3cold guard"` (active or default) for `tools/gu_system_info.py` fallback compatibility.
 
 2. **Dashboard (`tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`):**
-   - `refresh_idle_guard_status_async()` runs `get_idle_guard_status()` (`gpu-unlock.exe preflight`) in a daemon worker thread synced via `_guard_status_seq` (`force=True` post-toggle) so slow preflight checks never freeze the Tk UI and stale startup workers cannot overwrite post-toggle updates. Initial paint uses fast `get_idle_guard_active()`.
+   - All hardware queries run in worker threads (`refresh_all()` / `refresh_gpu_state()`); only `_apply_*` and `_show_*` touch widgets. Each refresh has a sequence number, so an older result cannot overwrite a newer one. v2.3.0-v2.3.5 moved only the Idle Guard status off the Tk thread; see 13.65 item 7 for the complete version.
    - Card 2 (`translate_s3_status(..., gpu_arch=...)`) shows `UEFI (Turing: No S3)` / `Use [I] Stickless + S4 Hibernate (Fast-Resume)` when a `sm_75` / `Turing` GPU is active without `ARMED` status (`#33`).
    - Replaced legacy `cu121` PyTorch install prompts across `tools/quick_check.py`, `src/win/src/verify.rs` (`build_recommendations()`), `run_benchmark_worker()` (`log_torch_missing`), and `README*.md` with shared guidance pointing to `https://download.pytorch.org/whl/cu128` for 64-bit Python `3.10`-`3.13` (`get_torch_install_guidance()` in `tools/gu_system_info.py` adds a note for 32-bit Python, Python `< 3.10` and Python `>= 3.14`, refs `#34`).
 
@@ -1054,10 +1062,10 @@ Four incremental hardware-verified fixes (`v2.3.4-test1` through `v2.3.4-test4` 
 6. **C Boundary Test Hardening & Pre-Menu GOP Garbled-Text Note (`tests/test_bar0_guard.c`, `tests/test_multi_gpu_second_preflight.c`, `tests/test_s3_non_identity.c`, `DOCUMENTATION.md`):**
    - Added negative boundary assertions for exact `16 MiB` (`GuRead32` / `GuCopyFromIo`), `0xff000000` 32-bit top BAR0, 64-bit `AddrRangeMin + AddrTranslationOffset` wraparound, `+1`-byte window/len overshoots, I/O BAR0 fallback rejection (`test_bar0_guard.c`, `54/54` checks), `ConfigStable()` MSE / `DevSta` / `BAR0` / truncated Vendor Cap rejections (`test_multi_gpu_second_preflight.c`), and `GuDmaAllocate()` 4 GiB page-crossing vs. aligned `0xfffff000 + 4096` boundaries (`test_s3_non_identity.c`, `88` checks), plus Section 5 guidance on transient initial firmware GOP/Console garbled text.
 
-### 13.65 Unreleased Preparations (Post-v2.3.5)
+### 13.65 Release `v2.3.6`: Dashboard, Battery-Aware Idle Guard, RTX 2060 Mobile & RTX 2050 Verdict (`refs #37, #38, #40`)
 
 1. **Power-Source-Aware Idle Guard (`src/win/src/win32.rs`, `src/win/src/tweak.rs`, `src/win/src/verify.rs`, `src/win/src/main.rs`, `tools/gu_system_info.py`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, `tools/Setup-FastResume.bat`):**
-   - Added live AC vs. battery detection via Win32 `GetSystemPowerStatus` (`SystemPowerSourceInfo` / `parse_system_power_status()` in Rust and `get_system_power_source()` in Python) to `preflight`, `tweak idle-guard status`, `get_idle_guard_status()`, and Dashboard Card 2.
+   - Added live AC vs. battery detection via Win32 `GetSystemPowerStatus` (`SystemPowerSourceInfo` / `parse_system_power_status()` in Rust and `get_system_power_source()` in Python) to `preflight`, `tweak idle-guard status`, `get_idle_guard_status()`, and Dashboard Card 2. The Dashboard re-reads the power source every 15 s, so plugging or unplugging shows up without a refresh.
    - Clarified across the CLI, Dashboard (`en`/`zh`/`de`), `tools/Setup-FastResume.bat`, `README*.md`, and `DOCUMENTATION.md` that S4 Hibernate uses `0 W` suspended while active Idle Guard (`RMDisableRtd3=1` and mobile Root-Port `D3cold` suppression) also blocks `0 W` `D3cold` on battery power, raising an explicit warning (`battery_drain_warning` / amber `Idle Guard: ON (BATTERY!)` state) whenever enabled while unplugged; covered by new unit tests in `win32::tests`, `tweak::tests`, `verify::tests`, and `tests/test_clock_cap.py`.
 2. **RTX 2050 Laptop (`0x25AD`, `GA107`) Controlled Baseline, `STOCK` FMLA Guard & Max-Q Threshold (`tools/gu_system_info.py`, `tests/test_clock_cap.py`, `README*.md`, `refs #40`):**
    - Updated `@Udder664`'s community benchmark entry across `README.md`, `docs/README.de.md`, and `docs/README.zh-CN.md` to reflect the identical-condition Stock (`[S]`) vs. Unlocked (`[U]`, `-lgc 405–1785`) comparison (`BF16`: `15.44 -> 26.65` TFLOPS / `+72.6%`, `26.81` peak; `TF32`: `7.72 -> 12.27` TFLOPS / `+58.9%`; `FP16`: `13.76 -> 14.99`; `FP32 CUDA` steady control: `4.21 -> 4.18` TFLOPS).
@@ -1067,10 +1075,21 @@ Four incremental hardware-verified fixes (`v2.3.4-test1` through `v2.3.4-test4` 
    - Documented in `docs/OPERATIONS_AND_PERSISTENCE.md` that enabling BIOS `Fast Boot` silently skips `Driver0000` (`GPU_UNLOCK`) in BDS before DXE execution (resolved across cold & warm boots by disabling BIOS `Fast Boot`) and that shrinking a secondary recovery partition when `C:` cannot shrink creates a working `GPU_UNLOCK` FAT32 target for `[I]`.
 4. **RTX 2060 (`sm_75`, Turing) Benchmark Confirmation (`README*.md`, `refs discussion #38`):**
    - Added `@SugarFluff-WildHeart`'s hardware-verified `RTX 2060` (`172 W`, `v2.3.4` + `EnableGpuFirmware=1`, both `[U]` and stickless `[I]`) result (**`40.01 TFLOPS FP16`**, `+51.6%` over `~26.4` stock, `40.42 TFLOPS FMLA32`, `6.25 TFLOPS FP32`) to `Community-Verified Hardware & Live Benchmarks` across all three READMEs and updated the pre-`v2.1.5` Turing note accordingly.
-5. **Rebuilt `bin/gpu-unlock.exe`, Interactive GitHub Pages App & README Outreach Sharpening (`bin/gpu-unlock.exe`, `docs/index.html`, `docs/.nojekyll`, `README*.md`, `bin/`):**
-   - Rebuilt `bin/gpu-unlock.exe` (`cargo build --release --locked` via `src/Build-Gpu-Unlock-Cli.ps1`) so the staged CLI matches commit `ad67905` (`GetSystemPowerStatus` battery detection and warnings) while keeping `src/version.h`, `src/win/Cargo.toml`, and `CHANGELOG.md` untouched at `v2.3.5`.
-   - Added a zero-external-CDN static GitHub Pages showcase (`docs/index.html` + `docs/.nojekyll`) built strictly from verified repo facts (`README.md`, `DOCUMENTATION.md`, `src/gpu_device_ids.h`: `89` PCI Device IDs), featuring an interactive GPU/benchmark comparator, end-to-end AI highlights, an interactive Windows Setup Compass, a RAM-only prebuilt positioning table, and a walkthrough preview anchor.
+5. **Interactive GitHub Pages App & README Outreach Sharpening (`docs/index.html`, `docs/.nojekyll`, `README*.md`, `bin/`):**
+   - Added a zero-external-CDN static GitHub Pages showcase (`docs/index.html` + `docs/.nojekyll`) built strictly from verified repo facts (`README.md`, `DOCUMENTATION.md`, `src/gpu_device_ids.h`: `90` PCI Device IDs), featuring an interactive GPU/benchmark comparator, end-to-end AI highlights, an interactive Windows Setup Compass, a RAM-only prebuilt positioning table, and a walkthrough preview anchor.
    - Highlighted verified end-to-end AI speedups (`FLUX.1-dev`, `MiniMax-H3`, `ComfyUI`, `SDXL`, `Strata` LLM prefill), the generic pre-OS compatibility note (Windows-focused + Linux/multi-boot compatible), and links to the interactive Pages app across `README.md`, `docs/README.de.md`, `docs/README.zh-CN.md`, and `bin/`.
 6. **RTX 2060 Mobile (`0x1F11`, `TU106M`) Device ID & Mobile Benchmark Profiles (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `src/win/src/model.rs`, `tools/gu_system_info.py`, `tests/test_turing_local.c`, `tests/test_clock_cap.py`, `README*.md`, `docs/index.html`):**
    - Verified `0x1F11` (`NVIDIA GeForce RTX 2060`, `TU106M [GeForce RTX 2060 Mobile]`) against `NVIDIA/open-gpu-kernel-modules` (`g_nv_name_released.h`) and `pci.ids`, added `X(0x1f11U)` to `GU_TURING_DEVICE_IDS` alongside `0x1f12U`/`0x1f15U`, added `0x1f11` to `is_mobile_gpu_device_id()` for mobile Root-Port `D3cold` protection, and added `"2060 mobile"`, `"2060 laptop"`, `"2060 with max-q"`, and `"2060 max-q"` `CARD_PROFILES` ahead of desktop `"2060"`, covered in `tests/test_turing_local.c`, `tests/test_clock_cap.py`, `win32::tests`, and `model::tests`.
-   - Rebuilt `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi`, and `bin/gpu-unlock.exe` locally against the updated `src/gpu_device_ids.h` while keeping version metadata at `2.3.5` (staged for the next release).
+7. **Dashboard stalls, battery display, RTX 2050 verdict & cleanup (`tools/`, `src/win/src/`, `src/Build-*.ps1`, `docs/index.html`):**
+   - **Dashboard no longer blocks (`tools/gpu_dashboard.py`, `tools/gu_system_info.py`):** The 15 s wake poll ran `gpu-unlock.exe preflight` on the Tk thread (about 0.45 s each time, up to 15 s on a hang), and a refresh ran five CLI queries there. The poll now makes two Win32 calls and starts no process: `get_total_sleep_ms()` (`GetTickCount64` minus `QueryUnbiasedInterruptTime`) grows only when the PC slept, and a wake triggers a refresh after 5 s (`WAKE_SETTLE_MS`). Everything else is read in workers by `read_system_state()` and `read_gpu_state()`, with one shared `preflight` per refresh. Measured on an RTX 4090 PC: longest stall 453 ms (poll) / 723 ms (refresh) before, 6 ms after; startup 1.15 s before, 0.36 s after.
+   - **Refresh and tuning:** A refresh that ends while a power or clock change is running is discarded and repeated afterwards (`_gpu_refresh_pending`, `_tuning_finished()`). After switching the GPU the sliders stay disabled until the new card's limits have arrived.
+   - **Battery display:** `_poll_power_and_wake()` also compares the power source, so the battery warning appears within 15 s of unplugging. If the guard is on but the Root-Port value is missing, the detail line says so (`guard_mobile_partial`) instead of asking to enable Idle Guard.
+   - **RTX 2050 without BF16 (`BF16_UNVERIFIED`):** If the installed PyTorch reports no BF16 support, `classify_unlock_status()` returns the inconclusive `BF16_UNVERIFIED` for profiles with `bf16_verdict_required`, not `STOCK`: FP16 alone cannot tell stock from unlocked on this card.
+   - **Showcase numbers (`docs/index.html`, `README*.md`):** Each row now compares stock and unlocked values from the same PC and format: RTX 3060 Ti `30.0 -> 61.23` FP16, RTX 3080 Ti `64.5 -> 119.0`, RTX 2050 `15.44 -> 26.65` BF16. The second systems moved to the details. RTX 3080 10GB is `+93.7%` (`54.76 -> 106.05`), not `+95.7%`.
+   - **Less duplicated code:** `run_tensor_benchmark()` is the only benchmark, used by `quick_check.py` and the Dashboard. `build_ui()` is split into one `_build_*` method per area. In Rust, the Idle Guard actions are `idle_guard_status/enable/disable()` on an `IdleGuardContext`, preflight is split into `collect_preflight_report()`, `preflight_findings()` and `print_preflight_human()`, and `read_dxe_boot_phase()` uses the shared `SystemEnvPrivilege`. Both EFI build scripts call `Build-EfiImage` in `src/Build-EfiCommon.ps1`; **new C files are added there once**. The generated compiler and linker commands are unchanged.
+   - **Tests no longer steer production code:** `_ORIG_HOOKS` and the three `_can_use_cli_*()` checks are gone; `_cli_available()` replaces them. `ClockCapTests.setUp()` hides the real `gpu-unlock.exe` from every test; a test of the CLI path patches `_find_gpu_unlock_cli` and `_run_cli_json`.
+   - **Removed unused code:** `apply_saved_power_limits()`, `GuAd104Prepare()` and the production copy of `tweak_idle_guard_with()`. The other four `GuAd104*` wrappers stay: `src/vendor/unlock_610.c` calls them.
+   - **JSON:** `preflight --json` additionally contains `battery_saver`. A missing privilege for `dxe_boot_phase` is always reported as `privilege_required`.
+   - **Not tested on hardware:** a real sleep/wake cycle with the new detection, and the battery display on a laptop.
+8. **Version & Build Sync (`src/version.h`, `src/win/Cargo.toml`, `src/win/Cargo.lock`, `bin/`):**
+   - Version metadata is `v2.3.6`; `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi` (both signed) and `bin/gpu-unlock.exe` are rebuilt from this source, and the `bin/` copies of the docs and `version.h` are synced.

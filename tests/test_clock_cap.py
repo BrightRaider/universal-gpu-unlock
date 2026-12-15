@@ -26,13 +26,21 @@ SAMPLE_SUPPORTED_4090 = "\n".join(
 )
 
 
+FAKE_CLI = r"C:\fake\gpu-unlock.exe"
+
+
 class ClockCapTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self._cfg_patch = mock.patch.object(gsi, "get_config_dir", return_value=self._tmp.name)
         self._cfg_patch.start()
+        # No test may reach the real gpu-unlock.exe: it would read, or even change, this PC.
+        # Tests that cover the CLI path patch _find_gpu_unlock_cli and _run_cli_json themselves.
+        self._cli_patch = mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=None)
+        self._cli_patch.start()
 
     def tearDown(self):
+        self._cli_patch.stop()
         self._cfg_patch.stop()
         self._tmp.cleanup()
 
@@ -127,7 +135,7 @@ class ClockCapTests(unittest.TestCase):
         self.assertTrue(info["lock_enabled"])
         self.assertEqual(info["locked_max_mhz"], 2295)
 
-    def test_set_reset_and_wake_reapply(self):
+    def test_set_power_and_clock_limits_and_profile(self):
         recorded = []
         current_pl = [450.0]
 
@@ -157,18 +165,11 @@ class ClockCapTests(unittest.TestCase):
             self.assertTrue(clk_info["lock_enabled"])
             self.assertEqual(clk_info["locked_max_mhz"], 2295)
 
-            cfg = gsi.load_user_config()
-            cfg.setdefault("power_limit", {}).update({"reapply_on_wake": True, "target_watts": 450, "gpu_index": 0})
-            cfg.setdefault("clock_lock", {}).update({"reapply_on_wake": True})
-            gsi.save_user_config(cfg)
-
             recorded.clear()
-            ok_wake, msg_wake = gsi.apply_saved_power_limits()
-            self.assertTrue(ok_wake, msg_wake)
+            ok_pl, _, msg_pl = gsi.set_power_limit(0, 450, allow_uac=False)
+            self.assertTrue(ok_pl, msg_pl)
             self.assertEqual(recorded[0][0], [["-i", "0", "-pl", "450"]])
-            self.assertFalse(recorded[0][1])  # Wake task must not prompt UAC
-            self.assertEqual(recorded[1][0], [["-i", "0", "-lgc", "210,2295"]])
-            self.assertFalse(recorded[1][1])
+            self.assertFalse(recorded[0][1])  # allow_uac=False must reach the batch runner
 
             # Gaming / Stock profile clears -lgc in a single batch call
             recorded.clear()
@@ -459,6 +460,16 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(v_2050_stock_fmla_parity["code"], "STOCK")
         self.assertFalse(v_2050_stock_fmla_parity["is_unlocked"])
 
+        # Same card, but PyTorch offers no BF16: FP16 cannot decide, so it must not say STOCK.
+        v_2050_no_bf16 = gsi.classify_unlock_status(
+            14.99, prof_2050, {}, {"supported": True, "ratio": 1.03}, 8, 6,
+            gpu_name="NVIDIA GeForce RTX 2050", tflops_bf16=None,
+        )
+        self.assertEqual(v_2050_no_bf16["code"], "BF16_UNVERIFIED")
+        self.assertFalse(v_2050_no_bf16["is_unlocked"])
+        self.assertTrue(v_2050_no_bf16["inconclusive"])
+        self.assertEqual(gsi.get_quick_check_badge_tag("BF16_UNVERIFIED"), "UNVERIFIED")
+
         v_2050_load_below_bf16 = gsi.classify_unlock_status(
             11.0, prof_2050, {"under_load": True, "gpu_util": 55.0}, {"supported": True, "ratio": 1.01}, 8, 6,
             gpu_name="NVIDIA GeForce RTX 2050", tflops_bf16=12.5,
@@ -558,7 +569,7 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(v_40hx["code"], "UNLOCKED")
         self.assertTrue(v_40hx["is_unlocked"])
 
-    def test_cli_json_bridge_routes_telemetry_power_clocks_and_wake_when_unmocked(self):
+    def test_cli_json_bridge_routes_telemetry_power_clocks_and_wake(self):
         fake_telem = {
             "nvml_available": True,
             "gpus": [{
@@ -611,7 +622,7 @@ class ClockCapTests(unittest.TestCase):
             return 1, None
 
         with mock.patch.object(gsi.os, "name", "nt"), \
-             mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=r"C:\fake\gpu-unlock.exe"), \
+             mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=FAKE_CLI), \
              mock.patch.object(gsi, "_run_cli_json", side_effect=fake_cli):
             self.assertEqual(gsi.get_rebar_info(0), (32768, 24564, True))
             # Prefer pcie_max_gen=4 over idle ASPM current gen=1.
@@ -645,10 +656,10 @@ class ClockCapTests(unittest.TestCase):
         buf = io.StringIO()
         with mock.patch.dict(sys.modules, {"torch": fake_torch}), \
              mock.patch.object(qc, "get_firmware_mode", return_value=("UEFI (Pure)", True)), \
-             mock.patch.object(qc, "get_gpu_utilization", return_value={"gpu_util": 1.0, "mem_util": 2.0, "under_load": False}), \
-             mock.patch.object(qc, "benchmark_gemm", side_effect=[(0.46, 298.0), (0.47, 290.0), (0.91, 150.0), (1.67, 82.0)]), \
-             mock.patch.object(qc, "measure_fmla_ratio", return_value={"supported": True, "fmla16_tflops": 298.0, "fmla32_tflops": 149.0, "fmla32_ms": 0.92, "ratio": 0.50}), \
-             mock.patch.object(qc, "find_latest_run_log", return_value=None), \
+             mock.patch.object(gsi, "get_gpu_utilization", return_value={"gpu_util": 1.0, "mem_util": 2.0, "under_load": False}), \
+             mock.patch.object(gsi, "benchmark_gemm", side_effect=[(0.46, 298.0), (0.47, 290.0), (0.91, 150.0), (1.67, 82.0)]), \
+             mock.patch.object(gsi, "measure_fmla_ratio", return_value={"supported": True, "fmla16_tflops": 298.0, "fmla32_tflops": 149.0, "fmla32_ms": 0.92, "ratio": 0.50}), \
+             mock.patch.object(gsi, "find_latest_run_log", return_value=None), \
              mock.patch.object(qc, "get_rebar_info", return_value=(32768, 24564, True)), \
              mock.patch.object(qc, "get_pcie_info", return_value=(4, 16, False)), \
              redirect_stdout(buf):
@@ -685,7 +696,7 @@ class ClockCapTests(unittest.TestCase):
             "mobile_platform": True,
             "root_port_d3cold_protected": True,
         }
-        with mock.patch.object(gsi, "_can_use_cli_for_win32", return_value=True), \
+        with mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=FAKE_CLI), \
              mock.patch.object(gsi, "_run_cli_json", return_value=(0, sample)), \
              mock.patch.object(gsi.os, "name", "nt"):
             st = gsi.get_idle_guard_status()
@@ -709,7 +720,7 @@ class ClockCapTests(unittest.TestCase):
                 return 2, None
             return 0, tweak_status
 
-        with mock.patch.object(gsi, "_can_use_cli_for_win32", return_value=True), \
+        with mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=FAKE_CLI), \
              mock.patch.object(gsi, "_run_cli_json", side_effect=fake_cli), \
              mock.patch.object(gsi.os, "name", "nt"):
             st = gsi.get_idle_guard_status()
@@ -739,7 +750,7 @@ class ClockCapTests(unittest.TestCase):
             "ac_online": False,
             "battery_percent": 52,
         }
-        with mock.patch.object(gsi, "_can_use_cli_for_win32", return_value=True), \
+        with mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=FAKE_CLI), \
              mock.patch.object(gsi, "_run_cli_json", return_value=(0, sample_batt)), \
              mock.patch.object(gsi.os, "name", "nt"):
             st_batt = gsi.get_idle_guard_status()
@@ -748,7 +759,7 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(st_batt["battery_percent"], 52)
 
         sample_ac = dict(sample_batt, ac_online=True, battery_percent=100)
-        with mock.patch.object(gsi, "_can_use_cli_for_win32", return_value=True), \
+        with mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=FAKE_CLI), \
              mock.patch.object(gsi, "_run_cli_json", return_value=(0, sample_ac)), \
              mock.patch.object(gsi.os, "name", "nt"):
             st_ac = gsi.get_idle_guard_status()
@@ -766,6 +777,60 @@ class ClockCapTests(unittest.TestCase):
             self.assertIn("0 W", a_det)
             self.assertNotIn("52%", a_det)
             self.assertTrue(a_txt)
+
+    def test_idle_guard_ui_active_without_root_port_protection(self):
+        base = {"active": True, "mobile_platform": True, "root_port_d3cold_protected": False, "battery_percent": 50}
+        for lang in di18n.SUPPORTED_LANGUAGES:
+            strings = di18n.STRINGS[lang]
+            # On AC: say that the root-port value is missing, not "enable Idle Guard".
+            text, _, detail = di18n.translate_idle_guard_ui(lang, dict(base, ac_online=True))
+            self.assertEqual(text, strings["btn_guard_active"])
+            self.assertEqual(detail, strings["guard_mobile_partial"])
+            # On battery: button and detail line must both be about the battery.
+            text, color, detail = di18n.translate_idle_guard_ui(lang, dict(base, ac_online=False))
+            self.assertEqual((text, color), (strings["btn_guard_active_battery"], "#FF9100"))
+            self.assertIn("50%", detail)
+            # Off: the hint to enable it stays.
+            _, _, detail = di18n.translate_idle_guard_ui(lang, dict(base, active=False, ac_online=True))
+            self.assertEqual(detail, strings["guard_mobile_unprotected"])
+
+    def test_preflight_runs_once_for_wake_time_and_guard_status(self):
+        data = {"idle_guard_active": True, "mobile_platform": False, "last_wake_time": "2026-12-15 08:00:00"}
+        with mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=FAKE_CLI), \
+             mock.patch.object(gsi, "_run_cli_json", return_value=(0, data)) as cli, \
+             mock.patch.object(gsi.os, "name", "nt"):
+            preflight = gsi.get_preflight()
+            self.assertEqual(gsi.get_last_wake_time(preflight), "2026-12-15 08:00:00")
+            self.assertTrue(gsi.get_idle_guard_status(preflight)["active"])
+        self.assertEqual(cli.call_count, 1)
+
+    def test_shared_benchmark_reports_steps_and_restores_flags(self):
+        props = mock.Mock(major=8, minor=6, multi_processor_count=16, uuid=None)
+        torch = mock.Mock()
+        torch.cuda.get_device_name.return_value = "NVIDIA GeForce RTX 2050"
+        torch.cuda.get_device_properties.return_value = props
+        torch.cuda.is_bf16_supported.return_value = False
+        torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = False
+        torch.backends.cuda.matmul.allow_tf32 = True
+        fmla = {"supported": True, "ratio": 1.02, "fmla32_tflops": 15.0, "fmla32_ms": 1.0}
+        steps = []
+        with mock.patch.object(gsi, "get_gpu_utilization", return_value={}), \
+             mock.patch.object(gsi, "benchmark_gemm", side_effect=[(9.0, 14.99), (18.0, 7.5), (32.0, 4.2)]), \
+             mock.patch.object(gsi, "measure_fmla_ratio", return_value=fmla), \
+             mock.patch.object(gsi, "find_latest_run_log", return_value=None):
+            bench = gsi.run_tensor_benchmark(torch, 0, on_step=steps.append)
+        self.assertEqual(steps, ["fp16", "fmla", "tf32", "fp32"])
+        self.assertEqual(bench["verdict"]["code"], "BF16_UNVERIFIED")
+        self.assertFalse(torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction)
+        self.assertTrue(torch.backends.cuda.matmul.allow_tf32)
+
+        torch.backends.cuda.matmul.allow_tf32 = True
+        with mock.patch.object(gsi, "get_gpu_utilization", return_value={}), \
+             mock.patch.object(gsi, "benchmark_gemm", side_effect=RuntimeError("out of memory")):
+            with self.assertRaises(RuntimeError):
+                gsi.run_tensor_benchmark(torch, 0)
+        self.assertFalse(torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction)
+        self.assertTrue(torch.backends.cuda.matmul.allow_tf32)
 
     def test_torch_install_guidance_and_no_legacy_cu121(self):
         g312 = gsi.get_torch_install_guidance((3, 12), 64)
@@ -839,9 +904,7 @@ class ClockCapTests(unittest.TestCase):
                 "shadow_fadt_in_xsdt": False,
             },
         }
-        with mock.patch.object(gsi, "_can_use_cli_for_logs", return_value=False), \
-                mock.patch.object(gsi, "_can_use_cli_for_win32", return_value=False), \
-                mock.patch.object(gsi, "find_latest_run_log", return_value=stale_log), \
+        with mock.patch.object(gsi, "find_latest_run_log", return_value=stale_log), \
                 mock.patch.object(gsi, "get_s3_capabilities", return_value=caps_shifted):
             res = gsi.get_s3_armed_status()
         self.assertEqual(res["code"], "UNVERIFIED")
@@ -862,9 +925,7 @@ class ClockCapTests(unittest.TestCase):
                 "shadow_fadt_in_xsdt": True,
             },
         }
-        with mock.patch.object(gsi, "_can_use_cli_for_logs", return_value=False), \
-                mock.patch.object(gsi, "_can_use_cli_for_win32", return_value=False), \
-                mock.patch.object(gsi, "find_latest_run_log", return_value=stale_log), \
+        with mock.patch.object(gsi, "find_latest_run_log", return_value=stale_log), \
                 mock.patch.object(gsi, "get_s3_capabilities", return_value=caps_xsdt):
             res_armed = gsi.get_s3_armed_status()
         self.assertEqual(res_armed["code"], "ARMED")

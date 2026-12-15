@@ -208,8 +208,7 @@ pub fn run_verify(
         )
     };
     let guard_summary = tweak::inspect_idle_guard_platform();
-    let idle_guard_active = guard_summary.active
-        || display_adapters.iter().any(|a| a.rm_disable_rtd3 == Some(1));
+    let idle_guard_active = guard_summary.active;
     let mobile_platform = guard_summary.mobile_platform;
     let root_port_d3cold_protected = guard_summary.root_port_d3cold_protected;
 
@@ -732,21 +731,10 @@ fn build_recommendations(
     rec
 }
 
-pub fn build_idle_guard_battery_warning(
-    mobile_platform: bool,
-    idle_guard_active: bool,
-    ac_online: Option<bool>,
-    battery_percent: Option<u8>,
-) -> Option<String> {
-    if !mobile_platform || !idle_guard_active || ac_online != Some(false) {
-        return None;
-    }
-    let pct = battery_percent
-        .map(|p| format!("{p}%"))
-        .unwrap_or_else(|| "DC".to_string());
-    Some(format!(
-        "Idle Guard is ACTIVE on battery ({pct}): dGPU stays out of 0 W D3cold and reduces unplugged runtime. Disable Idle Guard in the Dashboard (or run 'gpu-unlock tweak idle-guard disable') for mobile battery life; S4 Hibernate uses 0 W."
-    ))
+pub fn idle_guard_battery_warning(battery_text: &str) -> String {
+    format!(
+        "Idle Guard is ACTIVE on battery ({battery_text}): dGPU stays out of 0 W D3cold and reduces unplugged runtime. Disable Idle Guard in the Dashboard (or run 'gpu-unlock tweak idle-guard disable') for mobile battery life; S4 Hibernate uses 0 W."
+    )
 }
 
 pub fn build_mobile_and_rebar_warnings(
@@ -1212,12 +1200,8 @@ mod tests {
             build_mobile_and_rebar_warnings(true, true, Some(true), &s3_s0ix, &nvml_ga106m);
         assert!(!protected.iter().any(|n| n.contains("without full Hybrid/Root-Port")));
 
-        let batt_warn = build_idle_guard_battery_warning(true, true, Some(false), Some(62))
-            .expect("active mobile guard on battery should warn");
+        let batt_warn = idle_guard_battery_warning("62%");
         assert!(batt_warn.contains("ACTIVE on battery (62%)"));
         assert!(batt_warn.contains("S4 Hibernate uses 0 W"));
-        assert!(build_idle_guard_battery_warning(true, true, Some(true), Some(100)).is_none());
-        assert!(build_idle_guard_battery_warning(true, false, Some(false), Some(62)).is_none());
-        assert!(build_idle_guard_battery_warning(false, true, Some(false), None).is_none());
     }
 }

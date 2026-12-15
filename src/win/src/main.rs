@@ -32,10 +32,9 @@ struct PreflightReport {
     idle_guard_active: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     root_port_d3cold_protected: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    ac_online: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    battery_percent: Option<u8>,
+    /// Adds ac_online, battery_percent and battery_saver to the JSON.
+    #[serde(flatten)]
+    power_source: win32::SystemPowerSourceInfo,
     idle_guard_battery_warning: bool,
     display_adapters: Vec<win32::DisplayAdapterInfo>,
     nvml: nvml::TelemetryReport,
@@ -89,7 +88,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn cmd_preflight(json_mode: bool) -> ExitCode {
+fn collect_preflight_report() -> PreflightReport {
     let firmware = win32::get_firmware_mode();
     let secure_boot = win32::get_secure_boot_enabled();
     let bitlocker_c = win32::get_bitlocker_status("C:\\");
@@ -112,86 +111,9 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
         install::read_firmware_boot_diagnostic(dxe_boot_phase.present, &log_scan.logs);
     let stickless_status =
         install::inspect_stickless_upgrade_status(None, &firmware_boot.driver_order);
-    let guard_summary = tweak::inspect_idle_guard_platform();
-    let idle_guard_active = guard_summary.active
-        || display_adapters.iter().any(|a| a.rm_disable_rtd3 == Some(1));
-    let mobile_platform = guard_summary.mobile_platform;
-    let root_port_d3cold_protected = guard_summary.root_port_d3cold_protected;
-    let ac_online = guard_summary.ac_online;
-    let battery_percent = guard_summary.battery_percent;
-    let idle_guard_battery_warning =
-        mobile_platform && idle_guard_active && ac_online == Some(false);
+    let guard = tweak::inspect_idle_guard_platform();
 
-    let mut blockers = Vec::new();
-    let mut warnings = Vec::new();
-    if let Some(ref hint) = firmware_boot.diagnostic_hint {
-        warnings.push(hint.clone());
-    }
-    if let Some(ref rec) = stickless_status.recommendation {
-        warnings.push(rec.clone());
-    }
-    warnings.extend(verify::build_mobile_and_rebar_warnings(
-        mobile_platform,
-        idle_guard_active,
-        root_port_d3cold_protected,
-        &acpi_s3,
-        &nvml,
-    ));
-    if let Some(w) = verify::build_idle_guard_battery_warning(
-        mobile_platform,
-        idle_guard_active,
-        ac_online,
-        battery_percent,
-    ) {
-        warnings.push(w);
-    }
-    if !firmware.is_uefi {
-        blockers.push(format!(
-            "System booted in {} mode; UEFI boot is required for BOOTX64.EFI.",
-            firmware.mode
-        ));
-    }
-    if bitlocker_c.active == Some(true) {
-        warnings.push(
-            "BitLocker is active on C:. Suspend/check BitLocker before changing boot order or shrinking partitions."
-                .to_string(),
-        );
-    }
-    if secure_boot == Some(true) {
-        warnings.push(
-            "Secure Boot is enabled. Enroll AdaUnlock_SecureBoot.cer (db) if BOOTX64.EFI is blocked."
-                .to_string(),
-        );
-    }
-    if acpi_s3.s0ix_active {
-        warnings.push(
-            "Modern Standby (S0ix) detected: [P] S3 persistence requires classic ACPI S3 in BIOS."
-                .to_string(),
-        );
-    }
-    if display_adapters.is_empty() && nvml.gpus.is_empty() {
-        warnings.push("No NVIDIA GPU adapter detected via registry or NVML.".to_string());
-    }
-    for gpu in &nvml.gpus {
-        if gpu.rebar_active == Some(false) && gpu.arch_family.as_deref() != Some("Turing") {
-            let bar_txt = gpu
-                .bar1_total_mib
-                .map(|b| format!("{b} MiB"))
-                .unwrap_or_else(|| "N/A".to_string());
-            warnings.push(format!(
-                "Resizable BAR is OFF on {} (BAR1={bar_txt}).",
-                gpu.name
-            ));
-        }
-    }
-    if verify::turing_missing_gsp(&display_adapters, &nvml) {
-        warnings.push(
-            "Turing GPU detected without EnableGpuFirmware=1: legacy CPU-RM causes Windows Error Code 43 after v2.1.5+ unlock. Run 'gpu-unlock tweak gsp enable' (or tools\\Toggle-Turing-GSP.bat) as Admin before rebooting."
-                .to_string(),
-        );
-    }
-
-    let report = PreflightReport {
+    let mut report = PreflightReport {
         version: VERSION_STRING.to_string(),
         version_tag: VERSION_TAG.to_string(),
         elevated: win32::is_elevated(),
@@ -203,134 +125,214 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
         dxe_boot_phase,
         firmware_boot,
         stickless_status,
-        mobile_platform,
-        idle_guard_active,
-        root_port_d3cold_protected,
-        ac_online,
-        battery_percent,
-        idle_guard_battery_warning,
+        mobile_platform: guard.mobile_platform,
+        idle_guard_active: guard.active,
+        root_port_d3cold_protected: guard.root_port_d3cold_protected,
+        power_source: guard.power_source,
+        idle_guard_battery_warning: guard.drains_battery,
         display_adapters,
         nvml,
         s3_status: log_scan.s3_status,
         latest_boot_log: log_scan.latest,
-        warnings,
-        blockers,
+        warnings: Vec::new(),
+        blockers: Vec::new(),
     };
+    (report.blockers, report.warnings) = preflight_findings(&report);
+    report
+}
 
+/// (blockers, warnings) for a collected report.
+fn preflight_findings(r: &PreflightReport) -> (Vec<String>, Vec<String>) {
+    let mut blockers = Vec::new();
+    let mut warnings = Vec::new();
+    if let Some(ref hint) = r.firmware_boot.diagnostic_hint {
+        warnings.push(hint.clone());
+    }
+    if let Some(ref rec) = r.stickless_status.recommendation {
+        warnings.push(rec.clone());
+    }
+    warnings.extend(verify::build_mobile_and_rebar_warnings(
+        r.mobile_platform,
+        r.idle_guard_active,
+        r.root_port_d3cold_protected,
+        &r.acpi_s3,
+        &r.nvml,
+    ));
+    if r.idle_guard_battery_warning {
+        warnings.push(verify::idle_guard_battery_warning(&r.power_source.battery_text()));
+    }
+    if !r.firmware.is_uefi {
+        blockers.push(format!(
+            "System booted in {} mode; UEFI boot is required for BOOTX64.EFI.",
+            r.firmware.mode
+        ));
+    }
+    if r.bitlocker_c.active == Some(true) {
+        warnings.push(
+            "BitLocker is active on C:. Suspend/check BitLocker before changing boot order or shrinking partitions."
+                .to_string(),
+        );
+    }
+    if r.secure_boot_enabled == Some(true) {
+        warnings.push(
+            "Secure Boot is enabled. Enroll AdaUnlock_SecureBoot.cer (db) if BOOTX64.EFI is blocked."
+                .to_string(),
+        );
+    }
+    if r.acpi_s3.s0ix_active {
+        warnings.push(
+            "Modern Standby (S0ix) detected: [P] S3 persistence requires classic ACPI S3 in BIOS."
+                .to_string(),
+        );
+    }
+    if r.display_adapters.is_empty() && r.nvml.gpus.is_empty() {
+        warnings.push("No NVIDIA GPU adapter detected via registry or NVML.".to_string());
+    }
+    for gpu in &r.nvml.gpus {
+        if gpu.rebar_active == Some(false) && gpu.arch_family.as_deref() != Some("Turing") {
+            let bar_txt = gpu
+                .bar1_total_mib
+                .map(|b| format!("{b} MiB"))
+                .unwrap_or_else(|| "N/A".to_string());
+            warnings.push(format!(
+                "Resizable BAR is OFF on {} (BAR1={bar_txt}).",
+                gpu.name
+            ));
+        }
+    }
+    if verify::turing_missing_gsp(&r.display_adapters, &r.nvml) {
+        warnings.push(
+            "Turing GPU detected without EnableGpuFirmware=1: legacy CPU-RM causes Windows Error Code 43 after v2.1.5+ unlock. Run 'gpu-unlock tweak gsp enable' (or tools\\Toggle-Turing-GSP.bat) as Admin before rebooting."
+                .to_string(),
+        );
+    }
+    (blockers, warnings)
+}
+
+fn print_preflight_human(report: &PreflightReport) {
+    println!(
+        "=== Universal GPU Unlock Pre-Flight {} ===",
+        report.version_tag
+    );
+    println!(
+        "Firmware      : {} (source: {}, elevated: {})",
+        report.firmware.mode, report.firmware.source, report.elevated
+    );
+    println!(
+        "Secure Boot   : {}",
+        match report.secure_boot_enabled {
+            Some(true) => "ENABLED",
+            Some(false) => "DISABLED",
+            None => "Unknown",
+        }
+    );
+    println!(
+        "BitLocker C:  : {}",
+        report.bitlocker_c.state
+    );
+    println!(
+        "S3 Persistence: {} - {}",
+        report.s3_status.label, report.s3_status.detail
+    );
+    if let Some(ref wake) = report.last_wake_time {
+        println!("Last Wake     : {wake}");
+    }
+    if report.dxe_boot_phase.present {
+        println!(
+            "DXE BootPhase : phase={} status=0x{:x} gpu_data=0x{:x}",
+            report.dxe_boot_phase.phase.unwrap_or(0),
+            report.dxe_boot_phase.status_code.unwrap_or(0),
+            report.dxe_boot_phase.gpu_data.unwrap_or(0)
+        );
+    } else {
+        println!("DXE BootPhase : {}", report.dxe_boot_phase.status);
+    }
+    println!(
+        "BootCurrent   : {}",
+        install::format_boot_current_summary(&report.firmware_boot.boot_current)
+    );
+    println!(
+        "DriverOrder   : {}",
+        install::format_driver_order_summary(&report.firmware_boot.driver_order)
+    );
+    println!(
+        "Stickless [I] : {}{}",
+        report.stickless_status.status,
+        report
+            .stickless_status
+            .active_binary
+            .as_deref()
+            .map(|b| format!(" ({b})"))
+            .unwrap_or_default()
+    );
+    if report.mobile_platform {
+        let source = match report.power_source.ac_online {
+            Some(true) => "AC",
+            Some(false) => "Battery",
+            None => "Unknown",
+        };
+        let mut notes: Vec<String> = Vec::new();
+        if let (Some(_), Some(p)) = (report.power_source.ac_online, report.power_source.battery_percent) {
+            notes.push(format!("{p}%"));
+        }
+        if report.idle_guard_battery_warning {
+            notes.push("extra idle drain!".to_string());
+        }
+        let power_txt = if notes.is_empty() {
+            source.to_string()
+        } else {
+            format!("{source} ({})", notes.join(", "))
+        };
+        println!(
+            "Mobile Guard  : IdleGuard={} | RootPort D3cold={} | Power={}",
+            if report.idle_guard_active { "ON" } else { "OFF" },
+            match report.root_port_d3cold_protected {
+                Some(true) => "PROTECTED",
+                Some(false) => "EXPOSED",
+                None => "N/A",
+            },
+            power_txt
+        );
+    }
+    println!(
+        "Driver        : {}",
+        report.nvml.driver_version.as_deref().unwrap_or("N/A")
+    );
+    for gpu in &report.nvml.gpus {
+        println!(
+            "  GPU [{}]     : {} (0x{:04x}, {}, ReBAR={}, BAR1={} MiB)",
+            gpu.index,
+            gpu.name,
+            gpu.pci_device_id,
+            gpu.arch_family.as_deref().unwrap_or("Other"),
+            gpu.rebar_active
+                .map(|v| if v { "ON" } else { "OFF" })
+                .unwrap_or("N/A"),
+            gpu.bar1_total_mib
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "N/A".to_string())
+        );
+    }
+    if !report.blockers.is_empty() {
+        println!("[BLOCKERS]");
+        for b in &report.blockers {
+            println!("  - {b}");
+        }
+    }
+    if !report.warnings.is_empty() {
+        println!("[WARNINGS]");
+        for w in &report.warnings {
+            println!("  - {w}");
+        }
+    }
+}
+
+fn cmd_preflight(json_mode: bool) -> ExitCode {
+    let report = collect_preflight_report();
     if json_mode {
         print_json(&report);
     } else {
-        println!(
-            "=== Universal GPU Unlock Pre-Flight {} ===",
-            report.version_tag
-        );
-        println!(
-            "Firmware      : {} (source: {}, elevated: {})",
-            report.firmware.mode, report.firmware.source, report.elevated
-        );
-        println!(
-            "Secure Boot   : {}",
-            match report.secure_boot_enabled {
-                Some(true) => "ENABLED",
-                Some(false) => "DISABLED",
-                None => "Unknown",
-            }
-        );
-        println!(
-            "BitLocker C:  : {}",
-            report.bitlocker_c.state
-        );
-        println!(
-            "S3 Persistence: {} - {}",
-            report.s3_status.label, report.s3_status.detail
-        );
-        if let Some(ref wake) = report.last_wake_time {
-            println!("Last Wake     : {wake}");
-        }
-        if report.dxe_boot_phase.present {
-            println!(
-                "DXE BootPhase : phase={} status=0x{:x} gpu_data=0x{:x}",
-                report.dxe_boot_phase.phase.unwrap_or(0),
-                report.dxe_boot_phase.status_code.unwrap_or(0),
-                report.dxe_boot_phase.gpu_data.unwrap_or(0)
-            );
-        } else {
-            println!("DXE BootPhase : {}", report.dxe_boot_phase.status);
-        }
-        println!(
-            "BootCurrent   : {}",
-            install::format_boot_current_summary(&report.firmware_boot.boot_current)
-        );
-        println!(
-            "DriverOrder   : {}",
-            install::format_driver_order_summary(&report.firmware_boot.driver_order)
-        );
-        println!(
-            "Stickless [I] : {}{}",
-            report.stickless_status.status,
-            report
-                .stickless_status
-                .active_binary
-                .as_deref()
-                .map(|b| format!(" ({b})"))
-                .unwrap_or_default()
-        );
-        if report.mobile_platform {
-            let power_txt = match (report.ac_online, report.battery_percent) {
-                (Some(true), Some(pct)) => format!("AC ({pct}%)"),
-                (Some(true), None) => "AC".to_string(),
-                (Some(false), Some(pct)) if report.idle_guard_battery_warning => {
-                    format!("Battery ({pct}%, extra idle drain!)")
-                }
-                (Some(false), Some(pct)) => format!("Battery ({pct}%)"),
-                (Some(false), None) if report.idle_guard_battery_warning => {
-                    "Battery (extra idle drain!)".to_string()
-                }
-                (Some(false), None) => "Battery".to_string(),
-                _ => "Unknown".to_string(),
-            };
-            println!(
-                "Mobile Guard  : IdleGuard={} | RootPort D3cold={} | Power={}",
-                if report.idle_guard_active { "ON" } else { "OFF" },
-                match report.root_port_d3cold_protected {
-                    Some(true) => "PROTECTED",
-                    Some(false) => "EXPOSED",
-                    None => "N/A",
-                },
-                power_txt
-            );
-        }
-        println!(
-            "Driver        : {}",
-            report.nvml.driver_version.as_deref().unwrap_or("N/A")
-        );
-        for gpu in &report.nvml.gpus {
-            println!(
-                "  GPU [{}]     : {} (0x{:04x}, {}, ReBAR={}, BAR1={} MiB)",
-                gpu.index,
-                gpu.name,
-                gpu.pci_device_id,
-                gpu.arch_family.as_deref().unwrap_or("Other"),
-                gpu.rebar_active
-                    .map(|v| if v { "ON" } else { "OFF" })
-                    .unwrap_or("N/A"),
-                gpu.bar1_total_mib
-                    .map(|v| v.to_string())
-                    .unwrap_or_else(|| "N/A".to_string())
-            );
-        }
-        if !report.blockers.is_empty() {
-            println!("[BLOCKERS]");
-            for b in &report.blockers {
-                println!("  - {b}");
-            }
-        }
-        if !report.warnings.is_empty() {
-            println!("[WARNINGS]");
-            for w in &report.warnings {
-                println!("  - {w}");
-            }
-        }
+        print_preflight_human(&report);
     }
 
     if report.blockers.is_empty() {

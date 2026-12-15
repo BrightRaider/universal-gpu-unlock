@@ -160,7 +160,7 @@ pub struct S3Capabilities {
     pub fadt: Option<AcpiFadtInfo>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct DxeBootPhaseReport {
     pub status: String,
     pub present: bool,
@@ -326,169 +326,42 @@ pub fn get_secure_boot_enabled() -> Option<bool> {
     Some(val != 0)
 }
 
+/// The 16-byte AdaUnlockBootPhase variable the DXE driver writes on every boot.
 pub fn read_dxe_boot_phase() -> DxeBootPhaseReport {
-    unsafe {
-        let mut token: HANDLE = null_mut();
-        if OpenProcessToken(
-            GetCurrentProcess(),
-            TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
-            &mut token,
-        ) == 0
-        {
-            let err = GetLastError();
-            return DxeBootPhaseReport {
-                status: "token_error".to_string(),
-                present: false,
-                phase: None,
-                status_code: None,
-                gpu_data: None,
-                error: Some(format!("OpenProcessToken failed (WinError {err})")),
-            };
-        }
-        let _tok = OwnedHandle(token);
-
-        let priv_name = to_wide_null("SeSystemEnvironmentPrivilege");
-        let mut luid = LUID {
-            LowPart: 0,
-            HighPart: 0,
-        };
-        if LookupPrivilegeValueW(null(), priv_name.as_ptr(), &mut luid) == 0 {
-            let err = GetLastError();
-            return DxeBootPhaseReport {
-                status: "privilege_lookup_failed".to_string(),
-                present: false,
-                phase: None,
-                status_code: None,
-                gpu_data: None,
-                error: Some(format!("LookupPrivilegeValueW failed (WinError {err})")),
-            };
-        }
-
-        let new_priv = TOKEN_PRIVILEGES {
-            PrivilegeCount: 1,
-            Privileges: [LUID_AND_ATTRIBUTES {
-                Luid: luid,
-                Attributes: SE_PRIVILEGE_ENABLED,
-            }],
-        };
-        let mut prev_priv = TOKEN_PRIVILEGES {
-            PrivilegeCount: 0,
-            Privileges: [LUID_AND_ATTRIBUTES {
-                Luid: LUID {
-                    LowPart: 0,
-                    HighPart: 0,
-                },
-                Attributes: 0,
-            }],
-        };
-        let mut prev_len = 0u32;
-
-        let adjusted = AdjustTokenPrivileges(
-            token,
-            0,
-            &new_priv,
-            std::mem::size_of::<TOKEN_PRIVILEGES>() as u32,
-            &mut prev_priv,
-            &mut prev_len,
-        );
-        let adj_err = GetLastError();
-        if adjusted == 0 || adj_err == ERROR_NOT_ALL_ASSIGNED || adj_err != 0 {
-            return DxeBootPhaseReport {
-                status: "privilege_required".to_string(),
-                present: false,
-                phase: None,
-                status_code: None,
-                gpu_data: None,
-                error: Some(format!(
-                    "SeSystemEnvironmentPrivilege unavailable (run as Administrator; WinError {adj_err})"
-                )),
-            };
-        }
-
-        struct PrivRestore(HANDLE, TOKEN_PRIVILEGES, u32);
-        impl Drop for PrivRestore {
-            fn drop(&mut self) {
-                if self.2 > 0 && self.1.PrivilegeCount > 0 {
-                    unsafe {
-                        AdjustTokenPrivileges(self.0, 0, &self.1, 0, null_mut(), null_mut());
-                    }
-                }
-            }
-        }
-        let _restore = PrivRestore(token, prev_priv, prev_len);
-
-        let name = to_wide_null("AdaUnlockBootPhase");
-        let guid = to_wide_null(ADA_UNLOCK_BOOT_PHASE_GUID);
-        let mut buf = [0u8; 16];
-        let read = get_firmware_environment_variable_w(
-            name.as_ptr(),
-            guid.as_ptr(),
-            buf.as_mut_ptr() as *mut c_void,
-            buf.len() as u32,
-        );
-        if read == 0 {
-            let err = GetLastError();
-            if err == ERROR_ENVVAR_NOT_FOUND {
-                return DxeBootPhaseReport {
-                    status: "not_present".to_string(),
-                    present: false,
-                    phase: None,
-                    status_code: None,
-                    gpu_data: None,
-                    error: None,
-                };
-            }
-            return DxeBootPhaseReport {
-                status: "read_error".to_string(),
-                present: false,
-                phase: None,
-                status_code: None,
-                gpu_data: None,
-                error: Some(format!(
-                    "GetFirmwareEnvironmentVariableW failed (WinError {err})"
-                )),
-            };
-        }
-        if read != 16 {
-            return DxeBootPhaseReport {
-                status: "invalid_size".to_string(),
-                present: false,
-                phase: None,
-                status_code: None,
-                gpu_data: None,
-                error: Some(format!("Unexpected AdaUnlockBootPhase size: {read} bytes")),
-            };
-        }
-        let phase = u32::from_le_bytes(buf[0..4].try_into().unwrap());
-        let status_code = u32::from_le_bytes(buf[4..8].try_into().unwrap());
-        let gpu_data = u64::from_le_bytes(buf[8..16].try_into().unwrap());
-        DxeBootPhaseReport {
-            status: "present".to_string(),
-            present: true,
-            phase: Some(phase),
-            status_code: Some(status_code),
-            gpu_data: Some(gpu_data),
-            error: None,
-        }
-    }
+    let problem = |status: &str, error: Option<String>| DxeBootPhaseReport {
+        status: status.to_string(),
+        error,
+        ..Default::default()
+    };
+    let privilege = match SystemEnvPrivilege::acquire() {
+        Ok(p) => p,
+        Err(e) => return problem("privilege_required", Some(e)),
+    };
+    let data = match read_efi_variable(&privilege, ADA_UNLOCK_BOOT_PHASE_GUID, "AdaUnlockBootPhase") {
+        Ok(Some((data, _))) => data,
+        Ok(None) => return problem("not_present", None),
+        Err(e) => return problem("read_error", Some(e)),
+    };
+    parse_dxe_boot_phase(&data).unwrap_or_else(|| {
+        problem(
+            "invalid_size",
+            Some(format!("Unexpected AdaUnlockBootPhase size: {} bytes", data.len())),
+        )
+    })
 }
 
-unsafe fn get_firmware_environment_variable_w(
-    name: *const u16,
-    guid: *const u16,
-    buf: *mut c_void,
-    size: u32,
-) -> u32 {
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetFirmwareEnvironmentVariableW(
-            lpName: *const u16,
-            lpGuid: *const u16,
-            pBuffer: *mut c_void,
-            nSize: u32,
-        ) -> u32;
+fn parse_dxe_boot_phase(data: &[u8]) -> Option<DxeBootPhaseReport> {
+    if data.len() != 16 {
+        return None;
     }
-    GetFirmwareEnvironmentVariableW(name, guid, buf, size)
+    Some(DxeBootPhaseReport {
+        status: "present".to_string(),
+        present: true,
+        phase: Some(u32::from_le_bytes(data[0..4].try_into().ok()?)),
+        status_code: Some(u32::from_le_bytes(data[4..8].try_into().ok()?)),
+        gpu_data: Some(u64::from_le_bytes(data[8..16].try_into().ok()?)),
+        error: None,
+    })
 }
 
 fn read_acpi_table_bytes(table_key: &str) -> Option<Vec<u8>> {
@@ -863,6 +736,15 @@ pub struct SystemPowerSourceInfo {
     pub battery_percent: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub battery_saver: Option<bool>,
+}
+
+impl SystemPowerSourceInfo {
+    /// "58%", or "DC" when Windows does not report the charge.
+    pub fn battery_text(&self) -> String {
+        self.battery_percent
+            .map(|p| format!("{p}%"))
+            .unwrap_or_else(|| "DC".to_string())
+    }
 }
 
 pub fn parse_system_power_status(
@@ -2321,6 +2203,16 @@ mod tests {
         assert_eq!(indirect.root_port_desc, "PCI Express Root Port");
         assert_eq!(clean_device_desc("  GPP Bridge  "), "GPP Bridge");
         assert_eq!(clean_device_desc("@pci.inf,%no-text%"), "");
+
+        let mut phase = Vec::new();
+        phase.extend_from_slice(&1u32.to_le_bytes());
+        phase.extend_from_slice(&7u32.to_le_bytes());
+        phase.extend_from_slice(&0x8000_0000_0000_0003u64.to_le_bytes());
+        let rep = parse_dxe_boot_phase(&phase).expect("16 bytes");
+        assert!(rep.present && rep.status == "present" && rep.error.is_none());
+        assert_eq!((rep.phase, rep.status_code), (Some(1), Some(7)));
+        assert_eq!(rep.gpu_data, Some(0x8000_0000_0000_0003));
+        assert!(parse_dxe_boot_phase(&phase[..15]).is_none());
 
         // Desktop + USB UPS: battery present but short-term, no lid -> not portable.
         assert!(!is_portable_power_caps(false, true, true));

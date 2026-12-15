@@ -325,7 +325,6 @@ EFI_STATUS GuPrepare(VOID) {
 BOOLEAN GuAd104AssetsValid(VOID) { return GuAssetsValid(); }
 BOOLEAN GuAd104PromPlausible(const VOID *rom, UINTN sz) { return GuPromPlausible(rom, sz); }
 BOOLEAN GuAd104FwsecMatches(const struct gpu_unlock_fwsec *fw) { return GuFwsecMatches(fw); }
-EFI_STATUS GuAd104Prepare(VOID) { return GuPrepare(); }
 BOOLEAN GuAd104ColdEntry(VOID) { return GuColdEntry(); }
 
 /* Reads one BAR0 register for a diagnostic log line. Unlike GuRead32 it never sets

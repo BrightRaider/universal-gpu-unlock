@@ -74,14 +74,6 @@ def _run_hidden(cmd):
     return subprocess.check_output(cmd, **kwargs)
 
 
-_ORIG_HOOKS = {}
-
-
-def _is_hook_patched(name):
-    orig = _ORIG_HOOKS.get(name)
-    return orig is not None and globals().get(name) is not orig
-
-
 def _find_gpu_unlock_cli():
     """Return path to native bin\\gpu-unlock.exe on Windows if present, else None."""
     if os.name != "nt":
@@ -121,37 +113,20 @@ def _run_cli_json(args, timeout=15):
         return proc.returncode, None
 
 
-def _can_use_cli_for_smi():
-    return (
-        os.name == "nt"
-        and _find_gpu_unlock_cli() is not None
-        and not any(
-            _is_hook_patched(name)
-            for name in ("find_nvidia_smi", "_run_hidden", "_run_nvidia_smi_batch")
-        )
-    )
+def _cli_available():
+    """True when the native gpu-unlock.exe can answer a query; otherwise the Python fallback runs."""
+    return _find_gpu_unlock_cli() is not None
 
 
-def _can_use_cli_for_logs():
-    return (
-        os.name == "nt"
-        and _find_gpu_unlock_cli() is not None
-        and not any(
-            _is_hook_patched(name)
-            for name in ("_list_log_search_roots", "_run_hidden", "_run_elevated_exe")
-        )
-    )
-
-
-def _can_use_cli_for_win32():
-    return (
-        os.name == "nt"
-        and _find_gpu_unlock_cli() is not None
-        and not any(
-            _is_hook_patched(name)
-            for name in ("_run_hidden", "_trusted_windows_exe", "read_live_acpi_fadt", "get_s3_capabilities")
-        )
-    )
+def _cli_gpu_telemetry(gpu_index):
+    """NVML record of one GPU from gpu-unlock.exe, or None when the CLI has no answer."""
+    if gpu_index is None or not _cli_available():
+        return None
+    rc, data = _run_cli_json(["telemetry", "--gpu", str(gpu_index)])
+    if rc != 0 or not isinstance(data, dict) or not data.get("nvml_available"):
+        return None
+    gpus = data.get("gpus") or []
+    return gpus[0] if gpus else None
 
 
 def read_dxe_boot_phase():
@@ -230,14 +205,9 @@ def get_firmware_mode():
 
 
 def get_rebar_info(gpu_index=0):
-    if gpu_index is not None and _can_use_cli_for_smi():
-        rc, data = _run_cli_json(["telemetry", "--gpu", str(gpu_index)])
-        if rc == 0 and isinstance(data, dict) and data.get("nvml_available"):
-            gpus = data.get("gpus") or []
-            if gpus:
-                g0 = gpus[0]
-                if g0.get("bar1_total_mib") is not None:
-                    return g0.get("bar1_total_mib"), g0.get("fb_total_mib"), g0.get("rebar_active")
+    g0 = _cli_gpu_telemetry(gpu_index)
+    if g0 and g0.get("bar1_total_mib") is not None:
+        return g0.get("bar1_total_mib"), g0.get("fb_total_mib"), g0.get("rebar_active")
 
     exe = find_nvidia_smi() if gpu_index is not None else None
     if not exe:
@@ -258,16 +228,12 @@ def get_rebar_info(gpu_index=0):
 
 def get_pcie_info(gpu_index=0):
     """Query max PCIe link generation and width via native NVML CLI or nvidia-smi."""
-    if gpu_index is not None and _can_use_cli_for_smi():
-        rc, data = _run_cli_json(["telemetry", "--gpu", str(gpu_index)])
-        if rc == 0 and isinstance(data, dict) and data.get("nvml_available"):
-            gpus = data.get("gpus") or []
-            if gpus:
-                g0 = gpus[0]
-                gen_max = g0.get("pcie_max_gen") if g0.get("pcie_max_gen") is not None else g0.get("pcie_gen")
-                width_max = g0.get("pcie_max_width") if g0.get("pcie_max_width") is not None else g0.get("pcie_width")
-                if gen_max is not None and width_max is not None:
-                    return gen_max, width_max, (width_max < 8 or gen_max < 3)
+    g0 = _cli_gpu_telemetry(gpu_index)
+    if g0:
+        gen_max = g0.get("pcie_max_gen") if g0.get("pcie_max_gen") is not None else g0.get("pcie_gen")
+        width_max = g0.get("pcie_max_width") if g0.get("pcie_max_width") is not None else g0.get("pcie_width")
+        if gen_max is not None and width_max is not None:
+            return gen_max, width_max, (width_max < 8 or gen_max < 3)
 
     exe = find_nvidia_smi() if gpu_index is not None else None
     if not exe:
@@ -291,7 +257,7 @@ def get_pcie_info(gpu_index=0):
 def get_nvml_gpu_list():
     """Fallback GPU list via native gpu-unlock.exe telemetry or nvidia-smi."""
     gpus = []
-    if _can_use_cli_for_smi():
+    if _cli_available():
         rc, data = _run_cli_json(["telemetry"])
         if rc == 0 and isinstance(data, dict) and data.get("nvml_available"):
             for g in data.get("gpus") or []:
@@ -355,7 +321,7 @@ def get_power_limit_info(gpu_index=0):
         "adjustable": False,
         "error": None,
     }
-    if gpu_index is not None and _can_use_cli_for_smi():
+    if gpu_index is not None and _cli_available():
         rc, data = _run_cli_json(["power", "info", "--gpu", str(gpu_index)])
         if rc == 0 and isinstance(data, dict) and "power_adjustable" in data:
             result["draw_w"] = data.get("power_draw_w")
@@ -573,7 +539,7 @@ def set_power_limit(gpu_index, watts, allow_uac=True):
     max_w = int(round(info["max_w"]))
     target_w = max(min_w, min(max_w, int(round(float(watts)))))
 
-    if _can_use_cli_for_smi():
+    if _cli_available():
         cli_args = ["power", "set-limit", "--gpu", str(gpu_index), "--watts", str(target_w)]
         if allow_uac:
             cli_args.append("--elevate")
@@ -669,7 +635,7 @@ def get_clock_cap_info(gpu_index=0, gpu_name=""):
         "locked_max_mhz": None,
         "error": None,
     }
-    if gpu_index is not None and _can_use_cli_for_smi():
+    if gpu_index is not None and _cli_available():
         rc, data = _run_cli_json(["power", "info", "--gpu", str(gpu_index)])
         if rc == 0 and isinstance(data, dict) and "clock_adjustable" in data:
             if not info["name"] and data.get("name"):
@@ -790,7 +756,7 @@ def set_sm_clock_cap(gpu_index, max_mhz, min_mhz=None, allow_uac=True):
     floor_mhz = snap_clock_mhz(floor_mhz, info["supported_clocks"], info["min_sm_mhz"], info["max_sm_mhz"])
     ceil_mhz = snap_clock_mhz(max_mhz, info["supported_clocks"], floor_mhz, info["max_sm_mhz"])
 
-    if _can_use_cli_for_smi():
+    if _cli_available():
         cli_args = [
             "power", "set-clocks", "--gpu", str(gpu_index),
             "--min", str(floor_mhz), "--max", str(ceil_mhz),
@@ -821,7 +787,7 @@ def set_sm_clock_cap(gpu_index, max_mhz, min_mhz=None, allow_uac=True):
 
 def reset_sm_clock_cap(gpu_index, allow_uac=True):
     """Reset any SM clock lock via nvidia-smi -rgc."""
-    if _can_use_cli_for_smi():
+    if _cli_available():
         cli_args = ["power", "reset-clocks", "--gpu", str(gpu_index)]
         if allow_uac:
             cli_args.append("--elevate")
@@ -1042,35 +1008,6 @@ def configure_wake_reapply_task(enable, repo_root, gpu_index=0, watts=None, cloc
         clk_cfg["reapply_on_wake"] = False
     save_user_config(cfg)
     return True, "Wake tuning scheduled." if enable else "Wake tuning disabled."
-
-
-def apply_saved_power_limits():
-    """Apply saved wake power limit and/or SM clock cap if enabled (used by --reapply-pl)."""
-    cfg = load_user_config()
-    pl_cfg = cfg.get("power_limit", {})
-    clk_cfg = cfg.get("clock_lock", {})
-
-    want_pl = bool(pl_cfg.get("reapply_on_wake")) and pl_cfg.get("target_watts") is not None
-    want_clk = bool(clk_cfg.get("reapply_on_wake")) and bool(clk_cfg.get("enabled")) and clk_cfg.get("max_mhz") is not None
-    if not want_pl and not want_clk:
-        return False, "Wake tuning reapply is disabled or no saved settings."
-
-    msgs = []
-    overall_ok = True
-    if want_pl:
-        ok_pl, _, msg_pl = set_power_limit(pl_cfg.get("gpu_index", 0), pl_cfg["target_watts"], allow_uac=False)
-        overall_ok = overall_ok and ok_pl
-        msgs.append(msg_pl)
-    if want_clk:
-        ok_clk, _, msg_clk = set_sm_clock_cap(
-            clk_cfg.get("gpu_index", 0),
-            clk_cfg["max_mhz"],
-            min_mhz=clk_cfg.get("min_mhz"),
-            allow_uac=False,
-        )
-        overall_ok = overall_ok and ok_clk
-        msgs.append(msg_clk)
-    return overall_ok, " | ".join(msgs)
 
 
 def _read_acpi_table_bytes(table_key):
@@ -1348,7 +1285,7 @@ def export_latest_boot_logs(repo_dir=None, max_files=10, allow_uac=True):
     Returns (ok, latest_exported_path, status_message).
     """
     dest_dir = get_boot_log_export_dir(repo_dir)
-    cli_exe = _find_gpu_unlock_cli() if _can_use_cli_for_logs() else None
+    cli_exe = _find_gpu_unlock_cli()
     if cli_exe:
         rc, data = _run_cli_json(["logs", "export", "--dest", dest_dir, "--max", str(int(max_files))], timeout=20)
         if rc == 0 and isinstance(data, dict) and data.get("ok") and data.get("exported_files"):
@@ -1462,7 +1399,7 @@ def decode_plm_mask(plm_val):
 
 def find_latest_run_log():
     """Find the most recent RUN*.TXT log across mounted drives & hidden FAT32 volumes and parse S3 markers."""
-    if _can_use_cli_for_logs():
+    if _cli_available():
         rc, data = _run_cli_json(["logs", "scan"])
         if rc == 0 and isinstance(data, dict):
             top = data.get("latest")
@@ -1547,7 +1484,7 @@ def find_latest_run_log():
 
 def get_s3_armed_status():
     """Determine live ACPI S3 capability and whether S3 Persistence is currently armed."""
-    if _can_use_cli_for_logs() and _can_use_cli_for_win32():
+    if _cli_available():
         rc, data = _run_cli_json(["logs", "scan"])
         if rc == 0 and isinstance(data, dict) and isinstance(data.get("s3_status"), dict):
             s3 = data["s3_status"]
@@ -1840,7 +1777,44 @@ def get_system_power_source():
     return {"ac_online": None, "battery_percent": None, "battery_saver": None}
 
 
-def get_idle_guard_status():
+def get_total_sleep_ms():
+    """Milliseconds this boot has spent in sleep or hibernation, or None.
+
+    GetTickCount64 counts sleep, QueryUnbiasedInterruptTime does not. The value grows
+    only when the PC slept, so the Dashboard can poll it to detect a wake without
+    starting a process or reading the event log."""
+    if os.name != "nt":
+        return None
+    try:
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.GetTickCount64.restype = ctypes.c_ulonglong
+        kernel.QueryUnbiasedInterruptTime.argtypes = [ctypes.POINTER(ctypes.c_ulonglong)]
+        kernel.QueryUnbiasedInterruptTime.restype = wintypes.BOOL
+        awake_100ns = ctypes.c_ulonglong()
+        if not kernel.QueryUnbiasedInterruptTime(ctypes.byref(awake_100ns)):
+            return None
+        return max(0, int(kernel.GetTickCount64()) - awake_100ns.value // 10000)
+    except Exception:
+        return None
+
+
+def get_preflight():
+    """Parsed `gpu-unlock.exe preflight --json`, or None. Takes about half a second.
+
+    Pass the result to get_idle_guard_status() and get_last_wake_time() when both are
+    needed, so preflight runs only once."""
+    if not _cli_available():
+        return None
+    rc, data = _run_cli_json(["preflight"], timeout=20)
+    return data if rc in (0, 1) and isinstance(data, dict) else None
+
+
+def guard_drains_battery(status):
+    """True when an active Idle Guard keeps a laptop's dGPU powered while on battery."""
+    return bool(status.get("active") and status.get("mobile_platform") and status.get("ac_online") is False)
+
+
+def get_idle_guard_status(preflight=None):
     """Return dict with idle guard state, mobile_platform, root_port_d3cold_protected, and AC/battery status."""
     pwr = get_system_power_source()
     res = {
@@ -1852,49 +1826,44 @@ def get_idle_guard_status():
         "battery_percent": pwr.get("battery_percent"),
         "battery_drain_warning": False,
     }
-    if os.name != "nt":
-        return res
-    if _can_use_cli_for_win32():
-        rc, data = _run_cli_json(["preflight"], timeout=20)
-        if rc in (0, 1) and isinstance(data, dict) and "idle_guard_active" in data:
-            res["active"] = bool(data.get("idle_guard_active"))
-            res["mobile_platform"] = bool(data.get("mobile_platform"))
-            res["root_port_d3cold_protected"] = data.get("root_port_d3cold_protected")
-            if "ac_online" in data:
-                res["ac_online"] = data.get("ac_online")
-            if "battery_percent" in data:
-                res["battery_percent"] = data.get("battery_percent")
-            res["battery_drain_warning"] = bool(
-                res["active"] and res["mobile_platform"] and res["ac_online"] is False
-            )
-            return res
-        rc2, data2 = _run_cli_json(["tweak", "idle-guard", "status"])
-        if rc2 == 0 and isinstance(data2, dict) and data2.get("active") is not None:
-            res["active"] = bool(data2["active"])
-            affected = [str(x) for x in (data2.get("affected") or [])]
+    if os.name == "nt":
+        _fill_idle_guard_state(res, preflight)
+    res["battery_drain_warning"] = guard_drains_battery(res)
+    return res
+
+
+def _fill_idle_guard_state(res, preflight):
+    """Guard state from the best source: preflight, else `tweak idle-guard status`, else the registry."""
+    data = preflight if preflight is not None else get_preflight()
+    if data and "idle_guard_active" in data:
+        res["active"] = bool(data.get("idle_guard_active"))
+        res["mobile_platform"] = bool(data.get("mobile_platform"))
+        res["root_port_d3cold_protected"] = data.get("root_port_d3cold_protected")
+        for key in ("ac_online", "battery_percent"):
+            if key in data:
+                res[key] = data[key]
+        return
+    if _cli_available():
+        rc, data = _run_cli_json(["tweak", "idle-guard", "status"])
+        if rc == 0 and isinstance(data, dict) and data.get("active") is not None:
+            res["active"] = bool(data["active"])
+            affected = [str(x) for x in (data.get("affected") or [])]
             rp_lines = [line for line in affected if line.startswith("RootPort ")]
             res["root_port_count"] = len(rp_lines)
             # gpu-unlock.exe (v2.3.0+) names the "RootPort D3cold guard" in the status
             # message on every mobile platform, active or not; desktops never get it.
-            if rp_lines and "RootPort D3cold guard" in str(data2.get("message") or ""):
+            if rp_lines and "RootPort D3cold guard" in str(data.get("message") or ""):
                 res["mobile_platform"] = True
                 res["root_port_d3cold_protected"] = all("[D3cold guard active]" in line for line in rp_lines)
-            res["battery_drain_warning"] = bool(
-                res["active"] and res["mobile_platform"] and res["ac_online"] is False
-            )
-            return res
+            return
     res["active"] = get_idle_guard_active()
-    res["battery_drain_warning"] = bool(
-        res["active"] and res["mobile_platform"] and res["ac_online"] is False
-    )
-    return res
 
 
 def get_idle_guard_active():
     """Return True if RMDisableRtd3 == 1 on any NVIDIA Windows display key."""
     if os.name != "nt":
         return False
-    if _can_use_cli_for_win32():
+    if _cli_available():
         rc, data = _run_cli_json(["tweak", "idle-guard", "status"])
         if rc == 0 and isinstance(data, dict) and data.get("active") is not None:
             return bool(data["active"])
@@ -1949,17 +1918,16 @@ def set_idle_guard(enable, allow_uac=True):
     return False, uac_err or f"Elevated idle-guard {action} exited with code {exit_code}."
 
 
-def get_last_wake_time():
+def get_last_wake_time(preflight=None):
     """Time of the last wake from sleep or hibernation, or None.
 
     This only says that Windows woke up at some point. It does not show that the
     GPU unlock survived the sleep."""
     if os.name != "nt":
         return None
-    if _can_use_cli_for_win32():
-        rc, data = _run_cli_json(["preflight"])
-        if rc in (0, 1) and isinstance(data, dict) and "last_wake_time" in data:
-            return data.get("last_wake_time")
+    data = preflight if preflight is not None else get_preflight()
+    if data and "last_wake_time" in data:
+        return data.get("last_wake_time")
     try:
         cmd = [
             "powershell", "-NoProfile", "-Command",
@@ -1974,20 +1942,16 @@ def get_last_wake_time():
 def get_gpu_utilization(gpu_index=0, threshold=EXTERNAL_LOAD_THRESHOLD):
     """Query pre-benchmark GPU/memory utilization via native NVML CLI or nvidia-smi."""
     result = {"gpu_util": None, "mem_util": None, "under_load": False}
-    if gpu_index is not None and _can_use_cli_for_smi():
-        rc, data = _run_cli_json(["telemetry", "--gpu", str(gpu_index)])
-        if rc == 0 and isinstance(data, dict) and data.get("nvml_available"):
-            gpus = data.get("gpus") or []
-            if gpus:
-                g0 = gpus[0]
-                u_gpu = g0.get("utilization_gpu_pct")
-                u_mem = g0.get("utilization_mem_pct")
-                if u_gpu is not None:
-                    result["gpu_util"] = float(u_gpu)
-                    result["under_load"] = result["gpu_util"] > float(threshold)
-                if u_mem is not None:
-                    result["mem_util"] = float(u_mem)
-                return result
+    g0 = _cli_gpu_telemetry(gpu_index)
+    if g0:
+        u_gpu = g0.get("utilization_gpu_pct")
+        u_mem = g0.get("utilization_mem_pct")
+        if u_gpu is not None:
+            result["gpu_util"] = float(u_gpu)
+            result["under_load"] = result["gpu_util"] > float(threshold)
+        if u_mem is not None:
+            result["mem_util"] = float(u_mem)
+        return result
 
     exe = find_nvidia_smi() if gpu_index is not None else None
     if not exe:
@@ -2240,6 +2204,19 @@ def classify_unlock_status(
             "supports_fmla_verdict": supports_fmla_verdict,
         }
 
+    if fmla_unlocked and profile.get("bf16_verdict_required") and tflops_bf16 is None:
+        # FP16 and the FMLA ratio cannot tell stock from unlocked on this card, and the
+        # installed PyTorch offers no BF16: say so instead of claiming STOCK.
+        return {
+            "code": "BF16_UNVERIFIED",
+            "is_unlocked": False,
+            "inconclusive": True,
+            "under_load": False,
+            "gpu_util": gpu_util,
+            "fmla_ratio": fmla_ratio,
+            "supports_fmla_verdict": supports_fmla_verdict,
+        }
+
     if fmla_fallback_reliable and tflops_fp16 >= 5.0:
         return {
             "code": "UNLOCKED_LOW_TFLOPS",
@@ -2262,16 +2239,86 @@ def classify_unlock_status(
     }
 
 
-_ORIG_HOOKS.update({
-    "find_nvidia_smi": find_nvidia_smi,
-    "_run_hidden": _run_hidden,
-    "_run_nvidia_smi_batch": _run_nvidia_smi_batch,
-    "_list_log_search_roots": _list_log_search_roots,
-    "_run_elevated_exe": _run_elevated_exe,
-    "_trusted_windows_exe": _trusted_windows_exe,
-    "read_live_acpi_fadt": read_live_acpi_fadt,
-    "get_s3_capabilities": get_s3_capabilities,
-})
+def run_tensor_benchmark(torch_mod, dev_idx, on_step=None):
+    """Run the FP16/FMLA32/BF16/TF32/FP32 benchmark on one CUDA device and classify it.
+
+    Shared by quick_check.py and the Dashboard. on_step(name) is called before each
+    stage ("fp16", "fmla", "bf16", "tf32", "fp32"); stages the GPU lacks are skipped.
+    PyTorch's matmul flags are always restored."""
+    step = on_step or (lambda name: None)
+    device = torch_mod.device(f"cuda:{dev_idx}")
+    gpu_name = torch_mod.cuda.get_device_name(dev_idx)
+    props = torch_mod.cuda.get_device_properties(dev_idx)
+    size = 4096
+
+    # External load must be read before the first CUDA kernel runs.
+    util_info = get_gpu_utilization(cuda_gpu_uuid(props))
+    profile = resolve_card_profile(gpu_name, props.major, props.minor, props.multi_processor_count)
+
+    matmul = getattr(getattr(torch_mod.backends, "cuda", None), "matmul", None)
+    has_fmla_flag = matmul is not None and hasattr(matmul, "allow_fp16_reduced_precision_reduction")
+    has_tf32 = props.major >= 8 and matmul is not None and hasattr(matmul, "allow_tf32")
+    # Turing (sm_75) has no hardware BF16.
+    has_bf16 = props.major >= 8 and hasattr(torch_mod.cuda, "is_bf16_supported") and torch_mod.cuda.is_bf16_supported()
+    orig_fmla = getattr(matmul, "allow_fp16_reduced_precision_reduction", True) if matmul else True
+    orig_tf32 = getattr(matmul, "allow_tf32", True) if matmul else True
+    ms_bf16 = tflops_bf16 = ms_tf32 = tflops_tf32 = 0.0
+
+    try:
+        if has_fmla_flag:
+            matmul.allow_fp16_reduced_precision_reduction = True
+        step("fp16")
+        fp16_warmup = 24 if props.major == 7 else 8
+        ms_fp16, tflops_fp16 = benchmark_gemm(torch_mod, device, torch_mod.float16, size=size, warmup=fp16_warmup, runs=25)
+
+        # Load-independent indicator: FMLA32 (reduced=False) against FMLA16 (reduced=True).
+        if has_fmla_flag:
+            step("fmla")
+        fmla_info = measure_fmla_ratio(torch_mod, device, size=size, tflops_fmla16=tflops_fp16)
+
+        if has_bf16:
+            step("bf16")
+            ms_bf16, tflops_bf16 = benchmark_gemm(torch_mod, device, torch_mod.bfloat16, size=size, warmup=4, runs=15)
+        if has_tf32:
+            matmul.allow_tf32 = True
+            step("tf32")
+            ms_tf32, tflops_tf32 = benchmark_gemm(torch_mod, device, torch_mod.float32, size=size, warmup=4, runs=15)
+            matmul.allow_tf32 = False
+        # Negative control: plain FP32 CUDA cores, unaffected by the rate limiter.
+        step("fp32")
+        ms_fp32, tflops_fp32 = benchmark_gemm(torch_mod, device, torch_mod.float32, size=size, warmup=4, runs=15)
+    finally:
+        if has_fmla_flag:
+            matmul.allow_fp16_reduced_precision_reduction = orig_fmla
+        if has_tf32:
+            matmul.allow_tf32 = orig_tf32
+        torch_mod.cuda.empty_cache()
+
+    latest_log = find_latest_run_log()
+    gsp_enabled = get_turing_gsp_enabled() if props.major == 7 else None
+    verdict = classify_unlock_status(
+        tflops_fp16, profile, util_info, fmla_info, props.major, props.minor,
+        gpu_name=gpu_name, boot_log=latest_log, gsp_enabled=gsp_enabled,
+        tflops_bf16=tflops_bf16 if has_bf16 else None,
+    )
+    return {
+        "gpu_name": gpu_name,
+        "props": props,
+        "size": size,
+        "util_info": util_info,
+        "profile": profile,
+        "fp16": (ms_fp16, tflops_fp16),
+        "has_bf16": has_bf16,
+        "bf16": (ms_bf16, tflops_bf16),
+        "has_tf32": has_tf32,
+        "tf32": (ms_tf32, tflops_tf32),
+        "fp32": (ms_fp32, tflops_fp32),
+        "fmla_info": fmla_info,
+        "latest_log": latest_log,
+        "gsp_enabled": gsp_enabled,
+        "verdict": verdict,
+        "tensor_cuda_ratio": tflops_fp16 / tflops_fp32 if tflops_fp32 > 0 else 1.0,
+    }
 
 
 QUICK_CHECK_BADGE_TAGS = {
@@ -2280,6 +2327,7 @@ QUICK_CHECK_BADGE_TAGS = {
     "UNLOCKED_LOW_TFLOPS": "LOW_CLOCKS_OR_TDP",
     "EXTERNAL_LOAD": "EXTERNAL_LOAD",
     "TURING_UNVERIFIED": "UNVERIFIED",
+    "BF16_UNVERIFIED": "UNVERIFIED",
     "NO_TENSOR_CORES": "NO_TENSOR_CORES",
     "STOCK": "STOCK",
 }

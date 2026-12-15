@@ -4,25 +4,17 @@ SPDX-License-Identifier: GPL-2.0-only
 """
 import json
 import sys
-import time
 import os
-import re
 import subprocess
-import ctypes
 
 # Shared helpers live next to this script (tools/gu_system_info.py).
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gu_system_info import (  # noqa: E402
     _normalize_gpu_uuid,
     cuda_gpu_uuid,
-    benchmark_gemm,
     build_quick_check_summary_badge,
-    classify_unlock_status,
-    find_latest_run_log,
-    find_nvidia_smi,
     get_clock_cap_info,
     get_firmware_mode,
-    get_gpu_utilization,
     get_last_wake_time,
     get_pcie_info,
     get_power_limit_info,
@@ -30,11 +22,9 @@ from gu_system_info import (  # noqa: E402
     get_rebar_info,
     get_s3_armed_status,
     get_torch_install_guidance,
-    get_turing_gsp_enabled,
     is_gtx16_no_tensor,
-    measure_fmla_ratio,
     read_dxe_boot_phase,
-    resolve_card_profile,
+    run_tensor_benchmark,
 )
 
 C_GREEN = "\033[92m"
@@ -88,85 +78,29 @@ def copy_to_clipboard(text):
 
 def run_gpu_benchmark(torch_mod, dev_idx):
     """Execute silent CUDA Tensor/FMLA32 benchmarks for dev_idx and return structured metrics."""
-    device = torch_mod.device(f"cuda:{dev_idx}")
-    gpu_name = torch_mod.cuda.get_device_name(dev_idx)
-    props = torch_mod.cuda.get_device_properties(dev_idx)
-    sm_count = props.multi_processor_count
-    arch = f"sm_{props.major}{props.minor}"
-
+    bench = run_tensor_benchmark(torch_mod, dev_idx)
+    props = bench["props"]
+    verdict = bench["verdict"]
+    util_info = bench["util_info"]
+    fmla_info = bench["fmla_info"]
+    latest_log = bench["latest_log"]
+    ms_fp16, tflops_fp16 = bench["fp16"]
+    ms_bf16, tflops_bf16 = bench["bf16"]
+    ms_tf32, tflops_tf32 = bench["tf32"]
+    ms_fp32, tflops_fp32 = bench["fp32"]
     gpu_uuid = cuda_gpu_uuid(props)
-    util_info = get_gpu_utilization(gpu_uuid)
-    profile = resolve_card_profile(gpu_name, props.major, props.minor, sm_count)
-    size = 4096
-
-    matmul = getattr(getattr(torch_mod.backends, "cuda", None), "matmul", None)
-    has_fmla_flag = matmul is not None and hasattr(matmul, "allow_fp16_reduced_precision_reduction")
-    has_tf32 = props.major >= 8 and matmul is not None and hasattr(matmul, "allow_tf32")
-    orig_fmla = getattr(matmul, "allow_fp16_reduced_precision_reduction", True) if matmul else True
-    orig_tf32 = getattr(matmul, "allow_tf32", True) if matmul else True
-
-    try:
-        # 1. Primary Benchmark: FP16 Tensor Cores (FMLA16 when supported)
-        if has_fmla_flag:
-            matmul.allow_fp16_reduced_precision_reduction = True
-        fp16_warmup = 24 if props.major == 7 else 8
-        ms_fp16, tflops_fp16 = benchmark_gemm(torch_mod, device, torch_mod.float16, size=size, warmup=fp16_warmup, runs=25)
-
-        # 1b. Load-Independent Indicator: FMLA32 (reduced=False) vs FMLA16 (reduced=True)
-        fmla_info = measure_fmla_ratio(torch_mod, device, size=size, tflops_fmla16=tflops_fp16)
-
-        # 2. Secondary Benchmark: BF16 Tensor Cores (Ampere / Ada sm_80+ only; Turing sm_75 lacks hardware BF16)
-        has_bf16 = props.major >= 8 and hasattr(torch_mod.cuda, "is_bf16_supported") and torch_mod.cuda.is_bf16_supported()
-        if has_bf16:
-            ms_bf16, tflops_bf16 = benchmark_gemm(torch_mod, device, torch_mod.bfloat16, size=size, warmup=4, runs=15)
-        else:
-            ms_bf16, tflops_bf16 = 0.0, 0.0
-
-        # 3. TF32 Tensor Cores (Ampere / Ada, allow_tf32=True)
-        if has_tf32:
-            matmul.allow_tf32 = True
-            ms_tf32, tflops_tf32 = benchmark_gemm(torch_mod, device, torch_mod.float32, size=size, warmup=4, runs=15)
-        else:
-            ms_tf32, tflops_tf32 = 0.0, 0.0
-
-        # 4. Physical Negative Control: Standard FP32 CUDA Cores (allow_tf32=False)
-        if has_tf32:
-            matmul.allow_tf32 = False
-        ms_fp32, tflops_fp32 = benchmark_gemm(torch_mod, device, torch_mod.float32, size=size, warmup=4, runs=15)
-    finally:
-        if has_fmla_flag:
-            matmul.allow_fp16_reduced_precision_reduction = orig_fmla
-        if has_tf32:
-            matmul.allow_tf32 = orig_tf32
-        torch_mod.cuda.empty_cache()
-
-    latest_log = find_latest_run_log()
-    gsp_enabled = get_turing_gsp_enabled() if props.major == 7 else None
-    verdict = classify_unlock_status(
-        tflops_fp16,
-        profile,
-        util_info,
-        fmla_info,
-        props.major,
-        props.minor,
-        gpu_name=gpu_name,
-        boot_log=latest_log,
-        gsp_enabled=gsp_enabled,
-        tflops_bf16=tflops_bf16 if has_bf16 else None,
-    )
-    ratio = tflops_fp16 / tflops_fp32 if tflops_fp32 > 0 else 1.0
     bar1, fb, rebar_active = get_rebar_info(gpu_uuid)
     gen_max, width_max, is_throttled = get_pcie_info(gpu_uuid)
 
     return {
         "dev_idx": dev_idx,
         "uuid": gpu_uuid,
-        "name": gpu_name,
-        "arch": arch,
+        "name": bench["gpu_name"],
+        "arch": f"sm_{props.major}{props.minor}",
         "major": props.major,
         "minor": props.minor,
-        "sm_count": sm_count,
-        "size": size,
+        "sm_count": props.multi_processor_count,
+        "size": bench["size"],
         "tflops": tflops_fp16,
         "fp16_tflops": tflops_fp16,
         "fp16_ms": ms_fp16,
@@ -174,15 +108,15 @@ def run_gpu_benchmark(torch_mod, dev_idx):
         "fmla32_ms": fmla_info.get("fmla32_ms"),
         "fmla_ratio": verdict["fmla_ratio"],
         "supports_fmla_verdict": verdict["supports_fmla_verdict"],
-        "has_bf16": has_bf16,
+        "has_bf16": bench["has_bf16"],
         "bf16_tflops": tflops_bf16,
         "bf16_ms": ms_bf16,
-        "has_tf32": has_tf32,
+        "has_tf32": bench["has_tf32"],
         "tf32_tflops": tflops_tf32,
         "tf32_ms": ms_tf32,
         "fp32_tflops": tflops_fp32,
         "fp32_ms": ms_fp32,
-        "tensor_cuda_ratio": ratio,
+        "tensor_cuda_ratio": bench["tensor_cuda_ratio"],
         "is_unlocked": verdict["is_unlocked"],
         "status_code": verdict["code"],
         "inconclusive": verdict["inconclusive"],
@@ -191,7 +125,7 @@ def run_gpu_benchmark(torch_mod, dev_idx):
         "mem_util": util_info.get("mem_util"),
         "boot_verified": verdict.get("boot_verified"),
         "boot_log_name": verdict.get("boot_log_name") or (latest_log.get("name") if latest_log else None),
-        "gsp_enabled": gsp_enabled,
+        "gsp_enabled": bench["gsp_enabled"],
         "relock_detected": bool(latest_log and latest_log.get("relock_detected")),
         "plm_hex": latest_log.get("plm_hex") if latest_log else None,
         "plm_summary": latest_log.get("plm_summary") if latest_log else None,
@@ -201,7 +135,7 @@ def run_gpu_benchmark(torch_mod, dev_idx):
         "gen_max": gen_max,
         "width_max": width_max,
         "is_throttled": is_throttled,
-        "profile": profile,
+        "profile": bench["profile"],
         "_verdict": verdict,
         "_util_info": util_info,
         "_fmla_info": fmla_info,
@@ -307,6 +241,8 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         print("  * Hardware Status       : FMLA32/FMLA16 ratio looks unlocked; inspect power limit or clocks.")
     elif code == "TURING_UNVERIFIED":
         print("  * Hardware Status       : Matches Turing stock range (full unlocked target not yet reached).")
+    elif code == "BF16_UNVERIFIED":
+        print("  * Hardware Status       : BF16 result missing; FP16 alone cannot confirm the unlock on this GPU.")
     elif code == "NO_TENSOR_CORES":
         print("  * Hardware Status       : GTX 16-series GPU lacks Tensor Cores (intentionally skipped at boot).")
     else:
@@ -350,6 +286,10 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         print(f"  Expected full unlocked throughput: > {full_thresh:.0f} TFLOPS (EnableGpuFirmware: {gsp_txt}).")
         print("  Next steps: 1) Run tools\\Toggle-Turing-GSP.bat as Admin (EnableGpuFirmware = 1);")
         print("              2) Boot cold via USB [U] / [I] and confirm 'Turing FEAT UNLOCKED' in RUN*.TXT.")
+    elif code == "BF16_UNVERIFIED":
+        print(f"  {C_YELLOW}STATUS: [!] UNLOCK NOT CONFIRMED ({tflops_fp16:.1f} TFLOPS FP16 | no BF16 result){C_RESET}")
+        print("  This GPU reaches the same FP16 speed with and without the unlock; only BF16 tells them apart.")
+        print("  Next step: install a current PyTorch with BF16 support and run the check again.")
     elif code == "NO_TENSOR_CORES":
         print(f"  {C_CYAN}STATUS: [SKIPPED] NO TENSOR CORES (GTX 16xx TU116/TU117){C_RESET}")
         print("  GTX 16-series cards have no hardware Tensor Cores and are intentionally bypassed.")
@@ -476,6 +416,40 @@ def _run_bench_only_json(gpu_selector=None):
     return 0 if all_unlocked else 1
 
 
+def _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time):
+    """Title plus firmware, S3, power-limit, clock and wake lines, shown before every result."""
+    print("=" * 72)
+    print("     UNIVERSAL GPU RATE-LIMITER STATUS CHECK (ADA, AMPERE & TURING)")
+    print("=" * 72)
+    print("  SYSTEM HARDWARE ENVIRONMENT:")
+    print(f"  * Firmware Mode      : {fw_str}")
+
+    code = s3_status["code"]
+    col = C_GREEN if code == "ARMED" else (C_YELLOW if code in ("S0IX_WARN", "UNVERIFIED") else C_RED_BOLD)
+    print(f"  * S3 Persistence     : {col}{s3_status['label']}{C_RESET} ({s3_status['detail']})")
+
+    if pl_info.get("current_w") is not None:
+        rng = (
+            f"Range {pl_info['min_w']:.0f}-{pl_info['max_w']:.0f} W, Default {pl_info['default_w']:.0f} W"
+            if pl_info.get("adjustable") and pl_info.get("default_w") is not None
+            else "Read-only"
+        )
+        print(f"  * Power Limit        : {pl_info['current_w']:.0f} W ({rng})")
+
+    if clk_info and clk_info.get("current_sm_mhz") is not None:
+        if clk_info.get("lock_enabled") and clk_info.get("locked_max_mhz"):
+            cap_str = f"Locked {clk_info.get('locked_min_mhz')}-{clk_info.get('locked_max_mhz')} MHz (-lgc)"
+        elif clk_info.get("adjustable"):
+            cap_str = f"Free (-rgc | Range {clk_info['min_sm_mhz']}-{clk_info['max_sm_mhz']} MHz)"
+        else:
+            cap_str = "Default"
+        sw_cap = " | SW Power Cap: ACTIVE" if clk_info.get("sw_power_cap") else ""
+        print(f"  * SM Clock State     : {clk_info['current_sm_mhz']} MHz ({cap_str}{sw_cap})")
+
+    if wake_time:
+        print(f"  * Last Wake (S3/S4)  : {wake_time}")
+
+
 def main():
     if "--dxe-phase" in sys.argv:
         try:
@@ -510,54 +484,13 @@ def main():
     pl_info = get_power_limit_info(0)
     clk_info = get_clock_cap_info(0)
 
-    def _s3_line():
-        code = s3_status["code"]
-        col = C_GREEN if code == "ARMED" else (C_YELLOW if code in ("S0IX_WARN", "UNVERIFIED") else C_RED_BOLD)
-        return f"  * S3 Persistence     : {col}{s3_status['label']}{C_RESET} ({s3_status['detail']})"
-
-    def _pl_line():
-        if pl_info.get("current_w") is None:
-            return None
-        rng = (
-            f"Range {pl_info['min_w']:.0f}-{pl_info['max_w']:.0f} W, Default {pl_info['default_w']:.0f} W"
-            if pl_info.get("adjustable") and pl_info.get("default_w") is not None
-            else "Read-only"
-        )
-        return f"  * Power Limit        : {pl_info['current_w']:.0f} W ({rng})"
-
-    def _clock_line():
-        if not clk_info or clk_info.get("current_sm_mhz") is None:
-            return None
-        cur = clk_info["current_sm_mhz"]
-        if clk_info.get("lock_enabled") and clk_info.get("locked_max_mhz"):
-            cap_str = f"Locked {clk_info.get('locked_min_mhz')}-{clk_info.get('locked_max_mhz')} MHz (-lgc)"
-        elif clk_info.get("adjustable"):
-            cap_str = f"Free (-rgc | Range {clk_info['min_sm_mhz']}-{clk_info['max_sm_mhz']} MHz)"
-        else:
-            cap_str = "Default"
-        sw_cap = " | SW Power Cap: ACTIVE" if clk_info.get("sw_power_cap") else ""
-        return f"  * SM Clock State     : {cur} MHz ({cap_str}{sw_cap})"
-
     try:
         global torch
         import torch
     except ImportError:
         bar1, fb, rebar_active = get_rebar_info()
         gen_max, width_max, is_throttled = get_pcie_info()
-        print("=" * 72)
-        print("     UNIVERSAL GPU RATE-LIMITER STATUS CHECK (ADA, AMPERE & TURING)")
-        print("=" * 72)
-        print("  SYSTEM HARDWARE ENVIRONMENT:")
-        print(f"  * Firmware Mode      : {fw_str}")
-        print(_s3_line())
-        pl_txt = _pl_line()
-        if pl_txt:
-            print(pl_txt)
-        clk_txt = _clock_line()
-        if clk_txt:
-            print(clk_txt)
-        if wake_time:
-            print(f"  * Last Wake (S3/S4)  : {wake_time}")
+        _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time)
         if rebar_active is True:
             print(f"  * Resizable BAR      : {C_GREEN}[OK] ENABLED (BAR1: {bar1} MiB / VRAM: {fb} MiB){C_RESET}")
         elif rebar_active is False:
@@ -605,20 +538,7 @@ def main():
     pl_info = get_power_limit_info(gpu_uuid)
     clk_info = get_clock_cap_info(gpu_uuid)
 
-    print("=" * 72)
-    print("     UNIVERSAL GPU RATE-LIMITER STATUS CHECK (ADA, AMPERE & TURING)")
-    print("=" * 72)
-    print("  SYSTEM HARDWARE ENVIRONMENT:")
-    print(f"  * Firmware Mode      : {fw_str}")
-    print(_s3_line())
-    pl_txt = _pl_line()
-    if pl_txt:
-        print(pl_txt)
-    clk_txt = _clock_line()
-    if clk_txt:
-        print(clk_txt)
-    if wake_time:
-        print(f"  * Last Wake (S3/S4)  : {wake_time}")
+    _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time)
     print(f"  * NVIDIA CUDA GPUs   : {dev_count} device(s) detected")
     print("-" * 72)
 
@@ -652,7 +572,7 @@ def main():
                 tag = f"{C_GREEN}[{label}]{C_RESET}"
             elif sc == "NO_TENSOR_CORES":
                 tag = f"{C_CYAN}[SKIPPED - NO TENSOR CORES]{C_RESET}"
-            elif sc in ("UNLOCKED_LOW_TFLOPS", "UNLOCKED_UNDER_LOAD", "EXTERNAL_LOAD", "TURING_UNVERIFIED"):
+            elif sc in ("UNLOCKED_LOW_TFLOPS", "UNLOCKED_UNDER_LOAD", "EXTERNAL_LOAD", "TURING_UNVERIFIED", "BF16_UNVERIFIED"):
                 tag = f"{C_YELLOW}[{label.replace('_', ' ')}]{C_RESET}"
             else:
                 tag = f"{C_RED_BOLD}[{label}]{C_RESET}"

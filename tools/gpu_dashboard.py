@@ -24,30 +24,27 @@ from dashboard_i18n import (  # noqa: E402
 )
 from gu_system_info import (  # noqa: E402
     apply_efficiency_profile,
-    benchmark_gemm,
-    classify_unlock_status,
     configure_wake_reapply_task,
     cuda_gpu_uuid,
     export_latest_boot_logs,
-    find_latest_run_log,
-    find_nvidia_smi,
     get_clock_cap_info,
     get_firmware_mode,
-    get_gpu_utilization,
     get_idle_guard_active,
     get_idle_guard_status,
     get_last_wake_time,
     get_nvml_gpu_list,
     get_power_limit_info,
+    get_preflight,
     get_rebar_info,
     get_s3_armed_status,
+    get_system_power_source,
     get_torch_install_guidance,
-    get_turing_gsp_enabled,
+    get_total_sleep_ms,
+    guard_drains_battery,
     load_benchmark_baseline,
     load_user_config,
-    measure_fmla_ratio,
     reset_sm_clock_cap,
-    resolve_card_profile,
+    run_tensor_benchmark,
     save_benchmark_baseline,
     set_idle_guard,
     set_power_limit,
@@ -100,6 +97,32 @@ def get_gpu_list():
     }]
 
 
+POLL_INTERVAL_MS = 15000
+# After a wake the NVIDIA driver and the event log need a moment before they answer.
+WAKE_SETTLE_MS = 5000
+
+
+def read_system_state():
+    """Everything on the cards that does not depend on the selected GPU. Slow: call from a worker."""
+    preflight = get_preflight()
+    return {
+        "gpus": get_gpu_list(),
+        "firmware": get_firmware_mode(),
+        "s3_wake": get_last_wake_time(preflight),
+        "s3_status": get_s3_armed_status(),
+        "guard_status": get_idle_guard_status(preflight),
+    }
+
+
+def read_gpu_state(smi_id, gpu_name):
+    """ReBAR, power limit and clocks of one GPU. Slow: call from a worker."""
+    return {
+        "rebar": get_rebar_info(smi_id),
+        "pl_info": get_power_limit_info(smi_id),
+        "clk_info": get_clock_cap_info(smi_id, gpu_name),
+    }
+
+
 class GpuUnlockApp(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -120,26 +143,24 @@ class GpuUnlockApp(tk.Tk):
         self.c_red = "#FF5252"
         self.c_blue = "#2979FF"
 
+        # First paint: only the quick queries. Wake time and the full Idle Guard status need
+        # gpu-unlock.exe preflight and arrive with the first background refresh.
         self.gpus = get_gpu_list()
         self.selected_gpu_idx = 0
         self.gpu_info = self.gpus[0]
         self.fw_mode, self.fw_is_uefi = get_firmware_mode()
-        self.s3_wake = get_last_wake_time()
+        self.s3_wake = None
         self.s3_status = get_s3_armed_status()
-        # Quick registry-only value for the first paint. The full status runs
-        # gpu-unlock.exe preflight and is loaded in the background after build_ui.
-        self.guard_status = {
-            "active": get_idle_guard_active(),
-            "mobile_platform": False,
-            "root_port_d3cold_protected": None,
-            "root_port_count": 0,
-        }
-        self.guard_active = bool(self.guard_status["active"])
-        self._guard_status_loading = False
-        self._guard_status_seq = 0
-        self.bar1, self.fb, self.rebar_active = get_rebar_info(self.gpu_info["smi_id"])
-        self.pl_info = get_power_limit_info(self.gpu_info["smi_id"])
-        self.clk_info = get_clock_cap_info(self.gpu_info["smi_id"], self._gpu_display_name())
+        self.guard_status = {"active": get_idle_guard_active(), **get_system_power_source()}
+        self._set_gpu_state(read_gpu_state(self.gpu_info["smi_id"], self._gpu_display_name()))
+
+        # Each background refresh has a number; only the newest result is shown.
+        self._system_refresh_seq = 0
+        self._system_refresh_running = False
+        self._gpu_refresh_seq = 0
+        self._gpu_refresh_pending = False
+        self._pl_busy = False
+        self._last_sleep_ms = get_total_sleep_ms()
         self.last_metrics = None
         self.last_benchmark_args = None
         self.benchmark_running = False
@@ -149,8 +170,8 @@ class GpuUnlockApp(tk.Tk):
 
         self.build_ui()
         self.apply_language_texts(initial=True)
-        self.refresh_idle_guard_status_async()
-        self.after(15000, self._poll_wake_event)
+        self.refresh_all(log_key=None)
+        self.after(POLL_INTERVAL_MS, self._poll_power_and_wake)
 
     def _t(self, key, **kwargs):
         return t(self.lang, key, **kwargs)
@@ -219,6 +240,17 @@ class GpuUnlockApp(tk.Tk):
         return txt, color, detail
 
     def build_ui(self):
+        self._build_header()
+        container = tk.Frame(self, bg=self.c_bg, padx=20)
+        container.pack(fill="both", expand=True)
+        self._build_status_cards(container)
+        self._build_benchmark_box(container)
+        self._build_power_limit_card(container)
+        self._build_clock_cap_card(container)
+        self._build_action_row(container)
+        self._build_tools_row(container)
+
+    def _build_header(self):
         header = tk.Frame(self, bg=self.c_bg, padx=20, pady=12)
         header.pack(fill="x")
 
@@ -282,10 +314,7 @@ class GpuUnlockApp(tk.Tk):
             self.gpu_combo.bind("<<ComboboxSelected>>", self.on_gpu_selected)
             self.gpu_combo.pack(anchor="e")
 
-        container = tk.Frame(self, bg=self.c_bg, padx=20)
-        container.pack(fill="both", expand=True)
-
-        # Status Cards Frame
+    def _build_status_cards(self, container):
         cards_frame = tk.Frame(container, bg=self.c_bg)
         cards_frame.pack(fill="x", pady=4)
         cards_frame.columnconfigure((0, 1, 2), weight=1, uniform="card")
@@ -323,7 +352,7 @@ class GpuUnlockApp(tk.Tk):
         )
         self.lbl_rebar_detail.pack(anchor="w", padx=12, pady=(0, 10))
 
-        # Benchmark Display Box
+    def _build_benchmark_box(self, container):
         bench_box = tk.Frame(container, bg=self.c_card, highlightbackground=self.c_card_border, highlightthickness=1)
         bench_box.pack(fill="x", pady=8)
 
@@ -372,7 +401,8 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_m_tf32, self.lbl_m_title_tf32 = self.create_metric_col(metrics_frame, 2, self._t("metric_tf32"), "--")
         self.lbl_m_fp32, self.lbl_m_title_fp32 = self.create_metric_col(metrics_frame, 3, self._t("metric_fp32"), "--")
 
-        # Power Limit Control Card (Stepless Slider + Eco / Stock / Max Markers + Wake Re-apply)
+    def _build_power_limit_card(self, container):
+        """Stepless slider, Eco/Stock/Max markers, wake re-apply and the two quick profiles."""
         pl_box = tk.Frame(container, bg=self.c_card, highlightbackground=self.c_card_border, highlightthickness=1, padx=14, pady=10)
         pl_box.pack(fill="x", pady=6)
 
@@ -479,7 +509,8 @@ class GpuUnlockApp(tk.Tk):
         )
         self.btn_prof_gaming.pack(side="right", padx=4)
 
-        # SM Clock Cap Card (-lgc): beats -pl power throttling in render speed & Wh
+    def _build_clock_cap_card(self, container):
+        """SM clock cap (-lgc): beats -pl power throttling in render speed and Wh."""
         clk_box = tk.Frame(container, bg=self.c_card, highlightbackground=self.c_card_border, highlightthickness=1, padx=14, pady=9)
         clk_box.pack(fill="x", pady=(2, 6))
 
@@ -566,6 +597,7 @@ class GpuUnlockApp(tk.Tk):
         )
         self.lbl_clk_tip.pack(side="right")
 
+    def _build_action_row(self, container):
         # Progress / Status Log Line
         self.lbl_log = tk.Label(
             container, text=self._t("log_initial"),
@@ -600,7 +632,7 @@ class GpuUnlockApp(tk.Tk):
         )
         self.btn_refresh.pack(side="left", padx=4)
 
-        guard_txt, guard_col, _ = translate_idle_guard_ui(self.lang, self.guard_status)
+        guard_txt, guard_col, _ = self._guard_ui()
         self.btn_guard = tk.Button(
             btn_frame1, text=guard_txt, font=self._font(9),
             bg=guard_col, fg=self.c_text_bright, activebackground="#3A3A3A", activeforeground="#FFFFFF",
@@ -622,7 +654,7 @@ class GpuUnlockApp(tk.Tk):
         )
         self.btn_msinfo.pack(side="right", padx=4)
 
-        # Quick Tools & Integrations Frame (Row 2)
+    def _build_tools_row(self, container):
         self.tools_box = tk.LabelFrame(
             container, text=self._t("utils_title"),
             font=self._font(9, "bold"), fg=self.c_text_dim, bg=self.c_bg, padx=10, pady=6,
@@ -677,7 +709,7 @@ class GpuUnlockApp(tk.Tk):
     def set_language(self, lang_code):
         self.lang = save_saved_language(lang_code)
         self.apply_language_texts(initial=False)
-        if not self.benchmark_running and not getattr(self, "_pl_busy", False):
+        if not self.benchmark_running and not self._pl_busy:
             self.lbl_log.config(
                 text=self._t("log_lang_switched", label=LANGUAGE_LABELS[self.lang]),
                 fg=self.c_text_dim,
@@ -761,8 +793,8 @@ class GpuUnlockApp(tk.Tk):
         self.btn_save_baseline.config(text=self._t("btn_save_baseline"), font=self._font(9, "bold"))
         self.btn_refresh.config(text=self._t("btn_refresh"), font=self._font(10))
         self.btn_guard.config(
-            text=self._guard_button_text(),
-            bg=self._idle_guard_btn_color(),
+            text=self._guard_ui()[0],
+            bg=self._guard_ui()[1],
             font=self._font(9),
         )
         self.btn_devmgmt.config(text=self._t("btn_devmgmt"), font=self._font(9))
@@ -917,7 +949,7 @@ class GpuUnlockApp(tk.Tk):
         self.apply_clock_cap_value(self.clk_var.get())
 
     def apply_clock_cap_value(self, target_mhz):
-        if getattr(self, "_pl_busy", False):
+        if self._pl_busy:
             return
         cinfo = self.clk_info or {}
         snapped = snap_clock_mhz(
@@ -953,7 +985,7 @@ class GpuUnlockApp(tk.Tk):
         threading.Thread(target=worker, daemon=True).start()
 
     def reset_clock_cap_clicked(self):
-        if getattr(self, "_pl_busy", False):
+        if self._pl_busy:
             return
         self._pl_busy = True
         self._set_tuning_controls_state("disabled")
@@ -973,14 +1005,9 @@ class GpuUnlockApp(tk.Tk):
         threading.Thread(target=worker, daemon=True).start()
 
     def _finish_apply_clock_cap(self, ok, readback, msg, wake_msg=None):
-        self._pl_busy = False
         self.clk_info = readback
         self.sync_clock_cap_ui()
-        if ok:
-            full_msg = f"{msg} | {wake_msg}" if wake_msg else msg
-            self.lbl_log.config(text=full_msg, fg=self.c_green)
-        else:
-            self.lbl_log.config(text=msg, fg=self.c_red)
+        self._tuning_finished(f"{msg} | {wake_msg}" if ok and wake_msg else msg, self.c_green if ok else self.c_red)
 
     def update_pl_preview(self, watts):
         stock_w = (self.pl_info or {}).get("stock_w") or 1
@@ -1012,7 +1039,7 @@ class GpuUnlockApp(tk.Tk):
         self.apply_power_limit_value(self.pl_var.get())
 
     def apply_power_limit_value(self, target_w, enable_wake_after=None):
-        if getattr(self, "_pl_busy", False):
+        if self._pl_busy:
             return
         self._pl_busy = True
         self._set_tuning_controls_state("disabled")
@@ -1040,17 +1067,12 @@ class GpuUnlockApp(tk.Tk):
         threading.Thread(target=worker, daemon=True).start()
 
     def _finish_apply_power_limit(self, ok, readback, msg, wake_msg):
-        self._pl_busy = False
         self.pl_info = readback
         self.sync_power_limit_ui()
-        if ok:
-            full_msg = f"{msg} | {wake_msg}" if wake_msg else msg
-            self.lbl_log.config(text=full_msg, fg=self.c_green)
-        else:
-            self.lbl_log.config(text=msg, fg=self.c_red)
+        self._tuning_finished(f"{msg} | {wake_msg}" if ok and wake_msg else msg, self.c_green if ok else self.c_red)
 
     def on_wake_reapply_toggled(self):
-        if getattr(self, "_pl_busy", False):
+        if self._pl_busy:
             return
         self._pl_busy = True
         self._set_tuning_controls_state("disabled")
@@ -1078,14 +1100,13 @@ class GpuUnlockApp(tk.Tk):
         threading.Thread(target=worker, daemon=True).start()
 
     def _finish_wake_toggle(self, ok, msg):
-        self._pl_busy = False
         self.wake_reapply_var.set(self.wake_reapply_active())
         self.sync_power_limit_ui()
         self.sync_clock_cap_ui()
-        self.lbl_log.config(text=msg, fg=self.c_green if ok else self.c_yellow)
+        self._tuning_finished(msg, self.c_green if ok else self.c_yellow)
 
     def apply_quick_profile(self, mode):
-        if getattr(self, "_pl_busy", False):
+        if self._pl_busy:
             return
         pl_adj = bool(self.pl_info and self.pl_info.get("adjustable"))
         clk_adj = bool(self.clk_info and self.clk_info.get("adjustable"))
@@ -1137,32 +1158,32 @@ class GpuUnlockApp(tk.Tk):
                     )
             except Exception as e:
                 msg = str(e)
-            self.after(0, lambda: self._finish_apply_profile(ok, new_pl, new_clk, wake_after, msg, wake_msg))
+            self.after(0, lambda: self._finish_apply_profile(ok, new_pl, new_clk, msg, wake_msg))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _finish_apply_profile(self, ok, new_pl, new_clk, wake_after, msg, wake_msg):
-        self._pl_busy = False
+    def _finish_apply_profile(self, ok, new_pl, new_clk, msg, wake_msg):
         self.pl_info = new_pl
         self.clk_info = new_clk
         self.wake_reapply_var.set(self.wake_reapply_active())
         self.sync_power_limit_ui()
         self.sync_clock_cap_ui()
-        if ok:
-            full_msg = f"{msg} | {wake_msg}" if wake_msg else msg
-            self.lbl_log.config(text=full_msg, fg=self.c_green)
-        else:
-            self.lbl_log.config(text=msg, fg=self.c_red)
+        self._tuning_finished(f"{msg} | {wake_msg}" if ok and wake_msg else msg, self.c_green if ok else self.c_red)
 
-    def _poll_wake_event(self):
+    def _poll_power_and_wake(self):
+        """Every 15 s: two Win32 calls, no process start. Detects a wake and AC/battery changes."""
         try:
-            latest_wake = get_last_wake_time()
-            if latest_wake and latest_wake != self.s3_wake:
-                self.s3_wake = latest_wake
-                self.refresh_all(from_wake=True)
-        except Exception:
-            pass
-        self.after(15000, self._poll_wake_event)
+            sleep_ms = get_total_sleep_ms()
+            if sleep_ms is not None and self._last_sleep_ms is not None and sleep_ms - self._last_sleep_ms > 1000:
+                self.after(WAKE_SETTLE_MS, lambda: self.refresh_all(log_key="log_wake_auto_refresh", force=True))
+            self._last_sleep_ms = sleep_ms
+
+            power = get_system_power_source()
+            if any(power[key] != self.guard_status.get(key) for key in ("ac_online", "battery_percent")):
+                self.guard_status = {**self.guard_status, **power}
+                self.update_idle_guard_ui()
+        finally:
+            self.after(POLL_INTERVAL_MS, self._poll_power_and_wake)
 
     def wake_reapply_active(self):
         config = load_user_config()
@@ -1202,34 +1223,15 @@ class GpuUnlockApp(tk.Tk):
         self.last_benchmark_args = None
         self.btn_save_baseline.config(state="disabled")
         self.wake_reapply_var.set(self.wake_reapply_active())
-        self.lbl_card_val_gpu.config(text=self._gpu_display_name())
-        self.lbl_arch.config(
-            text=self._t("hw_arch_vram", arch=self.gpu_info["arch"], sm=self.gpu_info["sm"], vram=self.gpu_info["vram"])
-        )
-        self.lbl_card_val_s3.config(text=self._s3_card_headline(), fg=self._s3_card_colors())
-        self.lbl_fw_detail.config(text=self.firmware_detail_text())
-        self.bar1, self.fb, self.rebar_active = get_rebar_info(self.gpu_info["smi_id"])
-        rebar_txt, rebar_color, bar_sub = self._rebar_texts(include_bios_hint=True)
-        self.lbl_card_val_rebar.config(text=rebar_txt, fg=rebar_color)
-        self.lbl_rebar_detail.config(text=bar_sub)
-        self.pl_info = get_power_limit_info(self.gpu_info["smi_id"])
-        self.clk_info = get_clock_cap_info(self.gpu_info["smi_id"], self._gpu_display_name())
-        self.sync_power_limit_ui()
-        self.sync_clock_cap_ui()
+        self._show_system_state()
         self.lbl_baseline_delta.config(text=self.baseline_summary_text())
+        # The sliders still hold the previous GPU's range until its values arrive.
+        self._set_tuning_controls_state("disabled")
+        self.refresh_gpu_state()
 
-    def _guard_status_with_active(self):
-        gs = dict(getattr(self, "guard_status", None) or {})
-        gs["active"] = bool(self.guard_active)
-        return gs
-
-    def _guard_button_text(self):
-        txt, _, _ = translate_idle_guard_ui(self.lang, self._guard_status_with_active())
-        return txt
-
-    def _idle_guard_btn_color(self):
-        _, col, _ = translate_idle_guard_ui(self.lang, self._guard_status_with_active())
-        return col
+    def _guard_ui(self):
+        """(button text, button color, detail line) for the current Idle Guard status."""
+        return translate_idle_guard_ui(self.lang, self.guard_status)
 
     def firmware_detail_text(self):
         csm = self._t("fw_csm_off") if self.fw_is_uefi else self._t("fw_csm_on")
@@ -1239,7 +1241,7 @@ class GpuUnlockApp(tk.Tk):
         )
         if not s3_detail:
             s3_detail = self.s3_status.get("detail", "")
-        _, _, guard_line = translate_idle_guard_ui(self.lang, self._guard_status_with_active())
+        guard_line = self._guard_ui()[2]
         extra = f"\n{guard_line}" if guard_line else ""
         return f"{csm}{wake}\n{s3_detail}{extra}"
 
@@ -1260,22 +1262,23 @@ class GpuUnlockApp(tk.Tk):
         repo_dir = self.get_repo_dir()
 
         def worker():
-            ok, latest_path, msg = False, None, ""
+            ok, latest_path, msg, s3_status = False, None, "", None
             try:
                 ok, latest_path, msg = export_latest_boot_logs(repo_dir=repo_dir, max_files=10, allow_uac=True)
+                if ok and latest_path:
+                    s3_status = get_s3_armed_status()
             except Exception as e:
                 msg = str(e)
-            self.after(0, lambda: self._finish_export_boot_log(ok, latest_path, msg))
+            self.after(0, lambda: self._finish_export_boot_log(ok, latest_path, msg, s3_status))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _finish_export_boot_log(self, ok, latest_path, msg):
+    def _finish_export_boot_log(self, ok, latest_path, msg, s3_status):
         self._export_busy = False
         self.btn_export_log.config(state="normal", text=self._t("btn_export_log"))
         if ok and latest_path:
-            self.s3_status = get_s3_armed_status()
-            self.lbl_card_val_s3.config(text=self._s3_card_headline(), fg=self._s3_card_colors())
-            self.lbl_fw_detail.config(text=self.firmware_detail_text())
+            self.s3_status = s3_status or self.s3_status
+            self._show_system_state()
             self.lbl_log.config(text=msg, fg=self.c_green)
             try:
                 if os.name == "nt":
@@ -1310,46 +1313,13 @@ class GpuUnlockApp(tk.Tk):
         lbl_val.pack()
         return lbl_val, lbl_title
 
-    def refresh_idle_guard_status_async(self, force=False):
-        """Loads the Idle Guard status in a worker thread.
-
-        get_idle_guard_status() starts gpu-unlock.exe preflight (up to 20 s), so it
-        must never run on the Tk thread. Overlapping calls are coalesced unless force=True."""
-        if self._guard_status_loading and not force:
-            return
-        self._guard_status_loading = True
-        self._guard_status_seq += 1
-        req_seq = self._guard_status_seq
-
-        def worker():
-            try:
-                status = get_idle_guard_status()
-            except Exception:
-                status = None
-            self.after(0, lambda seq=req_seq, st=status: self._apply_idle_guard_status(seq, st))
-
-        threading.Thread(target=worker, daemon=True).start()
-
-    def _apply_idle_guard_status(self, req_seq, status):
-        if req_seq != self._guard_status_seq:
-            return
-        self._guard_status_loading = False
-        if status:
-            self.guard_status = status
-            self.guard_active = bool(status.get("active"))
-        self.update_idle_guard_ui()
-
     def update_idle_guard_ui(self):
-        if hasattr(self, "btn_guard"):
-            self.btn_guard.config(
-                text=self._guard_button_text(),
-                bg=self._idle_guard_btn_color(),
-            )
-        if hasattr(self, "lbl_fw_detail"):
-            self.lbl_fw_detail.config(text=self.firmware_detail_text())
+        text, color, _ = self._guard_ui()
+        self.btn_guard.config(text=text, bg=color)
+        self.lbl_fw_detail.config(text=self.firmware_detail_text())
 
     def toggle_idle_guard(self):
-        want_enable = not self.guard_active
+        want_enable = not self.guard_status.get("active")
         self.lbl_log.config(text=self._t("log_guard_applying"), fg=self.c_yellow)
         self.btn_guard.config(state="disabled")
 
@@ -1370,57 +1340,128 @@ class GpuUnlockApp(tk.Tk):
                     except Exception as e:
                         ok = False
                         msg = str(e)
-            self.after(0, lambda: self._finish_toggle_idle_guard(ok, msg))
+            active = get_idle_guard_active() if ok else None
+            self.after(0, lambda: self._finish_toggle_idle_guard(ok, msg, active))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _finish_toggle_idle_guard(self, ok, msg):
+    def _finish_toggle_idle_guard(self, ok, msg, active):
         self.btn_guard.config(state="normal")
-        if ok:
-            self.guard_active = get_idle_guard_active()
-            self.refresh_all(force_guard_refresh=True)
-            gs = self._guard_status_with_active()
-            if self.guard_active:
-                msg_key = "log_guard_enabled_mobile" if gs.get("mobile_platform") else "log_guard_enabled"
-                msg_col = "#FFAB00" if (gs.get("mobile_platform") and gs.get("ac_online") is False) else self.c_green
-            else:
-                msg_key = "log_guard_disabled"
-                msg_col = self.c_text_dim
-            self.lbl_log.config(text=self._t(msg_key), fg=msg_col)
-        else:
+        if not ok:
             self.lbl_log.config(text=self._t("log_guard_failed", err=msg), fg=self.c_red)
+            return
+        self.guard_status = {**self.guard_status, "active": active}
+        self.update_idle_guard_ui()
+        if active:
+            mobile = self.guard_status.get("mobile_platform")
+            msg_key = "log_guard_enabled_mobile" if mobile else "log_guard_enabled"
+            msg_col = "#FFAB00" if guard_drains_battery(self.guard_status) else self.c_green
+        else:
+            msg_key, msg_col = "log_guard_disabled", self.c_text_dim
+        self.lbl_log.config(text=self._t(msg_key), fg=msg_col)
+        # A refresh started before the toggle would bring back the old state: start a new one.
+        self.refresh_all(log_key=None, force=True)
 
-    def refresh_all(self, from_wake=False, force_guard_refresh=False):
-        self.gpus = get_gpu_list()
+    # --- Background refresh -------------------------------------------------
+    # All queries below start gpu-unlock.exe or nvidia-smi and may take seconds, so they run
+    # in workers. Only the _apply_* and _show_* methods touch widgets, always on the Tk thread.
+
+    def refresh_all(self, log_key="log_refreshed", force=False):
+        """Reload everything. log_key is the message shown when done (None: keep the current one)."""
+        if self._system_refresh_running and not force:
+            return
+        self._system_refresh_running = True
+        self._system_refresh_seq += 1
+        seq = self._system_refresh_seq
+        self.btn_refresh.config(state="disabled")
+        self.refresh_gpu_state()
+
+        def worker():
+            try:
+                state = read_system_state()
+            except Exception:
+                state = None
+            self.after(0, lambda: self._apply_system_state(seq, state, log_key))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _apply_system_state(self, seq, state, log_key):
+        if seq != self._system_refresh_seq:
+            return
+        self._system_refresh_running = False
+        self.btn_refresh.config(state="normal")
+        if state is None:
+            return
+        old_selector = self.gpu_info["smi_id"]
+        self.gpus = state["gpus"]
         if self.selected_gpu_idx >= len(self.gpus):
             self.selected_gpu_idx = 0
         self.gpu_info = self.gpus[self.selected_gpu_idx]
+        self.fw_mode, self.fw_is_uefi = state["firmware"]
+        self.s3_wake = state["s3_wake"]
+        self.s3_status = state["s3_status"]
+        self.guard_status = state["guard_status"]
+        self._show_system_state()
+        self.update_idle_guard_ui()
+        if self.gpu_info["smi_id"] != old_selector:
+            self.refresh_gpu_state()
+        if log_key and not self.benchmark_running and not self._pl_busy:
+            self.lbl_log.config(text=self._t(log_key), fg=self.c_green)
+
+    def _show_system_state(self):
+        """Update the GPU and firmware/S3 cards from the current fields."""
         self.lbl_card_val_gpu.config(text=self._gpu_display_name())
         self.lbl_arch.config(
             text=self._t("hw_arch_vram", arch=self.gpu_info["arch"], sm=self.gpu_info["sm"], vram=self.gpu_info["vram"])
         )
-
-        self.fw_mode, self.fw_is_uefi = get_firmware_mode()
-        self.s3_wake = get_last_wake_time()
-        self.s3_status = get_s3_armed_status()
         self.lbl_card_val_s3.config(text=self._s3_card_headline(), fg=self._s3_card_colors())
         self.lbl_fw_detail.config(text=self.firmware_detail_text())
 
-        self.bar1, self.fb, self.rebar_active = get_rebar_info(self.gpu_info["smi_id"])
+    def refresh_gpu_state(self):
+        """Reload ReBAR, power limit and clocks of the selected GPU."""
+        self._gpu_refresh_pending = True
+        self._gpu_refresh_seq += 1
+        seq = self._gpu_refresh_seq
+        smi_id, name = self.gpu_info["smi_id"], self._gpu_display_name()
+
+        def worker():
+            try:
+                state = read_gpu_state(smi_id, name)
+            except Exception:
+                state = None
+            self.after(0, lambda: self._apply_gpu_state(seq, state))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _set_gpu_state(self, state):
+        self.bar1, self.fb, self.rebar_active = state["rebar"]
+        self.pl_info = state["pl_info"]
+        self.clk_info = state["clk_info"]
+
+    def _apply_gpu_state(self, seq, state):
+        if seq != self._gpu_refresh_seq:
+            return
+        if self._pl_busy:
+            # A power or clock change is running and these values may predate it. The refresh
+            # stays pending, and _tuning_finished reads again.
+            return
+        self._gpu_refresh_pending = False
+        if state is None:
+            return
+        self._set_gpu_state(state)
         rebar_txt, rebar_color, bar_sub = self._rebar_texts(include_bios_hint=True)
         self.lbl_card_val_rebar.config(text=rebar_txt, fg=rebar_color)
         self.lbl_rebar_detail.config(text=bar_sub)
-
-        self.pl_info = get_power_limit_info(self.gpu_info["smi_id"])
-        self.clk_info = get_clock_cap_info(self.gpu_info["smi_id"], self._gpu_display_name())
         self.sync_power_limit_ui()
         self.sync_clock_cap_ui()
         self.lbl_baseline_delta.config(text=self.baseline_summary_text())
 
-        self.update_idle_guard_ui()
-        self.refresh_idle_guard_status_async(force=force_guard_refresh)
-        log_key = "log_wake_auto_refresh" if from_wake else "log_refreshed"
-        self.lbl_log.config(text=self._t(log_key), fg=self.c_green)
+    def _tuning_finished(self, msg, color):
+        """Common end of every power/clock action, after the caller has synced its controls."""
+        self._pl_busy = False
+        self.lbl_log.config(text=msg, fg=color)
+        if self._gpu_refresh_pending:
+            self.refresh_gpu_state()
 
     def start_benchmark_thread(self):
         if self.benchmark_running:
@@ -1441,76 +1482,16 @@ class GpuUnlockApp(tk.Tk):
                 return
 
             dev_idx = self.gpu_info["index"]
-            device = torch.device(f"cuda:{dev_idx}")
-            gpu_name = torch.cuda.get_device_name(dev_idx)
-            props = torch.cuda.get_device_properties(dev_idx)
-            size = 4096
 
-            # Query external load before running PyTorch CUDA GEMM kernels.
-            util_info = get_gpu_utilization(cuda_gpu_uuid(props))
-            profile = resolve_card_profile(gpu_name, props.major, props.minor, props.multi_processor_count)
+            def show_step(name):
+                self.after(0, lambda: self.lbl_log.config(text=self._t(f"bench_step_{name}", idx=dev_idx)))
 
-            matmul = getattr(getattr(torch.backends, "cuda", None), "matmul", None)
-            has_fmla_flag = matmul is not None and hasattr(matmul, "allow_fp16_reduced_precision_reduction")
-            has_tf32 = props.major >= 8 and matmul is not None and hasattr(matmul, "allow_tf32")
-            orig_fmla = getattr(matmul, "allow_fp16_reduced_precision_reduction", True) if matmul else True
-            orig_tf32 = getattr(matmul, "allow_tf32", True) if matmul else True
-
-            try:
-                if has_fmla_flag:
-                    matmul.allow_fp16_reduced_precision_reduction = True
-                self.after(0, lambda: self.lbl_log.config(text=self._t("bench_step_fp16", idx=dev_idx)))
-                fp16_warmup = 24 if props.major == 7 else 8
-                ms_fp16, tflops_fp16 = benchmark_gemm(torch, device, torch.float16, size=size, warmup=fp16_warmup, runs=25)
-
-                if has_fmla_flag:
-                    self.after(0, lambda: self.lbl_log.config(text=self._t("bench_step_fmla", idx=dev_idx)))
-                fmla_info = measure_fmla_ratio(torch, device, size=size, tflops_fmla16=tflops_fp16)
-
-                has_bf16 = props.major >= 8 and hasattr(torch.cuda, "is_bf16_supported") and torch.cuda.is_bf16_supported()
-                if has_bf16:
-                    self.after(0, lambda: self.lbl_log.config(text=self._t("bench_step_bf16", idx=dev_idx)))
-                    ms_bf16, tflops_bf16 = benchmark_gemm(torch, device, torch.bfloat16, size=size, warmup=4, runs=15)
-                else:
-                    ms_bf16, tflops_bf16 = 0.0, 0.0
-
-                if has_tf32:
-                    matmul.allow_tf32 = True
-                    self.after(0, lambda: self.lbl_log.config(text=self._t("bench_step_tf32", idx=dev_idx)))
-                    ms_tf32, tflops_tf32 = benchmark_gemm(torch, device, torch.float32, size=size, warmup=4, runs=15)
-                else:
-                    ms_tf32, tflops_tf32 = 0.0, 0.0
-
-                if has_tf32:
-                    matmul.allow_tf32 = False
-                self.after(0, lambda: self.lbl_log.config(text=self._t("bench_step_fp32", idx=dev_idx)))
-                ms_fp32, tflops_fp32 = benchmark_gemm(torch, device, torch.float32, size=size, warmup=4, runs=15)
-            finally:
-                if has_fmla_flag:
-                    matmul.allow_fp16_reduced_precision_reduction = orig_fmla
-                if has_tf32:
-                    matmul.allow_tf32 = orig_tf32
-                torch.cuda.empty_cache()
-
-            latest_log = find_latest_run_log()
-            gsp_enabled = get_turing_gsp_enabled() if props.major == 7 else None
-            verdict = classify_unlock_status(
-                tflops_fp16,
-                profile,
-                util_info,
-                fmla_info,
-                props.major,
-                props.minor,
-                gpu_name=gpu_name,
-                boot_log=latest_log,
-                gsp_enabled=gsp_enabled,
-                tflops_bf16=tflops_bf16 if has_bf16 else None,
-            )
-            ratio = tflops_fp16 / tflops_fp32 if tflops_fp32 > 0 else 1.0
-
+            bench = run_tensor_benchmark(torch, dev_idx, on_step=show_step)
+            (ms_fp16, fp16), (ms_bf16, bf16) = bench["fp16"], bench["bf16"]
+            (ms_tf32, tf32), (ms_fp32, fp32) = bench["tf32"], bench["fp32"]
             self.after(0, lambda: self.display_benchmark_results(
-                tflops_fp16, ms_fp16, tflops_bf16, ms_bf16, tflops_tf32, ms_tf32, tflops_fp32, ms_fp32,
-                verdict, ratio, profile,
+                fp16, ms_fp16, bf16, ms_bf16, tf32, ms_tf32, fp32, ms_fp32,
+                bench["verdict"], bench["tensor_cuda_ratio"], bench["profile"],
             ))
 
         except ImportError as e:
@@ -1584,6 +1565,10 @@ class GpuUnlockApp(tk.Tk):
                 full=verdict.get("full_threshold") or profile.get("full_threshold") or profile["threshold"],
             )
             self.lbl_log.config(text=log_text, fg=self.c_yellow)
+        elif code == "BF16_UNVERIFIED":
+            self.lbl_tflops_big.config(fg=self.c_yellow)
+            self.lbl_status_badge.config(text=self._t("badge_status_bf16_unverified"), bg="#FFAB00", fg="#121212")
+            self.lbl_log.config(text=self._t("bench_verdict_bf16_unverified", fp16=fp16), fg=self.c_yellow)
         elif code == "NO_TENSOR_CORES":
             self.lbl_tflops_big.config(fg="#80D8FF")
             self.lbl_status_badge.config(text=self._t("badge_status_no_tensor"), bg="#263238", fg="#FFFFFF")

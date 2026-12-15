@@ -50,5 +50,4 @@ VOID GuReleaseStagedVbiosEfiImage(VOID);
 BOOLEAN GuAd104AssetsValid(VOID);
 BOOLEAN GuAd104PromPlausible(const VOID *rom, UINTN sz);
 BOOLEAN GuAd104FwsecMatches(const struct gpu_unlock_fwsec *fw);
-EFI_STATUS GuAd104Prepare(VOID);
 BOOLEAN GuAd104ColdEntry(VOID);

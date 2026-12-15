@@ -7,6 +7,35 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.3.6] - 2026-12-15
+
+Usability & hardware release: the Dashboard no longer stalls every 15 seconds, laptops get a live battery warning for Idle Guard, the **RTX 2060 Mobile (`0x1F11`)** is supported, and the RTX 2050 no longer gets a wrong benchmark verdict (`#40`). The unlock and S3 code is unchanged from `v2.3.5`:
+
+### Key Changes
+- **Dashboard Without Stalls (`tools/gpu_dashboard.py`, `tools/gu_system_info.py`):**
+  - The 15 s wake poll started `gpu-unlock.exe preflight` on the UI thread (about 0.45 s each time) and a refresh ran five CLI queries there. All queries now run in the background; the poll makes two Win32 calls and detects a wake through `get_total_sleep_ms()`. Measured on an RTX 4090 PC: longest stall 453 ms -> 6 ms (poll) and 723 ms -> 6 ms (refresh), startup 1.15 s -> 0.36 s.
+  - A refresh can no longer overwrite the result of a power or clock change that is still running, and the sliders stay disabled after a GPU switch until the new card's limits are known.
+- **Battery-Aware Idle Guard (`src/win/src/win32.rs`, `src/win/src/tweak.rs`, `src/win/src/verify.rs`, `src/win/src/main.rs`, `tools/dashboard_i18n.py`, `tools/Setup-FastResume.bat`):**
+  - `preflight`, `tweak idle-guard status` and the Dashboard detect AC and battery power (`GetSystemPowerStatus`). An active Idle Guard on battery shows an amber warning, because it keeps the dGPU out of `0 W` `D3cold`; the Dashboard notices unplugging within 15 s. S4 Hibernate uses `0 W`.
+  - If Idle Guard is on but the Root-Port value is missing, the Dashboard now says so instead of asking to enable Idle Guard.
+- **RTX 2060 Mobile (`TU106M`, `0x1F11`) Support (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `tools/gu_system_info.py`, `tests/test_turing_local.c`):**
+  - Added `0x1F11` to `GU_TURING_DEVICE_IDS` and `is_mobile_gpu_device_id()`, plus benchmark profiles for RTX 2060 Mobile, Laptop and Max-Q.
+- **Correct RTX 2050 Verdict (`tools/gu_system_info.py`, `tools/quick_check.py`, `refs #40`):**
+  - A stock RTX 2050 already reaches an `FMLA32/FMLA16` ratio of about `1.01x` and was reported as unlocked at low clocks. Its verdict now requires the `BF16` result (`>= 17.0` TFLOPS). If the installed PyTorch has no BF16 support, the result is "not confirmed" (`BF16_UNVERIFIED`) instead of `STOCK`.
+- **Project Page, Benchmarks & Docs (`docs/index.html`, `README.md`, `docs/README.de.md`, `docs/README.zh-CN.md`, `docs/OPERATIONS_AND_PERSISTENCE.md`, `refs #37`, `refs #38`):**
+  - Added a static GitHub Pages site without external scripts, the RTX 3070 (`71.92 TFLOPS FP16`, `#37`) and RTX 2060 (`40.01 TFLOPS FP16`, discussion `#38`) results, the note that BIOS `Fast Boot` can skip `Driver####` on ASUS B550, and the Idle Guard battery cost.
+  - Every comparison on the page uses stock and unlocked values from the same PC and format. The RTX 3080 10GB gain is `+93.7%` (`54.76 -> 106.05`), not `+95.7%`.
+
+### Internal
+- `quick_check.py` and the Dashboard share one benchmark (`run_tensor_benchmark()`), both EFI build scripts share `src/Build-EfiCommon.ps1` (same compiler and linker commands as before), and the Idle Guard and `preflight` code is split into small functions.
+- Tests can no longer reach the real `gpu-unlock.exe`, and production code no longer checks whether a test is running.
+- `preflight --json` additionally contains `ac_online`, `battery_percent`, `battery_saver` and `idle_guard_battery_warning`.
+
+### Not Tested on Hardware
+- Wake detection after a real sleep cycle, the battery display on a laptop, and an RTX 2060 Mobile with `0x1F11`.
+
+---
+
 ## [v2.3.5] - 2026-12-15
 
 Maintenance & hardware expansion release adding verified **RTX 2050 Laptop (`0x25AD`, `GA107`)** support (`#40`), `BF16`-aware Ampere benchmark verdicts, `UEFI ConfigurationTable` plaintext GUID labels & universal single/multi-GPU S3 doc clarity (`#37`), Zephyrus G16 `RTX 4060 Laptop` benchmarks (`#39`), privacy-safe log export metadata, and C boundary test hardening:
