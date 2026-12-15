@@ -21,7 +21,6 @@ I am a PC gamer and I run AI on the same PC. NVIDIA slows down AI calculations o
 |  | Universal GPU Unlock | Other unlocks for Windows |
 | :--- | :--- | :--- |
 | **After sleep mode** | ✅ Stays unlocked (RTX 30 and 40) | ❌ Gone, or not tested |
-| **Every day** | ✅ Unlocked at every start, without a stick | Depends on the project |
 | **Getting started** | ✅ Download, double-click, press a key | Some you have to build yourself |
 | **Cards** | ✅ RTX 20, 30 and 40, laptops, several cards in one PC | Often only some of them |
 | **Secure Boot** | ✅ Can stay on, tested with Riot Vanguard | Usually has to be off |
@@ -29,6 +28,9 @@ I am a PC gamer and I run AI on the same PC. NVIDIA slows down AI calculations o
 <sub>I compared this with the descriptions of 18 other Windows projects in December 2026. Is something out of date? Please tell me.</sub>
 
 ## 60-second quick start
+
+> [!IMPORTANT]
+> **First, in the BIOS:** switch **CSM** off, otherwise the screen can stay black. Switch **Secure Boot** off too, or [add my key](#secure-boot--anti-cheat). Is your drive encrypted with BitLocker? Write down your recovery key first.
 
 <table>
 <tr>
@@ -50,7 +52,7 @@ Double-click <code>Check-GPU-Unlock.bat</code>. It must say <code>UNLOCKED</code
 </tr>
 </table>
 
-**It works? Then press <kbd>I</kbd> once.** Start from the stick again, press <kbd>I</kbd> and type <code>INSTALL</code>. From then on your card is unlocked at every start and after sleep mode, and you can put the stick away.
+**It works? Then press <kbd>I</kbd> once.** Start from the stick again, press <kbd>I</kbd> and type <code>INSTALL</code>. The PC restarts by itself. **Do not switch it off during this restart.** From then on your card is unlocked at every start and after sleep mode, and you can put the stick away.
 
 | Key | What it does | Without the stick | After sleep mode |
 | :---: | :--- | :---: | :---: |
@@ -65,11 +67,8 @@ Sleep mode works with RTX 30 and 40 on PCs with the classic sleep mode (S3). Man
 **[Show me every step with pictures](https://brightraider.github.io/universal-gpu-unlock/#steps)**
 
 <details>
-<summary><b>Check this in the BIOS first</b></summary>
+<summary><b>RTX 20 and boot menu key</b></summary>
 
-- **CSM** must be off. Otherwise the screen can stay black.
-- **Secure Boot** must be off, or you [add my key](#secure-boot--anti-cheat).
-- **BitLocker:** if your drive is encrypted, write down your recovery key first.
 - **RTX 20 only:** right-click `tools\Toggle-Turing-GSP.bat`, choose "Run as administrator", then restart Windows.
 - **Boot menu key:** `F8` (ASUS), `F11` (MSI, ASRock), `F12` (Gigabyte).
 
@@ -98,7 +97,7 @@ Sleep mode works with RTX 30 and 40 on PCs with the classic sleep mode (S3). Man
 ## Does it work with my card?
 
 ✅ **RTX 40** and **RTX 30**<br>
-✅ **RTX 20**, with one extra step<br>
+✅ **RTX 20**, with one extra step (see above)<br>
 ✅ Most **laptops** with these cards<br>
 ❌ RTX 50, GTX, AMD, Intel
 
@@ -116,19 +115,19 @@ Not sure? The [start page](https://brightraider.github.io/universal-gpu-unlock/)
 
 Training and reading long texts with a local chatbot also get faster. Games and the writing speed of most local chatbots stay the same. [All measurements](docs/DETAILS.md)
 
+## Secure Boot & Anti-Cheat
+
+- **Easiest way:** switch Secure Boot off in the BIOS.
+- **Keep it on:** open **Secure Boot → Key Management → Authorized Signatures (db)** in the BIOS, choose **Append** and select `AdaUnlock_SecureBoot.cer` from the stick. Never delete the existing keys.
+- **Valorant, League of Legends (Riot Vanguard):** tested with Secure Boot on and the automatic unlock (`I`). EAC, BattlEye and Ricochet have not been tested properly.
+
 ## The Dashboard
 
 Shows if your card is unlocked, measures the speed and saves power while your AI works. Start it with `Launch-Dashboard.bat`.
 
 <div align="center">
-<img src="docs/images/dashboard-v2.0.0.png" alt="The Dashboard in Windows" width="720">
+<img src="docs/images/dashboard.png" alt="The Dashboard in Windows" width="560">
 </div>
-
-### Secure Boot & Anti-Cheat
-
-- **Easiest way:** switch Secure Boot off in the BIOS.
-- **Keep it on:** open **Secure Boot → Key Management → Authorized Signatures (db)** in the BIOS, choose **Append** and select `AdaUnlock_SecureBoot.cer` from the stick. Never delete the existing keys.
-- **Valorant, League of Legends (Riot Vanguard):** tested with Secure Boot on and the automatic unlock (`I`). EAC, BattlEye and Ricochet have not been tested properly.
 
 ## More
 

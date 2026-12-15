@@ -21,7 +21,6 @@ Ich bin PC-Gamer und lasse auf demselben Rechner KI laufen. NVIDIA bremst KI-Ber
 |  | Universal GPU Unlock | Andere Unlocks für Windows |
 | :--- | :--- | :--- |
 | **Nach dem Standby** | ✅ Bleibt entsperrt (RTX 30 und 40) | ❌ Weg oder nicht getestet |
-| **Im Alltag** | ✅ Bei jedem Start entsperrt, ohne Stick | Je nach Projekt |
 | **Einrichten** | ✅ Herunterladen, doppelklicken, Taste drücken | Manche musst du selbst bauen |
 | **Karten** | ✅ RTX 20, 30 und 40, Laptops, mehrere Karten in einem PC | Oft nur ein Teil davon |
 | **Secure Boot** | ✅ Kann anbleiben, mit Riot Vanguard getestet | Muss meistens aus sein |
@@ -29,6 +28,9 @@ Ich bin PC-Gamer und lasse auf demselben Rechner KI laufen. NVIDIA bremst KI-Ber
 <sub>Ich habe im Dezember 2026 die Beschreibungen von 18 anderen Windows-Projekten verglichen. Stimmt etwas nicht mehr? Sag mir bitte Bescheid.</sub>
 
 ## 60-Sekunden-Schnellstart
+
+> [!IMPORTANT]
+> **Vorher im BIOS:** Schalte **CSM** aus, sonst kann der Bildschirm schwarz bleiben. Schalte auch **Secure Boot** aus oder [füge meinen Schlüssel hinzu](#secure-boot--anti-cheat). Ist deine Festplatte mit BitLocker verschlüsselt? Dann schreib dir vorher den Wiederherstellungsschlüssel auf.
 
 <table>
 <tr>
@@ -50,7 +52,7 @@ PC neu starten, im Boot-Menü den Stick wählen, <kbd>U</kbd> drücken.
 </tr>
 </table>
 
-**Es klappt? Dann drücke einmal <kbd>I</kbd>.** Starte noch einmal vom Stick, drücke <kbd>I</kbd> und tippe <code>INSTALL</code>. Ab dann ist deine Karte bei jedem Start und auch nach dem Standby entsperrt, und der Stick kann in die Schublade.
+**Es klappt? Dann drücke einmal <kbd>I</kbd>.** Starte noch einmal vom Stick, drücke <kbd>I</kbd> und tippe <code>INSTALL</code>. Der PC startet dann von selbst neu. **Schalte ihn dabei nicht aus.** Ab dann ist deine Karte bei jedem Start und auch nach dem Standby entsperrt, und der Stick kann in die Schublade.
 
 | Taste | Was sie macht | Ohne Stick | Nach dem Standby |
 | :---: | :--- | :---: | :---: |
@@ -65,11 +67,8 @@ Der Standby klappt mit RTX 30 und 40 auf PCs mit klassischem Standby (S3). Viele
 **[Zeig mir jeden Schritt mit Bildern](https://brightraider.github.io/universal-gpu-unlock/?lang=de#steps)**
 
 <details>
-<summary><b>Das zuerst im BIOS prüfen</b></summary>
+<summary><b>RTX 20 und Taste fürs Boot-Menü</b></summary>
 
-- **CSM** muss aus sein. Sonst kann der Bildschirm schwarz bleiben.
-- **Secure Boot** muss aus sein, oder du [fügst meinen Schlüssel hinzu](#secure-boot--anti-cheat).
-- **BitLocker:** Ist deine Festplatte verschlüsselt, schreib dir vorher den Wiederherstellungsschlüssel auf.
 - **Nur RTX 20:** Rechtsklick auf `tools\Toggle-Turing-GSP.bat`, „Als Administrator ausführen“ wählen, dann Windows neu starten.
 - **Taste fürs Boot-Menü:** `F8` (ASUS), `F11` (MSI, ASRock), `F12` (Gigabyte).
 
@@ -98,7 +97,7 @@ Der Standby klappt mit RTX 30 und 40 auf PCs mit klassischem Standby (S3). Viele
 ## Klappt es mit meiner Karte?
 
 ✅ **RTX 40** und **RTX 30**<br>
-✅ **RTX 20**, mit einem Extra-Schritt<br>
+✅ **RTX 20**, mit einem Extra-Schritt (siehe oben)<br>
 ✅ Die meisten **Laptops** mit diesen Karten<br>
 ❌ RTX 50, GTX, AMD, Intel
 
@@ -116,19 +115,19 @@ Nicht sicher? Die [Startseite](https://brightraider.github.io/universal-gpu-unlo
 
 Auch das Training und das Einlesen langer Texte mit einem lokalen Chatbot werden schneller. Spiele und die Schreibgeschwindigkeit der meisten lokalen Chatbots bleiben gleich. [Alle Messwerte](DETAILS.de.md)
 
+## Secure Boot & Anti-Cheat
+
+- **Am einfachsten:** Schalte Secure Boot im BIOS aus.
+- **Anlassen:** Öffne im BIOS **Secure Boot → Key Management → Authorized Signatures (db)**, wähle **Append** (anhängen) und dann `AdaUnlock_SecureBoot.cer` vom Stick. Lösche nie die vorhandenen Schlüssel.
+- **Valorant, League of Legends (Riot Vanguard):** Getestet mit eingeschaltetem Secure Boot und der automatischen Entsperrung (`I`). EAC, BattlEye und Ricochet sind nicht richtig getestet.
+
 ## Das Dashboard
 
 Zeigt, ob deine Karte entsperrt ist, misst das Tempo und spart Strom, während deine KI arbeitet. Starte es mit `Launch-Dashboard.bat`.
 
 <div align="center">
-<img src="images/dashboard-v2.0.0.png" alt="Das Dashboard in Windows" width="720">
+<img src="images/dashboard.png" alt="Das Dashboard in Windows" width="560">
 </div>
-
-### Secure Boot & Anti-Cheat
-
-- **Am einfachsten:** Schalte Secure Boot im BIOS aus.
-- **Anlassen:** Öffne im BIOS **Secure Boot → Key Management → Authorized Signatures (db)**, wähle **Append** (anhängen) und dann `AdaUnlock_SecureBoot.cer` vom Stick. Lösche nie die vorhandenen Schlüssel.
-- **Valorant, League of Legends (Riot Vanguard):** Getestet mit eingeschaltetem Secure Boot und der automatischen Entsperrung (`I`). EAC, BattlEye und Ricochet sind nicht richtig getestet.
 
 ## Mehr
 

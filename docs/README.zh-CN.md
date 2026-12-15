@@ -21,7 +21,6 @@
 |  | Universal GPU Unlock | 其他 Windows 解锁工具 |
 | :--- | :--- | :--- |
 | **睡眠之后** | ✅ 保持解锁（RTX 30 和 40） | ❌ 失效或未经测试 |
-| **日常使用** | ✅ 每次开机自动解锁，不需要 U 盘 | 因项目而异 |
 | **开始使用** | ✅ 下载、双击、按一个键 | 有些需要自行编译 |
 | **显卡** | ✅ RTX 20、30、40，笔记本，一台电脑多张显卡 | 通常只支持其中一部分 |
 | **Secure Boot** | ✅ 可以保持开启，已通过 Riot Vanguard 测试 | 通常必须关闭 |
@@ -29,6 +28,9 @@
 <sub>我在 2026 年 12 月对比了其他 18 个 Windows 项目的说明。如有过时内容，请告诉我。</sub>
 
 ## 60 秒快速上手
+
+> [!IMPORTANT]
+> **请先在 BIOS 中设置：** 关闭 **CSM**，否则屏幕可能一直黑屏。同时关闭 **Secure Boot**，或者[添加我的密钥](#安全启动与反作弊)。硬盘用 BitLocker 加密了吗？请先记下恢复密钥。
 
 <table>
 <tr>
@@ -50,7 +52,7 @@
 </tr>
 </table>
 
-**成功了吗？再按一次 <kbd>I</kbd>。** 再次从 U 盘启动，按 <kbd>I</kbd>，输入 <code>INSTALL</code>。之后每次开机和睡眠唤醒后，显卡都会保持解锁，U 盘可以收起来了。
+**成功了吗？再按一次 <kbd>I</kbd>。** 再次从 U 盘启动，按 <kbd>I</kbd>，输入 <code>INSTALL</code>。电脑会自动重启，**重启过程中不要关机。** 之后每次开机和睡眠唤醒后，显卡都会保持解锁，U 盘可以收起来了。
 
 | 按键 | 作用 | 不需要 U 盘 | 睡眠之后 |
 | :---: | :--- | :---: | :---: |
@@ -65,11 +67,8 @@
 **[查看带图片的完整步骤](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#steps)**
 
 <details>
-<summary><b>请先检查 BIOS</b></summary>
+<summary><b>RTX 20 和启动菜单键</b></summary>
 
-- 必须关闭 **CSM**，否则屏幕可能一直黑屏。
-- 关闭 **Secure Boot（安全启动）**，或者[添加我的密钥](#安全启动与反作弊)。
-- **BitLocker：** 如果硬盘已加密，请先记下恢复密钥。
 - **仅 RTX 20：** 右键点击 `tools\Toggle-Turing-GSP.bat`，选择“以管理员身份运行”，然后重启 Windows。
 - **启动菜单键：** `F8`（华硕）、`F11`（微星、华擎）、`F12`（技嘉）。
 
@@ -98,7 +97,7 @@
 ## 我的显卡支持吗？
 
 ✅ **RTX 40** 和 **RTX 30**<br>
-✅ **RTX 20**，需要多做一步<br>
+✅ **RTX 20**，需要多做一步（见上文）<br>
 ✅ 大部分使用这些显卡的**笔记本**<br>
 ❌ RTX 50、GTX、AMD、Intel
 
@@ -116,19 +115,19 @@
 
 训练模型和让本地聊天机器人读取长文本也会变快。游戏和大多数本地聊天机器人的输出速度保持不变。[全部测试数据](DETAILS.zh-CN.md)
 
+## 安全启动与反作弊
+
+- **最简单的方法：** 在 BIOS 中关闭 Secure Boot。
+- **保持开启：** 在 BIOS 中打开 **Secure Boot → Key Management → Authorized Signatures (db)**，选择 **Append**（追加），再选择 U 盘上的 `AdaUnlock_SecureBoot.cer`。不要删除已有的密钥。
+- **《无畏契约》《英雄联盟》（Riot Vanguard）：** 已在开启 Secure Boot 并使用自动解锁（`I`）的情况下测试。EAC、BattlEye 和 Ricochet 没有经过完整测试。
+
 ## 控制面板
 
 显示显卡是否已解锁、测试速度，并在 AI 工作时节省电力。双击 `Launch-Dashboard.bat` 启动。
 
 <div align="center">
-<img src="images/dashboard-v2.0.0.png" alt="Windows 中的控制面板" width="720">
+<img src="images/dashboard.png" alt="Windows 中的控制面板" width="560">
 </div>
-
-### 安全启动与反作弊
-
-- **最简单的方法：** 在 BIOS 中关闭 Secure Boot。
-- **保持开启：** 在 BIOS 中打开 **Secure Boot → Key Management → Authorized Signatures (db)**，选择 **Append**（追加），再选择 U 盘上的 `AdaUnlock_SecureBoot.cer`。不要删除已有的密钥。
-- **《无畏契约》《英雄联盟》（Riot Vanguard）：** 已在开启 Secure Boot 并使用自动解锁（`I`）的情况下测试。EAC、BattlEye 和 Ricochet 没有经过完整测试。
 
 ## 更多
 
