@@ -86,9 +86,7 @@ Diese Werte kommen von Leuten aus den Issues und Discussions. Vorher und nachher
 | RTX 2060 | 172 Watt | 26,4 | **40,0** | [@SugarFluff-WildHeart](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 <details>
-<summary><b>Alle 15 Ergebnisse und ein Screenshot</b></summary>
-
-Die übrigen Ergebnisse:
+<summary><b>9 weitere Ergebnisse und ein Screenshot</b></summary>
 
 | Karte | PC | Vorher | Nachher | |
 | :--- | :--- | ---: | ---: | :--- |

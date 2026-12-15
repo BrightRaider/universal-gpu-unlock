@@ -86,9 +86,7 @@ RTX 50 不支持，目前还没有人找到方法。GTX 16 没有 Tensor 核心�
 | RTX 2060 | 172 W | 26.4 | **40.0** | [@SugarFluff-WildHeart](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 <details>
-<summary><b>全部 15 个结果和截图</b></summary>
-
-其他结果：
+<summary><b>另外 9 个结果和一张截图</b></summary>
 
 | 显卡 | 电脑 | 之前 | 之后 | |
 | :--- | :--- | ---: | ---: | :--- |

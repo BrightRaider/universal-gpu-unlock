@@ -86,9 +86,7 @@ These numbers come from people in the issues and discussions. Before and after a
 | RTX 2060 | 172 W | 26.4 | **40.0** | [@SugarFluff-WildHeart](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 <details>
-<summary><b>All 15 results and a screenshot</b></summary>
-
-The other results:
+<summary><b>9 more results and a screenshot</b></summary>
 
 | Card | PC | Before | After | |
 | :--- | :--- | ---: | ---: | :--- |
