@@ -1122,10 +1122,11 @@ Four incremental hardware-verified fixes (`v2.3.4-test1` through `v2.3.4-test4` 
 
 4. **`src/win/src/install.rs`:** `install_usb`, `install_partition` and `uninstall` are split into steps (`select_usb_target`, `format_usb_target`, `create_partition_script`, `uninstall_nvram`, `remove_driver_slots`, `uninstall_files`, ...). Order of operations, rollback and messages are unchanged, and the PowerShell scripts for formatting and partitioning are identical line by line. The dry-run output matches the code before the split. A real format, partition or uninstall run has not been repeated.
 
-### 13.67 Unreleased (after `v2.4.0`): simple project page
+### 13.67 Unreleased (after `v2.4.0`): simple project page & short READMEs
 
 1. **New start page (`docs/index.html`):** It answers "Does my card work?" first, then shows what gets faster, a short checklist, five steps and help for common problems, in English, German and Chinese. It loads nothing from other servers.
    - Chrome and Edge report the graphics card through WebGL, so the page can select it. This runs in the browser and nothing is sent. Firefox only reports a similar card, which is ignored.
    - The card list contains all 90 IDs of `src/gpu_device_ids.h`. A new device ID must be added to `CARDS` in `docs/index.html` and to `PCI_IDS` in `docs/technical.html`.
    - For a release, change only `VERSION` and `SIZE_MB` at the top of the script.
 2. **Technical page (`docs/technical.html`):** The former start page with all benchmarks, the setup compass, the comparison and the PCI IDs. It no longer contains a version number or the empty video placeholder. The anchor `#demo-preview` exists on both pages.
+3. **Short READMEs:** `README.md`, `docs/README.de.md` and `docs/README.zh-CN.md` now contain only what a new user needs (about 750 instead of 3500 words). The PCI IDs, benchmarks, community results, boot menu options, Secure Boot background and build notes moved unchanged to `docs/DETAILS.md`, `docs/DETAILS.de.md` and `docs/DETAILS.zh-CN.md`. New measurements and device IDs belong there. The READMEs contain no version number any more; they link to the latest release.
