@@ -374,6 +374,33 @@ static void run_arena_scenario(int non_identity) {
 	CHECK(read_le64_at(saved_leaf_cpu[2] + 0) == (u64)(UINTN)saved_leaf_cpu[3]);
 }
 
+static void test_dma_32bit_boundaries(void) {
+	void *cpu = NULL;
+	u64 dma = 0;
+
+	setup_env(1);
+
+	/* Page-crossing overflow past 4 GiB (0xfffff000 + 8192 > 0xffffffff) must be rejected & freed */
+	g_next_iova = 0xfffff000ULL;
+	CHECK(GuDmaAllocate(8192, &cpu, &dma) != EFI_SUCCESS);
+	CHECK(cpu == NULL && dma == 0ULL && Gu.allocations == NULL && Gu.dma_count == 0);
+	CHECK(g_unmap_calls == g_map_calls && g_free_buf_calls == g_alloc_buf_calls);
+
+	/* Misaligned IOVA (not 4 KiB page-aligned) must be rejected & freed */
+	g_next_iova = 0x10000100ULL;
+	CHECK(GuDmaAllocate(4096, &cpu, &dma) != EFI_SUCCESS);
+	CHECK(cpu == NULL && dma == 0ULL && Gu.allocations == NULL && Gu.dma_count == 0);
+	CHECK(g_unmap_calls == g_map_calls && g_free_buf_calls == g_alloc_buf_calls);
+
+	/* Exact 4 GiB top page (0xfffff000..0xffffffff) must succeed and free cleanly */
+	g_next_iova = 0xfffff000ULL;
+	CHECK(GuDmaAllocate(4096, &cpu, &dma) == EFI_SUCCESS);
+	CHECK(dma == 0xfffff000ULL && cpu != NULL && Gu.dma_count == 1);
+	CHECK(GuDmaFree(cpu, dma) == EFI_SUCCESS);
+	CHECK(Gu.allocations == NULL && Gu.dma_count == 0 && !Gu.retained);
+	CHECK(g_unmap_calls == g_map_calls && g_free_buf_calls == g_alloc_buf_calls);
+}
+
 int main(void) {
 	u64 phys_out = 0;
 
@@ -389,6 +416,7 @@ int main(void) {
 
 	run_arena_scenario(0);
 	run_arena_scenario(1);
+	test_dma_32bit_boundaries();
 
 	free_low4gb_arena(g_arena_backing);
 	printf("test_s3_non_identity: %u checks, %d failures\n", g_checks, g_failures);

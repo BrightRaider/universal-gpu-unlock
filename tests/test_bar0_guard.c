@@ -386,6 +386,58 @@ int main(void) {
   CHECK(!GuIsUnlocked() && g_mem_read_calls == 0,
         "AddrRangeMax == 0xffffff must still reject mismatched AddrRangeMin without MMIO");
 
+  /* 15. Exact 16 MiB end boundary vs 1-byte crossing overflow in GuRead32 / GuCopyFromIo */
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  CHECK(GuRead32(0x1000000U - 4U) == 0xffffffffU && !Gu.fault && g_mem_read_calls == 1,
+        "GuRead32 at exact 16 MiB end dword must succeed without faulting");
+  CHECK(GuRead32(0x1000000U) == 0xffffffffU && Gu.fault && g_mem_read_calls == 1,
+        "GuRead32 crossing 16 MiB end boundary must fault without issuing MMIO read");
+
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  memset(prom_buf, 0xAA, 4);
+  GuCopyFromIo(prom_buf, (VOID *)(UINTN)(0xfb000000ULL + 0x1000000ULL - 4ULL), 4);
+  CHECK(!Gu.fault && g_mem_read_calls == 1,
+        "GuCopyFromIo ending at exact 16 MiB limit must succeed");
+
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  memset(prom_buf, 0xAA, 4);
+  GuCopyFromIo(prom_buf, (VOID *)(UINTN)(0xfb000000ULL + 0x1000000ULL - 3ULL), 4);
+  CHECK(Gu.fault && prom_buf[0] == 0 && g_mem_read_calls == 0,
+        "GuCopyFromIo crossing 16 MiB boundary by 1 byte must zero, fault, and skip MMIO");
+
+  /* 16. Exact 32-bit top window, 64-bit translation wraparound, overshoot, and I/O BAR fallback */
+  ResetHarness(0xff000000ULL, 0x1000000ULL, 0x1000000ULL);
+  CHECK(GuIsUnlocked() && !Gu.fault,
+        "Exact 32-bit top 16 MiB window (0xff000000..0xffffffff) must pass");
+  CHECK(g_alloc_count == g_free_count, "Descriptor must be freed (case 16a)");
+
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  g_mock_desc_min = 0xfffffffffb000000ULL;
+  g_mock_desc_max = 0xfffffffffbffffffULL;
+  g_mock_desc_trans = 0x100000000ULL;
+  CHECK(!GuIsUnlocked() && g_mem_read_calls == 0,
+        "64-bit AddrRangeMin + AddrTranslationOffset wraparound must be rejected without MMIO");
+  CHECK(g_alloc_count == g_free_count, "Descriptor must be freed (case 16b)");
+
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  g_mock_desc_max = 0xfb000000ULL + 0x1000001ULL;
+  CHECK(!GuIsUnlocked() && g_mem_read_calls == 0,
+        "AddrRangeMax exceeding Min + 16 MiB by 1 byte must be rejected without MMIO");
+
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000001ULL);
+  CHECK(!GuIsUnlocked() && g_mem_read_calls == 0,
+        "AddrLen exceeding 16 MiB by 1 byte must be rejected without MMIO");
+
+  ResetHarness(0xfb000000ULL, 0x1000000ULL, 0x1000000ULL);
+  g_mock_bar_attr_status = EFI_UNSUPPORTED;
+  g_mock_pci_ok = TRUE;
+  g_mock_pci_cfg[0] = 0x28a010deU;
+  g_mock_pci_cfg[1] = 0x00100002U;
+  g_mock_pci_cfg[2] = 0x03000000U;
+  g_mock_pci_cfg[4] = 0xfb000001U; /* I/O space bit set */
+  CHECK(!GuIsUnlocked() && g_mem_read_calls == 0,
+        "Fallback must reject I/O BAR0 without MMIO");
+
   printf("BAR0 pre-MMIO guard tests: %d/%d checks passed\n",
          g_checks - g_failures, g_checks);
   return g_failures ? 1 : 0;

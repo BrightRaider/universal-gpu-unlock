@@ -7,6 +7,26 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.3.5] - 2026-12-15
+
+Maintenance & hardware expansion release adding verified **RTX 2050 Laptop (`0x25AD`, `GA107`)** support (`#40`), `BF16`-aware Ampere benchmark verdicts, `UEFI ConfigurationTable` plaintext GUID labels & universal single/multi-GPU S3 doc clarity (`#37`), Zephyrus G16 `RTX 4060 Laptop` benchmarks (`#39`), privacy-safe log export metadata, and C boundary test hardening:
+
+### Key Changes
+- **Verified RTX 2050 Laptop (`GA107`, `0x25AD`) Support & `BF16` Verdict Calibration (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `src/win/src/model.rs`, `tools/gu_system_info.py`, `tools/quick_check.py`, `tools/gpu_dashboard.py`, `tests/test_turing_local.c`, `tests/test_clock_cap.py`, `refs #40`):**
+  - Verified `0x25AD` (`NVIDIA GeForce RTX 2050`, `GA107` Ampere, observed on ASUS TUF A15 `1043:1DC3`) against `NVIDIA/open-gpu-kernel-modules` (`g_nv_name_released.h`) and `pci.ids`, added `X(0x25adU)` to `GU_AMPERE_DEVICE_IDS` alongside `0x25edU`, added `0x25ad` to `is_mobile_gpu_device_id()` for mobile Root-Port `D3cold` / Idle Guard protection, and verified hardware `[U]` / `[P]` execution (**`26.81 TFLOPS BF16`**, `+96%` vs. `13.67` baseline, `6.40x` CUDA, `1.00x` `FMLA32/FMLA16` ratio).
+  - Calibrated `"2050"` / `"2050 laptop"` / `"2050 mobile"` / `"2050 max-q"` thresholds in `CARD_PROFILES` and added optional `tflops_bf16` support in `classify_unlock_status()` (Ampere reports `UNLOCKED` when `fmla_ratio >= 0.80` and `tflops_bf16 >= threshold`, without lowering stock-clamp guards).
+- **`UEFI ConfigurationTable` Plaintext GUID Labels & S3 Scope Clarity (`src/s3_facs.h`, `src/s3_facs.c`, `tests/test_s3_resume.c`, `README.md`, `docs/README.de.md`, `docs/README.zh-CN.md`, `docs/OPERATIONS_AND_PERSISTENCE.md`, `DOCUMENTATION.md`, `refs #37`):**
+  - Added `GuConfigTableGuidLabel()` so well-known UEFI/ACPI/SMBIOS/EDK2 `VendorGuid` entries (such as `[ACPI_20]`, `[SMBIOS3]`, `[DXE_SERVICES]`, `[HOB_LIST]`, `[RT_PROPERTIES]`) print plaintext tags in `UEFI ConfigurationTable Forensic` boot log lines while unknown GUIDs remain logged unchanged.
+  - Explicitly clarified across EN/DE/ZH READMEs, `DOCUMENTATION.md`, and `docs/OPERATIONS_AND_PERSISTENCE.md` that ACPI S3 sleep persistence (`[P]` / `[I]`) applies universally to all supported RTX 30 (Ampere) and RTX 40 (Ada) GPUs in both single-GPU and multi-GPU configurations, while Turing (`RTX 20`) remains excluded from S3.
+- **Verified Benchmarks, Privacy-Safe Boot Log Export & Boundary Test Hardening (`README.md`, `docs/README.de.md`, `docs/README.zh-CN.md`, `tools/Export-Boot-Log.ps1`, `tests/Run-WindowsHostTests.ps1`, `tests/test_bar0_guard.c`, `tests/test_multi_gpu_second_preflight.c`, `tests/test_s3_non_identity.c`, `DOCUMENTATION.md`, `refs #39`, `refs #40`):**
+  - Added `@Udder664`'s RTX 2050 Laptop `0x25AD` (`#40`) and `@KunalSoude`'s ASUS ROG Zephyrus G16 GU605MV (`MSHybrid`) RTX 4060 Laptop `0x28E0` (**53.79 TFLOPS FP16 (`+66.7%`) / 54.38 TFLOPS BF16 (`+68.8%`)**, `#39`) benchmarks across all three READMEs, plus a brief troubleshooting note in `DOCUMENTATION.md` explaining transient pre-menu GOP/console garbled text.
+  - Added `Get-GuBootLogInfoLines` in `tools/Export-Boot-Log.ps1` so `BOOT_LOG_INFO.txt` writes only the exported `RUNxxxx.TXT` filename rather than a full local path.
+  - Added negative boundary assertions in `tests/test_bar0_guard.c` (`54/54`), `tests/test_multi_gpu_second_preflight.c`, and `tests/test_s3_non_identity.c` (`88` checks) covering exact 16 MiB / 32-bit end limits vs. 1-byte crossing, 64-bit translation wraparound, 4 GiB DMA page-crossing overflows, and `ConfigStable()` MSE / `DevSta` / `BAR0` / truncated Vendor Cap drift rejections.
+- **Version & Build Sync (`src/version.h`, `src/win/Cargo.toml`, `src/win/Cargo.lock`, `bin/`):**
+  - Bumped version metadata to `v2.3.5`, rebuilt signed `bin/BOOTX64.EFI`, signed `bin/AdaUnlockDxe.efi`, and `bin/gpu-unlock.exe`, and synced all co-located `bin/` mirrors.
+
+---
+
 ## [v2.3.4] - 2026-12-12
 
 Hardware-verified InsydeH2O laptop unlock fix for Issue `#36` (`Monster Tulpar T5 v23.1.2`, **RTX 4060 Laptop `10DE:28A0` -> `53.93 TFLOPS FP16` / `51.0 TFLOPS BF16` / `+89.2%`**):

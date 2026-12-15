@@ -1,11 +1,18 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.3.4<br>
+> **Version:** v2.3.5<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
+
+### v2.3.5 operations & fixes
+
+- **RTX 2050 Mobile (`0x25AD`, `GA107`) Support & `BF16` Verdict Calibration (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `tools/gu_system_info.py`, `tools/quick_check.py`, `tools/gpu_dashboard.py`, `refs #40`):**
+  - Added verified `0x25AD` (`GU_AMPERE_DEVICE_IDS` & `is_mobile_gpu_device_id()`), validated `[U]` / `[P]` execution on ASUS TUF A15 (**`26.81 TFLOPS BF16`**, `+96%` vs. `13.67` baseline, `1.00x` `FMLA32/FMLA16`), calibrated `"2050"` / `"2050 laptop"` / `"2050 mobile"` / `"2050 max-q"` thresholds, and added `tflops_bf16` Ampere `UNLOCKED` verdict support.
+- **`UEFI ConfigurationTable` Plaintext GUID Labels, S3 Scope Clarity & Zephyrus G16 Verification (`src/s3_facs.c`, `docs/OPERATIONS_AND_PERSISTENCE.md`, `README*.md`, `refs #37`, `refs #39`):**
+  - Added `GuConfigTableGuidLabel()` plaintext tags for standard UEFI/ACPI/SMBIOS/EDK2 tables in `RUN*.TXT`, clarified universal single-GPU & multi-GPU S3 support across RTX 30/40 (keeping RTX 20 excluded), logged `@KunalSoude`'s Zephyrus G16 GU605MV `MSHybrid` RTX 4060 Laptop result (`53.79 TFLOPS FP16` / `54.38 TFLOPS BF16`), hardened C boundary tests (`test_bar0_guard.c`, `test_multi_gpu_second_preflight.c`, `test_s3_non_identity.c`), sanitized `BOOT_LOG_INFO.txt` exported paths, and added initial GOP garbled-text troubleshooting notes.
 
 ### v2.3.4 operations & fixes
 
@@ -210,6 +217,7 @@ The UEFI binaries (`BOOTX64.EFI` and `AdaUnlockDxe.efi`) are signed with a dedic
 - **VeraCrypt System Encryption (`DcsBoot.efi` at `\EFI\Microsoft\Boot\bootmgfw.efi`, `main` / post-`v2.0.0`, `refs #23`):** VeraCrypt replaces Microsoft's `~1.6 MB` `bootmgfw.efi` with the `~24 KiB` `DcsBoot.efi` UEFI chainloader (preserving Microsoft's binary as `bootmgfw_ms.vc`). `ReadWindowsBinary()` (`src/boot_io.c`) validates full PE32+ x64 EFI Application headers (`>= 4 KiB` up to `32 MiB`) instead of enforcing an artificial `64 KiB` floor, ensuring `DcsBoot.efi` stages and launches cleanly so pre-boot decryption runs before `bootmgfw_ms.vc` and `winload.efi`.
 - **Stickless `[I]` `EFI_UNSUPPORTED` (`0x8000000000000003`) on Fast Boot / Early-BDS Boards (`main` / post-`v2.0.0`, `refs #24`):** Boards where `ConIn`/`StdErr` are `NULL` or split during early `Driver####` dispatch now pass `GuUnlockPreflight()` safely, and `ReadyToBoot` fallback retries cleanly with `ATTEMPT.FLG` / `GuBootOpen()` cleanup if any pre-mutation check defers.
 - **Accessing Logs on Hidden `GPU_UNLOCK` or Protected ESPs (`main` / post-`v2.0.0`):** `Launch-Dashboard.bat` and `Check-GPU-Unlock.bat` read hidden `GPU_UNLOCK` / `UNLOCK_ESP` partitions directly in Windows via Win32 `FindFirstVolumeW` (no drive letter or Admin required). For manual inspection or attaching logs to bug reports, click **`Export Boot Log`** in the Dashboard or run **`Setup.bat [5]`** (`tools\Export-Boot-Log.ps1`), which copies the newest `RUN*.TXT` files into `Boot-Logs\` (automatically using UAC + temporary `mountvol` cleanup if the logs live on a protected Windows ESP) and opens Explorer highlighting the file.
+- **Brief Garbled Text Before the Boot Menu:** On some firmwares, a brief flash of garbled/stretched characters right before the scaled boot menu appears is caused by the initial UEFI firmware GOP/Console text mode resolution before the menu initializes its scaled layout. It does not indicate a corrupt USB drive or a failed GPU unlock.
 
 ---
 
@@ -1030,7 +1038,7 @@ Four incremental hardware-verified fixes (`v2.3.4-test1` through `v2.3.4-test4` 
 3. **`ConPlatformDxe` Stage-1 Console Tags & Multi-Edge Diff Logging (`src/unlock_release.c`, `tests/test_multi_gpu_second_preflight.c`):** Added `gEfiConsoleOutDeviceGuid` (`0xd3b36f2c`) and companion `gEfiStandardErrorDeviceGuid` (`0xd3b36f2d`) on `Plan.gop` to `Removed()` at `stage >= 1` while leaving `GopGuid`, `Plan.pci`, `Plan.nv_agent`, and `Plan.console` strictly protected, and allowed `GraphDiff()` to log up to `8` edges per check.
 4. **Post-FLR Vendor-Specific Capability Clear (`src/unlock_release.c`, `tests/test_multi_gpu_second_preflight.c`):** Added `ConfigInVendorCapPayload()` in `ConfigStable()` so `Gu.flrs == 1` clearing of linked `CapID = 0x09` payload DWORDs (`0xb8`, `0xbc` inside `[b4] Len=14`) is cleanly tolerated while header mutations, newly set bits, non-FLR drift, and out-of-range offsets remain refused.
 
-### 13.64 Unreleased Preparations (Post-v2.3.4)
+### 13.64 Release `v2.3.5` Hardening & Verification (`refs #37, #39, #40`)
 
 1. **`UEFI ConfigurationTable` Plaintext GUID Labels (`src/s3_facs.h`, `src/s3_facs.c`, `tests/test_s3_resume.c`, `refs #37`):**
    - Added `GuConfigTableGuidLabel()` mapping well-known UEFI/ACPI/SMBIOS/EDK2 `VendorGuid` values (`ACPI_20`, `ACPI_10`, `SMBIOS`, `SMBIOS3`, `DXE_SERVICES`, `HOB_LIST`, `MEM_TYPE_INFO`, `DEBUG_IMAGE_INFO`, `MEM_ATTR_TABLE`, `PROPERTIES_TABLE`, `RT_PROPERTIES`, `ESRT`, `CONFORMANCE_PROFILES`, `MPS`, `SAL`, `LZMA_DECOMPRESS`, `MEM_STATUS_CODE`, `FDT`) to short plaintext tags in `UEFI ConfigurationTable Forensic` boot log lines while emitting unknown GUIDs cleanly without extra brackets (`TestGuConfigTableGuidLabel()` + end-to-end logging assertions in `test_s3_resume.c`).
@@ -1043,3 +1051,5 @@ Four incremental hardware-verified fixes (`v2.3.4-test1` through `v2.3.4-test4` 
    - Hardware test in Issue `#40` (`BOOTX64_v2.3.4-test1_issue40.zip`) confirmed `[U]` and `[P]` completion (`SS0=0x88888888`, `SS1=0x8`, `PLM=OPEN`, S0ix `FADT Flags=0x20c5bd`), reaching **26.81 TFLOPS BF16** (`+96%` vs. `13.67` baseline, `6.40x` CUDA, `1.00x` `FMLA32/FMLA16` ratio) while TGP-limited `4096^2 FP16` ran at `14.95–15.7 TFLOPS` (`4.19 TFLOPS FP32` under `-lgc 405–1785`). Refined `CARD_PROFILES` (`"2050 max-q"` / `"2050 laptop"` / `"2050 mobile"` / `"2050"`) and added `tflops_bf16` support to `classify_unlock_status()` (when `fmla_ratio >= 0.80` on Ampere) in `tools/gu_system_info.py`, `tools/quick_check.py`, and `tools/gpu_dashboard.py`, covered by `tests/test_clock_cap.py` (noting also that `MSI Afterburner` resets / idle transitions on hybrid laptops require active **Idle Guard** to avoid `D3cold` relock).
 5. **ASUS ROG Zephyrus G16 GU605MV (`RTX 4060 Laptop 0x28E0`) `MSHybrid` vs. `Ultimate` EDID Verification (`README*.md`, `refs #39`):**
    - Confirmed on hardware in Issue `#39` (`RUN0003.TXT`) that switching Armoury Crate / BIOS MUX from `Ultimate` (dGPU-only, holding ASUS panel `EFI_EDID_DISCOVERED_PROTOCOL_GUID` `0x1c0c34f6` `BY_DRIVER` across stage-3 detach) to `Standard (MSHybrid)` runs the RTX 4060 headless during UEFI POST (`Driver detach return: stage=3 status=0`, `TRANSACTION OK`) while preserving Windows **NVIDIA Advanced Optimus**, achieving **53.79 TFLOPS FP16 (`+66.7%`) / 54.38 TFLOPS BF16 (`+68.8%`)** (paired with `Setup.bat` `[3]` `GPU_UNLOCK` when the `100 MB` Windows ESP lacks `~85 MB`).
+6. **C Boundary Test Hardening & Pre-Menu GOP Garbled-Text Note (`tests/test_bar0_guard.c`, `tests/test_multi_gpu_second_preflight.c`, `tests/test_s3_non_identity.c`, `DOCUMENTATION.md`):**
+   - Added negative boundary assertions for exact `16 MiB` (`GuRead32` / `GuCopyFromIo`), `0xff000000` 32-bit top BAR0, 64-bit `AddrRangeMin + AddrTranslationOffset` wraparound, `+1`-byte window/len overshoots, I/O BAR0 fallback rejection (`test_bar0_guard.c`, `54/54` checks), `ConfigStable()` MSE / `DevSta` / `BAR0` / truncated Vendor Cap rejections (`test_multi_gpu_second_preflight.c`), and `GuDmaAllocate()` 4 GiB page-crossing vs. aligned `0xfffff000 + 4096` boundaries (`test_s3_non_identity.c`, `88` checks), plus Section 5 guidance on transient initial firmware GOP/Console garbled text.

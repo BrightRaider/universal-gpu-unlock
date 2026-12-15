@@ -420,6 +420,36 @@ int main(void) {
     cfg_now[0xb8 / 4] = 0U;
     Gu.flrs = 0;
     CHECK(ConfigStable(cfg_now) == FALSE);
+
+    /* Setting new bit in DevSta on FLR, clearing BAR0/VID on FLR, or mutating MSE/status must be refused */
+    Gu.flrs = 1;
+    memcpy(cfg_now, Plan.config, sizeof(cfg_now));
+    cfg_now[0x80 / 4] = Plan.config[0x80 / 4] | 0x1U;
+    CHECK(ConfigStable(cfg_now) == FALSE);
+
+    Plan.config[0x10 / 4] = 0xfb000000U;
+    memcpy(cfg_now, Plan.config, sizeof(cfg_now));
+    cfg_now[0x10 / 4] = 0U; /* BAR0 wipe even under FLR */
+    CHECK(ConfigStable(cfg_now) == FALSE);
+    Plan.config[0x10 / 4] = 0U;
+
+    memcpy(cfg_now, Plan.config, sizeof(cfg_now));
+    cfg_now[1] = Plan.config[1] ^ 0x2U; /* Memory Space Enable bit flip */
+    CHECK(ConfigStable(cfg_now) == FALSE);
+
+    memcpy(cfg_now, Plan.config, sizeof(cfg_now));
+    cfg_now[1] = Plan.config[1] ^ 0x4U; /* Bus Master bit only */
+    CHECK(ConfigStable(cfg_now) == TRUE);
+
+    /* Truncated/overflowing Vendor Cap len (ptr=0xf4, len=0x20 > 256-0xf4) must be refused */
+    InitConsolePreflightMocks();
+    Gu.flrs = 1;
+    Plan.config[0x34 / 4] = 0xf4U;
+    Plan.config[0xf4 / 4] = 0x00200009U;
+    Plan.config[0xf8 / 4] = 0x12345678U;
+    memcpy(cfg_now, Plan.config, sizeof(cfg_now));
+    cfg_now[0xf8 / 4] = 0U;
+    CHECK(ConfigStable(cfg_now) == FALSE);
   }
 
   if (failures) { printf("test_multi_gpu_second_preflight: %d failure(s)\n", failures); return 1; }
