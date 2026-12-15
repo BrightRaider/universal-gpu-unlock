@@ -26,6 +26,58 @@ foreach ($file in $files) {
     Assert ((Get-GuUsbTarget 'F:').Root -eq 'F:\') 'Valid USB target was not recognized.'
 }
 
+
+# Setup texts and decisions (no drive is touched).
+& {
+    $setup = Join-Path $root 'tools\Setup-AdaUnlock.ps1'
+    $head = [IO.File]::ReadAllBytes($setup)[0..2]
+    Assert (($head -join ',') -eq '239,187,191') 'Setup-AdaUnlock.ps1 needs a UTF-8 BOM, or PowerShell 5.1 breaks the German and Chinese texts.'
+    . $setup -LoadOnly
+    $keys = @($GuSetupTexts.en.Keys | Sort-Object)
+    foreach ($lang in $GuSetupTexts.Keys) {
+        Assert ((@($GuSetupTexts[$lang].Keys | Sort-Object) -join ',') -eq ($keys -join ',')) "Setup texts differ for $lang."
+        foreach ($key in $keys) {
+            $want = ([regex]::Matches($GuSetupTexts.en[$key], '\{\d\}') | ForEach-Object Value) -join ','
+            $have = ([regex]::Matches($GuSetupTexts[$lang][$key], '\{\d\}') | ForEach-Object Value) -join ','
+            Assert ($want -eq $have) "Placeholder differs: $lang/$key"
+        }
+    }
+    foreach ($used in [regex]::Matches((Get-Content -LiteralPath $setup -Raw), "Get-GuText '(\w+)'")) {
+        Assert ($keys -contains $used.Groups[1].Value) "Unknown setup text: $($used.Groups[1].Value)"
+    }
+    Assert ((Get-GuSetupLanguage 'de-AT') -eq 'de' -and (Get-GuSetupLanguage 'zh-CN') -eq 'zh' -and (Get-GuSetupLanguage 'fr-FR') -eq 'en') 'Setup language detection failed.'
+
+    $ids = Get-GuSupportedGpuIds $root
+    function New-Pc([int]$Id, [string]$Arch, $Gsp, [bool]$Uefi, $SecureBoot, [bool]$BitLocker, [string]$Stickless) {
+        [pscustomobject]@{
+            display_adapters = @(if ($Id) { [pscustomobject]@{ driver_desc = 'Card'; pci_device_id = $Id; arch_family = $Arch; enable_gpu_firmware = $Gsp } })
+            firmware = [pscustomobject]@{ is_uefi = $Uefi }
+            secure_boot_enabled = $SecureBoot
+            bitlocker_c = [pscustomobject]@{ active = $BitLocker }
+            acpi_s3 = [pscustomobject]@{ s0ix_active = $false }
+            stickless_status = [pscustomobject]@{ installed_on_disk = [bool]$Stickless; status = $Stickless }
+        }
+    }
+    function Get-Keys($Pc) { (@(Get-GuSetupFindings $Pc $ids).Key) -join ',' }
+    Assert ((Get-Keys (New-Pc 0x2684 'Ada' $null $true $false $false '')) -eq 'gpu_ok') 'A ready PC must show no warning.'
+    Assert ((Get-Keys (New-Pc 0x2684 'Ada' $null $true $true $false 'up_to_date')) -eq 'gpu_ok') 'An installed unlock must not warn about Secure Boot.'
+    Assert ((Get-Keys (New-Pc 0x2484 'Ampere' $null $false $true $true '')) -eq 'gpu_ok,csm_on,sb_on,bitlocker') 'BIOS warnings are missing.'
+    Assert ((Get-Keys (New-Pc 0x1f03 'Turing' $null $true $false $false '')) -eq 'gpu_ok,gsp') 'The RTX 20 step is missing.'
+    Assert ((Get-Keys (New-Pc 0x1f03 'Turing' 1 $true $false $false '')) -eq 'gpu_ok') 'The RTX 20 step is shown although it is done.'
+    Assert ((Get-Keys (New-Pc 0x2f04 'Unknown' $null $true $false $false '')) -eq 'gpu_no') 'An RTX 50 must be reported as unsupported.'
+    Assert ((Get-Keys (New-Pc 0 '' $null $true $false $false '')) -eq 'gpu_none') 'A PC without an NVIDIA card must be reported.'
+    Assert ((Get-Keys (New-Pc 0x2684 'Ada' $null $true $false $false 'reinstall_via_remove_recommended')) -eq 'gpu_ok,reinstall') 'The upgrade hint is missing.'
+
+    function New-Stick([string]$Fs, [long]$Size) {
+        [pscustomobject]@{ Root = 'X:\'; Volume = [pscustomobject]@{ FileSystem = $Fs; FileSystemLabel = 'STICK'; Size = $Size }; Partition = [pscustomobject]@{ Size = $Size } }
+    }
+    Assert ((Get-GuStickAction (New-Stick 'FAT32' 128GB) 'C:\gpu') -eq 'copy') 'A FAT32 stick must never be formatted.'
+    Assert ((Get-GuStickAction (New-Stick 'exFAT' 16GB) 'C:\gpu') -eq 'format') 'An exFAT stick must be formatted.'
+    Assert ((Get-GuStickAction (New-Stick 'NTFS' 64GB) 'C:\gpu') -eq 'big') 'Windows cannot format 64 GB with FAT32.'
+    Assert ((Get-GuStickAction (New-Stick 'exFAT' 16GB) 'x:\gpu') -eq 'same') 'Setup must not format the stick it runs from.'
+    Assert ((Get-GuStickName (New-Stick 'FAT32' 16GB)) -eq 'X: (STICK, 16 GB)') 'Stick name is wrong.'
+}
+
 $tokens = $null
 $errors = $null
 $partitionFile = Join-Path $root 'tools\Create-Unlock-Partition.ps1'

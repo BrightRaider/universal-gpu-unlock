@@ -964,17 +964,20 @@ fn safe_join_relative(root: &Path, rel: &str) -> Result<PathBuf, String> {
 fn build_usb_readme() -> String {
     format!(
         "\
-# UNIVERSAL GPU UNLOCK {VERSION_TAG} - Bootable USB Drive
-Hardware Rate-Limiter Override for Ada Lovelace, Ampere & Turing GPUs
+# UNIVERSAL GPU UNLOCK {VERSION_TAG} - USB stick
 
-## Boot Menu Modes:
-- [U] Full GPU Unlock (Volatile RAM-only)
-- [P] S3 Sleep Persistence Unlock (Tier 1 Boot-Script + Tier 2 ACPI FACS Trampoline)
-- [I] Install DXE Driver to Internal ESP / GPU_UNLOCK & UEFI NVRAM (Stickless auto-boot)
-- [R] Remove DXE Driver from Internal ESP & UEFI NVRAM
-- [S] Stock Windows (Skip unlock, normal boot)
+## Start from this stick
+1. Restart the PC and press the boot menu key again and again: F8 (ASUS), F11 (MSI, ASRock), F12 (Gigabyte).
+2. Choose the entry with 'USB'.
+3. Press a key in the menu:
+   - [U] Unlock once (until you switch the PC off)
+   - [P] Like U, but the card also stays unlocked after sleep mode
+   - [I] Always unlock automatically, without the stick (type INSTALL and press Enter)
+   - [R] Remove the automatic unlock (type REMOVE and press Enter)
+   - [S] Start Windows normally, without unlocking
+4. In Windows, double-click Check-GPU-Unlock.bat to see if it worked.
 
-Type INSTALL after [I] or REMOVE after [R], then press Enter. Esc returns to the menu.
+Help with pictures: https://brightraider.github.io/universal-gpu-unlock/
 "
     )
 }

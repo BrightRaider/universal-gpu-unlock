@@ -339,24 +339,20 @@ function Deploy-UniversalToUsb {
 
     # 4. Write USB README
     $readmeContent = @"
-# UNIVERSAL GPU UNLOCK $AppVersion - Bootable USB Drive
-Hardware Rate-Limiter Override for Ada Lovelace, Ampere & Turing GPUs
-Architect: BrightRaider | Desktop GUI: Ahsan Umair
+# UNIVERSAL GPU UNLOCK $AppVersion - USB stick
 
-## Boot Menu Modes:
-- [U] Full GPU Unlock (Proven rock-solid, volatile RAM-only)
-- [P] S3 Sleep Persistence Unlock (Tier 1 Boot-Script + Tier 2 ACPI FACS Trampoline)
-- [I] Install DXE Driver to Internal ESP / GPU_UNLOCK & UEFI NVRAM (Stickless auto-boot)
-- [R] Remove DXE Driver from Internal ESP & UEFI NVRAM
-- [S] Stock Windows (Skip unlock, normal boot)
+## Start from this stick
+1. Restart the PC and press the boot menu key again and again: F8 (ASUS), F11 (MSI, ASRock), F12 (Gigabyte).
+2. Choose the entry with 'USB'.
+3. Press a key in the menu:
+   - [U] Unlock once (until you switch the PC off)
+   - [P] Like U, but the card also stays unlocked after sleep mode
+   - [I] Always unlock automatically, without the stick (type INSTALL and press Enter)
+   - [R] Remove the automatic unlock (type REMOVE and press Enter)
+   - [S] Start Windows normally, without unlocking
+4. In Windows, double-click Check-GPU-Unlock.bat to see if it worked.
 
-Type INSTALL after [I] or REMOVE after [R], then press Enter. Esc returns to the menu.
-
-## Quick Start:
-1. Reboot PC and press your Boot Menu key (F8 for ASUS, F11 for MSI/ASRock, F12 for Gigabyte).
-2. Select your USB drive (e.g. 'UEFI: USB Drive').
-3. Choose your desired mode ([U] for standard unlock, [P] for S3 persistence, [I] for stickless boot).
-4. In Windows, run Launch-Dashboard.bat (GUI Cockpit) or Check-GPU-Unlock.bat (CLI Benchmark).
+Help with pictures: https://brightraider.github.io/universal-gpu-unlock/
 "@
     Set-Content -LiteralPath (Join-Path $driveRoot "README-USB.txt") -Value $readmeContent -Encoding utf8
 

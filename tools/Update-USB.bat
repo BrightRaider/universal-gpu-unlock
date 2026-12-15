@@ -74,11 +74,6 @@ if exist "%CLI_EXE%" (
     )
     "!RUN_CLI!" install usb --drive "!CLEAN_DRIVE!" --repo "%REPO_ROOT%"
     set "RC=!ERRORLEVEL!"
-    if "!RC!"=="0" (
-        echo.
-        "!RUN_CLI!" preflight
-        set "RC=!ERRORLEVEL!"
-    )
     if defined TMP_CLI if exist "!TMP_CLI!" del /f /q "!TMP_CLI!" >nul 2>&1
 ) else (
     set "DEPLOY_PS1=%~dp0Deploy-UsbCommon.ps1"
@@ -90,9 +85,12 @@ if exist "%CLI_EXE%" (
 echo.
 echo ====================================================================
 if "%RC%"=="0" (
-    echo   [OK] USB drive !CLEAN_DRIVE! updated.
+    echo   [OK] Your stick !CLEAN_DRIVE! is up to date.
+    echo.
+    echo   Do you use the automatic unlock without the stick? Then start from
+    echo   the stick once, press I and type INSTALL to update it as well.
 ) else (
-    echo   [ERROR] Failed to update USB drive %CLEAN_DRIVE%.
+    echo   [ERROR] The stick !CLEAN_DRIVE! could not be updated. See the message above.
 )
 echo ====================================================================
 

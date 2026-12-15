@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Universal GPU Unlock - Setup & Partition Manager
+title Universal GPU Unlock - Setup
 
 if /i "%~1"=="--new" goto :new_usb
 if /i "%~1"=="--update" goto :update_usb
@@ -12,19 +12,19 @@ if /i "%~1"=="--uninstall" goto :uninstall
 :menu
 cls
 echo ====================================================================
-echo      UNIVERSAL GPU UNLOCK - SETUP ^& DEPLOYMENT LAUNCHER
+echo      UNIVERSAL GPU UNLOCK - SETUP
 echo ====================================================================
 echo.
-echo   [1] Prepare New Bootable USB Drive (1-Click Setup + Pre-Flight)
-echo   [2] Update Existing USB Boot Drive (Keep User Files)
-echo   [3] Create Dedicated 512 MB Internal Unlock Partition (Hidden FAT32)
-echo   [4] Open Dashboard Cockpit (Benchmarks, S3 Status ^& Power Limit)
-echo   [5] Export Latest Boot Log (USB / Hidden GPU_UNLOCK / ESP)
+echo   [1] Prepare a USB stick   (start here)
+echo   [2] Update a stick you already use
+echo   [3] Make room on this PC  (only if the boot menu asked for it)
+echo   [4] Open the Dashboard
+echo   [5] Save a log to ask for help
 echo   [Q] Quit
 echo.
 echo ====================================================================
 set "CHOICE="
-set /p "CHOICE=Select an option [1-5, Q]: "
+set /p "CHOICE=Press a number and Enter: "
 
 if "%CHOICE%"=="1" goto :new_usb
 if "%CHOICE%"=="2" goto :update_usb
