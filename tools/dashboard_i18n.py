@@ -4,6 +4,10 @@ import ctypes
 import locale
 import os
 
+import gu_boot_logs
+import gu_config
+import gu_idle_guard
+
 SUPPORTED_LANGUAGES = ("en", "zh", "de")
 LANGUAGE_LABELS = {
     "en": "EN",
@@ -45,20 +49,10 @@ def detect_system_language():
     return "en"
 
 
-def _import_gsi():
-    try:
-        import gu_system_info as gsi
-        return gsi
-    except ImportError:
-        from tools import gu_system_info as gsi
-        return gsi
-
-
 def load_saved_language():
     """Load persisted UI language from config.json, or detect from OS on first run."""
     try:
-        gsi = _import_gsi()
-        cfg = gsi.load_user_config()
+        cfg = gu_config.load_user_config()
         if isinstance(cfg, dict):
             ui_cfg = cfg.get("ui")
             if isinstance(ui_cfg, dict):
@@ -76,8 +70,7 @@ def save_saved_language(lang):
     """Persist selected UI language into config.json under ui.language."""
     norm = normalize_language(lang)
     try:
-        gsi = _import_gsi()
-        cfg = gsi.load_user_config()
+        cfg = gu_config.load_user_config()
         if not isinstance(cfg, dict):
             cfg = {}
         ui_cfg = cfg.get("ui")
@@ -85,10 +78,8 @@ def save_saved_language(lang):
             ui_cfg = {}
         ui_cfg["language"] = norm
         cfg["ui"] = ui_cfg
-        gsi.save_user_config(cfg)
-        sync_fn = getattr(gsi, "sync_boot_lang_cfg", None)
-        if callable(sync_fn):
-            sync_fn(norm)
+        gu_config.save_user_config(cfg)
+        gu_boot_logs.sync_boot_lang_cfg(norm)
     except Exception:
         pass
     return norm
@@ -240,6 +231,7 @@ STRINGS = {
         "btn_usb_setup": "Setup / Update USB",
         "log_baseline_saved": "Saved current benchmark metrics as local baseline.",
         "log_not_found": "Not found: {rel_path}",
+        "log_cli_missing": "gpu-unlock.exe is missing or blocked (antivirus?). Wake, S3, Idle Guard and log functions need it. Extract the ZIP again.",
         "log_export_searching": "Searching USB, hidden GPU_UNLOCK, and ESP for RUN*.TXT boot logs...",
         "log_guard_applying": "Applying Idle Relock Guard configuration...",
         "log_guard_enabled_mobile": "Idle Guard ACTIVE (note: blocks 0 W D3cold on battery too — turn OFF unplugged; S4 Hibernate = 0 W).",
@@ -387,6 +379,7 @@ STRINGS = {
         "btn_usb_setup": "制作 / 更新 U 盘",
         "log_baseline_saved": "已将当前基准成绩保存为本地参考。",
         "log_not_found": "未找到文件: {rel_path}",
+        "log_cli_missing": "缺少 gpu-unlock.exe 或已被拦截（杀毒软件？）。唤醒、S3、防休眠保护与日志功能需要它，请重新解压 ZIP。",
         "log_export_searching": "正在搜索 U 盘、隐藏 GPU_UNLOCK 分区及 ESP 中的 RUN*.TXT 日志...",
         "log_guard_applying": "正在应用防休眠降频保护配置...",
         "log_guard_enabled_mobile": "防休眠保护已开启（注意：纯电池下也会阻止 0 W D3cold；外出省电请关闭，S4 休眠 = 0 W）。",
@@ -534,6 +527,7 @@ STRINGS = {
         "btn_usb_setup": "USB Setup / Update",
         "log_baseline_saved": "Aktuelle Benchmark-Werte als lokale Referenz gespeichert.",
         "log_not_found": "Nicht gefunden: {rel_path}",
+        "log_cli_missing": "gpu-unlock.exe fehlt oder ist blockiert (Virenscanner?). Wake, S3, Idle Guard und Logs brauchen sie. ZIP neu entpacken.",
         "log_export_searching": "Durchsuche USB, versteckte GPU_UNLOCK-Partition und ESP nach RUN*.TXT...",
         "log_guard_applying": "Wende Idle-Relock-Guard-Konfiguration an...",
         "log_guard_enabled_mobile": "Idle Guard AKTIV (Hinweis: blockiert 0 W D3cold auch auf Akku — unterwegs ausschalten; S4 Ruhezustand = 0 W).",
@@ -594,7 +588,7 @@ def translate_idle_guard_ui(lang, guard_status):
     gs = guard_status or {}
     active = bool(gs.get("active"))
     mobile = bool(gs.get("mobile_platform"))
-    drains_battery = _import_gsi().guard_drains_battery(gs)
+    drains_battery = gu_idle_guard.guard_drains_battery(gs)
 
     if drains_battery:
         button = t(lang, "btn_guard_active_battery"), "#FF9100"

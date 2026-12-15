@@ -984,7 +984,7 @@ This section summarizes the finalized `v2.3.0` hardening guarantees integrated a
    - **Status:** `active` is derived strictly from the live registry (`RMDisableRtd3=1` on any NVIDIA display adapter in `live_idle_guard_state()`). `idle_guard_backup` in `%LOCALAPPDATA%\UniversalGpuUnlock\config.json` is never used as a status indicator, and `root_port_d3cold_protected` (`D3ColdSupported=0`, `D3ColdEnabled=0`, and optional class `PnPCapabilities=24`) is tracked independently so a clean NVIDIA driver reinstall that removes `RMDisableRtd3` marks the guard off (`DEFAULT`) even on laptops where Root-Port keys persist (instead of misreporting `RMDisableRtd3=1`).
    - **Enable:** reads current values, persists `idle_guard_backup` **before** any registry write (preserving existing original values on repeated `enable`), then writes `RMDisableRtd3=1`, mobile Root-Port values, and AC ASPM off (`powercfg /setacvalueindex scheme_current 501a4d13-42af-4429-9fd1-a8218c268e20 ee12f906-d277-404b-b6da-e5fa1a576df5 0`, i.e., `SUB_PCIEXPRESS` / `ASPM`). If saving config fails, nothing is touched; if a registry write or `powercfg` fails, both registry and config roll back atomically. Note that while `powercfg` ASPM is written only for AC (`setacvalueindex`), registry-based `RMDisableRtd3=1` and mobile Root-Port `D3cold` suppression apply across both AC and battery power, keeping the dGPU out of `0 W` `D3cold` while active (trade-off: higher idle battery draw when unplugged; toggle off via Dashboard or `tools\Setup-FastResume.bat --revert`, while S4 Hibernate itself draws `0 W` suspended).
    - **Disable:** restores `idle_guard_backup` entries in reverse order. Without a backup entry, only `RMDisableRtd3` is deleted so OEM/user Root-Port settings are never touched blindly. Any key that no longer exists (`!ops.key_exists(k)`, whether `previous` was `Some` or `None`) is skipped cleanly and reported as `skipped (key no longer present)` without recreating stale keys.
-   - **Mobile detection & naming:** `system_is_portable()` (lid switch or non-short-term system battery) or an NVIDIA mobile PCI ID (`is_mobile_gpu_device_id()`). Desktops with a USB UPS (`BatteriesAreShortTerm`) stay desktop platforms with Root Ports untouched. Indirect `@pci.inf,...;` strings are trimmed by `clean_device_desc()`, and mobile `tweak idle-guard status` responses always name `"RootPort D3cold guard"` (active or default) for `tools/gu_system_info.py` fallback compatibility.
+   - **Mobile detection & naming:** `system_is_portable()` (lid switch or non-short-term system battery) or an NVIDIA mobile PCI ID (`is_mobile_gpu_device_id()`). Desktops with a USB UPS (`BatteriesAreShortTerm`) stay desktop platforms with Root Ports untouched. Indirect `@pci.inf,...;` strings are trimmed by `clean_device_desc()`, and mobile `tweak idle-guard status` responses always name the `"RootPort D3cold guard"` state (active or default).
 
 2. **Dashboard (`tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`):**
    - All hardware queries run in worker threads (`refresh_all()` / `refresh_gpu_state()`); only `_apply_*` and `_show_*` touch widgets. Each refresh has a sequence number, so an older result cannot overwrite a newer one. v2.3.0-v2.3.5 moved only the Idle Guard status off the Tk thread; see 13.65 item 7 for the complete version.
@@ -1093,3 +1093,29 @@ Four incremental hardware-verified fixes (`v2.3.4-test1` through `v2.3.4-test4` 
    - **Not tested on hardware:** a real sleep/wake cycle with the new detection, and the battery display on a laptop.
 8. **Version & Build Sync (`src/version.h`, `src/win/Cargo.toml`, `src/win/Cargo.lock`, `bin/`):**
    - Version metadata is `v2.3.6`; `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi` (both signed) and `bin/gpu-unlock.exe` are rebuilt from this source, and the `bin/` copies of the docs and `version.h` are synced.
+
+### 13.66 Unreleased (after `v2.3.6`): Python modules, one source per query & boot phase fix
+
+1. **`tools/gu_system_info.py` is split by topic.** The 2400-line file is now eight modules; code that stayed was moved unchanged. The modules import each other as modules (`gu_cli.run_cli_json()`), so a test patches a function in exactly one place.
+
+   | Module | Contents |
+   |---|---|
+   | `gu_cli.py` | Starts `gpu-unlock.exe`, `nvidia-smi` and elevated (UAC) processes |
+   | `gu_config.py` | `config.json` and saved benchmark baselines |
+   | `gu_gpu.py` | GPU list, ReBAR, PCIe link, load, Turing GSP mode |
+   | `gu_tuning.py` | Power limit, SM clock cap, wake task |
+   | `gu_boot_logs.py` | `RUN*.TXT` logs, S3 status, boot menu language on USB/ESP |
+   | `gu_idle_guard.py` | Idle Guard status and toggling |
+   | `gu_benchmark.py` | Card profiles, benchmark, unlock verdict, PyTorch guidance |
+   | `gu_system_info.py` | Firmware mode, preflight, sleep detection, power source |
+
+   A new module must be added to `Get-GuUsbToolFiles` in `tools/Deploy-UsbCommon.ps1`, and `bin/gpu-unlock.exe` must be rebuilt, because `src/win/build.rs` embeds that list for `install usb`. `test_every_python_tool_is_deployed_to_usb` fails if the list is incomplete.
+
+2. **One source per query.**
+   - Wake time, S3 status, boot logs, Idle Guard and the DXE boot phase existed twice: in `gpu-unlock.exe` and as a Windows-only Python copy. The copies are gone (about 450 lines). The rules are tested in Rust (`logs.rs`, `win32.rs`, `model.rs`); the cases that only the Python tests had were added there.
+   - GPU queries and tuning keep the `nvidia-smi` path, because WSL and Linux have no `gpu-unlock.exe`.
+   - Without `gpu-unlock.exe` on Windows (for example, blocked by antivirus) the Dashboard still starts, shows GPU, power and clock values, reports the S3 status as unknown and names the missing file (`log_cli_missing`).
+
+3. **DXE boot phase was decoded wrongly by `gpu-unlock.exe` (since `v2.1.6`).** `ReportDxePhase()` in `src/dxe_main.c` writes `UINT32 version, UINT32 phase, UINT64 status`. The CLI read the version as the phase, so `preflight` and `verify` always showed `phase=1`. They now show the real phase and the EFI status. JSON `dxe_boot_phase`: `version`, `phase`, `efi_status` replace `phase`, `status_code`, `gpu_data`. `quick_check.py --dxe-phase` uses the same source and prints the same line as before.
+
+4. **`src/win/src/install.rs`:** `install_usb`, `install_partition` and `uninstall` are split into steps (`select_usb_target`, `format_usb_target`, `create_partition_script`, `uninstall_nvram`, `remove_driver_slots`, `uninstall_files`, ...). Order of operations, rollback and messages are unchanged, and the PowerShell scripts for formatting and partitioning are identical line by line. The dry-run output matches `v2.3.6`. A real format, partition or uninstall run has not been repeated.

@@ -7,25 +7,24 @@ import sys
 import os
 import subprocess
 
-# Shared helpers live next to this script (tools/gu_system_info.py).
+# Shared helpers (gu_*.py) live next to this script.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gu_system_info import (  # noqa: E402
-    _normalize_gpu_uuid,
-    cuda_gpu_uuid,
+from gu_benchmark import (  # noqa: E402
     build_quick_check_summary_badge,
-    get_clock_cap_info,
-    get_firmware_mode,
-    get_last_wake_time,
-    get_pcie_info,
-    get_power_limit_info,
     get_quick_check_badge_tag,
-    get_rebar_info,
-    get_s3_armed_status,
     get_torch_install_guidance,
-    is_gtx16_no_tensor,
-    read_dxe_boot_phase,
     run_tensor_benchmark,
 )
+from gu_boot_logs import get_s3_armed_status  # noqa: E402
+from gu_gpu import (  # noqa: E402
+    cuda_gpu_uuid,
+    get_pcie_info,
+    get_rebar_info,
+    is_gtx16_no_tensor,
+    normalize_gpu_uuid,
+)
+from gu_system_info import get_dxe_boot_phase, get_firmware_mode, get_last_wake_time  # noqa: E402
+from gu_tuning import get_clock_cap_info, get_power_limit_info  # noqa: E402
 
 C_GREEN = "\033[92m"
 C_GREEN_BOLD = "\033[92;1m"
@@ -59,7 +58,7 @@ def _matches_gpu_selector(dev_idx, props, selector):
     sel = str(selector).strip()
     if sel.isdigit():
         return int(sel) == int(dev_idx)
-    norm_sel = _normalize_gpu_uuid(sel)
+    norm_sel = normalize_gpu_uuid(sel)
     norm_dev = cuda_gpu_uuid(props)
     if norm_sel and norm_dev:
         return norm_sel.lower() == norm_dev.lower()
@@ -450,19 +449,25 @@ def _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time):
         print(f"  * Last Wake (S3/S4)  : {wake_time}")
 
 
+def _print_dxe_phase():
+    """Print what the DXE driver reported on this boot; returns the exit code."""
+    report = get_dxe_boot_phase()
+    if not report:
+        print("Could not read the UEFI diagnostic variable: gpu-unlock.exe is missing or did not answer.")
+        return 1
+    if report.get("status") == "not_present":
+        print("No DXE phase was recorded this boot.")
+        return 0
+    if not report.get("present"):
+        print(f"Could not read the UEFI diagnostic variable: {report.get('error') or report.get('status')}")
+        return 1
+    print(f"DXE_REPORT_VERSION={report['version']} PHASE={report['phase']} EFI_STATUS=0x{report['efi_status']:016x}")
+    return 0
+
+
 def main():
     if "--dxe-phase" in sys.argv:
-        try:
-            report = read_dxe_boot_phase()
-        except (OSError, RuntimeError) as error:
-            print(f"Could not read the UEFI diagnostic variable: {error}")
-            sys.exit(1)
-        if report is None:
-            print("No DXE phase was recorded this boot.")
-        else:
-            version, phase, status = report
-            print(f"DXE_REPORT_VERSION={version} PHASE={phase} EFI_STATUS=0x{status:016x}")
-        return
+        sys.exit(_print_dxe_phase())
     if "--reapply-pl" in sys.argv:
         print("Re-enable wake tuning in the dashboard to update the legacy scheduled task.")
         sys.exit(1)

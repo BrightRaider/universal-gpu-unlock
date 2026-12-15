@@ -350,9 +350,6 @@ fn idle_guard_status(ctx: &IdleGuardContext, ops: &dyn IdleGuardOps) -> TweakRep
         ));
     }
 
-    // On a mobile platform with root ports the message always names the
-    // "RootPort D3cold guard", active or not: gu_system_info.py's fallback
-    // (used when preflight is unavailable) detects laptops by this text.
     let ports = format!("RootPort D3cold guard: {protected_ports}/{} port(s)", ctx.root_ports.len());
     let message = match (active, ctx.guards_root_ports()) {
         (false, true) => format!("Idle Relock Guard is DEFAULT (disabled; mobile platform, {ports})."),
@@ -1335,7 +1332,7 @@ mod tests {
         ops.regs.clear();
         let st = tweak_idle_guard_with("status", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
         assert_eq!(st.active, Some(false), "a saved backup alone must not report the guard as active");
-        // The mobile marker stays in the message while the guard is off (Python fallback relies on it).
+        // The root-port state is named even while the guard is off.
         assert!(st.message.contains("RootPort D3cold guard"));
         assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), None);
 

@@ -9,7 +9,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
-# Shared helpers live next to this script (tools/gu_system_info.py, tools/dashboard_i18n.py).
+# Shared helpers (gu_*.py, dashboard_i18n.py) live next to this script.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashboard_i18n import (  # noqa: E402
     LANGUAGE_LABELS,
@@ -22,31 +22,30 @@ from dashboard_i18n import (  # noqa: E402
     translate_s3_status,
     ui_font,
 )
-from gu_system_info import (  # noqa: E402
-    apply_efficiency_profile,
-    configure_wake_reapply_task,
-    cuda_gpu_uuid,
-    export_latest_boot_logs,
-    get_clock_cap_info,
-    get_firmware_mode,
+from gu_benchmark import get_torch_install_guidance, run_tensor_benchmark  # noqa: E402
+from gu_boot_logs import export_latest_boot_logs, get_s3_armed_status  # noqa: E402
+from gu_cli import cli_available  # noqa: E402
+from gu_config import load_benchmark_baseline, load_user_config, save_benchmark_baseline  # noqa: E402
+from gu_gpu import cuda_gpu_uuid, get_nvml_gpu_list, get_rebar_info  # noqa: E402
+from gu_idle_guard import (  # noqa: E402
     get_idle_guard_active,
     get_idle_guard_status,
-    get_last_wake_time,
-    get_nvml_gpu_list,
-    get_power_limit_info,
-    get_preflight,
-    get_rebar_info,
-    get_s3_armed_status,
-    get_system_power_source,
-    get_torch_install_guidance,
-    get_total_sleep_ms,
     guard_drains_battery,
-    load_benchmark_baseline,
-    load_user_config,
-    reset_sm_clock_cap,
-    run_tensor_benchmark,
-    save_benchmark_baseline,
     set_idle_guard,
+)
+from gu_system_info import (  # noqa: E402
+    get_firmware_mode,
+    get_last_wake_time,
+    get_preflight,
+    get_system_power_source,
+    get_total_sleep_ms,
+)
+from gu_tuning import (  # noqa: E402
+    apply_efficiency_profile,
+    configure_wake_reapply_task,
+    get_clock_cap_info,
+    get_power_limit_info,
+    reset_sm_clock_cap,
     set_power_limit,
     set_sm_clock_cap,
     snap_clock_mhz,
@@ -170,6 +169,8 @@ class GpuUnlockApp(tk.Tk):
 
         self.build_ui()
         self.apply_language_texts(initial=True)
+        if os.name == "nt" and not cli_available():
+            self.lbl_log.config(text=self._t("log_cli_missing"), fg=self.c_red)
         self.refresh_all(log_key=None)
         self.after(POLL_INTERVAL_MS, self._poll_power_and_wake)
 
@@ -1325,21 +1326,6 @@ class GpuUnlockApp(tk.Tk):
 
         def worker():
             ok, msg = set_idle_guard(want_enable, allow_uac=True)
-            if not ok and "was not found" in msg:
-                fast_resume = self.get_repo_path("tools/Setup-FastResume.bat")
-                if os.path.exists(fast_resume):
-                    target_arg = "--yes" if want_enable else "--revert"
-                    cmd = (
-                        f'powershell -NoProfile -Command "Start-Process cmd.exe '
-                        f'-ArgumentList \'/c \"\"{fast_resume}\"\" {target_arg} --no-pause\' -Verb RunAs -Wait"'
-                    )
-                    try:
-                        proc = subprocess.run(cmd, shell=True)
-                        ok = proc.returncode == 0
-                        msg = "" if ok else f"Setup-FastResume.bat exited with {proc.returncode}"
-                    except Exception as e:
-                        ok = False
-                        msg = str(e)
             active = get_idle_guard_active() if ok else None
             self.after(0, lambda: self._finish_toggle_idle_guard(ok, msg, active))
 

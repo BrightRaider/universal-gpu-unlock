@@ -16,7 +16,14 @@ if TOOLS_DIR not in sys.path:
     sys.path.insert(0, TOOLS_DIR)
 
 import dashboard_i18n as di18n  # noqa: E402
-import gu_system_info as gsi  # noqa: E402
+import gu_benchmark  # noqa: E402
+import gu_boot_logs  # noqa: E402
+import gu_cli  # noqa: E402
+import gu_config  # noqa: E402
+import gu_gpu  # noqa: E402
+import gu_idle_guard  # noqa: E402
+import gu_system_info  # noqa: E402
+import gu_tuning  # noqa: E402
 
 
 SAMPLE_SUPPORTED_4090 = "\n".join(
@@ -32,11 +39,11 @@ FAKE_CLI = r"C:\fake\gpu-unlock.exe"
 class ClockCapTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self._cfg_patch = mock.patch.object(gsi, "get_config_dir", return_value=self._tmp.name)
+        self._cfg_patch = mock.patch.object(gu_config, "get_config_dir", return_value=self._tmp.name)
         self._cfg_patch.start()
         # No test may reach the real gpu-unlock.exe: it would read, or even change, this PC.
-        # Tests that cover the CLI path patch _find_gpu_unlock_cli and _run_cli_json themselves.
-        self._cli_patch = mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=None)
+        # Tests that cover the CLI path patch gu_cli.find_gpu_unlock_cli and gu_cli.run_cli_json themselves.
+        self._cli_patch = mock.patch.object(gu_cli, "find_gpu_unlock_cli", return_value=None)
         self._cli_patch.start()
 
     def tearDown(self):
@@ -47,73 +54,73 @@ class ClockCapTests(unittest.TestCase):
     def test_wake_task_requires_a_stable_gpu_and_preserves_state_on_failure(self):
         first = "GPU-12345678-2222-3333-4444-123456789abc"
         second = "GPU-87654321-2222-3333-4444-123456789abc"
-        self.assertEqual(gsi.cuda_gpu_uuid(mock.Mock(uuid=first)), first)
-        self.assertIsNone(gsi.cuda_gpu_uuid(mock.Mock(uuid=0)))
-        with mock.patch.object(gsi.os, "name", "nt"), \
-                mock.patch.object(gsi, "_trusted_windows_exe", return_value=r"C:\Windows\System32\nvidia-smi.exe"), \
-                mock.patch.object(gsi, "_change_windows_wake_task", return_value=True) as task:
-            self.assertTrue(gsi.configure_wake_reapply_task(True, ".", first, watts=400)[0])
+        self.assertEqual(gu_gpu.cuda_gpu_uuid(mock.Mock(uuid=first)), first)
+        self.assertIsNone(gu_gpu.cuda_gpu_uuid(mock.Mock(uuid=0)))
+        with mock.patch.object(gu_cli.os, "name", "nt"), \
+                mock.patch.object(gu_cli, "trusted_windows_exe", return_value=r"C:\Windows\System32\nvidia-smi.exe"), \
+                mock.patch.object(gu_tuning, "_change_windows_wake_task", return_value=True) as task:
+            self.assertTrue(gu_tuning.configure_wake_reapply_task(True, ".", first, watts=400)[0])
             self.assertIn(first, task.call_args.args[0])
             self.assertNotIn("quick_check.py", task.call_args.args[0])
-            self.assertFalse(gsi.configure_wake_reapply_task(True, ".", second)[0])
+            self.assertFalse(gu_tuning.configure_wake_reapply_task(True, ".", second)[0])
             self.assertEqual(task.call_count, 1)
 
             task.return_value = False
-            self.assertFalse(gsi.configure_wake_reapply_task(False, ".")[0])
-            saved = gsi.load_user_config()["power_limit"]
+            self.assertFalse(gu_tuning.configure_wake_reapply_task(False, ".")[0])
+            saved = gu_config.load_user_config()["power_limit"]
             self.assertTrue(saved["reapply_on_wake"])
             self.assertEqual(saved["gpu_index"], first)
 
     def test_parse_and_snap_discrete_clocks(self):
-        clocks = gsi._parse_supported_graphics_clocks(SAMPLE_SUPPORTED_4090)
+        clocks = gu_tuning._parse_supported_graphics_clocks(SAMPLE_SUPPORTED_4090)
         self.assertEqual(clocks[0], 210)
         self.assertEqual(clocks[-1], 3105)
         self.assertEqual(len(clocks), len(set(clocks)))
-        self.assertEqual(gsi.snap_clock_mhz(2300, clocks, 210, 3105), 2295)
-        self.assertEqual(gsi.snap_clock_mhz(2450, clocks, 210, 3105), 2445)
-        self.assertEqual(gsi.snap_clock_mhz(100, clocks, 210, 3105), 210)
-        self.assertEqual(gsi.snap_clock_mhz(4000, clocks, 210, 3105), 3105)
+        self.assertEqual(gu_tuning.snap_clock_mhz(2300, clocks, 210, 3105), 2295)
+        self.assertEqual(gu_tuning.snap_clock_mhz(2450, clocks, 210, 3105), 2445)
+        self.assertEqual(gu_tuning.snap_clock_mhz(100, clocks, 210, 3105), 210)
+        self.assertEqual(gu_tuning.snap_clock_mhz(4000, clocks, 210, 3105), 3105)
 
     def test_architecture_presets(self):
         ada_clocks = list(range(210, 3120, 15))
-        ada = gsi.resolve_clock_cap_presets("NVIDIA GeForce RTX 4090", 210, 3105, ada_clocks)
+        ada = gu_tuning.resolve_clock_cap_presets("NVIDIA GeForce RTX 4090", 210, 3105, ada_clocks)
         self.assertTrue(ada["is_ada"])
         self.assertEqual(ada["efficiency_mhz"], 2295)
         self.assertEqual(ada["sweetspot_mhz"], 2445)
 
-        ada_ws = gsi.resolve_clock_cap_presets("NVIDIA RTX 6000 Ada Generation", 210, 2955, list(range(210, 2970, 15)))
+        ada_ws = gu_tuning.resolve_clock_cap_presets("NVIDIA RTX 6000 Ada Generation", 210, 2955, list(range(210, 2970, 15)))
         self.assertTrue(ada_ws["is_ada"])
         self.assertEqual(ada_ws["efficiency_mhz"], 2295)
         self.assertEqual(ada_ws["sweetspot_mhz"], 2445)
 
-        ada_mid = gsi.resolve_clock_cap_presets("NVIDIA GeForce RTX 4060 Ti", 210, 2685, ada_clocks)
+        ada_mid = gu_tuning.resolve_clock_cap_presets("NVIDIA GeForce RTX 4060 Ti", 210, 2685, ada_clocks)
         self.assertTrue(ada_mid["is_ada"])
         self.assertEqual(ada_mid["efficiency_mhz"], 2100)
         self.assertEqual(ada_mid["sweetspot_mhz"], 2280)
 
-        ada_mob = gsi.resolve_clock_cap_presets("NVIDIA GeForce RTX 4050 Laptop GPU", 210, 2355, ada_clocks)
+        ada_mob = gu_tuning.resolve_clock_cap_presets("NVIDIA GeForce RTX 4050 Laptop GPU", 210, 2355, ada_clocks)
         self.assertTrue(ada_mob["is_ada"])
         self.assertEqual(ada_mob["efficiency_mhz"], 1830)
         self.assertEqual(ada_mob["sweetspot_mhz"], 1995)
 
         amp_clocks = list(range(210, 2115, 15))
-        amp = gsi.resolve_clock_cap_presets("NVIDIA GeForce RTX 3090", 210, 2100, amp_clocks)
+        amp = gu_tuning.resolve_clock_cap_presets("NVIDIA GeForce RTX 3090", 210, 2100, amp_clocks)
         self.assertFalse(amp["is_ada"])
         self.assertLess(amp["efficiency_mhz"], amp["sweetspot_mhz"])
         self.assertIn(amp["efficiency_mhz"], amp_clocks)
         self.assertIn(amp["sweetspot_mhz"], amp_clocks)
         self.assertLess(amp["sweetspot_mhz"], 1900)
 
-        amp_mid = gsi.resolve_clock_cap_presets("NVIDIA GeForce RTX 3070", 210, 2025, amp_clocks)
+        amp_mid = gu_tuning.resolve_clock_cap_presets("NVIDIA GeForce RTX 3070", 210, 2025, amp_clocks)
         self.assertEqual(amp_mid["efficiency_mhz"], 1575)
         self.assertEqual(amp_mid["sweetspot_mhz"], 1725)
 
-        rtx2050 = gsi.resolve_clock_cap_presets("NVIDIA GeForce RTX 2050", 210, 1740, amp_clocks)
+        rtx2050 = gu_tuning.resolve_clock_cap_presets("NVIDIA GeForce RTX 2050", 210, 1740, amp_clocks)
         self.assertEqual(rtx2050["efficiency_mhz"], 1350)
         self.assertEqual(rtx2050["sweetspot_mhz"], 1485)
 
     def test_get_clock_cap_info_and_config_state(self):
-        gsi._save_clock_lock_state(0, True, min_mhz=210, max_mhz=2295, reapply_on_wake=True)
+        gu_tuning._save_clock_lock_state(0, True, min_mhz=210, max_mhz=2295, reapply_on_wake=True)
 
         def fake_hidden(cmd):
             joined = " ".join(str(x) for x in cmd)
@@ -123,9 +130,9 @@ class ClockCapTests(unittest.TestCase):
                 return SAMPLE_SUPPORTED_4090
             raise RuntimeError(f"Unexpected cmd: {cmd}")
 
-        with mock.patch.object(gsi, "find_nvidia_smi", return_value="nvidia-smi"), \
-             mock.patch.object(gsi, "_run_hidden", side_effect=fake_hidden):
-            info = gsi.get_clock_cap_info(0)
+        with mock.patch.object(gu_cli, "find_nvidia_smi", return_value="nvidia-smi"), \
+             mock.patch.object(gu_cli, "run_hidden", side_effect=fake_hidden):
+            info = gu_tuning.get_clock_cap_info(0)
 
         self.assertTrue(info["adjustable"])
         self.assertEqual(info["current_sm_mhz"], 2295)
@@ -156,59 +163,59 @@ class ClockCapTests(unittest.TestCase):
                     current_pl[0] = float(args[args.index("-pl") + 1])
             return True, ""
 
-        with mock.patch.object(gsi, "find_nvidia_smi", return_value="nvidia-smi"), \
-             mock.patch.object(gsi, "_run_hidden", side_effect=fake_hidden), \
-             mock.patch.object(gsi, "_run_nvidia_smi_batch", side_effect=fake_batch):
-            ok, clk_info, msg = gsi.set_sm_clock_cap(0, 2300, allow_uac=True)
+        with mock.patch.object(gu_cli, "find_nvidia_smi", return_value="nvidia-smi"), \
+             mock.patch.object(gu_cli, "run_hidden", side_effect=fake_hidden), \
+             mock.patch.object(gu_tuning, "_run_nvidia_smi_batch", side_effect=fake_batch):
+            ok, clk_info, msg = gu_tuning.set_sm_clock_cap(0, 2300, allow_uac=True)
             self.assertTrue(ok, msg)
             self.assertEqual(recorded[-1][0], [["-i", "0", "-lgc", "210,2295"]])
             self.assertTrue(clk_info["lock_enabled"])
             self.assertEqual(clk_info["locked_max_mhz"], 2295)
 
             recorded.clear()
-            ok_pl, _, msg_pl = gsi.set_power_limit(0, 450, allow_uac=False)
+            ok_pl, _, msg_pl = gu_tuning.set_power_limit(0, 450, allow_uac=False)
             self.assertTrue(ok_pl, msg_pl)
             self.assertEqual(recorded[0][0], [["-i", "0", "-pl", "450"]])
             self.assertFalse(recorded[0][1])  # allow_uac=False must reach the batch runner
 
             # Gaming / Stock profile clears -lgc in a single batch call
             recorded.clear()
-            ok_prof, _, clk_after, _ = gsi.apply_efficiency_profile(0, target_watts=450, unlock_clocks=True)
+            ok_prof, _, clk_after, _ = gu_tuning.apply_efficiency_profile(0, target_watts=450, unlock_clocks=True)
             self.assertTrue(ok_prof)
             self.assertEqual(recorded[0][0], [["-i", "0", "-pl", "450"], ["-i", "0", "-rgc"]])
             self.assertFalse(clk_after["lock_enabled"])
 
     def test_laptop_card_profiles_and_plm_decode(self):
-        p_desktop = gsi.resolve_card_profile("NVIDIA GeForce RTX 4090", 8, 9, 128)
-        p_laptop_4090 = gsi.resolve_card_profile("NVIDIA GeForce RTX 4090 Laptop GPU", 8, 9, 76)
-        p_laptop_4080 = gsi.resolve_card_profile("NVIDIA GeForce RTX 4080 Laptop GPU", 8, 9, 58)
-        p_laptop_4070 = gsi.resolve_card_profile("NVIDIA GeForce RTX 4070 Laptop GPU", 8, 9, 36)
-        p_laptop_4060 = gsi.resolve_card_profile("NVIDIA GeForce RTX 4060 Laptop GPU", 8, 9, 24)
-        p_laptop_4050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 4050 Laptop GPU", 8, 9, 20)
-        p_mobile_4050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 4050 Mobile", 8, 9, 20)
-        p_maxq_4050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 4050 Max-Q", 8, 9, 20)
-        p_desktop_3080 = gsi.resolve_card_profile("NVIDIA GeForce RTX 3080", 8, 6, 68)
-        p_desktop_3080ti = gsi.resolve_card_profile("NVIDIA GeForce RTX 3080 Ti", 8, 6, 80)
-        p_laptop_3080ti = gsi.resolve_card_profile("NVIDIA GeForce RTX 3080 Ti Laptop GPU", 8, 6, 58)
-        p_mobile_3080ti = gsi.resolve_card_profile("NVIDIA GeForce RTX 3080 Ti Mobile", 8, 6, 58)
-        p_maxq_3080ti = gsi.resolve_card_profile("NVIDIA GeForce RTX 3080 Ti Max-Q", 8, 6, 58)
-        p_laptop_3080 = gsi.resolve_card_profile("NVIDIA GeForce RTX 3080 Laptop GPU", 8, 6, 48)
-        p_desktop_3070 = gsi.resolve_card_profile("NVIDIA GeForce RTX 3070", 8, 6, 46)
-        p_laptop_3070 = gsi.resolve_card_profile("NVIDIA GeForce RTX 3070 Laptop GPU", 8, 6, 40)
-        p_desktop_3050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 3050", 8, 6, 20)
-        p_laptop_3050ti = gsi.resolve_card_profile("NVIDIA GeForce RTX 3050 Ti Laptop GPU", 8, 6, 20)
-        p_mobile_3050ti = gsi.resolve_card_profile("NVIDIA GeForce RTX 3050 Ti Mobile", 8, 6, 20)
-        p_maxq_3050ti = gsi.resolve_card_profile("NVIDIA GeForce RTX 3050 Ti Max-Q", 8, 6, 20)
-        p_laptop_3050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 3050 Laptop GPU", 8, 6, 16)
-        p_laptop_3050_4gb = gsi.resolve_card_profile("NVIDIA GeForce RTX 3050 4GB Laptop GPU", 8, 6, 16)
-        p_laptop_3050_6gb = gsi.resolve_card_profile("NVIDIA GeForce RTX 3050 6GB Laptop GPU", 8, 6, 20)
-        p_mobile_3050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 3050 Mobile", 8, 6, 16)
-        p_2050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2050", 8, 6, 16)
-        p_laptop_2050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2050 Laptop GPU", 8, 6, 16)
-        p_maxq_2050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2050 Max-Q", 8, 6, 16)
-        p_mobile_3080 = gsi.resolve_card_profile("NVIDIA GeForce RTX 3080 16GB Laptop GPU", 8, 6, 48)
-        p_maxq_3080 = gsi.resolve_card_profile("NVIDIA GeForce RTX 3080 Max-Q", 8, 6, 48)
-        p_desktop_4060 = gsi.resolve_card_profile("NVIDIA GeForce RTX 4060", 8, 9, 24)
+        p_desktop = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 4090", 8, 9, 128)
+        p_laptop_4090 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 4090 Laptop GPU", 8, 9, 76)
+        p_laptop_4080 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 4080 Laptop GPU", 8, 9, 58)
+        p_laptop_4070 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 4070 Laptop GPU", 8, 9, 36)
+        p_laptop_4060 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 4060 Laptop GPU", 8, 9, 24)
+        p_laptop_4050 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 4050 Laptop GPU", 8, 9, 20)
+        p_mobile_4050 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 4050 Mobile", 8, 9, 20)
+        p_maxq_4050 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 4050 Max-Q", 8, 9, 20)
+        p_desktop_3080 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3080", 8, 6, 68)
+        p_desktop_3080ti = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3080 Ti", 8, 6, 80)
+        p_laptop_3080ti = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3080 Ti Laptop GPU", 8, 6, 58)
+        p_mobile_3080ti = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3080 Ti Mobile", 8, 6, 58)
+        p_maxq_3080ti = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3080 Ti Max-Q", 8, 6, 58)
+        p_laptop_3080 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3080 Laptop GPU", 8, 6, 48)
+        p_desktop_3070 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3070", 8, 6, 46)
+        p_laptop_3070 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3070 Laptop GPU", 8, 6, 40)
+        p_desktop_3050 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3050", 8, 6, 20)
+        p_laptop_3050ti = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3050 Ti Laptop GPU", 8, 6, 20)
+        p_mobile_3050ti = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3050 Ti Mobile", 8, 6, 20)
+        p_maxq_3050ti = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3050 Ti Max-Q", 8, 6, 20)
+        p_laptop_3050 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3050 Laptop GPU", 8, 6, 16)
+        p_laptop_3050_4gb = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3050 4GB Laptop GPU", 8, 6, 16)
+        p_laptop_3050_6gb = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3050 6GB Laptop GPU", 8, 6, 20)
+        p_mobile_3050 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3050 Mobile", 8, 6, 16)
+        p_2050 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2050", 8, 6, 16)
+        p_laptop_2050 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2050 Laptop GPU", 8, 6, 16)
+        p_maxq_2050 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2050 Max-Q", 8, 6, 16)
+        p_mobile_3080 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3080 16GB Laptop GPU", 8, 6, 48)
+        p_maxq_3080 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3080 Max-Q", 8, 6, 48)
+        p_desktop_4060 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 4060", 8, 9, 24)
         self.assertGreater(p_desktop["threshold"], p_laptop_4090["threshold"])
         self.assertEqual(p_laptop_4090["threshold"], 120.0)
         self.assertEqual(p_laptop_4080["threshold"], 82.0)
@@ -245,34 +252,30 @@ class ClockCapTests(unittest.TestCase):
         self.assertGreater(p_maxq_2050["threshold"], 15.44)
         self.assertEqual(p_2050["stock_typical"], 13.0)
 
-        p_desktop_2070s = gsi.resolve_card_profile("NVIDIA GeForce RTX 2070 SUPER", 7, 5, 40)
-        p_mobile_2070s = gsi.resolve_card_profile("NVIDIA GeForce RTX 2070 SUPER Mobile", 7, 5, 40)
-        p_maxq_2070s = gsi.resolve_card_profile("NVIDIA GeForce RTX 2070 SUPER Max-Q", 7, 5, 40)
-        p_with_maxq_2070s = gsi.resolve_card_profile("NVIDIA GeForce RTX 2070 Super with Max-Q Design", 7, 5, 40)
+        p_desktop_2070s = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2070 SUPER", 7, 5, 40)
+        p_mobile_2070s = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2070 SUPER Mobile", 7, 5, 40)
+        p_maxq_2070s = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2070 SUPER Max-Q", 7, 5, 40)
+        p_with_maxq_2070s = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2070 Super with Max-Q Design", 7, 5, 40)
         self.assertEqual(p_desktop_2070s["full_threshold"], 40.0)
         self.assertEqual(p_mobile_2070s["full_threshold"], 34.0)
         self.assertEqual(p_maxq_2070s["full_threshold"], 31.0)
         self.assertEqual(p_with_maxq_2070s["full_threshold"], 31.0)
-        self.assertEqual(gsi.classify_unlock_status(26.1, p_maxq_2070s, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2070 SUPER Max-Q")["code"], "TURING_UNVERIFIED")
-        self.assertEqual(gsi.classify_unlock_status(37.9, p_maxq_2070s, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2070 SUPER Max-Q")["code"], "UNLOCKED")
-        self.assertEqual(gsi.classify_unlock_status(37.9, p_mobile_2070s, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2070 SUPER Mobile")["code"], "UNLOCKED")
+        self.assertEqual(gu_benchmark.classify_unlock_status(26.1, p_maxq_2070s, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2070 SUPER Max-Q")["code"], "TURING_UNVERIFIED")
+        self.assertEqual(gu_benchmark.classify_unlock_status(37.9, p_maxq_2070s, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2070 SUPER Max-Q")["code"], "UNLOCKED")
+        self.assertEqual(gu_benchmark.classify_unlock_status(37.9, p_mobile_2070s, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2070 SUPER Mobile")["code"], "UNLOCKED")
 
-        p_desktop_2060 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2060", 7, 5, 30)
-        p_mobile_2060 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2060 Mobile", 7, 5, 30)
-        p_laptop_2060 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2060 Laptop GPU", 7, 5, 30)
-        p_maxq_2060 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2060 with Max-Q Design", 7, 5, 30)
+        p_desktop_2060 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2060", 7, 5, 30)
+        p_mobile_2060 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2060 Mobile", 7, 5, 30)
+        p_laptop_2060 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2060 Laptop GPU", 7, 5, 30)
+        p_maxq_2060 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2060 with Max-Q Design", 7, 5, 30)
         self.assertEqual(p_desktop_2060["full_threshold"], 32.0)
         self.assertEqual(p_mobile_2060["full_threshold"], 26.0)
         self.assertEqual(p_laptop_2060["full_threshold"], 26.0)
         self.assertEqual(p_maxq_2060["full_threshold"], 24.0)
-        self.assertEqual(gsi.classify_unlock_status(20.5, p_mobile_2060, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2060 Mobile")["code"], "TURING_UNVERIFIED")
-        self.assertEqual(gsi.classify_unlock_status(29.8, p_mobile_2060, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2060 Mobile")["code"], "UNLOCKED")
-        self.assertEqual(gsi.classify_unlock_status(26.5, p_maxq_2060, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2060 with Max-Q Design")["code"], "UNLOCKED")
+        self.assertEqual(gu_benchmark.classify_unlock_status(20.5, p_mobile_2060, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2060 Mobile")["code"], "TURING_UNVERIFIED")
+        self.assertEqual(gu_benchmark.classify_unlock_status(29.8, p_mobile_2060, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2060 Mobile")["code"], "UNLOCKED")
+        self.assertEqual(gu_benchmark.classify_unlock_status(26.5, p_maxq_2060, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2060 with Max-Q Design")["code"], "UNLOCKED")
 
-        self.assertIn("OPEN", gsi.decode_plm_mask(0xFFFFFFFF))
-        self.assertIn("STOCK-LOCK", gsi.decode_plm_mask(0xFFFFFF8F))
-        self.assertIn("RELOCK-L0", gsi.decode_plm_mask(0xFFFFFFEF))
-        self.assertIn("DEEP-LOCK", gsi.decode_plm_mask(0xFFFFFFCF))
 
     def test_dashboard_i18n_key_parity_and_formatting(self):
         self.assertEqual(di18n.SUPPORTED_LANGUAGES, ("en", "zh", "de"))
@@ -300,7 +303,7 @@ class ClockCapTests(unittest.TestCase):
         saved_zh = di18n.save_saved_language("zh-CN")
         self.assertEqual(saved_zh, "zh")
         self.assertEqual(di18n.load_saved_language(), "zh")
-        self.assertEqual(gsi.load_user_config()["ui"]["language"], "zh")
+        self.assertEqual(gu_config.load_user_config()["ui"]["language"], "zh")
 
         saved_de = di18n.save_saved_language("de-DE")
         self.assertEqual(saved_de, "de")
@@ -341,8 +344,8 @@ class ClockCapTests(unittest.TestCase):
                 f.write(b"MZ")
 
             mock_roots = [(vol_boot, "USB", False), (vol_empty, "OTHER", True)]
-            with mock.patch.object(gsi, "_list_log_search_roots", return_value=mock_roots):
-                updated = gsi.sync_boot_lang_cfg("de-DE")
+            with mock.patch.object(gu_boot_logs, "_list_log_search_roots", return_value=mock_roots):
+                updated = gu_boot_logs.sync_boot_lang_cfg("de-DE")
                 cfg_file = os.path.join(boot_dir, "lang.cfg")
                 self.assertEqual(updated, [cfg_file])
                 with open(cfg_file, "r", encoding="ascii") as f:
@@ -403,7 +406,7 @@ class ClockCapTests(unittest.TestCase):
             def matmul(self, a, b):
                 return ("m", a[1])
 
-        avg_ms, tflops = gsi.benchmark_gemm(_FakeTorch(), "cuda:1", "fp16", size=4096, warmup=1, runs=5)
+        avg_ms, tflops = gu_benchmark.benchmark_gemm(_FakeTorch(), "cuda:1", "fp16", size=4096, warmup=1, runs=5)
         self.assertAlmostEqual(avg_ms, 4.0)
         self.assertGreater(tflops, 30.0)
         self.assertIn(("enter", "cuda:1"), events)
@@ -412,21 +415,21 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(events.count(("sync", "cuda:1")), 2)
 
         prof = {"min_unlocked": 18.0, "threshold": 14.0, "stock_typical": 10.0}
-        v_1660 = gsi.classify_unlock_status(0.59, prof, {}, None, 7, 5, gpu_name="NVIDIA GeForce GTX 1660 SUPER")
+        v_1660 = gu_benchmark.classify_unlock_status(0.59, prof, {}, None, 7, 5, gpu_name="NVIDIA GeForce GTX 1660 SUPER")
         self.assertEqual(v_1660["code"], "NO_TENSOR_CORES")
         self.assertFalse(v_1660["is_unlocked"])
 
-        v_3060ti = gsi.classify_unlock_status(61.2, prof, {}, {"supported": True, "ratio": 1.01}, 8, 6, gpu_name="NVIDIA GeForce RTX 3060 Ti")
+        v_3060ti = gu_benchmark.classify_unlock_status(61.2, prof, {}, {"supported": True, "ratio": 1.01}, 8, 6, gpu_name="NVIDIA GeForce RTX 3060 Ti")
         self.assertEqual(v_3060ti["code"], "UNLOCKED")
         self.assertTrue(v_3060ti["is_unlocked"])
 
-        prof_3080m = gsi.resolve_card_profile("NVIDIA GeForce RTX 3080 Laptop GPU", 8, 6, 48)
-        v_3080m_low = gsi.classify_unlock_status(35.1, prof_3080m, {}, {"supported": True, "ratio": 0.96}, 8, 6, gpu_name="NVIDIA GeForce RTX 3080 Laptop GPU")
+        prof_3080m = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 3080 Laptop GPU", 8, 6, 48)
+        v_3080m_low = gu_benchmark.classify_unlock_status(35.1, prof_3080m, {}, {"supported": True, "ratio": 0.96}, 8, 6, gpu_name="NVIDIA GeForce RTX 3080 Laptop GPU")
         self.assertEqual(v_3080m_low["code"], "UNLOCKED_LOW_TFLOPS")
         self.assertTrue(v_3080m_low["is_unlocked"])
 
-        prof_2050 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2050", 8, 6, 16)
-        v_2050_bf16 = gsi.classify_unlock_status(
+        prof_2050 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2050", 8, 6, 16)
+        v_2050_bf16 = gu_benchmark.classify_unlock_status(
             14.95, prof_2050, {}, {"supported": True, "ratio": 1.00}, 8, 6,
             gpu_name="NVIDIA GeForce RTX 2050", tflops_bf16=26.81,
         )
@@ -434,8 +437,8 @@ class ClockCapTests(unittest.TestCase):
         self.assertTrue(v_2050_bf16["is_unlocked"])
         self.assertEqual(v_2050_bf16["unlocked_via"], "bf16")
 
-        prof_2050_maxq = gsi.resolve_card_profile("NVIDIA GeForce RTX 2050 Max-Q", 8, 6, 16)
-        v_2050_maxq_unlocked = gsi.classify_unlock_status(
+        prof_2050_maxq = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2050 Max-Q", 8, 6, 16)
+        v_2050_maxq_unlocked = gu_benchmark.classify_unlock_status(
             14.99, prof_2050_maxq, {}, {"supported": True, "ratio": 1.03}, 8, 6,
             gpu_name="NVIDIA GeForce RTX 2050 Max-Q", tflops_bf16=26.65,
         )
@@ -444,7 +447,7 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(v_2050_maxq_unlocked["unlocked_via"], "bf16")
         self.assertLess(15.44, prof_2050_maxq["threshold"])
 
-        v_2050_stock = gsi.classify_unlock_status(
+        v_2050_stock = gu_benchmark.classify_unlock_status(
             13.67, prof_2050, {}, {"supported": True, "ratio": 0.50}, 8, 6,
             gpu_name="NVIDIA GeForce RTX 2050", tflops_bf16=13.0,
         )
@@ -453,7 +456,7 @@ class ClockCapTests(unittest.TestCase):
 
         # Hardware-observed Issue #40 stock [S] on GA107 RTX 2050: FMLA32/FMLA16 already reads 1.01x
         # while BF16 stays at 15.44 TFLOPS (< 17.0 threshold); must report STOCK, never UNLOCKED_LOW_TFLOPS.
-        v_2050_stock_fmla_parity = gsi.classify_unlock_status(
+        v_2050_stock_fmla_parity = gu_benchmark.classify_unlock_status(
             13.76, prof_2050, {}, {"supported": True, "ratio": 1.01}, 8, 6,
             gpu_name="NVIDIA GeForce RTX 2050", tflops_bf16=15.44,
         )
@@ -461,23 +464,23 @@ class ClockCapTests(unittest.TestCase):
         self.assertFalse(v_2050_stock_fmla_parity["is_unlocked"])
 
         # Same card, but PyTorch offers no BF16: FP16 cannot decide, so it must not say STOCK.
-        v_2050_no_bf16 = gsi.classify_unlock_status(
+        v_2050_no_bf16 = gu_benchmark.classify_unlock_status(
             14.99, prof_2050, {}, {"supported": True, "ratio": 1.03}, 8, 6,
             gpu_name="NVIDIA GeForce RTX 2050", tflops_bf16=None,
         )
         self.assertEqual(v_2050_no_bf16["code"], "BF16_UNVERIFIED")
         self.assertFalse(v_2050_no_bf16["is_unlocked"])
         self.assertTrue(v_2050_no_bf16["inconclusive"])
-        self.assertEqual(gsi.get_quick_check_badge_tag("BF16_UNVERIFIED"), "UNVERIFIED")
+        self.assertEqual(gu_benchmark.get_quick_check_badge_tag("BF16_UNVERIFIED"), "UNVERIFIED")
 
-        v_2050_load_below_bf16 = gsi.classify_unlock_status(
+        v_2050_load_below_bf16 = gu_benchmark.classify_unlock_status(
             11.0, prof_2050, {"under_load": True, "gpu_util": 55.0}, {"supported": True, "ratio": 1.01}, 8, 6,
             gpu_name="NVIDIA GeForce RTX 2050", tflops_bf16=12.5,
         )
         self.assertEqual(v_2050_load_below_bf16["code"], "EXTERNAL_LOAD")
         self.assertFalse(v_2050_load_below_bf16["is_unlocked"])
 
-        badge_low = gsi.build_quick_check_summary_badge([
+        badge_low = gu_benchmark.build_quick_check_summary_badge([
             {
                 "dev_idx": 0,
                 "name": "NVIDIA GeForce RTX 3080 Laptop GPU",
@@ -491,30 +494,30 @@ class ClockCapTests(unittest.TestCase):
             }
         ], "UEFI (Pure)")
         self.assertTrue(badge_low.startswith("[LOW_CLOCKS_OR_TDP] NVIDIA GeForce RTX 3080 Laptop GPU: 35.1 TFLOPS"))
-        self.assertEqual(gsi.get_quick_check_badge_tag("UNLOCKED", True), "UNLOCKED")
-        self.assertEqual(gsi.get_quick_check_badge_tag("UNLOCKED_UNDER_LOAD", True), "UNLOCKED_UNDER_LOAD")
-        self.assertEqual(gsi.get_quick_check_badge_tag("STOCK", False), "STOCK")
+        self.assertEqual(gu_benchmark.get_quick_check_badge_tag("UNLOCKED", True), "UNLOCKED")
+        self.assertEqual(gu_benchmark.get_quick_check_badge_tag("UNLOCKED_UNDER_LOAD", True), "UNLOCKED_UNDER_LOAD")
+        self.assertEqual(gu_benchmark.get_quick_check_badge_tag("STOCK", False), "STOCK")
 
-        multi_low = gsi.build_quick_check_summary_badge([
+        multi_low = gu_benchmark.build_quick_check_summary_badge([
             {"dev_idx": 0, "name": "RTX 4090", "tflops": 280.0, "is_unlocked": True, "status_code": "UNLOCKED"},
             {"dev_idx": 1, "name": "RTX 3080 Laptop GPU", "tflops": 35.1, "is_unlocked": True, "status_code": "UNLOCKED_LOW_TFLOPS"},
         ], "UEFI (Pure)")
         self.assertTrue(multi_low.startswith("[LOW_CLOCKS_OR_TDP x2]"))
 
     def test_turing_stock_vs_unlocked_classification(self):
-        prof_2080ti = gsi.resolve_card_profile("NVIDIA GeForce RTX 2080 Ti", 7, 5, 68)
+        prof_2080ti = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2080 Ti", 7, 5, 68)
         self.assertGreater(prof_2080ti["full_threshold"], 55.0)
         # Stock RTX 2080 Ti (43.4-52 TFLOPS) with no current-boot unlock log must NOT claim UNLOCKED.
-        v_stock_2080ti = gsi.classify_unlock_status(
+        v_stock_2080ti = gu_benchmark.classify_unlock_status(
             43.39, prof_2080ti, {"under_load": False, "gpu_util": 1.0}, {"supported": True, "ratio": 1.00},
             7, 5, gpu_name="NVIDIA GeForce RTX 2080 Ti", boot_log=None, gsp_enabled=False,
         )
         self.assertEqual(v_stock_2080ti["code"], "TURING_UNVERIFIED")
         self.assertFalse(v_stock_2080ti["is_unlocked"])
-        self.assertEqual(gsi.get_quick_check_badge_tag("TURING_UNVERIFIED", False), "UNVERIFIED")
+        self.assertEqual(gu_benchmark.get_quick_check_badge_tag("TURING_UNVERIFIED", False), "UNVERIFIED")
 
         # Stock-range score with stale or stock-mode log must still stay UNVERIFIED.
-        v_stale = gsi.classify_unlock_status(
+        v_stale = gu_benchmark.classify_unlock_status(
             52.0, prof_2080ti, {}, {"supported": True, "ratio": 1.00}, 7, 5,
             gpu_name="NVIDIA GeForce RTX 2080 Ti",
             boot_log={"from_current_boot": False, "unlock_ok": True, "stock_mode": False},
@@ -523,7 +526,7 @@ class ClockCapTests(unittest.TestCase):
         self.assertFalse(v_stale["is_unlocked"])
 
         # True FMLA16 / GSP throughput above stock ceiling succeeds even without a mounted RUN*.TXT.
-        v_full_2080ti = gsi.classify_unlock_status(
+        v_full_2080ti = gu_benchmark.classify_unlock_status(
             95.0, prof_2080ti, {}, {"supported": True, "ratio": 0.55}, 7, 5,
             gpu_name="NVIDIA GeForce RTX 2080 Ti", boot_log=None, gsp_enabled=True,
         )
@@ -532,8 +535,8 @@ class ClockCapTests(unittest.TestCase):
 
         # RTX 2060 (25.8 TFLOPS FP32-accum stock overlap) must remain TURING_UNVERIFIED even with RUN*.TXT,
         # never falsely claiming UNLOCKED below full_threshold.
-        prof_2060 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2060", 7, 5, 30)
-        v_2060_boot = gsi.classify_unlock_status(
+        prof_2060 = gu_benchmark.resolve_card_profile("NVIDIA GeForce RTX 2060", 7, 5, 30)
+        v_2060_boot = gu_benchmark.classify_unlock_status(
             25.82, prof_2060, {}, {"supported": True, "ratio": 0.99}, 7, 5,
             gpu_name="NVIDIA GeForce RTX 2060",
             boot_log={"from_current_boot": True, "unlock_ok": True, "stock_mode": False, "name": "RUN0001.TXT"},
@@ -544,7 +547,7 @@ class ClockCapTests(unittest.TestCase):
         self.assertTrue(v_2060_boot["boot_verified"])
 
         # Same check for RTX 2080 Ti stock-range 43.39 TFLOPS with EnableGpuFirmware=1 & current-boot RUN*.TXT (Issue #31).
-        v_2080ti_stock_with_log = gsi.classify_unlock_status(
+        v_2080ti_stock_with_log = gu_benchmark.classify_unlock_status(
             43.39, prof_2080ti, {"under_load": False, "gpu_util": 1.0}, {"supported": True, "ratio": 1.00}, 7, 5,
             gpu_name="NVIDIA GeForce RTX 2080 Ti",
             boot_log={"from_current_boot": True, "unlock_ok": True, "stock_mode": False, "name": "RUN0001.TXT"},
@@ -555,7 +558,7 @@ class ClockCapTests(unittest.TestCase):
         self.assertTrue(v_2080ti_stock_with_log["boot_verified"])
 
         # Real unlocked RTX 2060 (> 32 TFLOPS full_threshold) classifies as UNLOCKED.
-        v_2060_unlocked = gsi.classify_unlock_status(
+        v_2060_unlocked = gu_benchmark.classify_unlock_status(
             42.8, prof_2060, {}, {"supported": True, "ratio": 0.99}, 7, 5,
             gpu_name="NVIDIA GeForce RTX 2060",
             boot_log={"from_current_boot": True, "unlock_ok": True, "stock_mode": False, "name": "RUN0001.TXT"},
@@ -564,8 +567,8 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(v_2060_unlocked["code"], "UNLOCKED")
         self.assertTrue(v_2060_unlocked["is_unlocked"])
 
-        prof_40hx = gsi.resolve_card_profile("NVIDIA CMP 40HX", 7, 5, 34)
-        v_40hx = gsi.classify_unlock_status(54.2, prof_40hx, {}, None, 7, 5, gpu_name="NVIDIA CMP 40HX")
+        prof_40hx = gu_benchmark.resolve_card_profile("NVIDIA CMP 40HX", 7, 5, 34)
+        v_40hx = gu_benchmark.classify_unlock_status(54.2, prof_40hx, {}, None, 7, 5, gpu_name="NVIDIA CMP 40HX")
         self.assertEqual(v_40hx["code"], "UNLOCKED")
         self.assertTrue(v_40hx["is_unlocked"])
 
@@ -621,20 +624,20 @@ class ClockCapTests(unittest.TestCase):
                 return 0, {"last_wake_time": "2026-12-03 09:47:39"}
             return 1, None
 
-        with mock.patch.object(gsi.os, "name", "nt"), \
-             mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=FAKE_CLI), \
-             mock.patch.object(gsi, "_run_cli_json", side_effect=fake_cli):
-            self.assertEqual(gsi.get_rebar_info(0), (32768, 24564, True))
+        with mock.patch.object(gu_cli.os, "name", "nt"), \
+             mock.patch.object(gu_cli, "find_gpu_unlock_cli", return_value=FAKE_CLI), \
+             mock.patch.object(gu_cli, "run_cli_json", side_effect=fake_cli):
+            self.assertEqual(gu_gpu.get_rebar_info(0), (32768, 24564, True))
             # Prefer pcie_max_gen=4 over idle ASPM current gen=1.
-            self.assertEqual(gsi.get_pcie_info(0), (4, 16, False))
-            self.assertEqual(gsi.get_gpu_utilization(0)["gpu_util"], 12.0)
-            pl = gsi.get_power_limit_info(0)
+            self.assertEqual(gu_gpu.get_pcie_info(0), (4, 16, False))
+            self.assertEqual(gu_gpu.get_gpu_utilization(0)["gpu_util"], 12.0)
+            pl = gu_tuning.get_power_limit_info(0)
             self.assertTrue(pl["adjustable"])
             self.assertEqual(pl["eco_w"], 351)
-            clk = gsi.get_clock_cap_info(0)
+            clk = gu_tuning.get_clock_cap_info(0)
             self.assertEqual(clk["sweetspot_mhz"], 2445)
-            self.assertTrue(gsi.get_idle_guard_active())
-            self.assertEqual(gsi.get_last_wake_time(), "2026-12-03 09:47:39")
+            self.assertTrue(gu_idle_guard.get_idle_guard_active())
+            self.assertEqual(gu_system_info.get_last_wake_time(), "2026-12-03 09:47:39")
 
     def test_quick_check_bench_only_json_contract(self):
         import quick_check as qc
@@ -656,10 +659,10 @@ class ClockCapTests(unittest.TestCase):
         buf = io.StringIO()
         with mock.patch.dict(sys.modules, {"torch": fake_torch}), \
              mock.patch.object(qc, "get_firmware_mode", return_value=("UEFI (Pure)", True)), \
-             mock.patch.object(gsi, "get_gpu_utilization", return_value={"gpu_util": 1.0, "mem_util": 2.0, "under_load": False}), \
-             mock.patch.object(gsi, "benchmark_gemm", side_effect=[(0.46, 298.0), (0.47, 290.0), (0.91, 150.0), (1.67, 82.0)]), \
-             mock.patch.object(gsi, "measure_fmla_ratio", return_value={"supported": True, "fmla16_tflops": 298.0, "fmla32_tflops": 149.0, "fmla32_ms": 0.92, "ratio": 0.50}), \
-             mock.patch.object(gsi, "find_latest_run_log", return_value=None), \
+             mock.patch.object(gu_gpu, "get_gpu_utilization", return_value={"gpu_util": 1.0, "mem_util": 2.0, "under_load": False}), \
+             mock.patch.object(gu_benchmark, "benchmark_gemm", side_effect=[(0.46, 298.0), (0.47, 290.0), (0.91, 150.0), (1.67, 82.0)]), \
+             mock.patch.object(gu_benchmark, "measure_fmla_ratio", return_value={"supported": True, "fmla16_tflops": 298.0, "fmla32_tflops": 149.0, "fmla32_ms": 0.92, "ratio": 0.50}), \
+             mock.patch.object(gu_boot_logs, "find_latest_run_log", return_value=None), \
              mock.patch.object(qc, "get_rebar_info", return_value=(32768, 24564, True)), \
              mock.patch.object(qc, "get_pcie_info", return_value=(4, 16, False)), \
              redirect_stdout(buf):
@@ -696,50 +699,40 @@ class ClockCapTests(unittest.TestCase):
             "mobile_platform": True,
             "root_port_d3cold_protected": True,
         }
-        with mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=FAKE_CLI), \
-             mock.patch.object(gsi, "_run_cli_json", return_value=(0, sample)), \
-             mock.patch.object(gsi.os, "name", "nt"):
-            st = gsi.get_idle_guard_status()
+        with mock.patch.object(gu_cli, "find_gpu_unlock_cli", return_value=FAKE_CLI), \
+             mock.patch.object(gu_cli, "run_cli_json", return_value=(0, sample)), \
+             mock.patch.object(gu_cli.os, "name", "nt"):
+            st = gu_idle_guard.get_idle_guard_status()
         self.assertTrue(st["active"])
         self.assertTrue(st["mobile_platform"])
         self.assertTrue(st["root_port_d3cold_protected"])
 
-    def test_idle_guard_fallback_flags_unprotected_laptop(self):
-        # preflight unavailable -> fallback to "tweak idle-guard status" on a laptop with the guard OFF
-        tweak_status = {
-            "active": False,
-            "affected": [
-                "0002 (NVIDIA GeForce RTX 4060 Laptop GPU)",
-                r"RootPort PCI\VEN_8086&DEV_7ECC\3&9&0 (PCI Express Root Port) [default]",
-            ],
-            "message": "Idle Relock Guard is DEFAULT (disabled; mobile platform, RootPort D3cold guard: 0/1 port(s)).",
-        }
-
+    def test_idle_guard_status_without_preflight_keeps_the_guard_state(self):
         def fake_cli(args, timeout=15):
-            if args == ["preflight"]:
-                return 2, None
-            return 0, tweak_status
+            return (2, None) if args == ["preflight"] else (0, {"ok": True, "active": True})
 
-        with mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=FAKE_CLI), \
-             mock.patch.object(gsi, "_run_cli_json", side_effect=fake_cli), \
-             mock.patch.object(gsi.os, "name", "nt"):
-            st = gsi.get_idle_guard_status()
-        self.assertFalse(st["active"])
-        self.assertTrue(st["mobile_platform"])
-        self.assertFalse(st["root_port_d3cold_protected"])
+        power = {"ac_online": True, "battery_percent": 80, "battery_saver": False}
+        with mock.patch.object(gu_cli, "find_gpu_unlock_cli", return_value=FAKE_CLI), \
+             mock.patch.object(gu_cli, "run_cli_json", side_effect=fake_cli), \
+             mock.patch.object(gu_system_info, "get_system_power_source", return_value=power):
+            st = gu_idle_guard.get_idle_guard_status()
+        self.assertTrue(st["active"])
+        self.assertFalse(st["mobile_platform"])
+        self.assertIsNone(st["root_port_d3cold_protected"])
+        self.assertEqual(st["battery_percent"], 80)
 
     def test_idle_guard_power_source_and_battery_warning_ui(self):
-        ac_pwr = gsi.parse_system_power_status(1, 1, 100, 0)
+        ac_pwr = gu_system_info.parse_system_power_status(1, 1, 100, 0)
         self.assertTrue(ac_pwr["ac_online"])
         self.assertEqual(ac_pwr["battery_percent"], 100)
         self.assertFalse(ac_pwr["battery_saver"])
 
-        dc_pwr = gsi.parse_system_power_status(0, 2, 47, 1)
+        dc_pwr = gu_system_info.parse_system_power_status(0, 2, 47, 1)
         self.assertFalse(dc_pwr["ac_online"])
         self.assertEqual(dc_pwr["battery_percent"], 47)
         self.assertTrue(dc_pwr["battery_saver"])
 
-        nobatt = gsi.parse_system_power_status(1, 128, 255, 0)
+        nobatt = gu_system_info.parse_system_power_status(1, 128, 255, 0)
         self.assertTrue(nobatt["ac_online"])
         self.assertIsNone(nobatt["battery_percent"])
 
@@ -747,22 +740,24 @@ class ClockCapTests(unittest.TestCase):
             "idle_guard_active": True,
             "mobile_platform": True,
             "root_port_d3cold_protected": True,
-            "ac_online": False,
-            "battery_percent": 52,
         }
-        with mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=FAKE_CLI), \
-             mock.patch.object(gsi, "_run_cli_json", return_value=(0, sample_batt)), \
-             mock.patch.object(gsi.os, "name", "nt"):
-            st_batt = gsi.get_idle_guard_status()
+        # The power source is read directly, not taken from the (older) preflight answer.
+        on_battery = {"ac_online": False, "battery_percent": 52, "battery_saver": False}
+        on_ac = {"ac_online": True, "battery_percent": 100, "battery_saver": False}
+        with mock.patch.object(gu_cli, "find_gpu_unlock_cli", return_value=FAKE_CLI), \
+             mock.patch.object(gu_cli, "run_cli_json", return_value=(0, sample_batt)), \
+             mock.patch.object(gu_system_info, "get_system_power_source", return_value=on_battery), \
+             mock.patch.object(gu_cli.os, "name", "nt"):
+            st_batt = gu_idle_guard.get_idle_guard_status()
         self.assertTrue(st_batt["battery_drain_warning"])
         self.assertFalse(st_batt["ac_online"])
         self.assertEqual(st_batt["battery_percent"], 52)
 
-        sample_ac = dict(sample_batt, ac_online=True, battery_percent=100)
-        with mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=FAKE_CLI), \
-             mock.patch.object(gsi, "_run_cli_json", return_value=(0, sample_ac)), \
-             mock.patch.object(gsi.os, "name", "nt"):
-            st_ac = gsi.get_idle_guard_status()
+        with mock.patch.object(gu_cli, "find_gpu_unlock_cli", return_value=FAKE_CLI), \
+             mock.patch.object(gu_cli, "run_cli_json", return_value=(0, sample_batt)), \
+             mock.patch.object(gu_system_info, "get_system_power_source", return_value=on_ac), \
+             mock.patch.object(gu_cli.os, "name", "nt"):
+            st_ac = gu_idle_guard.get_idle_guard_status()
         self.assertFalse(st_ac["battery_drain_warning"])
 
         for lang in di18n.SUPPORTED_LANGUAGES:
@@ -796,12 +791,12 @@ class ClockCapTests(unittest.TestCase):
 
     def test_preflight_runs_once_for_wake_time_and_guard_status(self):
         data = {"idle_guard_active": True, "mobile_platform": False, "last_wake_time": "2026-12-15 08:00:00"}
-        with mock.patch.object(gsi, "_find_gpu_unlock_cli", return_value=FAKE_CLI), \
-             mock.patch.object(gsi, "_run_cli_json", return_value=(0, data)) as cli, \
-             mock.patch.object(gsi.os, "name", "nt"):
-            preflight = gsi.get_preflight()
-            self.assertEqual(gsi.get_last_wake_time(preflight), "2026-12-15 08:00:00")
-            self.assertTrue(gsi.get_idle_guard_status(preflight)["active"])
+        with mock.patch.object(gu_cli, "find_gpu_unlock_cli", return_value=FAKE_CLI), \
+             mock.patch.object(gu_cli, "run_cli_json", return_value=(0, data)) as cli, \
+             mock.patch.object(gu_cli.os, "name", "nt"):
+            preflight = gu_system_info.get_preflight()
+            self.assertEqual(gu_system_info.get_last_wake_time(preflight), "2026-12-15 08:00:00")
+            self.assertTrue(gu_idle_guard.get_idle_guard_status(preflight)["active"])
         self.assertEqual(cli.call_count, 1)
 
     def test_shared_benchmark_reports_steps_and_restores_flags(self):
@@ -814,46 +809,46 @@ class ClockCapTests(unittest.TestCase):
         torch.backends.cuda.matmul.allow_tf32 = True
         fmla = {"supported": True, "ratio": 1.02, "fmla32_tflops": 15.0, "fmla32_ms": 1.0}
         steps = []
-        with mock.patch.object(gsi, "get_gpu_utilization", return_value={}), \
-             mock.patch.object(gsi, "benchmark_gemm", side_effect=[(9.0, 14.99), (18.0, 7.5), (32.0, 4.2)]), \
-             mock.patch.object(gsi, "measure_fmla_ratio", return_value=fmla), \
-             mock.patch.object(gsi, "find_latest_run_log", return_value=None):
-            bench = gsi.run_tensor_benchmark(torch, 0, on_step=steps.append)
+        with mock.patch.object(gu_gpu, "get_gpu_utilization", return_value={}), \
+             mock.patch.object(gu_benchmark, "benchmark_gemm", side_effect=[(9.0, 14.99), (18.0, 7.5), (32.0, 4.2)]), \
+             mock.patch.object(gu_benchmark, "measure_fmla_ratio", return_value=fmla), \
+             mock.patch.object(gu_boot_logs, "find_latest_run_log", return_value=None):
+            bench = gu_benchmark.run_tensor_benchmark(torch, 0, on_step=steps.append)
         self.assertEqual(steps, ["fp16", "fmla", "tf32", "fp32"])
         self.assertEqual(bench["verdict"]["code"], "BF16_UNVERIFIED")
         self.assertFalse(torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction)
         self.assertTrue(torch.backends.cuda.matmul.allow_tf32)
 
         torch.backends.cuda.matmul.allow_tf32 = True
-        with mock.patch.object(gsi, "get_gpu_utilization", return_value={}), \
-             mock.patch.object(gsi, "benchmark_gemm", side_effect=RuntimeError("out of memory")):
+        with mock.patch.object(gu_gpu, "get_gpu_utilization", return_value={}), \
+             mock.patch.object(gu_benchmark, "benchmark_gemm", side_effect=RuntimeError("out of memory")):
             with self.assertRaises(RuntimeError):
-                gsi.run_tensor_benchmark(torch, 0)
+                gu_benchmark.run_tensor_benchmark(torch, 0)
         self.assertFalse(torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction)
         self.assertTrue(torch.backends.cuda.matmul.allow_tf32)
 
     def test_torch_install_guidance_and_no_legacy_cu121(self):
-        g312 = gsi.get_torch_install_guidance((3, 12), 64)
+        g312 = gu_benchmark.get_torch_install_guidance((3, 12), 64)
         self.assertIn("https://download.pytorch.org/whl/cu128", g312["command"])
         self.assertTrue(g312["is_64bit"])
         self.assertIsNone(g312["note"])
 
-        g313 = gsi.get_torch_install_guidance((3, 13), 64, force_reinstall=True)
+        g313 = gu_benchmark.get_torch_install_guidance((3, 13), 64, force_reinstall=True)
         self.assertEqual(
             g313["command"],
             "pip install --force-reinstall torch --index-url https://download.pytorch.org/whl/cu128",
         )
         self.assertIsNone(g313["note"])
 
-        g314 = gsi.get_torch_install_guidance((3, 14), 64)
+        g314 = gu_benchmark.get_torch_install_guidance((3, 14), 64)
         self.assertIn("3.14", g314["note"])
         self.assertIn("cu121", g314["note"])
 
-        g39 = gsi.get_torch_install_guidance((3, 9), 64)
+        g39 = gu_benchmark.get_torch_install_guidance((3, 9), 64)
         self.assertIn("too old", g39["note"])
-        self.assertIsNone(gsi.get_torch_install_guidance((3, 10), 64)["note"])
+        self.assertIsNone(gu_benchmark.get_torch_install_guidance((3, 10), 64)["note"])
 
-        g32 = gsi.get_torch_install_guidance((3, 12), 32)
+        g32 = gu_benchmark.get_torch_install_guidance((3, 12), 32)
         self.assertFalse(g32["is_64bit"])
         self.assertIn("32-bit", g32["note"])
 
@@ -868,68 +863,79 @@ class ClockCapTests(unittest.TestCase):
             self.assertIn("3.13", msg)
             self.assertIn("cu128", msg)
 
-    def test_s3_status_rejects_shifted_realfacs_and_confirms_xsdt_shadow_fadt(self):
-        xsdt_raw = b"XSDT" + b"\x00" * 32 + (0xDC637200).to_bytes(8, "little")
-        rsdt_raw = b"RSDT" + b"\x00" * 32 + (0xDC637200).to_bytes(4, "little")
-        self.assertTrue(gsi.xsdt_contains_shadow_fadt(xsdt_raw, 0xDC637400))
-        self.assertTrue(gsi.xsdt_contains_shadow_fadt(rsdt_raw, 0xDC637400))
-        self.assertFalse(gsi.xsdt_contains_shadow_fadt(xsdt_raw, 0x8EB1D080))
-        self.assertFalse(gsi.xsdt_contains_shadow_fadt(b"FACP" + b"\x00" * 40, 0xDC637400))
-        self.assertFalse(gsi.xsdt_contains_shadow_fadt(b"XSDT" + b"\x00" * 32 + (0x00001200).to_bytes(8, "little"), 0x00001400))
+    def test_s3_status_and_logs_come_from_the_cli_only(self):
+        # The S3 rules live in src/win/src/logs.rs (classify_s3_status_pure) and are tested there.
+        armed = {"code": "ARMED", "label": "S3 ARMED (ShadowFACS Active)", "detail": "x", "log_name": "RUN0002.TXT"}
+        latest = {"name": "RUN0002.TXT", "from_current_boot": True, "unlock_ok": True}
+        with mock.patch.object(gu_cli, "run_cli_json", return_value=(0, {"s3_status": armed, "latest": latest})):
+            self.assertEqual(gu_boot_logs.get_s3_armed_status(), armed)
+            self.assertEqual(gu_boot_logs.find_latest_run_log()["name"], "RUN0002.TXT")
+        # No CLI (Linux, or blocked by antivirus): unknown, never "armed", and no log.
+        for answer in ((None, None), (1, {"error": "x"}), (0, {"s3_status": {"code": "ARMED"}})):
+            with mock.patch.object(gu_cli, "run_cli_json", return_value=answer):
+                status = gu_boot_logs.get_s3_armed_status()
+                self.assertEqual((status["code"], status["label"]), ("UNVERIFIED", "S3 STATUS UNKNOWN"))
+                self.assertIsNone(gu_boot_logs.find_latest_run_log())
 
-        cfg = gsi.load_user_config()
-        cfg["acpi"] = {"real_facs": 0x8EB1D040}
-        gsi.save_user_config(cfg)
+    def test_boot_log_export_paths(self):
+        export = gu_boot_logs.export_latest_boot_logs
+        dest = os.path.join(self._tmp.name, "Boot-Logs")
+        ok, path, msg = export(repo_dir=self._tmp.name)
+        self.assertEqual((ok, path), (False, None))
+        self.assertIn("gpu-unlock.exe", msg)
 
-        stale_log = {
-            "name": "RUN0002.TXT",
-            "from_current_boot": False,
-            "s3_tier2": True,
-            "s3_tier1": False,
-            "unlock_ok": True,
-            "stock_mode": False,
-            "real_facs": None,
-            "shadow_facs": 0xDC637400,
-        }
-        caps_shifted = {
-            "s3_supported": True,
-            "s4_supported": True,
-            "s0ix_active": False,
-            "fadt": {
-                "firmware_ctrl": 0x8EB1D080,
-                "checksum": 0,
-                "flags": 0,
-                "s0ix_fadt": False,
-                "length": 276,
-                "shadow_fadt_in_xsdt": False,
-            },
-        }
-        with mock.patch.object(gsi, "find_latest_run_log", return_value=stale_log), \
-                mock.patch.object(gsi, "get_s3_capabilities", return_value=caps_shifted):
-            res = gsi.get_s3_armed_status()
-        self.assertEqual(res["code"], "UNVERIFIED")
-        self.assertEqual(res["label"], "S3 READY (Log Not Mounted)")
-        self.assertIn("RUN0002.TXT", res["detail"])
-        self.assertIn("earlier boot", res["detail"])
+        with mock.patch.object(gu_cli, "find_gpu_unlock_cli", return_value=FAKE_CLI), \
+             mock.patch.object(gu_cli, "is_windows_admin", return_value=False), \
+             mock.patch.object(gu_cli, "run_elevated_exe") as elevated, \
+             mock.patch.object(gu_cli, "run_cli_json") as cli:
+            cli.return_value = (0, {"ok": True, "exported_files": ["A", "B"], "message": "done"})
+            self.assertEqual(export(repo_dir=self._tmp.name), (True, "A", "done"))
+            elevated.assert_not_called()
 
-        caps_xsdt = {
-            "s3_supported": True,
-            "s4_supported": True,
-            "s0ix_active": False,
-            "fadt": {
-                "firmware_ctrl": 0xDC637400,
-                "checksum": 0,
-                "flags": 0,
-                "s0ix_fadt": False,
-                "length": 276,
-                "shadow_fadt_in_xsdt": True,
-            },
-        }
-        with mock.patch.object(gsi, "find_latest_run_log", return_value=stale_log), \
-                mock.patch.object(gsi, "get_s3_capabilities", return_value=caps_xsdt):
-            res_armed = gsi.get_s3_armed_status()
-        self.assertEqual(res_armed["code"], "ARMED")
-        self.assertEqual(res_armed["label"], "S3 ARMED (ShadowFACS in FADT)")
+            # Nothing on USB or hidden volumes: ask for administrator rights and look on the ESP.
+            cli.return_value = (1, {"ok": False})
+            self.assertFalse(export(repo_dir=self._tmp.name, allow_uac=False)[0])
+            elevated.assert_not_called()
+            elevated.return_value = (False, None, True, "UAC elevation was cancelled.")
+            self.assertEqual(export(repo_dir=self._tmp.name), (False, None, "UAC elevation was cancelled."))
+            elevated.return_value = (True, 1, False, "")
+            self.assertIn("No RUN*.TXT", export(repo_dir=self._tmp.name)[2])
+
+            for name, mtime in (("RUN0001.TXT", 100), ("RUN0002.TXT", 200), ("notes.txt", 300)):
+                with open(os.path.join(dest, name), "w", encoding="utf-8") as f:
+                    f.write("x")
+                os.utime(os.path.join(dest, name), (mtime, mtime))
+            elevated.return_value = (True, 0, False, "")
+            ok, path, msg = export(repo_dir=self._tmp.name)
+            self.assertTrue(ok)
+            self.assertEqual(os.path.basename(path), "RUN0002.TXT")
+            self.assertIn("Exported 2 log(s)", msg)
+            self.assertIn("--include-esp", elevated.call_args.args[1])
+
+    def test_dxe_phase_output(self):
+        import quick_check as qc
+
+        def run(report):
+            buf = io.StringIO()
+            with mock.patch.object(qc, "get_dxe_boot_phase", return_value=report), redirect_stdout(buf):
+                return qc._print_dxe_phase(), buf.getvalue()
+
+        rc, out = run({"status": "present", "present": True, "version": 1, "phase": 7, "efi_status": 0x8000000000000003})
+        self.assertEqual((rc, out), (0, "DXE_REPORT_VERSION=1 PHASE=7 EFI_STATUS=0x8000000000000003\n"))
+        self.assertEqual(run({"status": "not_present", "present": False})[0], 0)
+        rc, out = run({"status": "privilege_required", "present": False, "error": "run as Administrator"})
+        self.assertEqual(rc, 1)
+        self.assertIn("run as Administrator", out)
+        self.assertEqual(run(None)[0], 1)
+
+    def test_every_python_tool_is_deployed_to_usb(self):
+        """The tools import each other, so one file missing on the stick breaks all of them."""
+        tools = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")
+        with open(os.path.join(tools, "Deploy-UsbCommon.ps1"), encoding="utf-8-sig") as f:
+            src = f.read()
+        body = src[src.index("function Get-GuUsbToolFiles"):]
+        listed = set(re.findall(r"'([\w-]+\.py)'", body[:body.index("\n}")]))
+        self.assertEqual(listed, {fn for fn in os.listdir(tools) if fn.endswith(".py")})
 
 
 if __name__ == "__main__":
