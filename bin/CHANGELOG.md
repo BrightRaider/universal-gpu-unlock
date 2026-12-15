@@ -7,9 +7,9 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
-## [v2.3.6] - 2026-12-15
+## [v2.4.0] - 2026-12-15
 
-Usability & hardware release: the Dashboard no longer stalls every 15 seconds, laptops get a live battery warning for Idle Guard, the **RTX 2060 Mobile (`0x1F11`)** is supported, and the RTX 2050 no longer gets a wrong benchmark verdict (`#40`). The unlock and S3 code is unchanged from `v2.3.5`:
+Usability & hardware release: the Dashboard no longer stalls every 15 seconds, laptops get a live battery warning for Idle Guard, the **RTX 2060 Mobile (`0x1F11`)** is supported, the RTX 2050 no longer gets a wrong benchmark verdict (`#40`), and the Windows tools are split into clear modules with one source per query. The unlock and S3 code is unchanged from `v2.3.5`:
 
 ### Key Changes
 - **Dashboard Without Stalls (`tools/gpu_dashboard.py`, `tools/gu_system_info.py`):**
@@ -18,21 +18,26 @@ Usability & hardware release: the Dashboard no longer stalls every 15 seconds, l
 - **Battery-Aware Idle Guard (`src/win/src/win32.rs`, `src/win/src/tweak.rs`, `src/win/src/verify.rs`, `src/win/src/main.rs`, `tools/dashboard_i18n.py`, `tools/Setup-FastResume.bat`):**
   - `preflight`, `tweak idle-guard status` and the Dashboard detect AC and battery power (`GetSystemPowerStatus`). An active Idle Guard on battery shows an amber warning, because it keeps the dGPU out of `0 W` `D3cold`; the Dashboard notices unplugging within 15 s. S4 Hibernate uses `0 W`.
   - If Idle Guard is on but the Root-Port value is missing, the Dashboard now says so instead of asking to enable Idle Guard.
-- **RTX 2060 Mobile (`TU106M`, `0x1F11`) Support (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `tools/gu_system_info.py`, `tests/test_turing_local.c`):**
+- **RTX 2060 Mobile (`TU106M`, `0x1F11`) Support (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `tools/gu_benchmark.py`, `tests/test_turing_local.c`):**
   - Added `0x1F11` to `GU_TURING_DEVICE_IDS` and `is_mobile_gpu_device_id()`, plus benchmark profiles for RTX 2060 Mobile, Laptop and Max-Q.
-- **Correct RTX 2050 Verdict (`tools/gu_system_info.py`, `tools/quick_check.py`, `refs #40`):**
+- **Correct RTX 2050 Verdict (`tools/gu_benchmark.py`, `tools/quick_check.py`, `refs #40`):**
   - A stock RTX 2050 already reaches an `FMLA32/FMLA16` ratio of about `1.01x` and was reported as unlocked at low clocks. Its verdict now requires the `BF16` result (`>= 17.0` TFLOPS). If the installed PyTorch has no BF16 support, the result is "not confirmed" (`BF16_UNVERIFIED`) instead of `STOCK`.
+- **DXE Boot Phase Display (`src/win/src/win32.rs`, `src/win/src/main.rs`, `src/win/src/verify.rs`):**
+  - `preflight` and `verify` always showed `phase=1` since `v2.1.6`, because the CLI read the report version as the phase. They now show the phase and the EFI status that the DXE driver really reported.
+- **Missing `gpu-unlock.exe` Is Reported (`tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`):**
+  - If the file is missing or blocked by antivirus, the Dashboard says so. GPU, power and clock values keep working through `nvidia-smi`.
 - **Project Page, Benchmarks & Docs (`docs/index.html`, `README.md`, `docs/README.de.md`, `docs/README.zh-CN.md`, `docs/OPERATIONS_AND_PERSISTENCE.md`, `refs #37`, `refs #38`):**
   - Added a static GitHub Pages site without external scripts, the RTX 3070 (`71.92 TFLOPS FP16`, `#37`) and RTX 2060 (`40.01 TFLOPS FP16`, discussion `#38`) results, the note that BIOS `Fast Boot` can skip `Driver####` on ASUS B550, and the Idle Guard battery cost.
   - Every comparison on the page uses stock and unlocked values from the same PC and format. The RTX 3080 10GB gain is `+93.7%` (`54.76 -> 106.05`), not `+95.7%`.
 
 ### Internal
-- `quick_check.py` and the Dashboard share one benchmark (`run_tensor_benchmark()`), both EFI build scripts share `src/Build-EfiCommon.ps1` (same compiler and linker commands as before), and the Idle Guard and `preflight` code is split into small functions.
+- `tools/gu_system_info.py` (2400 lines) is split into eight modules (`gu_cli`, `gu_config`, `gu_gpu`, `gu_tuning`, `gu_boot_logs`, `gu_idle_guard`, `gu_benchmark`, `gu_system_info`). Wake time, S3 status, boot logs, Idle Guard and the DXE phase now come only from `gpu-unlock.exe`; the `nvidia-smi` path for GPU values stays for WSL and Linux.
+- `quick_check.py` and the Dashboard share one benchmark (`run_tensor_benchmark()`), both EFI build scripts share `src/Build-EfiCommon.ps1` (same compiler and linker commands as before), and the Idle Guard, `preflight`, USB install, partition and uninstall code is split into small functions.
 - Tests can no longer reach the real `gpu-unlock.exe`, and production code no longer checks whether a test is running.
-- `preflight --json` additionally contains `ac_online`, `battery_percent`, `battery_saver` and `idle_guard_battery_warning`.
+- **JSON changes for scripts:** `preflight --json` additionally contains `ac_online`, `battery_percent`, `battery_saver` and `idle_guard_battery_warning`. In `dxe_boot_phase`, `version`, `phase` and `efi_status` replace `phase`, `status_code` and `gpu_data`.
 
 ### Not Tested on Hardware
-- Wake detection after a real sleep cycle, the battery display on a laptop, and an RTX 2060 Mobile with `0x1F11`.
+- Wake detection after a real sleep cycle, the battery display on a laptop, an RTX 2060 Mobile with `0x1F11`, and formatting, partitioning and uninstalling with the reorganized code (dry runs match `v2.3.5`).
 
 ---
 

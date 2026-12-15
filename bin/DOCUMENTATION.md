@@ -1,19 +1,21 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.3.6<br>
+> **Version:** v2.4.0<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
 
-### v2.3.6 operations & fixes
+### v2.4.0 operations & fixes
 
 - **Dashboard Without Stalls & Battery-Aware Idle Guard (`tools/gpu_dashboard.py`, `tools/gu_system_info.py`, `src/win/src/`):**
   - All hardware queries run in the background (longest stall 453 ms -> 6 ms), and an active Idle Guard on battery power is flagged within 15 s of unplugging.
 - **RTX 2060 Mobile (`0x1F11`) & RTX 2050 Verdict (`src/gpu_device_ids.h`, `tools/gu_system_info.py`, `refs #40`):**
   - Added the RTX 2060 Mobile ID and profiles. The RTX 2050 verdict requires the `BF16` result, because stock cards already show an `FMLA32/FMLA16` ratio of about `1.01x`.
-- Details: section 13.65. The unlock and S3 code is unchanged from `v2.3.5`.
+- **Windows Tools in Modules & Correct DXE Phase (`tools/gu_*.py`, `src/win/src/`):**
+  - `gu_system_info.py` is split by topic, every Windows query has one source, and `preflight` shows the real DXE boot phase.
+- Details: sections 13.65 and 13.66. The unlock and S3 code is unchanged from `v2.3.5`.
 
 ### v2.3.5 operations & fixes
 
@@ -1062,7 +1064,7 @@ Four incremental hardware-verified fixes (`v2.3.4-test1` through `v2.3.4-test4` 
 6. **C Boundary Test Hardening & Pre-Menu GOP Garbled-Text Note (`tests/test_bar0_guard.c`, `tests/test_multi_gpu_second_preflight.c`, `tests/test_s3_non_identity.c`, `DOCUMENTATION.md`):**
    - Added negative boundary assertions for exact `16 MiB` (`GuRead32` / `GuCopyFromIo`), `0xff000000` 32-bit top BAR0, 64-bit `AddrRangeMin + AddrTranslationOffset` wraparound, `+1`-byte window/len overshoots, I/O BAR0 fallback rejection (`test_bar0_guard.c`, `54/54` checks), `ConfigStable()` MSE / `DevSta` / `BAR0` / truncated Vendor Cap rejections (`test_multi_gpu_second_preflight.c`), and `GuDmaAllocate()` 4 GiB page-crossing vs. aligned `0xfffff000 + 4096` boundaries (`test_s3_non_identity.c`, `88` checks), plus Section 5 guidance on transient initial firmware GOP/Console garbled text.
 
-### 13.65 Release `v2.3.6`: Dashboard, Battery-Aware Idle Guard, RTX 2060 Mobile & RTX 2050 Verdict (`refs #37, #38, #40`)
+### 13.65 Release `v2.4.0`: Dashboard, Battery-Aware Idle Guard, RTX 2060 Mobile & RTX 2050 Verdict (`refs #37, #38, #40`)
 
 1. **Power-Source-Aware Idle Guard (`src/win/src/win32.rs`, `src/win/src/tweak.rs`, `src/win/src/verify.rs`, `src/win/src/main.rs`, `tools/gu_system_info.py`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, `tools/Setup-FastResume.bat`):**
    - Added live AC vs. battery detection via Win32 `GetSystemPowerStatus` (`SystemPowerSourceInfo` / `parse_system_power_status()` in Rust and `get_system_power_source()` in Python) to `preflight`, `tweak idle-guard status`, `get_idle_guard_status()`, and Dashboard Card 2. The Dashboard re-reads the power source every 15 s, so plugging or unplugging shows up without a refresh.
@@ -1087,14 +1089,14 @@ Four incremental hardware-verified fixes (`v2.3.4-test1` through `v2.3.4-test4` 
    - **RTX 2050 without BF16 (`BF16_UNVERIFIED`):** If the installed PyTorch reports no BF16 support, `classify_unlock_status()` returns the inconclusive `BF16_UNVERIFIED` for profiles with `bf16_verdict_required`, not `STOCK`: FP16 alone cannot tell stock from unlocked on this card.
    - **Showcase numbers (`docs/index.html`, `README*.md`):** Each row now compares stock and unlocked values from the same PC and format: RTX 3060 Ti `30.0 -> 61.23` FP16, RTX 3080 Ti `64.5 -> 119.0`, RTX 2050 `15.44 -> 26.65` BF16. The second systems moved to the details. RTX 3080 10GB is `+93.7%` (`54.76 -> 106.05`), not `+95.7%`.
    - **Less duplicated code:** `run_tensor_benchmark()` is the only benchmark, used by `quick_check.py` and the Dashboard. `build_ui()` is split into one `_build_*` method per area. In Rust, the Idle Guard actions are `idle_guard_status/enable/disable()` on an `IdleGuardContext`, preflight is split into `collect_preflight_report()`, `preflight_findings()` and `print_preflight_human()`, and `read_dxe_boot_phase()` uses the shared `SystemEnvPrivilege`. Both EFI build scripts call `Build-EfiImage` in `src/Build-EfiCommon.ps1`; **new C files are added there once**. The generated compiler and linker commands are unchanged.
-   - **Tests no longer steer production code:** `_ORIG_HOOKS` and the three `_can_use_cli_*()` checks are gone; `_cli_available()` replaces them. `ClockCapTests.setUp()` hides the real `gpu-unlock.exe` from every test; a test of the CLI path patches `_find_gpu_unlock_cli` and `_run_cli_json`.
+   - **Tests no longer steer production code:** `_ORIG_HOOKS` and the three `_can_use_cli_*()` checks are gone; `gu_cli.cli_available()` replaces them. `ClockCapTests.setUp()` hides the real `gpu-unlock.exe` from every test; a test of the CLI path patches `gu_cli.find_gpu_unlock_cli` and `gu_cli.run_cli_json`.
    - **Removed unused code:** `apply_saved_power_limits()`, `GuAd104Prepare()` and the production copy of `tweak_idle_guard_with()`. The other four `GuAd104*` wrappers stay: `src/vendor/unlock_610.c` calls them.
    - **JSON:** `preflight --json` additionally contains `battery_saver`. A missing privilege for `dxe_boot_phase` is always reported as `privilege_required`.
    - **Not tested on hardware:** a real sleep/wake cycle with the new detection, and the battery display on a laptop.
 8. **Version & Build Sync (`src/version.h`, `src/win/Cargo.toml`, `src/win/Cargo.lock`, `bin/`):**
-   - Version metadata is `v2.3.6`; `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi` (both signed) and `bin/gpu-unlock.exe` are rebuilt from this source, and the `bin/` copies of the docs and `version.h` are synced.
+   - Version metadata is `v2.4.0`; `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi` (both signed) and `bin/gpu-unlock.exe` are rebuilt from this source, and the `bin/` copies of the docs and `version.h` are synced.
 
-### 13.66 Unreleased (after `v2.3.6`): Python modules, one source per query & boot phase fix
+### 13.66 Release `v2.4.0`: Python modules, one source per query & boot phase fix
 
 1. **`tools/gu_system_info.py` is split by topic.** The 2400-line file is now eight modules; code that stayed was moved unchanged. The modules import each other as modules (`gu_cli.run_cli_json()`), so a test patches a function in exactly one place.
 
@@ -1118,4 +1120,4 @@ Four incremental hardware-verified fixes (`v2.3.4-test1` through `v2.3.4-test4` 
 
 3. **DXE boot phase was decoded wrongly by `gpu-unlock.exe` (since `v2.1.6`).** `ReportDxePhase()` in `src/dxe_main.c` writes `UINT32 version, UINT32 phase, UINT64 status`. The CLI read the version as the phase, so `preflight` and `verify` always showed `phase=1`. They now show the real phase and the EFI status. JSON `dxe_boot_phase`: `version`, `phase`, `efi_status` replace `phase`, `status_code`, `gpu_data`. `quick_check.py --dxe-phase` uses the same source and prints the same line as before.
 
-4. **`src/win/src/install.rs`:** `install_usb`, `install_partition` and `uninstall` are split into steps (`select_usb_target`, `format_usb_target`, `create_partition_script`, `uninstall_nvram`, `remove_driver_slots`, `uninstall_files`, ...). Order of operations, rollback and messages are unchanged, and the PowerShell scripts for formatting and partitioning are identical line by line. The dry-run output matches `v2.3.6`. A real format, partition or uninstall run has not been repeated.
+4. **`src/win/src/install.rs`:** `install_usb`, `install_partition` and `uninstall` are split into steps (`select_usb_target`, `format_usb_target`, `create_partition_script`, `uninstall_nvram`, `remove_driver_slots`, `uninstall_files`, ...). Order of operations, rollback and messages are unchanged, and the PowerShell scripts for formatting and partitioning are identical line by line. The dry-run output matches the code before the split. A real format, partition or uninstall run has not been repeated.
