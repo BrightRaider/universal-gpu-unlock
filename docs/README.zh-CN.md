@@ -2,7 +2,7 @@
 
 # Universal GPU Unlock
 
-[English](../README.md) | **简体中文** | [Deutsch](README.de.md)
+[English](../README.md) | **简体中文** | [Deutsch](README.de.md) · [交互式展示页](https://brightraider.github.io/universal-gpu-unlock/) ([index.html](index.html))
 
 面向 NVIDIA RTX 40 (Ada)、RTX 30 (Ampere) 与 RTX 20 (Turing) 显卡的 UEFI 预引导 Tensor Core 解锁工具。
 
@@ -25,6 +25,9 @@
 
 我是一名 PC 玩家，同时也在同一台主力机上跑本地 AI 任务。NVIDIA 在消费级 GeForce 固件中限制了 AI 矩阵计算性能（`FP16/BF16 -> FP32`），但游戏相关的性能完全保持原样。通过这个 UEFI 预引导解锁工具，你可以恢复完整的 AI 算力——而且**不刷写 VBIOS**、**安装后无需插 U 盘开机（`[I]`）**、**支持 Windows 睡眠保持（`[P]` / `[I]`）**，并兼容 **Secure Boot 与 Riot Vanguard**（零永久写入、游戏性能 `0%` 变化）。
 
+- **端到端实际 AI 提速（不止 TFLOPS）：** 已实测 **FLUX.1-dev 生图提速 +64.2%**（RTX 4090 `25.0s -> 15.2s`）、**MiniMax-H3 视频 DiT +36.3%**（`304s -> 223s`）、**ComfyUI 提速约 45%**（RTX 3060 [#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)）、**SDXL `42s -> 33s`**（RTX 2080 Ti [#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)），以及 **Strata LLM Prefill 高达 `1,376.5 tok/s`**（RTX 3070 [#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)）——同时游戏（`FP32`）保持原厂水平。
+- **通用 Pre-OS UEFI 引导与交互主页：** 以 **Windows**（图形面板、`gpu-unlock.exe`、睡眠与反作弊）为主力场景，同时因在任何操作系统启动前完成寄存器解锁，也天然兼容 **Linux 与多系统引导**。交互式跑分对比与安装向导见 **[GitHub Pages](https://brightraider.github.io/universal-gpu-unlock/)** 或下方 **[画面预览与演示锚点](#demo--画面预览)**。
+
 ## 60 秒快速上手
 
 1. **制作启动盘（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v2.3.5.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入 FAT32 格式 U 盘并运行 **`Setup.bat`**：
@@ -38,10 +41,13 @@
    - `[R]` **卸载驱动**（输入 `REMOVE` + Enter） / `[S]` **原厂模式启动 Windows**。
    - *升级现有免 U 盘 `[I]`？* 从新版 U 盘启动并选择 `[I]` 即可——若旧版本需要先执行 `[R]` -> 重启 -> `[I]`，`Setup.bat` 会提前明确提示。
 
+   <a id="demo--画面预览"></a>
    <details>
-   <summary><b>预览：放大版 UEFI 启动菜单（支持 <code>[L]</code> 中/英/德切换、CSM 与 ReBAR 实时检测）</b></summary>
+   <summary><b>预览：放大版 UEFI 启动菜单与演示锚点（支持 <code>[L]</code> 中/英/德切换、CSM 与 ReBAR 实时检测）</b></summary>
    <br>
    <img src="images/uefi-boot-menu-zh.png" alt="Universal GPU Unlock 中文 UEFI 预引导菜单预览（含 CSM、Resizable BAR 状态与语言切换）" width="760" />
+   <br>
+   <sub><i>演示与视频锚点（<code>#demo--画面预览</code>）：完整交互式对比与安装向导见 <a href="https://brightraider.github.io/universal-gpu-unlock/#demo-preview">GitHub Pages 展示页</a>。</i></sub>
    </details>
 
 3. **在 Windows 中验证与调优：** 运行 **`Launch-Dashboard.bat`**（图形控制面板：实时算力测速、睡眠状态、1 W 功耗上限与锁频节能）或 **`Check-GPU-Unlock.bat`**（命令行快速校验）。

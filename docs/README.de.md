@@ -2,7 +2,7 @@
 
 # Universal GPU Unlock
 
-[English](../README.md) | [简体中文](README.zh-CN.md) | **Deutsch**
+[English](../README.md) | [简体中文](README.zh-CN.md) | **Deutsch** · [Interaktiver Showcase](https://brightraider.github.io/universal-gpu-unlock/) ([index.html](index.html))
 
 Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RTX 20 (Turing) GPUs.
 
@@ -25,6 +25,9 @@ Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & R
 
 Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lokale KI-Workloads ausführt. NVIDIA drosselt in regulären GeForce-Karten die KI-Matrixrechnung (`FP16/BF16 -> FP32`), während normale Gaming-Performance komplett unberührt bleibt. Dieser UEFI-Pre-Boot-Unlocker schaltet die volle KI-Leistung frei — mit **null VBIOS-Flash**, **automatischem Start ohne USB-Stick (`[I]`)**, **Windows-Standby-Schutz (`[P]` / `[I]`)** sowie **Secure-Boot- und Riot-Vanguard-Kompatibilität** (`0` permanente Änderungen, `0 %` Unterschied beim Spielen).
 
+- **Echte KI-Praxiswerte (neben synthetischen TFLOPS):** Bis zu **+64,2 % schneller bei FLUX.1-dev** (`25.0s -> 15.2s`, RTX 4090), **+36,3 % MiniMax-H3 Video-DiT** (`304s -> 223s`, RTX 4090), **~45 % schneller in ComfyUI** (RTX 3060 [#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)), **SDXL `42s -> 33s`** (RTX 2080 Ti [#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)) und **bis zu `1.376,5 tok/s` LLM-Prefill** (`Strata` auf RTX 3070 [#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)) — bei unverändertem `FP32`-Gaming-Werkszustand.
+- **Generischer Pre-OS-UEFI-Booter & Web-Übersicht:** Der Hauptfokus liegt auf **Windows** (Dashboard, `gpu-unlock.exe`, Sleep & Anti-Cheat), da die Freischaltung aber bereits **vor jedem OS-Start** im UEFI läuft, funktioniert der Unlocker generisch auch unter **Linux & Multi-Boot**. Interaktive Benchmarks und Setup-Kompass gibt es auf **[GitHub Pages](https://brightraider.github.io/universal-gpu-unlock/)** bzw. in der **[Vorschau](#demo--vorschau)**.
+
 ## 60-Sekunden-Schnellstart
 
 1. **Vorbereiten (`Setup.bat`):** **[Universal_GPU_Unlock_v2.3.5.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, FAT32-USB-Stick einstecken und **`Setup.bat`** starten:
@@ -38,10 +41,13 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
    - `[R]` **Deinstallieren** (`REMOVE` + Enter) / `[S]` **Normal (Stock) starten**.
    - *Bestehendes Stickless `[I]` aktualisieren?* Vom neuen USB-Stick starten und `[I]` wählen — `Setup.bat` warnt vorab, falls bei älteren Versionen zuerst `[R]` -> Neustart -> `[I]` nötig ist.
 
+   <a id="demo--vorschau"></a>
    <details>
-   <summary><b>Vorschau: Vergrößertes UEFI-Bootmenü (<code>[L] EN / 中文 / DE</code>, Live-CSM- &amp; ReBAR-Prüfung)</b></summary>
+   <summary><b>Vorschau: Vergrößertes UEFI-Bootmenü &amp; Walkthrough-Anker (<code>[L] EN / 中文 / DE</code>, Live-CSM- &amp; ReBAR-Prüfung)</b></summary>
    <br>
    <img src="images/uefi-boot-menu-de.png" alt="Universal GPU Unlock Vergrößertes UEFI-Bootmenü mit Live-CSM-, Resizable-BAR-Prüfung und Sprachumschalter" width="760" />
+   <br>
+   <sub><i>Demo- &amp; Walkthrough-Anker (<code>#demo--vorschau</code>): Interaktiver GPU-Vergleich &amp; Setup-Kompass auf <a href="https://brightraider.github.io/universal-gpu-unlock/#demo-preview">GitHub Pages</a>.</i></sub>
    </details>
 
 3. **Unter Windows prüfen & optimieren:** **`Launch-Dashboard.bat`** öffnen (grafisches Cockpit für Speed-Tests, Sleep-Status, 1-W-Power-Limit und Boost-Taktgrenzen) oder **`Check-GPU-Unlock.bat`** (kurzer Terminal-Check).
