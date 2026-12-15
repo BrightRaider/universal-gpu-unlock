@@ -12,11 +12,11 @@
 
 </div>
 
-NVIDIA bremst KI-Berechnungen auf normalen GeForce-Karten aus. Dieses Programm löst die Bremse, bevor Windows startet. Deine Spiele laufen wie vorher, und an deiner Karte wird nichts dauerhaft verändert.
+Ich bin PC-Gamer und lasse auf demselben Rechner KI laufen. NVIDIA bremst KI-Berechnungen auf normalen GeForce-Karten aus, deshalb habe ich dieses Programm gebaut. Es löst die Bremse, bevor Windows startet. Deine Spiele laufen wie vorher, und an deiner Karte wird nichts dauerhaft verändert.
 
 ## Was ist hier anders?
 
-**Soweit wir wissen, ist das der einzige Unlock für Windows, der auch nach dem Standby (S3) aktiv bleibt.** Du schickst den PC schlafen, weckst ihn auf und arbeitest weiter. Ohne Neustart und ohne USB-Stick.
+**Soweit ich weiß, ist das der einzige Unlock für Windows, der auch nach dem Standby (S3) aktiv bleibt.** Du schickst den PC schlafen, weckst ihn auf und arbeitest weiter. Ohne Neustart und ohne USB-Stick.
 
 |  | Universal GPU Unlock | Andere Unlocks für Windows |
 | :--- | :--- | :--- |
@@ -26,7 +26,7 @@ NVIDIA bremst KI-Berechnungen auf normalen GeForce-Karten aus. Dieses Programm l
 | **Karten** | ✅ RTX 20, 30 und 40, Laptops, mehrere Karten in einem PC | Oft nur ein Teil davon |
 | **Secure Boot** | ✅ Kann anbleiben, mit Riot Vanguard getestet | Muss meistens aus sein |
 
-<sub>Verglichen mit den Beschreibungen von 18 anderen Windows-Projekten im Dezember 2026. Stimmt etwas nicht mehr? Sag uns bitte Bescheid.</sub>
+<sub>Ich habe im Dezember 2026 die Beschreibungen von 18 anderen Windows-Projekten verglichen. Stimmt etwas nicht mehr? Sag mir bitte Bescheid.</sub>
 
 ## 60-Sekunden-Schnellstart
 
@@ -68,7 +68,7 @@ Der Standby klappt mit RTX 30 und 40 auf PCs mit klassischem Standby (S3). Viele
 <summary><b>Das zuerst im BIOS prüfen</b></summary>
 
 - **CSM** muss aus sein. Sonst kann der Bildschirm schwarz bleiben.
-- **Secure Boot** muss aus sein, oder du [fügst unseren Schlüssel hinzu](#secure-boot--anti-cheat).
+- **Secure Boot** muss aus sein, oder du [fügst meinen Schlüssel hinzu](#secure-boot--anti-cheat).
 - **BitLocker:** Ist deine Festplatte verschlüsselt, schreib dir vorher den Wiederherstellungsschlüssel auf.
 - **Nur RTX 20:** Rechtsklick auf `tools\Toggle-Turing-GSP.bat`, „Als Administrator ausführen“ wählen, dann Windows neu starten.
 - **Taste fürs Boot-Menü:** `F8` (ASUS), `F11` (MSI, ASRock), `F12` (Gigabyte).
@@ -90,7 +90,7 @@ Der Standby klappt mit RTX 30 und 40 auf PCs mit klassischem Standby (S3). Viele
 
 - An der Karte wird nichts dauerhaft gespeichert. Ist der PC aus, ist sie wieder im Originalzustand.
 - **Entfernen:** Vom Stick starten, `R` drücken, `REMOVE` tippen und Enter drücken.
-- Das ist ein kostenloses Projekt von Privatleuten. Es gibt keine Garantie, du nutzt es auf eigenes Risiko.
+- Das ist mein privates Projekt, und es ist kostenlos. Eine Garantie kann ich nicht geben, du nutzt es auf eigenes Risiko.
 - Es klappt auch mit Linux, weil es vor dem Betriebssystem läuft. Die Programme im ZIP sind für Windows gemacht.
 
 </details>

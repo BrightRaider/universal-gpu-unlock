@@ -125,7 +125,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
 <section id="card">
   <h1 data-t="h1">Make your GeForce card faster for AI</h1>
   <p class="lead" data-t="lead">NVIDIA slows down AI calculations on normal GeForce cards. This free tool removes the limit. Your games stay the same, and nothing is changed permanently on your graphics card.</p>
-  <p class="note" style="max-width:44em;font-weight:600" data-t="uniq">As far as we know, this is the only unlock for Windows that stays active after sleep mode (S3, RTX 30 and 40).</p>
+  <p class="note" style="max-width:44em;font-weight:600" data-t="uniq">As far as I know, this is the only unlock for Windows that stays active after sleep mode (S3, RTX 30 and 40).</p>
 
   <div class="panel picker">
     <label for="gpu" data-t="pick">Which graphics card do you have?</label>
@@ -158,7 +158,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
     <div class="panel" id="checks">
       <label class="check"><input type="checkbox"><span data-t="c_usb"><strong>A USB stick</strong>1 GB is enough. It must be formatted as FAT32. Setup can do that for you, but it deletes everything on the stick.</span></label>
       <label class="check"><input type="checkbox"><span data-t="c_csm"><strong>CSM is switched off in the BIOS</strong>On Windows 11 PCs it usually already is. Setup checks it and tells you.</span></label>
-      <label class="check"><input type="checkbox"><span data-t="c_sb"><strong>Secure Boot is switched off in the BIOS</strong>This is the easiest way. Do you play Valorant or League of Legends? Then leave it on and <a href="https://github.com/BrightRaider/universal-gpu-unlock#secure-boot--anti-cheat">add our key instead</a>.</span></label>
+      <label class="check"><input type="checkbox"><span data-t="c_sb"><strong>Secure Boot is switched off in the BIOS</strong>This is the easiest way. Do you play Valorant or League of Legends? Then leave it on and <a href="https://github.com/BrightRaider/universal-gpu-unlock#secure-boot--anti-cheat">add my key instead</a>.</span></label>
       <label class="check"><input type="checkbox"><span data-t="c_bl"><strong>Your BitLocker key, if your drive is encrypted</strong>Windows may ask for it after a BIOS change. You find it in your Microsoft account. Write it down first.</span></label>
       <label class="check" id="c_gsp"><input type="checkbox"><span data-t="c_gsp"><strong>One extra step for RTX 20 cards</strong>After unpacking the ZIP, open the folder <code>tools</code>, right-click <code>Toggle-Turing-GSP.bat</code> and choose "Run as administrator". Then restart Windows.</span></label>
       <p class="small" style="margin-top:14px" data-t="bios">How to open the BIOS: restart the PC and press <kbd>Del</kbd> or <kbd>F2</kbd> again and again.</p>
@@ -225,16 +225,16 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
   <details><summary data-t="q2">My stick does not appear, or I see "Secure Boot"</summary><div data-t="a2"><p>Switch off Secure Boot in the BIOS and try another USB port. If that does not help, run <code>Setup.bat</code> again and let it format the stick.</p></div></details>
   <details><summary data-t="q3">The check says the card is not unlocked</summary><div data-t="a3"><p>Restart once more. If the PC was switched off during the last start, the unlock is skipped one time to protect you.</p><p>If you use the stick, you have to press <kbd>U</kbd> at every start.</p></div></details>
   <details><summary data-t="q4">The unlock is gone after sleep mode</summary><div data-t="a4"><p>Restart the PC, then the card is unlocked again. To keep the unlock during sleep, use <kbd>P</kbd> or <kbd>I</kbd>. This works on RTX 30 and 40 if your PC uses the classic sleep mode (S3). On many new laptops it does not, so use Hibernate there.</p></div></details>
-  <details><summary data-t="q5">Nothing helps</summary><div data-t="a5"><p>Run <code>Setup.bat</code> and press <kbd>5</kbd>. It saves a log in the folder <code>Boot-Logs</code>. <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose">Open a new issue</a>, attach the log and tell us your card and mainboard.</p></div></details>
+  <details><summary data-t="q5">Nothing helps</summary><div data-t="a5"><p>Run <code>Setup.bat</code> and press <kbd>5</kbd>. It saves a log in the folder <code>Boot-Logs</code>. <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose">Open a new issue</a>, attach the log and tell me your card and mainboard.</p></div></details>
 </section>
 
 <section id="questions">
   <h2 data-t="faq_h">Good to know</h2>
   <details><summary data-t="f1">Do my games run faster?</summary><div data-t="b1"><p>No. Games do not use the part of the card that NVIDIA slows down. They do not run slower either.</p></div></details>
-  <details><summary data-t="f2">Can this break my card?</summary><div data-t="b2"><p>Nothing is written permanently to the card. When the PC is off, the card is back to normal. What can happen is a black screen at the first try.</p><p>This is a free project by private people, so there is no guarantee. You use it at your own risk.</p></div></details>
+  <details><summary data-t="f2">Can this break my card?</summary><div data-t="b2"><p>Nothing is written permanently to the card. When the PC is off, the card is back to normal. What can happen is a black screen at the first try.</p><p>This is my private project, and it is free. I cannot give a guarantee. You use it at your own risk.</p></div></details>
   <details><summary data-t="f3">How do I get rid of it?</summary><div data-t="b3"><p>If you only used <kbd>U</kbd>: switch the PC off. That is all.</p><p>If you used <kbd>I</kbd>: start from the stick, press <kbd>R</kbd>, type <code>REMOVE</code> and press <kbd>Enter</kbd>.</p></div></details>
   <details><summary data-t="f4">Does it work with anti-cheat software?</summary><div data-t="b4"><p>It was tested with Riot Vanguard (Valorant, League of Legends), with Secure Boot switched on and the automatic unlock <kbd>I</kbd>. EAC, BattlEye and Ricochet have not been tested properly.</p></div></details>
-  <details><summary data-t="f5">Windows warns me about an unknown publisher</summary><div data-t="b5"><p>The Windows program has no paid certificate, so this warning can appear. Only use files from our GitHub page. On the release page you find checksums to verify your download.</p></div></details>
+  <details><summary data-t="f5">Windows warns me about an unknown publisher</summary><div data-t="b5"><p>The Windows program has no paid certificate, so this warning can appear. Only use files from my GitHub page. On the release page you find checksums to verify your download.</p></div></details>
 </section>
 
 </main>
@@ -285,19 +285,19 @@ rtx50:"RTX 50 (all)",gtx16:"GTX 16 (1650, 1660 …)",old:"GTX 10 or older",amd:"
 yes:"Yes, it works with your {c}.",no:"No, it does not work with this card.",maybe:"Not supported yet.",
 meas:"In pure AI calculations it is {x} times as fast.",before:"Before",after:"After",
 src:"Measured by a user on their own PC, in TFLOPS (trillion calculations per second). How much your programs gain depends on the program.",srcl:"Source",
-nomeas20:"We have no before-and-after measurement for this card yet. An RTX 2060 was {x} times as fast in pure AI calculations.",
-nomeas:"We have no before-and-after measurement for this card yet. Other cards of this series were {x} times as fast in pure AI calculations.",
-new:"This laptop card is supported, but not every version has been tested yet. Please tell us if it worked.",
+nomeas20:"I have no before-and-after measurement for this card yet. An RTX 2060 was {x} times as fast in pure AI calculations.",
+nomeas:"I have no before-and-after measurement for this card yet. Other cards of this series were {x} times as fast in pure AI calculations.",
+new:"This laptop card is supported, but not every version has been tested yet. Please tell me if it worked.",
 rtx50_t:"There is no known way to unlock RTX 50 cards.",gtx16_t:"These cards have no AI cores, so there is nothing to unlock.",old_t:"These cards have no AI cores, so there is nothing to unlock.",
 amd_t:"This tool is only for NVIDIA GeForce RTX cards.",egpu_t:"The unlock only works if the card is installed directly in the PC.",
-other_t:"Only the cards in this list are supported. If yours is an RTX 20, 30 or 40, tell us. We can often add it quickly.",ask:"Ask for my card",
-dl:"Download ({v}, {m} MB)",go:"Show me the steps",det:"We found an {c} in this PC. Your browser checks this, nothing is sent.",
+other_t:"Only the cards in this list are supported. If yours is an RTX 20, 30 or 40, tell me. I can often add it quickly.",ask:"Ask for my card",
+dl:"Download ({v}, {m} MB)",go:"Show me the steps",det:"This PC has an {c}. Your browser checks this, nothing is sent.",
 press:"Press {k}",often:"Often {k}",sec:"{n} s",case1:"One AI image (FLUX)",case2:"One AI video (MiniMax-H3)",case3:"One AI image (SDXL)",with:"with {c}"
 };
 var DE={
 h1:"Mach deine GeForce‑Karte schneller für KI",
 lead:"NVIDIA bremst KI-Berechnungen auf normalen GeForce-Karten aus. Dieses kostenlose Programm löst die Bremse. Deine Spiele laufen wie vorher, und an der Grafikkarte wird nichts dauerhaft verändert.",
-uniq:"Soweit wir wissen, ist das der einzige Unlock für Windows, der auch nach dem Standby aktiv bleibt (S3, RTX 30 und 40).",
+uniq:"Soweit ich weiß, ist das der einzige Unlock für Windows, der auch nach dem Standby aktiv bleibt (S3, RTX 30 und 40).",
 pick:"Welche Grafikkarte hast du?",howto:"Nicht sicher? Rechtsklick auf das Windows-Logo, dann Geräte-Manager, dann Grafikkarten.",
 gains_h:"Was wird schneller?",fast_h:"Schneller",fast_l:"<li>KI-Bilder erstellen (FLUX, SDXL, ComfyUI)</li><li>KI-Videos erstellen</li><li>KI-Modelle trainieren</li><li>Lange Texte mit einem lokalen Chatbot einlesen</li>",
 same_h:"Bleibt gleich",same_l:"<li>Spiele</li><li>Die Schreibgeschwindigkeit der meisten lokalen Chatbots</li><li>Der Grafikspeicher</li>",
@@ -305,7 +305,7 @@ cases_p:"Drei echte Beispiele. Je kürzer der Balken, desto weniger wartest du."
 prep_h:"Bevor du anfängst",
 c_usb:"<strong>Ein USB-Stick</strong>1 GB reicht. Er muss mit FAT32 formatiert sein. Das kann das Setup für dich machen, dabei wird aber alles auf dem Stick gelöscht.",
 c_csm:"<strong>CSM ist im BIOS ausgeschaltet</strong>Auf PCs mit Windows 11 ist das meistens schon so. Das Setup prüft es und sagt dir Bescheid.",
-c_sb:"<strong>Secure Boot ist im BIOS ausgeschaltet</strong>Das ist der einfachste Weg. Du spielst Valorant oder League of Legends? Dann lass es an und <a href=\"https://github.com/BrightRaider/universal-gpu-unlock/blob/main/docs/README.de.md#secure-boot--anti-cheat\">füge stattdessen unseren Schlüssel hinzu</a>.",
+c_sb:"<strong>Secure Boot ist im BIOS ausgeschaltet</strong>Das ist der einfachste Weg. Du spielst Valorant oder League of Legends? Dann lass es an und <a href=\"https://github.com/BrightRaider/universal-gpu-unlock/blob/main/docs/README.de.md#secure-boot--anti-cheat\">füge stattdessen meinen Schlüssel hinzu</a>.",
 c_bl:"<strong>Dein BitLocker-Schlüssel, falls deine Festplatte verschlüsselt ist</strong>Windows kann nach einer BIOS-Änderung danach fragen. Du findest ihn in deinem Microsoft-Konto. Schreib ihn vorher auf.",
 c_gsp:"<strong>Ein Extra-Schritt für RTX-20-Karten</strong>Öffne nach dem Entpacken den Ordner <code>tools</code>, klicke mit rechts auf <code>Toggle-Turing-GSP.bat</code> und wähle „Als Administrator ausführen“. Starte danach Windows neu.",
 bios:"So kommst du ins BIOS: PC neu starten und immer wieder <kbd>Entf</kbd> oder <kbd>F2</kbd> drücken.",
@@ -328,35 +328,35 @@ q4:"Nach dem Standby ist die Entsperrung weg",a4:"<p>Starte den PC neu, dann ist
 q5:"Nichts davon hilft",a5:"<p>Starte <code>Setup.bat</code> und drücke <kbd>5</kbd>. Im Ordner <code>Boot-Logs</code> liegt dann ein Protokoll. <a href=\"https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose\">Melde das Problem auf GitHub</a>, hänge das Protokoll an und schreib dazu, welche Karte und welches Mainboard du hast.</p>",
 faq_h:"Gut zu wissen",
 f1:"Laufen meine Spiele schneller?",b1:"<p>Nein. Spiele nutzen den Teil der Karte nicht, den NVIDIA ausbremst. Sie laufen aber auch nicht langsamer.</p>",
-f2:"Kann meine Karte kaputtgehen?",b2:"<p>An der Karte wird nichts dauerhaft gespeichert. Ist der PC aus, ist sie wieder im Originalzustand. Passieren kann, dass der Bildschirm beim ersten Versuch schwarz bleibt.</p><p>Das ist ein kostenloses Projekt von Privatleuten, deshalb gibt es keine Garantie. Du nutzt es auf eigenes Risiko.</p>",
+f2:"Kann meine Karte kaputtgehen?",b2:"<p>An der Karte wird nichts dauerhaft gespeichert. Ist der PC aus, ist sie wieder im Originalzustand. Passieren kann, dass der Bildschirm beim ersten Versuch schwarz bleibt.</p><p>Das ist mein privates Projekt, und es ist kostenlos. Eine Garantie kann ich nicht geben. Du nutzt es auf eigenes Risiko.</p>",
 f3:"Wie werde ich es wieder los?",b3:"<p>Du hast nur <kbd>U</kbd> benutzt: Schalte den PC aus, das reicht.</p><p>Du hast <kbd>I</kbd> benutzt: Starte vom Stick, drücke <kbd>R</kbd>, tippe <code>REMOVE</code> und drücke <kbd>Enter</kbd>.</p>",
 f4:"Verträgt es sich mit Anti-Cheat-Programmen?",b4:"<p>Getestet ist es mit Riot Vanguard (Valorant, League of Legends), mit eingeschaltetem Secure Boot und der automatischen Entsperrung <kbd>I</kbd>. EAC, BattlEye und Ricochet sind nicht richtig getestet.</p>",
-f5:"Windows warnt vor einem unbekannten Herausgeber",b5:"<p>Das Windows-Programm hat kein gekauftes Zertifikat, deshalb kann diese Warnung kommen. Nimm nur Dateien von unserer GitHub-Seite. Dort stehen auch Prüfsummen, mit denen du den Download kontrollieren kannst.</p>",
+f5:"Windows warnt vor einem unbekannten Herausgeber",b5:"<p>Das Windows-Programm hat kein gekauftes Zertifikat, deshalb kann diese Warnung kommen. Nimm nur Dateien von meiner GitHub-Seite. Dort stehen auch Prüfsummen, mit denen du den Download kontrollieren kannst.</p>",
 tech:"Alle Messwerte und technischen Details",issues:"Problem melden",kofi:"Projekt unterstützen",foot:"Kostenlos und quelloffen (GPL-2.0). Keine Verbindung zu NVIDIA.",
 choose:"Bitte auswählen …",gno:"Andere Karte",rtx50:"RTX 50 (alle)",gtx16:"GTX 16 (1650, 1660 …)",old:"GTX 10 oder älter",amd:"AMD oder Intel",egpu:"Karte in externer Box (USB4, Thunderbolt)",other_o:"Meine Karte steht nicht in der Liste",
 yes:"Ja, mit deiner {c} klappt es.",no:"Nein, damit klappt es nicht.",maybe:"Noch nicht unterstützt.",
 meas:"Bei reinen KI-Berechnungen ist sie {x}‑mal so schnell.",before:"Vorher",after:"Nachher",
 src:"Von einem Nutzer am eigenen PC gemessen, in TFLOPS (Billionen Rechenschritte pro Sekunde). Wie viel deine Programme gewinnen, hängt vom Programm ab.",srcl:"Quelle",
-nomeas20:"Für diese Karte haben wir noch keinen Vorher-Nachher-Vergleich. Eine RTX 2060 war bei reinen KI-Berechnungen {x}‑mal so schnell.",
-nomeas:"Für diese Karte haben wir noch keinen Vorher-Nachher-Vergleich. Andere Karten dieser Reihe waren bei reinen KI-Berechnungen {x}‑mal so schnell.",
-new:"Diese Laptop-Karte wird unterstützt, aber noch nicht jede Version ist getestet. Schreib uns bitte, ob es geklappt hat.",
+nomeas20:"Für diese Karte habe ich noch keinen Vorher-Nachher-Vergleich. Eine RTX 2060 war bei reinen KI-Berechnungen {x}‑mal so schnell.",
+nomeas:"Für diese Karte habe ich noch keinen Vorher-Nachher-Vergleich. Andere Karten dieser Reihe waren bei reinen KI-Berechnungen {x}‑mal so schnell.",
+new:"Diese Laptop-Karte wird unterstützt, aber noch nicht jede Version ist getestet. Schreib mir bitte, ob es geklappt hat.",
 rtx50_t:"Für RTX-50-Karten ist kein Weg zum Entsperren bekannt.",gtx16_t:"Diese Karten haben keine KI-Kerne, deshalb gibt es nichts zu entsperren.",old_t:"Diese Karten haben keine KI-Kerne, deshalb gibt es nichts zu entsperren.",
 amd_t:"Dieses Programm ist nur für NVIDIA GeForce RTX.",egpu_t:"Das Entsperren klappt nur, wenn die Karte direkt im PC steckt.",
-other_t:"Es funktionieren nur die Karten in dieser Liste. Hast du eine RTX 20, 30 oder 40? Dann schreib uns, oft können wir sie schnell ergänzen.",ask:"Nach meiner Karte fragen",
+other_t:"Es funktionieren nur die Karten in dieser Liste. Hast du eine RTX 20, 30 oder 40? Dann schreib mir, oft kann ich sie schnell ergänzen.",ask:"Nach meiner Karte fragen",
 dl:"Herunterladen ({v}, {m} MB)",go:"Zeig mir die Schritte",det:"In diesem PC steckt eine {c}. Das prüft dein Browser, es wird nichts gesendet.",
 press:"Drücke {k}",often:"Oft {k}",sec:"{n} s",case1:"Ein KI-Bild (FLUX)",case2:"Ein KI-Video (MiniMax-H3)",case3:"Ein KI-Bild (SDXL)",with:"mit {c}"
 };
 var ZH={
 h1:"让你的 GeForce 显卡跑 AI 更快",
 lead:"NVIDIA 限制了普通 GeForce 显卡的 AI 计算速度。这个免费工具可以解除限制。游戏表现不变，也不会对显卡做任何永久改动。",
-uniq:"据我们所知，这是唯一一个在 Windows 睡眠唤醒后仍然有效的解锁工具（S3，RTX 30 和 40）。",
+uniq:"据我所知，这是唯一一个在 Windows 睡眠唤醒后仍然有效的解锁工具（S3，RTX 30 和 40）。",
 pick:"你用的是哪款显卡？",howto:"不确定？右键点击 Windows 徽标，打开“设备管理器”，再展开“显示适配器”。",
 gains_h:"哪些会变快？",fast_h:"更快",fast_l:"<li>生成 AI 图片（FLUX、SDXL、ComfyUI）</li><li>生成 AI 视频</li><li>训练 AI 模型</li><li>本地聊天机器人读取长文本</li>",
 same_h:"保持不变",same_l:"<li>游戏</li><li>大多数本地聊天机器人的输出速度</li><li>显存</li>",
 cases_p:"三个真实例子。条形越短，等待时间越少。",prep_h:"开始之前",
 c_usb:"<strong>一个 U 盘</strong>1 GB 就够。需要 FAT32 格式。安装程序可以帮你格式化，但会删除 U 盘上的所有内容。",
 c_csm:"<strong>在 BIOS 中关闭 CSM</strong>Windows 11 电脑通常已经关闭。安装程序会检查并提示你。",
-c_sb:"<strong>在 BIOS 中关闭 Secure Boot（安全启动）</strong>这是最简单的方法。如果你玩《无畏契约》或《英雄联盟》，请保持开启，并<a href=\"https://github.com/BrightRaider/universal-gpu-unlock/blob/main/docs/README.zh-CN.md\">添加我们的密钥</a>。",
+c_sb:"<strong>在 BIOS 中关闭 Secure Boot（安全启动）</strong>这是最简单的方法。如果你玩《无畏契约》或《英雄联盟》，请保持开启，并<a href=\"https://github.com/BrightRaider/universal-gpu-unlock/blob/main/docs/README.zh-CN.md\">添加我的密钥</a>。",
 c_bl:"<strong>BitLocker 密钥（如果硬盘已加密）</strong>更改 BIOS 后 Windows 可能会要求输入。可以在你的 Microsoft 账户中找到，请提前记下来。",
 c_gsp:"<strong>RTX 20 显卡需要多做一步</strong>解压 ZIP 后打开 <code>tools</code> 文件夹，右键点击 <code>Toggle-Turing-GSP.bat</code>，选择“以管理员身份运行”，然后重启 Windows。",
 bios:"进入 BIOS 的方法：重启电脑，反复按 <kbd>Del</kbd> 或 <kbd>F2</kbd>。",
@@ -379,10 +379,10 @@ q4:"睡眠后解锁失效了",a4:"<p>重启电脑即可重新解锁。想在睡�
 q5:"都没有用",a5:"<p>运行 <code>Setup.bat</code>，按 <kbd>5</kbd>，日志会保存在 <code>Boot-Logs</code> 文件夹。<a href=\"https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose\">在 GitHub 上提交问题</a>，附上日志，并写明你的显卡和主板。</p>",
 faq_h:"常见问题",
 f1:"游戏会变快吗？",b1:"<p>不会。游戏用不到被 NVIDIA 限制的部分，但也不会变慢。</p>",
-f2:"会损坏显卡吗？",b2:"<p>不会向显卡写入任何永久数据。关机后显卡就恢复原样。第一次尝试时可能会黑屏。</p><p>这是个人开发的免费项目，没有任何保证，使用风险由你自己承担。</p>",
+f2:"会损坏显卡吗？",b2:"<p>不会向显卡写入任何永久数据。关机后显卡就恢复原样。第一次尝试时可能会黑屏。</p><p>这是我的个人免费项目，我无法提供任何保证，使用风险由你自己承担。</p>",
 f3:"怎样移除？",b3:"<p>只用过 <kbd>U</kbd>：关机即可。</p><p>用过 <kbd>I</kbd>：从 U 盘启动，按 <kbd>R</kbd>，输入 <code>REMOVE</code>，再按 <kbd>Enter</kbd>。</p>",
 f4:"和反作弊软件兼容吗？",b4:"<p>已在开启 Secure Boot 并使用自动解锁 <kbd>I</kbd> 的情况下测试过 Riot Vanguard（《无畏契约》《英雄联盟》）。EAC、BattlEye 和 Ricochet 没有经过完整测试。</p>",
-f5:"Windows 提示未知发布者",b5:"<p>这个 Windows 程序没有购买证书，所以可能出现该提示。请只使用我们 GitHub 页面上的文件。发布页面上有校验值，可以用来核对下载。</p>",
+f5:"Windows 提示未知发布者",b5:"<p>这个 Windows 程序没有购买证书，所以可能出现该提示。请只使用我 GitHub 页面上的文件。发布页面上有校验值，可以用来核对下载。</p>",
 tech:"全部测试数据和技术细节",issues:"报告问题",kofi:"支持项目",foot:"免费开源（GPL-2.0）。与 NVIDIA 无关。",
 choose:"请选择……",gno:"其他显卡",rtx50:"RTX 50（全部）",gtx16:"GTX 16（1650、1660 等）",old:"GTX 10 或更早",amd:"AMD 或 Intel",egpu:"外置显卡盒（USB4、Thunderbolt）",other_o:"列表中没有我的显卡",
 yes:"可以，你的 {c} 支持。",no:"不行，这款显卡不支持。",maybe:"暂不支持。",
@@ -390,10 +390,10 @@ meas:"纯 AI 计算速度是原来的 {x} 倍。",before:"之前",after:"之后"
 src:"由用户在自己的电脑上测得，单位为 TFLOPS（每秒万亿次计算）。实际提升取决于你使用的程序。",srcl:"来源",
 nomeas20:"这款显卡还没有前后对比数据。RTX 2060 的纯 AI 计算速度是原来的 {x} 倍。",
 nomeas:"这款显卡还没有前后对比数据。同系列其他显卡的纯 AI 计算速度是原来的 {x} 倍。",
-new:"这款笔记本显卡受支持，但并非所有版本都经过测试。请告诉我们是否成功。",
+new:"这款笔记本显卡受支持，但并非所有版本都经过测试。请告诉我是否成功。",
 rtx50_t:"目前没有已知的方法可以解锁 RTX 50 显卡。",gtx16_t:"这些显卡没有 AI 核心，所以没有可解锁的内容。",old_t:"这些显卡没有 AI 核心，所以没有可解锁的内容。",
 amd_t:"这个工具只适用于 NVIDIA GeForce RTX 显卡。",egpu_t:"只有直接安装在电脑里的显卡才能解锁。",
-other_t:"只支持列表中的显卡。如果你的是 RTX 20、30 或 40，请告诉我们，通常可以很快添加。",ask:"询问我的显卡",
+other_t:"只支持列表中的显卡。如果你的是 RTX 20、30 或 40，请告诉我，通常可以很快添加。",ask:"询问我的显卡",
 dl:"下载（{v}，{m} MB）",go:"查看步骤",det:"这台电脑装有 {c}。由浏览器在本地检测，不会发送任何数据。",
 press:"按 {k}",often:"常见按键：{k}",sec:"{n} 秒",case1:"一张 AI 图片（FLUX）",case2:"一段 AI 视频（MiniMax-H3）",case3:"一张 AI 图片（SDXL）",with:"使用 {c}"
 };

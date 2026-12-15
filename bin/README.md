@@ -12,11 +12,11 @@
 
 </div>
 
-NVIDIA slows down AI calculations on normal GeForce cards. This tool removes the limit before Windows starts. Your games run as before, and nothing is changed permanently on your card.
+I am a PC gamer and I run AI on the same PC. NVIDIA slows down AI calculations on normal GeForce cards, so I built this tool. It removes the limit before Windows starts. Your games run as before, and nothing is changed permanently on your card.
 
 ## What makes it different?
 
-**As far as we know, this is the only unlock for Windows that stays active after sleep mode (S3).** You send the PC to sleep, wake it up and keep working. No restart, no USB stick.
+**As far as I know, this is the only unlock for Windows that stays active after sleep mode (S3).** You send the PC to sleep, wake it up and keep working. No restart, no USB stick.
 
 |  | Universal GPU Unlock | Other unlocks for Windows |
 | :--- | :--- | :--- |
@@ -26,7 +26,7 @@ NVIDIA slows down AI calculations on normal GeForce cards. This tool removes the
 | **Cards** | ✅ RTX 20, 30 and 40, laptops, several cards in one PC | Often only some of them |
 | **Secure Boot** | ✅ Can stay on, tested with Riot Vanguard | Usually has to be off |
 
-<sub>Compared with the descriptions of 18 other Windows projects in December 2026. Is something out of date? Please tell us.</sub>
+<sub>I compared this with the descriptions of 18 other Windows projects in December 2026. Is something out of date? Please tell me.</sub>
 
 ## 60-second quick start
 
@@ -68,7 +68,7 @@ Sleep mode works with RTX 30 and 40 on PCs with the classic sleep mode (S3). Man
 <summary><b>Check this in the BIOS first</b></summary>
 
 - **CSM** must be off. Otherwise the screen can stay black.
-- **Secure Boot** must be off, or you [add our key](#secure-boot--anti-cheat).
+- **Secure Boot** must be off, or you [add my key](#secure-boot--anti-cheat).
 - **BitLocker:** if your drive is encrypted, write down your recovery key first.
 - **RTX 20 only:** right-click `tools\Toggle-Turing-GSP.bat`, choose "Run as administrator", then restart Windows.
 - **Boot menu key:** `F8` (ASUS), `F11` (MSI, ASRock), `F12` (Gigabyte).
@@ -90,7 +90,7 @@ Sleep mode works with RTX 30 and 40 on PCs with the classic sleep mode (S3). Man
 
 - Nothing is written permanently to the card. When the PC is off, it is back to normal.
 - **Remove it:** start from the stick, press `R`, type `REMOVE` and press Enter.
-- This is a free project by private people. There is no guarantee, you use it at your own risk.
+- This is my private project, and it is free. I cannot give a guarantee, you use it at your own risk.
 - It also works with Linux, because it runs before any operating system. The tools in the ZIP are made for Windows.
 
 </details>
