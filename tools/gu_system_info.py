@@ -1784,13 +1784,67 @@ def get_turing_gsp_enabled():
     return False if saw_nvidia else None
 
 
+class _SYSTEM_POWER_STATUS(ctypes.Structure):
+    _fields_ = [
+        ("ACLineStatus", ctypes.c_ubyte),
+        ("BatteryFlag", ctypes.c_ubyte),
+        ("BatteryLifePercent", ctypes.c_ubyte),
+        ("SystemStatusFlag", ctypes.c_ubyte),
+        ("BatteryLifeTime", wintypes.DWORD),
+        ("BatteryFullLifeTime", wintypes.DWORD),
+    ]
+
+
+def parse_system_power_status(ac_line_status, battery_flag, battery_life_percent, system_status_flag=0):
+    """Decode Win32 SYSTEM_POWER_STATUS bytes into AC/battery metadata."""
+    if ac_line_status == 0:
+        ac_online = False
+    elif ac_line_status == 1:
+        ac_online = True
+    else:
+        ac_online = None
+    no_battery = bool(battery_flag & 128)
+    if no_battery or battery_life_percent == 255:
+        battery_percent = None
+    else:
+        battery_percent = min(100, max(0, int(battery_life_percent)))
+    battery_saver = None if (ac_line_status == 255 and no_battery) else bool(system_status_flag & 1)
+    return {
+        "ac_online": ac_online,
+        "battery_percent": battery_percent,
+        "battery_saver": battery_saver,
+    }
+
+
+def get_system_power_source():
+    """Query Windows AC vs battery state via Win32 GetSystemPowerStatus."""
+    if os.name != "nt":
+        return {"ac_online": None, "battery_percent": None, "battery_saver": None}
+    try:
+        st = _SYSTEM_POWER_STATUS()
+        if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st)):
+            return parse_system_power_status(
+                st.ACLineStatus,
+                st.BatteryFlag,
+                st.BatteryLifePercent,
+                st.SystemStatusFlag,
+            )
+    except Exception:
+        pass
+    return {"ac_online": None, "battery_percent": None, "battery_saver": None}
+
+
 def get_idle_guard_status():
-    """Return dict with idle guard state, mobile_platform flag, and root_port_d3cold_protected state."""
+    """Return dict with idle guard state, mobile_platform, root_port_d3cold_protected, and AC/battery status."""
+    pwr = get_system_power_source()
     res = {
         "active": False,
         "mobile_platform": False,
         "root_port_d3cold_protected": None,
         "root_port_count": 0,
+        "ac_online": pwr.get("ac_online"),
+        "battery_percent": pwr.get("battery_percent"),
+        "battery_drain_warning": False,
     }
     if os.name != "nt":
         return res
@@ -1800,6 +1854,13 @@ def get_idle_guard_status():
             res["active"] = bool(data.get("idle_guard_active"))
             res["mobile_platform"] = bool(data.get("mobile_platform"))
             res["root_port_d3cold_protected"] = data.get("root_port_d3cold_protected")
+            if "ac_online" in data:
+                res["ac_online"] = data.get("ac_online")
+            if "battery_percent" in data:
+                res["battery_percent"] = data.get("battery_percent")
+            res["battery_drain_warning"] = bool(
+                res["active"] and res["mobile_platform"] and res["ac_online"] is False
+            )
             return res
         rc2, data2 = _run_cli_json(["tweak", "idle-guard", "status"])
         if rc2 == 0 and isinstance(data2, dict) and data2.get("active") is not None:
@@ -1812,8 +1873,14 @@ def get_idle_guard_status():
             if rp_lines and "RootPort D3cold guard" in str(data2.get("message") or ""):
                 res["mobile_platform"] = True
                 res["root_port_d3cold_protected"] = all("[D3cold guard active]" in line for line in rp_lines)
+            res["battery_drain_warning"] = bool(
+                res["active"] and res["mobile_platform"] and res["ac_online"] is False
+            )
             return res
     res["active"] = get_idle_guard_active()
+    res["battery_drain_warning"] = bool(
+        res["active"] and res["mobile_platform"] and res["ac_online"] is False
+    )
     return res
 
 

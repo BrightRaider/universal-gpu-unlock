@@ -32,6 +32,11 @@ struct PreflightReport {
     idle_guard_active: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     root_port_d3cold_protected: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ac_online: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    battery_percent: Option<u8>,
+    idle_guard_battery_warning: bool,
     display_adapters: Vec<win32::DisplayAdapterInfo>,
     nvml: nvml::TelemetryReport,
     s3_status: logs::S3ArmedReport,
@@ -112,6 +117,10 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
         || display_adapters.iter().any(|a| a.rm_disable_rtd3 == Some(1));
     let mobile_platform = guard_summary.mobile_platform;
     let root_port_d3cold_protected = guard_summary.root_port_d3cold_protected;
+    let ac_online = guard_summary.ac_online;
+    let battery_percent = guard_summary.battery_percent;
+    let idle_guard_battery_warning =
+        mobile_platform && idle_guard_active && ac_online == Some(false);
 
     let mut blockers = Vec::new();
     let mut warnings = Vec::new();
@@ -128,6 +137,14 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
         &acpi_s3,
         &nvml,
     ));
+    if let Some(w) = verify::build_idle_guard_battery_warning(
+        mobile_platform,
+        idle_guard_active,
+        ac_online,
+        battery_percent,
+    ) {
+        warnings.push(w);
+    }
     if !firmware.is_uefi {
         blockers.push(format!(
             "System booted in {} mode; UEFI boot is required for BOOTX64.EFI.",
@@ -189,6 +206,9 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
         mobile_platform,
         idle_guard_active,
         root_port_d3cold_protected,
+        ac_online,
+        battery_percent,
+        idle_guard_battery_warning,
         display_adapters,
         nvml,
         s3_status: log_scan.s3_status,
@@ -256,14 +276,28 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
                 .unwrap_or_default()
         );
         if report.mobile_platform {
+            let power_txt = match (report.ac_online, report.battery_percent) {
+                (Some(true), Some(pct)) => format!("AC ({pct}%)"),
+                (Some(true), None) => "AC".to_string(),
+                (Some(false), Some(pct)) if report.idle_guard_battery_warning => {
+                    format!("Battery ({pct}%, extra idle drain!)")
+                }
+                (Some(false), Some(pct)) => format!("Battery ({pct}%)"),
+                (Some(false), None) if report.idle_guard_battery_warning => {
+                    "Battery (extra idle drain!)".to_string()
+                }
+                (Some(false), None) => "Battery".to_string(),
+                _ => "Unknown".to_string(),
+            };
             println!(
-                "Mobile Guard  : IdleGuard={} | RootPort D3cold={}",
+                "Mobile Guard  : IdleGuard={} | RootPort D3cold={} | Power={}",
                 if report.idle_guard_active { "ON" } else { "OFF" },
                 match report.root_port_d3cold_protected {
                     Some(true) => "PROTECTED",
                     Some(false) => "EXPOSED",
                     None => "N/A",
-                }
+                },
+                power_txt
             );
         }
         println!(

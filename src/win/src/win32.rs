@@ -37,7 +37,9 @@ use windows_sys::Win32::System::Ioctl::{
     PropertyStandardQuery, StorageDeviceProperty, IOCTL_STORAGE_QUERY_PROPERTY,
     STORAGE_DEVICE_DESCRIPTOR, STORAGE_PROPERTY_QUERY, VOLUME_DISK_EXTENTS,
 };
-use windows_sys::Win32::System::Power::{GetPwrCapabilities, SYSTEM_POWER_CAPABILITIES};
+use windows_sys::Win32::System::Power::{
+    GetPwrCapabilities, GetSystemPowerStatus, SYSTEM_POWER_CAPABILITIES, SYSTEM_POWER_STATUS,
+};
 use windows_sys::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW,
     RegSetValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_BINARY, REG_DWORD,
@@ -850,6 +852,60 @@ pub fn system_is_portable() -> bool {
             return false;
         }
         is_portable_power_caps(caps.LidPresent != 0, caps.SystemBatteriesPresent != 0, caps.BatteriesAreShortTerm != 0)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct SystemPowerSourceInfo {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ac_online: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub battery_percent: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub battery_saver: Option<bool>,
+}
+
+pub fn parse_system_power_status(
+    ac_line_status: u8,
+    battery_flag: u8,
+    battery_life_percent: u8,
+    system_status_flag: u8,
+) -> SystemPowerSourceInfo {
+    let ac_online = match ac_line_status {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    };
+    let no_battery = (battery_flag & 128) != 0;
+    let battery_percent = if no_battery || battery_life_percent == 255 {
+        None
+    } else {
+        Some(battery_life_percent.min(100))
+    };
+    let battery_saver = if ac_line_status == 255 && no_battery {
+        None
+    } else {
+        Some((system_status_flag & 1) != 0)
+    };
+    SystemPowerSourceInfo {
+        ac_online,
+        battery_percent,
+        battery_saver,
+    }
+}
+
+pub fn system_power_source() -> SystemPowerSourceInfo {
+    unsafe {
+        let mut status: SYSTEM_POWER_STATUS = std::mem::zeroed();
+        if GetSystemPowerStatus(&mut status) == 0 {
+            return SystemPowerSourceInfo::default();
+        }
+        parse_system_power_status(
+            status.ACLineStatus,
+            status.BatteryFlag,
+            status.BatteryLifePercent,
+            status.SystemStatusFlag,
+        )
     }
 }
 
@@ -2270,6 +2326,39 @@ mod tests {
         assert!(is_portable_power_caps(false, true, false));
         assert!(is_portable_power_caps(true, false, false));
         assert!(!is_portable_power_caps(false, false, false));
+
+        assert_eq!(
+            parse_system_power_status(1, 1, 98, 0),
+            SystemPowerSourceInfo {
+                ac_online: Some(true),
+                battery_percent: Some(98),
+                battery_saver: Some(false),
+            }
+        );
+        assert_eq!(
+            parse_system_power_status(0, 2, 64, 1),
+            SystemPowerSourceInfo {
+                ac_online: Some(false),
+                battery_percent: Some(64),
+                battery_saver: Some(true),
+            }
+        );
+        assert_eq!(
+            parse_system_power_status(1, 128, 255, 0),
+            SystemPowerSourceInfo {
+                ac_online: Some(true),
+                battery_percent: None,
+                battery_saver: Some(false),
+            }
+        );
+        assert_eq!(
+            parse_system_power_status(255, 255, 255, 0),
+            SystemPowerSourceInfo {
+                ac_online: None,
+                battery_percent: None,
+                battery_saver: None,
+            }
+        );
 
         assert!(is_mobile_gpu_device_id(0x2420));
         assert!(is_mobile_gpu_device_id(0x2460));

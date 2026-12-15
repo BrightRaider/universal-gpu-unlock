@@ -685,6 +685,56 @@ class ClockCapTests(unittest.TestCase):
         self.assertTrue(st["mobile_platform"])
         self.assertFalse(st["root_port_d3cold_protected"])
 
+    def test_idle_guard_power_source_and_battery_warning_ui(self):
+        ac_pwr = gsi.parse_system_power_status(1, 1, 100, 0)
+        self.assertTrue(ac_pwr["ac_online"])
+        self.assertEqual(ac_pwr["battery_percent"], 100)
+        self.assertFalse(ac_pwr["battery_saver"])
+
+        dc_pwr = gsi.parse_system_power_status(0, 2, 47, 1)
+        self.assertFalse(dc_pwr["ac_online"])
+        self.assertEqual(dc_pwr["battery_percent"], 47)
+        self.assertTrue(dc_pwr["battery_saver"])
+
+        nobatt = gsi.parse_system_power_status(1, 128, 255, 0)
+        self.assertTrue(nobatt["ac_online"])
+        self.assertIsNone(nobatt["battery_percent"])
+
+        sample_batt = {
+            "idle_guard_active": True,
+            "mobile_platform": True,
+            "root_port_d3cold_protected": True,
+            "ac_online": False,
+            "battery_percent": 52,
+        }
+        with mock.patch.object(gsi, "_can_use_cli_for_win32", return_value=True), \
+             mock.patch.object(gsi, "_run_cli_json", return_value=(0, sample_batt)), \
+             mock.patch.object(gsi.os, "name", "nt"):
+            st_batt = gsi.get_idle_guard_status()
+        self.assertTrue(st_batt["battery_drain_warning"])
+        self.assertFalse(st_batt["ac_online"])
+        self.assertEqual(st_batt["battery_percent"], 52)
+
+        sample_ac = dict(sample_batt, ac_online=True, battery_percent=100)
+        with mock.patch.object(gsi, "_can_use_cli_for_win32", return_value=True), \
+             mock.patch.object(gsi, "_run_cli_json", return_value=(0, sample_ac)), \
+             mock.patch.object(gsi.os, "name", "nt"):
+            st_ac = gsi.get_idle_guard_status()
+        self.assertFalse(st_ac["battery_drain_warning"])
+
+        for lang in di18n.SUPPORTED_LANGUAGES:
+            b_txt, b_col, b_det = di18n.translate_idle_guard_ui(lang, st_batt)
+            self.assertEqual(b_col, "#FF9100")
+            self.assertIn("52%", b_det)
+            self.assertIn("0 W", b_det)
+            self.assertTrue(b_txt)
+
+            a_txt, a_col, a_det = di18n.translate_idle_guard_ui(lang, st_ac)
+            self.assertEqual(a_col, "#00C853")
+            self.assertIn("0 W", a_det)
+            self.assertNotIn("52%", a_det)
+            self.assertTrue(a_txt)
+
     def test_torch_install_guidance_and_no_legacy_cu121(self):
         g312 = gsi.get_torch_install_guidance((3, 12), 64)
         self.assertIn("https://download.pytorch.org/whl/cu128", g312["command"])

@@ -221,9 +221,11 @@ STRINGS = {
         "btn_save_baseline": "Save Baseline",
         "btn_refresh": "Refresh Info",
         "btn_guard_active": "Idle Guard: ACTIVE",
+        "btn_guard_active_battery": "Idle Guard: ON (BATTERY!)",
         "btn_guard_default": "Idle Guard: DEFAULT",
-        "guard_mobile_protected": "Mobile Root-Port D3cold: PROTECTED",
-        "guard_mobile_unprotected": "Laptop Hybrid: Enable Idle Guard or BIOS MUX Discrete",
+        "guard_mobile_protected": "Mobile Root-Port D3cold: PROTECTED (AC & battery; off on battery saves power, S4 = 0 W)",
+        "guard_mobile_battery_warn": "⚠ On battery ({pwr}): Idle Guard blocks 0 W D3cold! Turn OFF unplugged (S4 = 0 W)",
+        "guard_mobile_unprotected": "Laptop Hybrid: Enable Idle Guard on AC or BIOS MUX Discrete (S4 = 0 W asleep)",
         "btn_devmgmt": "Device Manager",
         "btn_msinfo": "msinfo32",
         "utils_title": " Quick Utilities & Advanced Setup ",
@@ -237,6 +239,9 @@ STRINGS = {
         "log_not_found": "Not found: {rel_path}",
         "log_export_searching": "Searching USB, hidden GPU_UNLOCK, and ESP for RUN*.TXT boot logs...",
         "log_guard_applying": "Applying Idle Relock Guard configuration...",
+        "log_guard_enabled_mobile": "Idle Guard ACTIVE (note: blocks 0 W D3cold on battery too — turn OFF unplugged; S4 Hibernate = 0 W).",
+        "log_guard_enabled": "Idle Guard ACTIVE.",
+        "log_guard_disabled": "Idle Guard DEFAULT (0 W D3cold sleep & normal battery power-saving restored).",
         "log_guard_failed": "Failed to toggle guard: {err}",
         "log_refreshed": "Hardware configuration refreshed.",
         "log_wake_auto_refresh": "S3 Sleep Wake detected. Hardware & tuning status refreshed.",
@@ -360,9 +365,11 @@ STRINGS = {
         "btn_save_baseline": "保存基准",
         "btn_refresh": "刷新信息",
         "btn_guard_active": "防休眠锁频: 已开启",
+        "btn_guard_active_battery": "防休眠锁频: 开启(耗电警告!)",
         "btn_guard_default": "防休眠锁频: 默认",
-        "guard_mobile_protected": "移动端 Root Port D3cold: 已保护",
-        "guard_mobile_unprotected": "笔记本混合模式: 请开启防休眠保护或 BIOS 独显直连",
+        "guard_mobile_protected": "移动端 Root Port D3cold: 已保护（交流与电池下均阻止 0 W 断电；离开电源可关闭以省电，S4=0 W）",
+        "guard_mobile_battery_warn": "⚠ 当前使用电池 ({pwr}): 防休眠已阻止 0 W D3cold！外出省电请关闭（S4 休眠 = 0 W）",
+        "guard_mobile_unprotected": "笔记本混合模式: 插电可开启防休眠保护或设为 BIOS 独显直连（S4 休眠 = 0 W）",
         "btn_devmgmt": "设备管理器",
         "btn_msinfo": "系统信息",
         "utils_title": " 快捷工具与高级设置 ",
@@ -376,6 +383,9 @@ STRINGS = {
         "log_not_found": "未找到文件: {rel_path}",
         "log_export_searching": "正在搜索 U 盘、隐藏 GPU_UNLOCK 分区及 ESP 中的 RUN*.TXT 日志...",
         "log_guard_applying": "正在应用防休眠降频保护配置...",
+        "log_guard_enabled_mobile": "防休眠保护已开启（注意：纯电池下也会阻止 0 W D3cold；外出省电请关闭，S4 休眠 = 0 W）。",
+        "log_guard_enabled": "防休眠保护已开启。",
+        "log_guard_disabled": "防休眠保护已恢复默认（0 W D3cold 自动断电省电已恢复）。",
         "log_guard_failed": "切换防休眠保护失败: {err}",
         "log_refreshed": "硬件配置与遥测状态已刷新。",
         "log_wake_auto_refresh": "检测到系统从 S3 休眠唤醒，硬件与调优状态已刷新。",
@@ -499,9 +509,11 @@ STRINGS = {
         "btn_save_baseline": "Referenz speichern",
         "btn_refresh": "Aktualisieren",
         "btn_guard_active": "Idle Guard: AKTIV",
+        "btn_guard_active_battery": "Idle Guard: AKTIV (AKKU!)",
         "btn_guard_default": "Idle Guard: STANDARD",
-        "guard_mobile_protected": "Mobile Root-Port D3cold: GESCHÜTZT",
-        "guard_mobile_unprotected": "Laptop-Hybrid: Idle Guard oder BIOS-MUX Discrete wählen",
+        "guard_mobile_protected": "Mobile Root-Port D3cold: GESCHÜTZT (Netz & Akku; unterwegs für Akkulaufzeit ausschalten, S4 = 0 W)",
+        "guard_mobile_battery_warn": "⚠ Akkubetrieb ({pwr}): Idle Guard blockiert 0 W D3cold! Unterwegs ausschalten (S4 = 0 W)",
+        "guard_mobile_unprotected": "Laptop-Hybrid: Idle Guard am Netzteil aktivieren oder BIOS-MUX Discrete wählen (S4 = 0 W)",
         "btn_devmgmt": "Geräte-Manager",
         "btn_msinfo": "msinfo32",
         "utils_title": " Schnellwerkzeuge & Erweitertes Setup ",
@@ -515,6 +527,9 @@ STRINGS = {
         "log_not_found": "Nicht gefunden: {rel_path}",
         "log_export_searching": "Durchsuche USB, versteckte GPU_UNLOCK-Partition und ESP nach RUN*.TXT...",
         "log_guard_applying": "Wende Idle-Relock-Guard-Konfiguration an...",
+        "log_guard_enabled_mobile": "Idle Guard AKTIV (Hinweis: blockiert 0 W D3cold auch auf Akku — unterwegs ausschalten; S4 Ruhezustand = 0 W).",
+        "log_guard_enabled": "Idle Guard AKTIV.",
+        "log_guard_disabled": "Idle Guard deaktiviert (0 W D3cold und normaler Akkusparmodus aktiv).",
         "log_guard_failed": "Umschalten von Idle Guard fehlgeschlagen: {err}",
         "log_refreshed": "Hardware-Konfiguration aktualisiert.",
         "log_wake_auto_refresh": "S3-Wake erkannt. Hardware- & Tuning-Status aktualisiert.",
@@ -563,3 +578,39 @@ def translate_s3_status(lang, s3_status, fw_is_uefi, gpu_arch=None):
     if code == "NOT_ARMED":
         return t(lang, "s3_label_not_armed"), t(lang, "s3_detail_not_armed")
     return t(lang, "s3_label_unverified"), t(lang, "s3_detail_unverified")
+
+
+def translate_idle_guard_ui(lang, guard_status):
+    """Return (button_text, button_color, mobile_detail_line) for the Dashboard Idle Guard."""
+    gs = guard_status or {}
+    active = bool(gs.get("active"))
+    mobile = bool(gs.get("mobile_platform"))
+    rp_ok = gs.get("root_port_d3cold_protected")
+    ac_online = gs.get("ac_online")
+    batt_pct = gs.get("battery_percent")
+
+    if active and mobile and ac_online is False:
+        btn_text = t(lang, "btn_guard_active_battery")
+        btn_color = "#FF9100"
+    elif active:
+        btn_text = t(lang, "btn_guard_active")
+        btn_color = "#00C853"
+    elif mobile:
+        btn_text = t(lang, "btn_guard_default")
+        btn_color = "#FF9100"
+    else:
+        btn_text = t(lang, "btn_guard_default")
+        btn_color = "#2A2A2A"
+
+    detail = ""
+    if mobile:
+        if active and rp_ok is not False:
+            if ac_online is False:
+                pwr_txt = f"{batt_pct}%" if batt_pct is not None else "DC"
+                detail = t(lang, "guard_mobile_battery_warn", pwr=pwr_txt)
+            else:
+                detail = t(lang, "guard_mobile_protected")
+        else:
+            detail = t(lang, "guard_mobile_unprotected")
+
+    return btn_text, btn_color, detail

@@ -18,6 +18,7 @@ from dashboard_i18n import (  # noqa: E402
     load_saved_language,
     save_saved_language,
     t,
+    translate_idle_guard_ui,
     translate_s3_status,
     ui_font,
 )
@@ -599,8 +600,7 @@ class GpuUnlockApp(tk.Tk):
         )
         self.btn_refresh.pack(side="left", padx=4)
 
-        guard_txt = self._t("btn_guard_active") if self.guard_active else self._t("btn_guard_default")
-        guard_col = self._idle_guard_btn_color()
+        guard_txt, guard_col, _ = translate_idle_guard_ui(self.lang, self.guard_status)
         self.btn_guard = tk.Button(
             btn_frame1, text=guard_txt, font=self._font(9),
             bg=guard_col, fg=self.c_text_bright, activebackground="#3A3A3A", activeforeground="#FFFFFF",
@@ -761,7 +761,8 @@ class GpuUnlockApp(tk.Tk):
         self.btn_save_baseline.config(text=self._t("btn_save_baseline"), font=self._font(9, "bold"))
         self.btn_refresh.config(text=self._t("btn_refresh"), font=self._font(10))
         self.btn_guard.config(
-            text=self._t("btn_guard_active") if self.guard_active else self._t("btn_guard_default"),
+            text=self._guard_button_text(),
+            bg=self._idle_guard_btn_color(),
             font=self._font(9),
         )
         self.btn_devmgmt.config(text=self._t("btn_devmgmt"), font=self._font(9))
@@ -1217,12 +1218,18 @@ class GpuUnlockApp(tk.Tk):
         self.sync_clock_cap_ui()
         self.lbl_baseline_delta.config(text=self.baseline_summary_text())
 
+    def _guard_status_with_active(self):
+        gs = dict(getattr(self, "guard_status", None) or {})
+        gs["active"] = bool(self.guard_active)
+        return gs
+
+    def _guard_button_text(self):
+        txt, _, _ = translate_idle_guard_ui(self.lang, self._guard_status_with_active())
+        return txt
+
     def _idle_guard_btn_color(self):
-        if self.guard_active:
-            return "#00C853"
-        if getattr(self, "guard_status", None) and self.guard_status.get("mobile_platform"):
-            return "#FF9100"
-        return "#2A2A2A"
+        _, col, _ = translate_idle_guard_ui(self.lang, self._guard_status_with_active())
+        return col
 
     def firmware_detail_text(self):
         csm = self._t("fw_csm_off") if self.fw_is_uefi else self._t("fw_csm_on")
@@ -1232,15 +1239,8 @@ class GpuUnlockApp(tk.Tk):
         )
         if not s3_detail:
             s3_detail = self.s3_status.get("detail", "")
-        gs = getattr(self, "guard_status", None) or {}
-        if gs.get("mobile_platform"):
-            rp_ok = gs.get("root_port_d3cold_protected")
-            if self.guard_active and rp_ok is not False:
-                extra = f"\n{self._t('guard_mobile_protected')}"
-            else:
-                extra = f"\n{self._t('guard_mobile_unprotected')}"
-        else:
-            extra = ""
+        _, _, guard_line = translate_idle_guard_ui(self.lang, self._guard_status_with_active())
+        extra = f"\n{guard_line}" if guard_line else ""
         return f"{csm}{wake}\n{s3_detail}{extra}"
 
     def launch_script(self, rel_path):
@@ -1342,7 +1342,7 @@ class GpuUnlockApp(tk.Tk):
     def update_idle_guard_ui(self):
         if hasattr(self, "btn_guard"):
             self.btn_guard.config(
-                text=self._t("btn_guard_active") if self.guard_active else self._t("btn_guard_default"),
+                text=self._guard_button_text(),
                 bg=self._idle_guard_btn_color(),
             )
         if hasattr(self, "lbl_fw_detail"):
@@ -1379,6 +1379,14 @@ class GpuUnlockApp(tk.Tk):
         if ok:
             self.guard_active = get_idle_guard_active()
             self.refresh_all(force_guard_refresh=True)
+            gs = self._guard_status_with_active()
+            if self.guard_active:
+                msg_key = "log_guard_enabled_mobile" if gs.get("mobile_platform") else "log_guard_enabled"
+                msg_col = "#FFAB00" if (gs.get("mobile_platform") and gs.get("ac_online") is False) else self.c_green
+            else:
+                msg_key = "log_guard_disabled"
+                msg_col = self.c_text_dim
+            self.lbl_log.config(text=self._t(msg_key), fg=msg_col)
         else:
             self.lbl_log.config(text=self._t("log_guard_failed", err=msg), fg=self.c_red)
 

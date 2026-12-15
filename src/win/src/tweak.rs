@@ -148,6 +148,11 @@ pub struct IdleGuardPlatformSummary {
     pub mobile_platform: bool,
     pub root_port_d3cold_protected: Option<bool>,
     pub root_port_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ac_online: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub battery_percent: Option<u8>,
+    pub battery_drain_warning: bool,
 }
 
 /// Laptop/hybrid detection: a portable chassis (lid or real battery) or a mobile GPU.
@@ -190,11 +195,16 @@ pub fn inspect_idle_guard_platform() -> IdleGuardPlatformSummary {
     } else {
         Some(protected_ports == root_ports.len())
     };
+    let pwr = win32::system_power_source();
+    let battery_drain_warning = active && mobile_platform && pwr.ac_online == Some(false);
     IdleGuardPlatformSummary {
         active,
         mobile_platform,
         root_port_d3cold_protected,
         root_port_count: root_ports.len(),
+        ac_online: pwr.ac_online,
+        battery_percent: pwr.battery_percent,
+        battery_drain_warning,
     }
 }
 
@@ -204,7 +214,7 @@ pub fn tweak_idle_guard(action: &str, dry_run: bool) -> Result<TweakReport, Stri
     let is_mobile_platform = detect_mobile_platform(&adapters);
     let config_dir = get_config_dir();
     let mut ops = LiveIdleGuardOps;
-    tweak_idle_guard_with(
+    tweak_idle_guard_with_power(
         action,
         dry_run,
         &adapters,
@@ -212,6 +222,7 @@ pub fn tweak_idle_guard(action: &str, dry_run: bool) -> Result<TweakReport, Stri
         is_mobile_platform,
         win32::is_elevated(),
         &config_dir,
+        win32::system_power_source(),
         &mut ops,
     )
 }
@@ -269,6 +280,31 @@ fn tweak_idle_guard_with(
     config_dir: &Path,
     ops: &mut dyn IdleGuardOps,
 ) -> Result<TweakReport, String> {
+    tweak_idle_guard_with_power(
+        action,
+        dry_run,
+        adapters,
+        root_ports,
+        is_mobile_platform,
+        elevated,
+        config_dir,
+        win32::SystemPowerSourceInfo::default(),
+        ops,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tweak_idle_guard_with_power(
+    action: &str,
+    dry_run: bool,
+    adapters: &[DisplayAdapterInfo],
+    root_ports: &[ParentRootPortTarget],
+    is_mobile_platform: bool,
+    elevated: bool,
+    config_dir: &Path,
+    power_source: win32::SystemPowerSourceInfo,
+    ops: &mut dyn IdleGuardOps,
+) -> Result<TweakReport, String> {
     let (rtd3_active, protected_ports) = live_idle_guard_state(&*ops, adapters, root_ports);
     let cfg = load_user_config_from(config_dir);
     // Live registry state only (RMDisableRtd3=1 on an adapter); cfg.idle_guard_backup is used
@@ -303,10 +339,21 @@ fn tweak_idle_guard_with(
             } else if !guard_active {
                 "Idle Relock Guard is DEFAULT (disabled).".to_string()
             } else if is_mobile_platform && !root_ports.is_empty() {
-                format!(
-                    "Idle Relock Guard is ACTIVE (RMDisableRtd3=1, RootPort D3cold guard: {protected_ports}/{} port(s)).",
-                    root_ports.len()
-                )
+                if power_source.ac_online == Some(false) {
+                    let pct_txt = power_source
+                        .battery_percent
+                        .map(|p| format!("{p}%"))
+                        .unwrap_or_else(|| "DC".to_string());
+                    format!(
+                        "Idle Relock Guard is ACTIVE on battery ({pct_txt}) (RMDisableRtd3=1, RootPort D3cold guard: {protected_ports}/{} port(s)): keeps dGPU out of 0 W D3cold and drains extra battery; disable when unplugged or use S4 Hibernate (0 W).",
+                        root_ports.len()
+                    )
+                } else {
+                    format!(
+                        "Idle Relock Guard is ACTIVE (RMDisableRtd3=1, RootPort D3cold guard: {protected_ports}/{} port(s); applies on AC & battery — turn off unplugged to save battery, S4 Hibernate = 0 W).",
+                        root_ports.len()
+                    )
+                }
             } else {
                 "Idle Relock Guard (RMDisableRtd3=1) is ACTIVE.".to_string()
             };
@@ -449,7 +496,7 @@ fn tweak_idle_guard_with(
             }
 
             let msg = if is_mobile_platform && !root_ports.is_empty() {
-                "Idle Relock Guard enabled (PCIe ASPM OFF + RMDisableRtd3=1 + parent PCIe Root Port D3cold guard)."
+                "Idle Relock Guard enabled (PCIe ASPM AC OFF + RMDisableRtd3=1 + parent PCIe Root Port D3cold guard; note: keeps dGPU out of 0 W D3cold on battery too — disable unplugged to save battery, S4 Hibernate = 0 W)."
             } else {
                 "Idle Relock Guard enabled (PCIe ASPM OFF + RMDisableRtd3=1)."
             };
@@ -1374,5 +1421,71 @@ mod tests {
         assert!(ops.aspm_calls.is_empty());
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn mobile_idle_guard_status_warns_when_active_on_battery() {
+        let cfg_dir = temp_cfg_dir("mobile-battery");
+        let (adapters, root_ports, rp_enum, _) = laptop_fixture();
+        let mut ops = MockIdleGuardOps::new();
+        ops.regs.insert(MockIdleGuardOps::key(rp_enum, D3COLD_SUPPORTED_VALUE), 1);
+
+        let en = tweak_idle_guard_with_power(
+            "enable",
+            false,
+            &adapters,
+            &root_ports,
+            true,
+            true,
+            &cfg_dir,
+            win32::SystemPowerSourceInfo {
+                ac_online: Some(true),
+                battery_percent: Some(100),
+                battery_saver: Some(false),
+            },
+            &mut ops,
+        )
+        .unwrap();
+        assert!(en.message.contains("keeps dGPU out of 0 W D3cold on battery too"));
+
+        let on_batt = tweak_idle_guard_with_power(
+            "status",
+            false,
+            &adapters,
+            &root_ports,
+            true,
+            true,
+            &cfg_dir,
+            win32::SystemPowerSourceInfo {
+                ac_online: Some(false),
+                battery_percent: Some(58),
+                battery_saver: Some(false),
+            },
+            &mut ops,
+        )
+        .unwrap();
+        assert!(on_batt.message.contains("ACTIVE on battery (58%)"));
+        assert!(on_batt.message.contains("RootPort D3cold guard: 1/1"));
+
+        let on_ac = tweak_idle_guard_with_power(
+            "status",
+            false,
+            &adapters,
+            &root_ports,
+            true,
+            true,
+            &cfg_dir,
+            win32::SystemPowerSourceInfo {
+                ac_online: Some(true),
+                battery_percent: Some(100),
+                battery_saver: Some(false),
+            },
+            &mut ops,
+        )
+        .unwrap();
+        assert!(!on_ac.message.contains("ACTIVE on battery"));
+        assert!(on_ac.message.contains("applies on AC & battery"));
+
+        let _ = fs::remove_dir_all(&cfg_dir);
     }
 }

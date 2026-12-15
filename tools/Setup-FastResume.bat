@@ -41,6 +41,11 @@ echo  In laptops (Optimus/hybrid) and multi-GPU setups without attached
 echo  monitors, Windows may power-gate the GPU or its parent PCIe Root Port
 echo  into D3cold, which resets the rate-limiter unlock while idle.
 echo.
+echo  POWER NOTE: S4 Hibernate above uses 0 W when asleep. Idle Guard keeps the
+echo  dGPU awake out of 0 W D3cold on BOTH AC and battery power, which increases
+echo  idle battery drain when unplugged. Turn it off via --revert or Dashboard
+echo  whenever running on battery for maximum runtime.
+echo.
 
 set "APPLY_GUARD="
 if /i "%~1"=="--yes" set "APPLY_GUARD=Y"
