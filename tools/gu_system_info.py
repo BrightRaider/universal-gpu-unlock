@@ -1720,7 +1720,7 @@ CARD_PROFILES = {
     "3060 ti": {"min_unlocked": 55.0, "threshold": 46.0, "stock_typical": 34.0},
     "3060": {"min_unlocked": 40.0, "threshold": 32.0, "stock_typical": 24.0},
     "3050": {"min_unlocked": 28.0, "threshold": 22.0, "stock_typical": 15.0},
-    "2050 max-q": {"min_unlocked": 20.0, "threshold": 15.5, "stock_typical": 12.0},
+    "2050 max-q": {"min_unlocked": 21.0, "threshold": 17.0, "stock_typical": 13.5},
     "2050 laptop": {"min_unlocked": 22.0, "threshold": 17.0, "stock_typical": 13.0},
     "2050 mobile": {"min_unlocked": 22.0, "threshold": 17.0, "stock_typical": 13.0},
     "2050": {"min_unlocked": 22.0, "threshold": 17.0, "stock_typical": 13.0},

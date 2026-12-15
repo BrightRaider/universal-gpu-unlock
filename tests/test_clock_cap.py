@@ -240,7 +240,8 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(p_mobile_3050["threshold"], 18.0)
         self.assertEqual(p_2050["threshold"], 17.0)
         self.assertEqual(p_laptop_2050["threshold"], 17.0)
-        self.assertEqual(p_maxq_2050["threshold"], 15.5)
+        self.assertEqual(p_maxq_2050["threshold"], 17.0)
+        self.assertGreater(p_maxq_2050["threshold"], 15.44)
         self.assertEqual(p_2050["stock_typical"], 13.0)
 
         p_desktop_2070s = gsi.resolve_card_profile("NVIDIA GeForce RTX 2070 SUPER", 7, 5, 40)
@@ -419,6 +420,16 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(v_2050_bf16["code"], "UNLOCKED")
         self.assertTrue(v_2050_bf16["is_unlocked"])
         self.assertEqual(v_2050_bf16["unlocked_via"], "bf16")
+
+        prof_2050_maxq = gsi.resolve_card_profile("NVIDIA GeForce RTX 2050 Max-Q", 8, 6, 16)
+        v_2050_maxq_unlocked = gsi.classify_unlock_status(
+            14.99, prof_2050_maxq, {}, {"supported": True, "ratio": 1.03}, 8, 6,
+            gpu_name="NVIDIA GeForce RTX 2050 Max-Q", tflops_bf16=26.65,
+        )
+        self.assertEqual(v_2050_maxq_unlocked["code"], "UNLOCKED")
+        self.assertTrue(v_2050_maxq_unlocked["is_unlocked"])
+        self.assertEqual(v_2050_maxq_unlocked["unlocked_via"], "bf16")
+        self.assertLess(15.44, prof_2050_maxq["threshold"])
 
         v_2050_stock = gsi.classify_unlock_status(
             13.67, prof_2050, {}, {"supported": True, "ratio": 0.50}, 8, 6,
