@@ -581,6 +581,68 @@ pub fn resolve_boot_lang_preset() -> &'static str {
     win32::get_os_ui_language()
 }
 
+/// The requested USB drive, or the only one plugged in.
+fn select_usb_target(drive_opt: Option<&str>) -> Result<win32::UsbTargetInfo, String> {
+    match drive_opt {
+        Some(d) => win32::query_usb_target(d),
+        None => {
+            let all = win32::enumerate_usb_targets();
+            if all.len() == 1 {
+                Ok(all.into_iter().next().unwrap())
+            } else if all.is_empty() {
+                Err(
+                    "No writable USB storage drive found. Plug in a FAT32 USB flash drive or specify --drive <X:>."
+                        .to_string(),
+                )
+            } else {
+                let list = all
+                    .iter()
+                    .map(|t| format!("{} ({}, {})", t.letter, t.filesystem, t.label))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                Err(format!(
+                    "Multiple USB drives detected ({list}). Specify --drive <X:>."
+                ))
+            }
+        }
+    }
+}
+
+/// Formats the drive as FAT32 and returns its new state. Checks right before that it is still
+/// the drive that was selected, and afterwards that it is FAT32 with enough free space.
+fn format_usb_target(target: &win32::UsbTargetInfo, total_bytes: u64) -> Result<win32::UsbTargetInfo, String> {
+    let before = win32::query_usb_target(&target.letter)?;
+    if before.identity != target.identity {
+        return Err("The selected USB drive changed before formatting.".to_string());
+    }
+    let letter_only = target.letter.trim_end_matches(':');
+    let ps = format!(
+        "$ErrorActionPreference='Stop'; \
+         $part=Get-Partition -DriveLetter '{letter_only}' -ErrorAction Stop; \
+         $disk=Get-Disk -Number $part.DiskNumber -ErrorAction Stop; \
+         if($disk.BusType -ne 'USB' -or $disk.IsBoot -or $disk.IsSystem){{ throw 'Unsafe USB format target'; }}; \
+         Format-Volume -Partition $part -FileSystem FAT32 -NewFileSystemLabel 'GPU_UNLOCK' -Confirm:$false -ErrorAction Stop | Out-Null"
+    );
+    win32::run_powershell_encoded(&ps)?;
+
+    let recheck = win32::query_usb_target(&target.letter)?;
+    if !recheck.filesystem.eq_ignore_ascii_case("FAT32") {
+        return Err(format!(
+            "USB format finished, but filesystem is '{}' instead of FAT32.",
+            recheck.filesystem
+        ));
+    }
+    if recheck.total_bytes > 0 && recheck.free_bytes < total_bytes.saturating_add(65_536) {
+        return Err(format!(
+            "Insufficient free space on {} after formatting (need ~{} MB, free {} MB).",
+            recheck.letter,
+            total_bytes / (1024 * 1024),
+            recheck.free_bytes / (1024 * 1024)
+        ));
+    }
+    Ok(recheck)
+}
+
 pub fn install_usb(
     drive_opt: Option<&str>,
     repo_opt: Option<&Path>,
@@ -592,30 +654,7 @@ pub fn install_usb(
     let repo_root = discover_repo_root(repo_opt)?;
     let manifest = build_usb_manifest(&repo_root)?;
 
-    let target = match drive_opt {
-        Some(d) => win32::query_usb_target(d)?,
-        None => {
-            let all = win32::enumerate_usb_targets();
-            if all.len() == 1 {
-                all.into_iter().next().unwrap()
-            } else if all.is_empty() {
-                return Err(
-                    "No writable USB storage drive found. Plug in a FAT32 USB flash drive or specify --drive <X:>."
-                        .to_string(),
-                );
-            } else {
-                let list = all
-                    .iter()
-                    .map(|t| format!("{} ({}, {})", t.letter, t.filesystem, t.label))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                return Err(format!(
-                    "Multiple USB drives detected ({list}). Specify --drive <X:>."
-                ));
-            }
-        }
-    };
-
+    let target = select_usb_target(drive_opt)?;
     let assets_count = manifest
         .iter()
         .filter(|m| m.destination.contains("-ASSETS\\"))
@@ -643,44 +682,28 @@ pub fn install_usb(
         win32::is_elevated(),
     )?;
 
-    if format_fat32 && !dry_run {
-        let before = win32::query_usb_target(&target.letter)?;
-        if before.identity != target.identity {
-            return Err("The selected USB drive changed before formatting.".to_string());
-        }
-        let letter_only = target.letter.trim_end_matches(':');
-        let ps = format!(
-            "$ErrorActionPreference='Stop'; \
-             $part=Get-Partition -DriveLetter '{letter_only}' -ErrorAction Stop; \
-             $disk=Get-Disk -Number $part.DiskNumber -ErrorAction Stop; \
-             if($disk.BusType -ne 'USB' -or $disk.IsBoot -or $disk.IsSystem){{ throw 'Unsafe USB format target'; }}; \
-             Format-Volume -Partition $part -FileSystem FAT32 -NewFileSystemLabel 'GPU_UNLOCK' -Confirm:$false -ErrorAction Stop | Out-Null"
-        );
-        win32::run_powershell_encoded(&ps)?;
-    }
-
     let live_target = if format_fat32 && !dry_run {
-        let recheck = win32::query_usb_target(&target.letter)?;
-        if !recheck.filesystem.eq_ignore_ascii_case("FAT32") {
-            return Err(format!(
-                "USB format finished, but filesystem is '{}' instead of FAT32.",
-                recheck.filesystem
-            ));
-        }
-        if recheck.total_bytes > 0 && recheck.free_bytes < total_bytes.saturating_add(65_536) {
-            return Err(format!(
-                "Insufficient free space on {} after formatting (need ~{} MB, free {} MB).",
-                recheck.letter,
-                total_bytes / (1024 * 1024),
-                recheck.free_bytes / (1024 * 1024)
-            ));
-        }
-        recheck
+        format_usb_target(&target, total_bytes)?
     } else {
-        target.clone()
+        target
     };
-
-    let target_root = PathBuf::from(&live_target.root);
+    let report = |dry_run: bool, message: String, planned_files: Vec<String>| UsbInstallReport {
+        ok: true,
+        dry_run,
+        drive: live_target.root.clone(),
+        identity: live_target.identity.clone(),
+        filesystem: live_target.filesystem.clone(),
+        formatted: format_fat32,
+        hide_s3,
+        lang: lang.clone(),
+        total_files: manifest.len(),
+        assets_count,
+        total_bytes,
+        free_bytes: live_target.free_bytes,
+        rolled_back: false,
+        message,
+        planned_files,
+    };
 
     if dry_run {
         let mut planned: Vec<String> = manifest.iter().map(|m| m.destination.clone()).collect();
@@ -694,64 +717,34 @@ pub fn install_usb(
         } else {
             ""
         };
-        return Ok(UsbInstallReport {
-            ok: true,
-            dry_run: true,
-            drive: live_target.root,
-            identity: live_target.identity,
-            filesystem: live_target.filesystem,
-            formatted: format_fat32,
-            hide_s3,
-            lang: lang.clone(),
-            total_files: manifest.len(),
+        let message = format!(
+            "Dry-run: verified {} files ({} firmware assets, {:.1} MB) for {}{fmt_note} (lang={lang}, hide_s3={hide_s3}).",
+            manifest.len(),
             assets_count,
-            total_bytes,
-            free_bytes: live_target.free_bytes,
-            rolled_back: false,
-            message: format!(
-                "Dry-run: verified {} files ({} firmware assets, {:.1} MB) for {}{fmt_note} (lang={lang}, hide_s3={hide_s3}).",
-                manifest.len(),
-                assets_count,
-                total_bytes as f64 / (1024.0 * 1024.0),
-                live_target.letter
-            ),
-            planned_files: planned,
-        });
+            total_bytes as f64 / (1024.0 * 1024.0),
+            live_target.letter
+        );
+        return Ok(report(true, message, planned));
     }
 
     let deploy_res = deploy_manifest_transactional(
-        &target_root,
+        Path::new(&live_target.root),
         &manifest,
         hide_s3,
         &lang,
         Some((&live_target.letter, &live_target.identity)),
         None,
     );
-    match deploy_res {
-        Ok(()) => Ok(UsbInstallReport {
-            ok: true,
-            dry_run: false,
-            drive: live_target.root.clone(),
-            identity: live_target.identity,
-            filesystem: live_target.filesystem,
-            formatted: format_fat32,
-            hide_s3,
-            lang,
-            total_files: manifest.len(),
-            assets_count,
-            total_bytes,
-            free_bytes: live_target.free_bytes,
-            rolled_back: false,
-            message: format!(
-                "Verified & deployed {} files ({} firmware assets) atomically to {}.",
-                manifest.len(),
-                assets_count,
-                live_target.root
-            ),
-            planned_files: Vec::new(),
-        }),
-        Err(fail) => Err(format_deploy_failure(&fail)),
+    if let Err(fail) = deploy_res {
+        return Err(format_deploy_failure(&fail));
     }
+    let message = format!(
+        "Verified & deployed {} files ({} firmware assets) atomically to {}.",
+        manifest.len(),
+        assets_count,
+        live_target.root
+    );
+    Ok(report(false, message, Vec::new()))
 }
 
 fn format_rollback_details(msg: &str, rb: &RollbackOutcome) -> String {
@@ -992,13 +985,8 @@ struct PsPartitionProbe {
     candidates: Vec<PartitionCandidate>,
 }
 
-pub fn install_partition(
-    target_drive: Option<&str>,
-    hidden: bool,
-    assume_yes: bool,
-    dry_run: bool,
-) -> Result<PartitionInstallReport, String> {
-    let probe_script = r#"
+/// Lists an existing unlock partition and the GPT volumes that can give up 512 MB. Read-only.
+const PARTITION_PROBE_PS: &str = r#"
 $ErrorActionPreference = 'Stop'
 $existing = $null
 try {
@@ -1045,7 +1033,63 @@ $sorted = @($candidates | Sort-Object @{ Expression = 'is_system_drive' }, @{ Ex
 [pscustomobject]@{ existing = $existing; candidates = $sorted } | ConvertTo-Json -Depth 4 -Compress
 "#;
 
-    let raw_json = win32::run_powershell_encoded(probe_script)?;
+/// Shrinks the selected volume by 512 MB and creates the FAT32 partition. The script checks the
+/// result of every step and grows the volume back if no new partition was created.
+fn create_partition_script(selected: &PartitionCandidate, hidden: bool) -> String {
+    let hidden_flag = if hidden { "$true" } else { "$false" };
+    format!(
+        "$ErrorActionPreference = 'Stop'\n\
+         $diskNum = {}\n\
+         $partNum = {}\n\
+         $shrinkBytes = 512MB\n\
+         $disk = Get-Disk -Number $diskNum -ErrorAction Stop\n\
+         $source = Get-Partition -DiskNumber $diskNum -PartitionNumber $partNum -ErrorAction Stop\n\
+         $origDiskId = $disk.UniqueId\n\
+         $origGuid = $source.Guid\n\
+         $origSize = $source.Size\n\
+         $targetSize = $origSize - $shrinkBytes\n\
+         $supported = Get-PartitionSupportedSize -InputObject $source -ErrorAction Stop\n\
+         if ($targetSize -lt $supported.SizeMin) {{ throw 'Partition cannot be shrunk by 512 MB (SizeMin limit).' }}\n\
+         $shrunkDone = $false\n\
+         $newPart = $null\n\
+         try {{\n\
+             Resize-Partition -InputObject $source -Size $targetSize -ErrorAction Stop\n\
+             $shrunkDone = $true\n\
+             $shrunk = Get-Partition -DiskNumber $diskNum -PartitionNumber $partNum -ErrorAction Stop\n\
+             if ($shrunk.Guid -ne $origGuid -or $shrunk.Size -ne $targetSize -or (Get-Disk -Number $diskNum).UniqueId -ne $origDiskId) {{ throw 'Shrink result mismatch.' }}\n\
+             $offset = $shrunk.Offset + $shrunk.Size\n\
+             $created = New-Partition -InputObject $disk -Offset $offset -Size $shrinkBytes -ErrorAction Stop\n\
+             $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $created.PartitionNumber -ErrorAction Stop\n\
+             $null = Format-Volume -Partition $newPart -FileSystem FAT32 -NewFileSystemLabel 'GPU_UNLOCK' -Confirm:$false -ErrorAction Stop\n\
+             if ({hidden_flag}) {{\n\
+                 Set-Partition -InputObject $newPart -NoDefaultDriveLetter $true -ErrorAction Stop\n\
+                 $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -ErrorAction Stop\n\
+                 if ($newPart.DriveLetter) {{ Remove-PartitionAccessPath -InputObject $newPart -AccessPath \"$($newPart.DriveLetter):\\\" -ErrorAction Stop }}\n\
+             }} elseif (-not $newPart.DriveLetter) {{\n\
+                 Add-PartitionAccessPath -InputObject $newPart -AssignDriveLetter -ErrorAction Stop\n\
+                 $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -ErrorAction Stop\n\
+             }}\n\
+             $dl = if ($newPart.DriveLetter) {{ [string]$newPart.DriveLetter }} else {{ '' }}\n\
+             Write-Output \"OK|$dl\"\n\
+         }} catch {{\n\
+             $errMsg = $_.Exception.Message\n\
+             $rolled = $false\n\
+             if ($shrunkDone -and -not $newPart) {{\n\
+                 try {{ Resize-Partition -DiskNumber $diskNum -PartitionNumber $partNum -Size $origSize -ErrorAction Stop; $rolled = $true }} catch {{ }}\n\
+             }}\n\
+             throw \"$errMsg|ROLLED=$rolled\"\n\
+         }}",
+        selected.disk_number, selected.partition_number
+    )
+}
+
+pub fn install_partition(
+    target_drive: Option<&str>,
+    hidden: bool,
+    assume_yes: bool,
+    dry_run: bool,
+) -> Result<PartitionInstallReport, String> {
+    let raw_json = win32::run_powershell_encoded(PARTITION_PROBE_PS)?;
     let probe: PsPartitionProbe = serde_json::from_str(&raw_json)
         .map_err(|e| format!("Failed to inspect GPT partition candidates: {e}"))?;
 
@@ -1110,53 +1154,7 @@ $sorted = @($candidates | Sort-Object @{ Expression = 'is_system_drive' }, @{ Ex
         return Err("Partition creation requires Administrator privileges.".to_string());
     }
 
-    let hidden_flag = if hidden { "$true" } else { "$false" };
-    let exec_script = format!(
-        "$ErrorActionPreference = 'Stop'\n\
-         $diskNum = {}\n\
-         $partNum = {}\n\
-         $shrinkBytes = 512MB\n\
-         $disk = Get-Disk -Number $diskNum -ErrorAction Stop\n\
-         $source = Get-Partition -DiskNumber $diskNum -PartitionNumber $partNum -ErrorAction Stop\n\
-         $origDiskId = $disk.UniqueId\n\
-         $origGuid = $source.Guid\n\
-         $origSize = $source.Size\n\
-         $targetSize = $origSize - $shrinkBytes\n\
-         $supported = Get-PartitionSupportedSize -InputObject $source -ErrorAction Stop\n\
-         if ($targetSize -lt $supported.SizeMin) {{ throw 'Partition cannot be shrunk by 512 MB (SizeMin limit).' }}\n\
-         $shrunkDone = $false\n\
-         $newPart = $null\n\
-         try {{\n\
-             Resize-Partition -InputObject $source -Size $targetSize -ErrorAction Stop\n\
-             $shrunkDone = $true\n\
-             $shrunk = Get-Partition -DiskNumber $diskNum -PartitionNumber $partNum -ErrorAction Stop\n\
-             if ($shrunk.Guid -ne $origGuid -or $shrunk.Size -ne $targetSize -or (Get-Disk -Number $diskNum).UniqueId -ne $origDiskId) {{ throw 'Shrink result mismatch.' }}\n\
-             $offset = $shrunk.Offset + $shrunk.Size\n\
-             $created = New-Partition -InputObject $disk -Offset $offset -Size $shrinkBytes -ErrorAction Stop\n\
-             $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $created.PartitionNumber -ErrorAction Stop\n\
-             $null = Format-Volume -Partition $newPart -FileSystem FAT32 -NewFileSystemLabel 'GPU_UNLOCK' -Confirm:$false -ErrorAction Stop\n\
-             if ({hidden_flag}) {{\n\
-                 Set-Partition -InputObject $newPart -NoDefaultDriveLetter $true -ErrorAction Stop\n\
-                 $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -ErrorAction Stop\n\
-                 if ($newPart.DriveLetter) {{ Remove-PartitionAccessPath -InputObject $newPart -AccessPath \"$($newPart.DriveLetter):\\\" -ErrorAction Stop }}\n\
-             }} elseif (-not $newPart.DriveLetter) {{\n\
-                 Add-PartitionAccessPath -InputObject $newPart -AssignDriveLetter -ErrorAction Stop\n\
-                 $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -ErrorAction Stop\n\
-             }}\n\
-             $dl = if ($newPart.DriveLetter) {{ [string]$newPart.DriveLetter }} else {{ '' }}\n\
-             Write-Output \"OK|$dl\"\n\
-         }} catch {{\n\
-             $errMsg = $_.Exception.Message\n\
-             $rolled = $false\n\
-             if ($shrunkDone -and -not $newPart) {{\n\
-                 try {{ Resize-Partition -DiskNumber $diskNum -PartitionNumber $partNum -Size $origSize -ErrorAction Stop; $rolled = $true }} catch {{ }}\n\
-             }}\n\
-             throw \"$errMsg|ROLLED=$rolled\"\n\
-         }}",
-        selected.disk_number, selected.partition_number
-    );
-
-    match win32::run_powershell_encoded(&exec_script) {
+    match win32::run_powershell_encoded(&create_partition_script(&selected, hidden)) {
         Ok(out) => {
             let dl = out
                 .strip_prefix("OK|")
@@ -1183,221 +1181,242 @@ $sorted = @($candidates | Sort-Object @{ Expression = 'is_system_drive' }, @{ Ex
     }
 }
 
+/// What a step of uninstall removed (or would remove), plus warnings.
+#[derive(Default)]
+struct UninstallLog {
+    nvram_slots_removed: Vec<String>,
+    files_removed: Vec<String>,
+    dirs_removed: Vec<String>,
+    windows_cleaned: Vec<String>,
+    warnings: Vec<String>,
+}
+
 pub fn uninstall(
     include_esp: bool,
     clean_windows: bool,
     dry_run: bool,
 ) -> Result<UninstallReport, String> {
-    let mut warnings = Vec::new();
-    let mut nvram_slots_removed = Vec::new();
-    let mut files_removed = Vec::new();
-    let mut dirs_removed = Vec::new();
-    let mut windows_cleaned = Vec::new();
-    let nvram_status: String;
+    let mut log = UninstallLog::default();
 
-    // Step A: Scan (and optionally remove) AdaUnlock Driver#### / DriverOrder in UEFI NVRAM
-    let mut nvram_rollback_slots: Vec<(String, Vec<u8>, u32)> = Vec::new();
-    let mut prev_order: Option<(Vec<u8>, u32)> = None;
+    // Step A: AdaUnlock Driver#### / DriverOrder in UEFI NVRAM
+    let nvram_status = uninstall_nvram(dry_run, &mut log)?;
 
-    match win32::SystemEnvPrivilege::acquire() {
-        Ok(priv_guard) => {
-            let own_slots = scan_own_driver_slots(&priv_guard, &mut nvram_rollback_slots);
-            if own_slots.is_empty() {
-                nvram_status = "none_present".to_string();
-            } else {
-                for slot in &own_slots {
-                    nvram_slots_removed.push(format!("Driver{slot:04X}"));
-                }
-                if dry_run {
-                    nvram_status = format!("would_remove_{}", own_slots.len());
-                } else {
-                    if let Ok(Some((order_bytes, order_attrs))) =
-                        win32::read_efi_variable(&priv_guard, EFI_GLOBAL_VARIABLE_GUID, "DriverOrder")
-                    {
-                        prev_order = Some((order_bytes.clone(), order_attrs));
-                        let new_order = filter_driver_order(&order_bytes, &own_slots);
-                        if new_order != order_bytes {
-                            if let Err(e) = win32::write_efi_variable(
-                                &priv_guard,
-                                EFI_GLOBAL_VARIABLE_GUID,
-                                "DriverOrder",
-                                order_attrs,
-                                &new_order,
-                            ) {
-                                return Err(format!("Failed updating UEFI DriverOrder: {e}"));
-                            }
-                        }
-                    }
-
-                    let mut deleted_so_far: Vec<(String, Vec<u8>, u32)> = Vec::new();
-                    let mut nv_err: Option<String> = None;
-                    for (name, data, attrs) in &nvram_rollback_slots {
-                        if let Err(e) = win32::delete_efi_variable(
-                            &priv_guard,
-                            EFI_GLOBAL_VARIABLE_GUID,
-                            name,
-                            *attrs,
-                        ) {
-                            nv_err = Some(e);
-                            break;
-                        }
-                        deleted_so_far.push((name.clone(), data.clone(), *attrs));
-                    }
-                    if let Some(e) = nv_err {
-                        for (name, data, attrs) in deleted_so_far.into_iter().rev() {
-                            let _ = win32::write_efi_variable(
-                                &priv_guard,
-                                EFI_GLOBAL_VARIABLE_GUID,
-                                &name,
-                                attrs,
-                                &data,
-                            );
-                        }
-                        if let Some((po, pa)) = prev_order {
-                            let _ = win32::write_efi_variable(
-                                &priv_guard,
-                                EFI_GLOBAL_VARIABLE_GUID,
-                                "DriverOrder",
-                                pa,
-                                &po,
-                            );
-                        }
-                        return Err(format!("UEFI NVRAM uninstall failed (rolled back): {e}"));
-                    }
-                    nvram_status = format!("removed_{}", own_slots.len());
-                }
-            }
-        }
-        Err(e) => {
-            if !dry_run {
-                return Err(format!(
-                    "Cannot access UEFI NVRAM during uninstall: {e}"
-                ));
-            }
-            nvram_status = "privilege_required".to_string();
-            warnings.push(e);
-        }
+    // Step B: files on internal FAT32 volumes (never touches USB sticks or Windows OS boot files).
+    // The ESP stays mounted until the guard is dropped.
+    let esp_guard = if include_esp { mount_esp_for_uninstall(dry_run, &mut log)? } else { None };
+    let mut files = Vec::new();
+    let mut asset_dirs = Vec::new();
+    for root in internal_uninstall_roots(esp_guard.as_ref().map(|g| g.root_path()).as_deref()) {
+        collect_internal_uninstall_paths(&root, &mut files, &mut asset_dirs);
     }
-
-    // Step B: Collect internal FAT32 volume targets (never touches USB sticks or Windows OS boot files)
-    let _esp_guard = if include_esp {
-        if dry_run && !win32::is_elevated() {
-            warnings.push("Skipping live Windows ESP mount in --dry-run (not Administrator).".into());
-            None
-        } else {
-            match win32::mount_windows_esp() {
-                Ok(g) => Some(g),
-                Err(e) => {
-                    if !dry_run {
-                        return Err(e);
-                    }
-                    warnings.push(e);
-                    None
-                }
-            }
-        }
-    } else {
-        None
-    };
-
-    let mut internal_roots: Vec<(PathBuf, bool)> = Vec::new();
-    let mut seen_roots = HashSet::new();
-    for vol in win32::enumerate_log_roots() {
-        let root_path = Path::new(&vol.root_path);
-        if should_include_uninstall_volume(&vol, root_path) {
-            let upper_lbl = vol.volume_label.to_ascii_uppercase();
-            let is_dedicated_part = upper_lbl == "GPU_UNLOCK" || upper_lbl == "UNLOCK_ESP";
-            let norm = vol.root_path.to_ascii_lowercase();
-            if seen_roots.insert(norm) {
-                internal_roots.push((root_path.to_path_buf(), is_dedicated_part));
-            }
-        }
-    }
-    if let Some(ref esp) = _esp_guard {
-        let root = esp.root_path();
-        if seen_roots.insert(root.to_ascii_lowercase()) {
-            internal_roots.push((PathBuf::from(root), false));
-        }
-    }
-
-    let mut candidate_files = Vec::new();
-    let mut candidate_asset_dirs = Vec::new();
-    for (root, _is_dedicated) in &internal_roots {
-        collect_internal_uninstall_paths(root, &mut candidate_files, &mut candidate_asset_dirs);
-    }
-
-    if dry_run {
-        files_removed = candidate_files
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect();
-        dirs_removed = candidate_asset_dirs
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect();
-    } else if !candidate_files.is_empty() || !candidate_asset_dirs.is_empty() {
-        let mut tx = TxJournal::new("uninstall")?;
-        for file in &candidate_files {
-            if let Err(e) = tx.remove_file_backed(file) {
-                let rb = tx.rollback();
-                return Err(format_rollback_details(
-                    &format!("File removal failed during uninstall: {e}"),
-                    &rb,
-                ));
-            }
-            files_removed.push(file.to_string_lossy().into_owned());
-        }
-        tx.commit();
-
-        for dir in &candidate_asset_dirs {
-            if dir.is_dir() {
-                match fs::remove_dir_all(dir) {
-                    Ok(()) => dirs_removed.push(dir.to_string_lossy().into_owned()),
-                    Err(e) => warnings.push(format!(
-                        "Failed to remove asset directory {}: {e}",
-                        dir.display()
-                    )),
-                }
-            }
-        }
-    }
+    uninstall_files(&files, &asset_dirs, dry_run, &mut log)?;
 
     // Step C: Optional Windows tweaks/task cleanup
     if clean_windows {
-        if let Ok(r) = tweak::tweak_wake_task("disable", None, None, None, None, dry_run) {
-            if r.changed || dry_run {
-                windows_cleaned.push(format!("wake-task: {}", r.message));
-            }
-        }
-        match tweak::tweak_idle_guard("disable", dry_run) {
-            Ok(r) => windows_cleaned.push(format!("idle-guard: {}", r.message)),
-            Err(e) => warnings.push(format!("idle-guard cleanup: {e}")),
-        }
-        match tweak::tweak_gsp("disable", dry_run) {
-            Ok(r) => windows_cleaned.push(format!("gsp: {}", r.message)),
-            Err(e) => warnings.push(format!("gsp cleanup: {e}")),
-        }
+        uninstall_windows_settings(dry_run, &mut log);
     }
 
     let verb = if dry_run { "Dry-run uninstall" } else { "Uninstall" };
+    let message = format!(
+        "{verb}: {} NVRAM slot(s), {} file(s), {} asset dir(s), {} Windows setting(s).",
+        log.nvram_slots_removed.len(),
+        log.files_removed.len(),
+        log.dirs_removed.len(),
+        log.windows_cleaned.len()
+    );
     Ok(UninstallReport {
         ok: true,
         dry_run,
         nvram_status,
-        nvram_slots_removed: nvram_slots_removed.clone(),
-        files_removed: files_removed.clone(),
-        dirs_removed: dirs_removed.clone(),
-        windows_cleaned: windows_cleaned.clone(),
+        nvram_slots_removed: log.nvram_slots_removed,
+        files_removed: log.files_removed,
+        dirs_removed: log.dirs_removed,
+        windows_cleaned: log.windows_cleaned,
         rolled_back: false,
-        warnings,
-        message: format!(
-            "{verb}: {} NVRAM slot(s), {} file(s), {} asset dir(s), {} Windows setting(s).",
-            nvram_slots_removed.len(),
-            files_removed.len(),
-            dirs_removed.len(),
-            windows_cleaned.len()
-        ),
+        warnings: log.warnings,
+        message,
     })
+}
+
+/// Finds our Driver#### options and, unless this is a dry run, removes them. Returns the NVRAM status.
+fn uninstall_nvram(dry_run: bool, log: &mut UninstallLog) -> Result<String, String> {
+    let priv_guard = match win32::SystemEnvPrivilege::acquire() {
+        Ok(p) => p,
+        Err(e) if dry_run => {
+            log.warnings.push(e);
+            return Ok("privilege_required".to_string());
+        }
+        Err(e) => return Err(format!("Cannot access UEFI NVRAM during uninstall: {e}")),
+    };
+    let mut captured: Vec<(String, Vec<u8>, u32)> = Vec::new();
+    let own_slots = scan_own_driver_slots(&priv_guard, &mut captured);
+    if own_slots.is_empty() {
+        return Ok("none_present".to_string());
+    }
+    log.nvram_slots_removed
+        .extend(own_slots.iter().map(|slot| format!("Driver{slot:04X}")));
+    if dry_run {
+        return Ok(format!("would_remove_{}", own_slots.len()));
+    }
+    remove_driver_slots(&priv_guard, &own_slots, &captured)?;
+    Ok(format!("removed_{}", own_slots.len()))
+}
+
+/// Takes our slots out of DriverOrder, then deletes them. A failed delete restores everything.
+fn remove_driver_slots(
+    priv_guard: &win32::SystemEnvPrivilege,
+    own_slots: &[u16],
+    captured: &[(String, Vec<u8>, u32)],
+) -> Result<(), String> {
+    let mut prev_order: Option<(Vec<u8>, u32)> = None;
+    if let Ok(Some((order_bytes, order_attrs))) =
+        win32::read_efi_variable(priv_guard, EFI_GLOBAL_VARIABLE_GUID, "DriverOrder")
+    {
+        prev_order = Some((order_bytes.clone(), order_attrs));
+        let new_order = filter_driver_order(&order_bytes, own_slots);
+        if new_order != order_bytes {
+            if let Err(e) = win32::write_efi_variable(
+                priv_guard,
+                EFI_GLOBAL_VARIABLE_GUID,
+                "DriverOrder",
+                order_attrs,
+                &new_order,
+            ) {
+                return Err(format!("Failed updating UEFI DriverOrder: {e}"));
+            }
+        }
+    }
+
+    let mut deleted_so_far: Vec<(String, Vec<u8>, u32)> = Vec::new();
+    let mut nv_err: Option<String> = None;
+    for (name, data, attrs) in captured {
+        if let Err(e) = win32::delete_efi_variable(
+            priv_guard,
+            EFI_GLOBAL_VARIABLE_GUID,
+            name,
+            *attrs,
+        ) {
+            nv_err = Some(e);
+            break;
+        }
+        deleted_so_far.push((name.clone(), data.clone(), *attrs));
+    }
+    if let Some(e) = nv_err {
+        for (name, data, attrs) in deleted_so_far.into_iter().rev() {
+            let _ = win32::write_efi_variable(
+                priv_guard,
+                EFI_GLOBAL_VARIABLE_GUID,
+                &name,
+                attrs,
+                &data,
+            );
+        }
+        if let Some((po, pa)) = prev_order {
+            let _ = win32::write_efi_variable(
+                priv_guard,
+                EFI_GLOBAL_VARIABLE_GUID,
+                "DriverOrder",
+                pa,
+                &po,
+            );
+        }
+        return Err(format!("UEFI NVRAM uninstall failed (rolled back): {e}"));
+    }
+    Ok(())
+}
+
+/// Mounts the Windows ESP. A dry run without administrator rights skips it with a warning.
+fn mount_esp_for_uninstall(dry_run: bool, log: &mut UninstallLog) -> Result<Option<win32::MountedEspGuard>, String> {
+    if dry_run && !win32::is_elevated() {
+        log.warnings
+            .push("Skipping live Windows ESP mount in --dry-run (not Administrator).".into());
+        return Ok(None);
+    }
+    match win32::mount_windows_esp() {
+        Ok(g) => Ok(Some(g)),
+        Err(e) if dry_run => {
+            log.warnings.push(e);
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Internal volumes that may hold our files, each once, plus the mounted ESP.
+fn internal_uninstall_roots(esp_root: Option<&str>) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    let mut seen = HashSet::new();
+    for vol in win32::enumerate_log_roots() {
+        if should_include_uninstall_volume(&vol, Path::new(&vol.root_path))
+            && seen.insert(vol.root_path.to_ascii_lowercase())
+        {
+            roots.push(PathBuf::from(&vol.root_path));
+        }
+    }
+    if let Some(root) = esp_root {
+        if seen.insert(root.to_ascii_lowercase()) {
+            roots.push(PathBuf::from(root));
+        }
+    }
+    roots
+}
+
+/// Removes our files (rolled back together if one fails), then the asset folders.
+fn uninstall_files(
+    files: &[PathBuf],
+    asset_dirs: &[PathBuf],
+    dry_run: bool,
+    log: &mut UninstallLog,
+) -> Result<(), String> {
+    let text = |p: &PathBuf| p.to_string_lossy().into_owned();
+    if dry_run {
+        log.files_removed.extend(files.iter().map(text));
+        log.dirs_removed.extend(asset_dirs.iter().map(text));
+        return Ok(());
+    }
+    if files.is_empty() && asset_dirs.is_empty() {
+        return Ok(());
+    }
+    let mut tx = TxJournal::new("uninstall")?;
+    for file in files {
+        if let Err(e) = tx.remove_file_backed(file) {
+            let rb = tx.rollback();
+            return Err(format_rollback_details(
+                &format!("File removal failed during uninstall: {e}"),
+                &rb,
+            ));
+        }
+        log.files_removed.push(text(file));
+    }
+    tx.commit();
+
+    for dir in asset_dirs.iter().filter(|d| d.is_dir()) {
+        match fs::remove_dir_all(dir) {
+            Ok(()) => log.dirs_removed.push(text(dir)),
+            Err(e) => log.warnings.push(format!(
+                "Failed to remove asset directory {}: {e}",
+                dir.display()
+            )),
+        }
+    }
+    Ok(())
+}
+
+fn uninstall_windows_settings(dry_run: bool, log: &mut UninstallLog) {
+    if let Ok(r) = tweak::tweak_wake_task("disable", None, None, None, None, dry_run) {
+        if r.changed || dry_run {
+            log.windows_cleaned.push(format!("wake-task: {}", r.message));
+        }
+    }
+    for (name, result) in [
+        ("idle-guard", tweak::tweak_idle_guard("disable", dry_run)),
+        ("gsp", tweak::tweak_gsp("disable", dry_run)),
+    ] {
+        match result {
+            Ok(r) => log.windows_cleaned.push(format!("{name}: {}", r.message)),
+            Err(e) => log.warnings.push(format!("{name} cleanup: {e}")),
+        }
+    }
 }
 
 fn scan_own_driver_slots(
