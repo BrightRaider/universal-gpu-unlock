@@ -438,12 +438,21 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(v_2050_stock["code"], "STOCK")
         self.assertFalse(v_2050_stock["is_unlocked"])
 
-        v_2050_low = gsi.classify_unlock_status(
-            12.0, prof_2050, {}, {"supported": True, "ratio": 1.00}, 8, 6,
-            gpu_name="NVIDIA GeForce RTX 2050", tflops_bf16=13.5,
+        # Hardware-observed Issue #40 stock [S] on GA107 RTX 2050: FMLA32/FMLA16 already reads 1.01x
+        # while BF16 stays at 15.44 TFLOPS (< 17.0 threshold); must report STOCK, never UNLOCKED_LOW_TFLOPS.
+        v_2050_stock_fmla_parity = gsi.classify_unlock_status(
+            13.76, prof_2050, {}, {"supported": True, "ratio": 1.01}, 8, 6,
+            gpu_name="NVIDIA GeForce RTX 2050", tflops_bf16=15.44,
         )
-        self.assertEqual(v_2050_low["code"], "UNLOCKED_LOW_TFLOPS")
-        self.assertTrue(v_2050_low["is_unlocked"])
+        self.assertEqual(v_2050_stock_fmla_parity["code"], "STOCK")
+        self.assertFalse(v_2050_stock_fmla_parity["is_unlocked"])
+
+        v_2050_load_below_bf16 = gsi.classify_unlock_status(
+            11.0, prof_2050, {"under_load": True, "gpu_util": 55.0}, {"supported": True, "ratio": 1.01}, 8, 6,
+            gpu_name="NVIDIA GeForce RTX 2050", tflops_bf16=12.5,
+        )
+        self.assertEqual(v_2050_load_below_bf16["code"], "EXTERNAL_LOAD")
+        self.assertFalse(v_2050_load_below_bf16["is_unlocked"])
 
         badge_low = gsi.build_quick_check_summary_badge([
             {
