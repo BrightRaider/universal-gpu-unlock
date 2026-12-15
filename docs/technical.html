@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Universal GPU Unlock: measurements and technical details</title>
+  <meta name="description" content="RAM-only pre-boot UEFI Tensor Core unlocker for NVIDIA RTX 40, RTX 30, and RTX 20 GPUs. Persistent ACPI S3 sleep, stickless auto-boot, Secure Boot &amp; Riot Vanguard compatible, zero VBIOS writes." />
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --bg-elev: #121826;
+      --bg-card: #161e2e;
+      --border: #253149;
+      --text: #e6edf7;
+      --muted: #9aa9c1;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a78bfa;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: radial-gradient(circle at 15% 0%, #162238 0%, var(--bg) 52%);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: var(--mono);
+      background: rgba(56, 189, 248, 0.1);
+      padding: 0.12rem 0.38rem;
+      border-radius: 5px;
+      font-size: 0.88em;
+      color: #bae6fd;
+    }
+    .container { max-width: 1140px; margin: 0 auto; padding: 0 20px; }
+
+    header.nav {
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(12px);
+      background: rgba(11, 15, 23, 0.84);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 12px 0;
+    }
+    .brand { font-weight: 700; font-size: 1.05rem; letter-spacing: 0.01em; color: #fff; display: flex; align-items: center; gap: 10px; }
+    .badge {
+      display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 600;
+      background: rgba(56, 189, 248, 0.14); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .badge.green { background: rgba(34, 197, 94, 0.14); color: #86efac; border-color: rgba(34, 197, 94, 0.3); }
+    .badge.amber { background: rgba(245, 158, 11, 0.14); color: #fcd34d; border-color: rgba(245, 158, 11, 0.3); }
+    nav.links { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.92rem; }
+    nav.links a { color: var(--muted); font-weight: 500; }
+    nav.links a:hover { color: #fff; text-decoration: none; }
+
+    .hero { padding: 48px 0 32px; }
+    .hero-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 28px; align-items: center; }
+    @media (max-width: 900px) { .hero-grid { grid-template-columns: 1fr; } }
+    .hero h1 { font-size: clamp(1.9rem, 3.6vw, 2.85rem); line-height: 1.15; margin: 10px 0 14px; color: #fff; }
+    .hero p.lead { font-size: 1.05rem; color: var(--muted); margin: 0 0 20px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 8px;
+      font-weight: 600; font-size: 0.92rem; border: 1px solid var(--border); background: var(--bg-card); color: #fff;
+      cursor: pointer; transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    .btn:hover { text-decoration: none; border-color: var(--accent); transform: translateY(-1px); }
+    .btn.primary { background: linear-gradient(135deg, #0284c7, #2563eb); border-color: #38bdf8; }
+    .btn.kofi { background: #dc2626; border-color: #ef4444; }
+    .lang-bar { font-size: 0.86rem; color: var(--muted); }
+
+    .stat-strip {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 26px;
+    }
+    @media (max-width: 780px) { .stat-strip { grid-template-columns: repeat(2, 1fr); } }
+    .stat {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .stat strong { display: block; font-size: 1.45rem; color: #fff; }
+    .stat span { font-size: 0.82rem; color: var(--muted); }
+
+    .frame-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 10px; box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35);
+    }
+    .frame-card img { width: 100%; height: auto; display: block; border-radius: 8px; }
+    .frame-cap { font-size: 0.8rem; color: var(--muted); padding: 8px 4px 2px; text-align: center; }
+
+    section { padding: 34px 0; border-top: 1px solid rgba(37, 49, 73, 0.65); }
+    section h2 { font-size: 1.55rem; margin: 0 0 8px; color: #fff; }
+    .sec-sub { color: var(--muted); margin: 0 0 20px; max-width: 78ch; }
+
+    .workflow-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .wf-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 15px 16px;
+    }
+    .wf-card .tag { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); font-weight: 700; }
+    .wf-card h3 { margin: 4px 0 6px; font-size: 1.02rem; color: #fff; }
+    .wf-metric { font-size: 1.18rem; font-weight: 700; color: var(--green); }
+    .wf-note { font-size: 0.84rem; color: var(--muted); margin-top: 4px; }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+    .chip {
+      background: var(--bg-elev); color: var(--muted); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 999px; font-size: 0.84rem; font-weight: 600; cursor: pointer;
+    }
+    .chip.active, .chip:hover { color: #fff; border-color: var(--accent); background: rgba(56, 189, 248, 0.14); }
+    .search-input {
+      margin-left: auto; background: var(--bg-elev); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 12px; font-size: 0.88rem; min-width: 220px;
+    }
+    @media (max-width: 700px) { .search-input { margin-left: 0; width: 100%; } }
+
+    .bench-list { display: grid; gap: 12px; }
+    .bench-row {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; display: grid; grid-template-columns: 1.2fr 1.6fr 0.7fr; gap: 16px; align-items: center;
+    }
+    @media (max-width: 820px) { .bench-row { grid-template-columns: 1fr; gap: 10px; } }
+    .gpu-title { font-weight: 700; color: #fff; font-size: 0.98rem; }
+    .gpu-meta { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+    .bars { display: grid; gap: 6px; }
+    .bar-line { display: grid; grid-template-columns: 64px 1fr 82px; gap: 8px; align-items: center; font-size: 0.8rem; }
+    .track { height: 10px; border-radius: 999px; background: #0d131f; overflow: hidden; border: 1px solid #1f2b40; }
+    .fill-stock { height: 100%; background: #64748b; border-radius: 999px; }
+    .fill-unlock { height: 100%; background: linear-gradient(90deg, #0ea5e9, #22c55e); border-radius: 999px; }
+    .gain-box { text-align: right; }
+    @media (max-width: 820px) { .gain-box { text-align: left; } }
+    .gain-pct { font-size: 1.15rem; font-weight: 800; color: var(--green); }
+    .ref-link { font-size: 0.8rem; color: var(--muted); display: block; margin-top: 2px; }
+
+    .compass-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
+    @media (max-width: 880px) { .compass-grid { grid-template-columns: 1fr; } }
+    .control-group {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px;
+    }
+    .q-block { margin-bottom: 16px; }
+    .q-block:last-child { margin-bottom: 0; }
+    .q-label { font-size: 0.85rem; font-weight: 700; color: #cbd5e1; margin-bottom: 8px; display: block; text-transform: uppercase; letter-spacing: 0.04em; }
+    .opt-grid { display: grid; gap: 8px; }
+    .opt-btn {
+      text-align: left; background: var(--bg-elev); border: 1px solid var(--border); color: var(--text);
+      border-radius: 8px; padding: 9px 12px; cursor: pointer; font-size: 0.88rem; transition: border-color 0.12s;
+    }
+    .opt-btn.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.14); color: #fff; font-weight: 600; }
+
+    .plan-card {
+      background: linear-gradient(180deg, #162235, #121826); border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: var(--radius); padding: 18px 20px;
+    }
+    .plan-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+    .keycap {
+      font-family: var(--mono); font-weight: 700; padding: 4px 10px; border-radius: 6px;
+      background: #0f172a; border: 1px solid var(--accent); color: var(--accent); font-size: 0.95rem;
+    }
+    .plan-steps { margin: 0 0 14px; padding-left: 20px; }
+    .plan-steps li { margin-bottom: 8px; font-size: 0.93rem; }
+    .alert-box {
+      border-radius: 8px; padding: 10px 12px; font-size: 0.86rem; margin-top: 10px;
+      background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); color: #fde68a;
+    }
+    .alert-box.info {
+      background: rgba(56, 189, 248, 0.08); border-color: rgba(56, 189, 248, 0.32); color: #bae6fd;
+    }
+
+    .matrix { width: 100%; border-collapse: collapse; background: var(--bg-card); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
+    .matrix th, .matrix td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.9rem; vertical-align: top; }
+    .matrix th { background: var(--bg-elev); color: #fff; font-weight: 700; }
+    .matrix tr:last-child td { border-bottom: none; }
+
+    .id-panel {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px;
+    }
+    .id-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .id-pill {
+      font-family: var(--mono); font-size: 0.78rem; padding: 3px 7px; border-radius: 5px;
+      background: var(--bg-elev); border: 1px solid var(--border); color: #cbd5e1;
+    }
+    .id-pill.match { border-color: var(--green); color: #86efac; background: rgba(34, 197, 94, 0.14); }
+
+    .demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    @media (max-width: 820px) { .demo-grid { grid-template-columns: 1fr; } }
+    .video-slot {
+      margin-top: 16px; border: 1px dashed var(--border); border-radius: var(--radius);
+      padding: 16px; background: rgba(18, 24, 38, 0.65); font-size: 0.9rem; color: var(--muted);
+    }
+
+    footer {
+      border-top: 1px solid var(--border); padding: 26px 0 40px; font-size: 0.86rem; color: var(--muted);
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="container nav-inner">
+    <div class="brand">
+      <a href="./" style="color:inherit">&larr; Start page</a>
+      <span class="badge">Technical details</span>
+      <span class="badge green">RAM-Only</span>
+    </div>
+    <nav class="links">
+      <a href="#benchmarks">GPU Benchmarks</a>
+      <a href="#setup-compass">Setup Compass</a>
+      <a href="#positioning">Why This Release</a>
+      <a href="#pci-ids">Supported IDs (90)</a>
+      <a href="#demo-preview">Demo</a>
+      <a href="https://github.com/BrightRaider/universal-gpu-unlock" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+  <section class="hero" style="border-top:none;">
+    <div class="hero-grid">
+      <div>
+        <span class="badge amber">Pre-Boot UEFI · Ada, Ampere &amp; Turing</span>
+        <h1>Full GeForce AI Compute Speed. Zero VBIOS Writes.</h1>
+        <p class="lead">
+          I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine. NVIDIA throttles mixed-precision matrix math (<code>FP16/BF16 &rarr; FP32</code>) in consumer firmware while keeping games untouched. Boot once through UEFI, unlock full Tensor Core throughput in RAM, keep official signed drivers, and stay compatible with Secure Boot and Riot Vanguard.
+        </p>
+        <div class="cta-row">
+          <a class="btn primary" href="https://github.com/BrightRaider/universal-gpu-unlock/releases/latest" target="_blank" rel="noopener">Download latest release</a>
+          <a class="btn" href="#setup-compass">Open Setup Compass</a>
+          <a class="btn" href="https://github.com/BrightRaider/universal-gpu-unlock/blob/main/DOCUMENTATION.md" target="_blank" rel="noopener">Technical Docs</a>
+          <a class="btn kofi" href="https://ko-fi.com/brightraider" target="_blank" rel="noopener">Buy Me a Coffee</a>
+        </div>
+        <div class="lang-bar">
+          Docs: <a href="https://github.com/BrightRaider/universal-gpu-unlock#readme">English</a> ·
+          <a href="https://github.com/BrightRaider/universal-gpu-unlock/blob/main/docs/README.de.md">Deutsch</a> ·
+          <a href="https://github.com/BrightRaider/universal-gpu-unlock/blob/main/docs/README.zh-CN.md">简体中文</a> ·
+          <a href="https://github.com/BrightRaider/universal-gpu-unlock/blob/main/docs/OPERATIONS_AND_PERSISTENCE.md">Operations &amp; S3</a>
+        </div>
+      </div>
+
+      <div class="frame-card">
+        <img src="images/dashboard-v2.0.0.png" alt="Universal GPU Unlock Windows Dashboard showing live S3 ARMED status and power/clock tuning" />
+        <div class="frame-cap">Native Windows Cockpit (<code>Launch-Dashboard.bat</code>): Live TFLOPS check, S3 status, 1-W PL &amp; clock cap presets.</div>
+      </div>
+    </div>
+
+    <div class="stat-strip">
+      <div class="stat">
+        <strong>90 PCI IDs</strong>
+        <span>26 Ada · 39 Ampere · 25 Turing (<code>src/gpu_device_ids.h</code>)</span>
+      </div>
+      <div class="stat">
+        <strong>+64.2% FLUX.1</strong>
+        <span>25.0s &rarr; 15.2s on RTX 4090 (+36.3% MiniMax-H3 DiT)</span>
+      </div>
+      <div class="stat">
+        <strong>Up to +104.4%</strong>
+        <span>RTX 3060 Ti FP16 (61.23 TF) &amp; RTX 3090 Ti +102%</span>
+      </div>
+      <div class="stat">
+        <strong>0% Gaming Loss</strong>
+        <span>0 VBIOS flashes · 0 ACPI ROM edits · 100% RAM-only</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="benchmarks">
+    <h2>Verified End-to-End AI &amp; GPU Benchmarks</h2>
+    <p class="sec-sub">
+      All metrics below come directly from verified runs in <code>README.md</code> and <code>DOCUMENTATION.md</code>. Gaming shaders (<code>FP32</code>) and VRAM bandwidth remain at factory stock while compute-bound image, video, training, and long-context LLM prefill workloads scale dramatically.
+    </p>
+
+    <div class="workflow-grid">
+      <div class="wf-card">
+        <div class="tag">Diffusion Sampling</div>
+        <h3>FLUX.1-dev (RTX 4090)</h3>
+        <div class="wf-metric">+64.2% faster</div>
+        <div class="wf-note">1.20 it/s (25.0s) &rarr; <strong>1.97 it/s (15.2s)</strong>. Sweetspot clock cap beats 70% power limit by up to 66s in MiniMax-H3.</div>
+      </div>
+      <div class="wf-card">
+        <div class="tag">Video Generation</div>
+        <h3>MiniMax-H3 DiT (RTX 4090)</h3>
+        <div class="wf-metric">+36.3% faster</div>
+        <div class="wf-note">15.20 s/it (304s) &rarr; <strong>11.15 s/it (223s)</strong>. ComfyUI sweeps also gain +15–25% (#444) and ~45% on RTX 3060 (#11).</div>
+      </div>
+      <div class="wf-card">
+        <div class="tag">SDXL Turing GSP</div>
+        <h3>SDXL (RTX 2080 Ti #31)</h3>
+        <div class="wf-metric">42s &rarr; 33s</div>
+        <div class="wf-note"><strong>84.82–96.0 TFLOPS FP16</strong> (FMLA32 81.28, 6.73x CUDA) under Pure UEFI + <code>EnableGpuFirmware=1</code>.</div>
+      </div>
+      <div class="wf-card">
+        <div class="tag">LLM Prefill (Strata)</div>
+        <h3>RTX 3070 8GB (#37)</h3>
+        <div class="wf-metric">1,376.5 tok/s</div>
+        <div class="wf-note"><code>Qwen4-35B-A3B Compact</code> 10,475-tok prompt prefill; <code>Qwen3.8 Flash</code> measured 643.7 tok/s &amp; stayed S3 resident.</div>
+      </div>
+    </div>
+
+    <div class="toolbar" id="bench-filters">
+      <button class="chip active" data-filter="all">All Verified GPUs</button>
+      <button class="chip" data-filter="ada">Ada (RTX 40)</button>
+      <button class="chip" data-filter="ampere">Ampere (RTX 30)</button>
+      <button class="chip" data-filter="turing">Turing (RTX 20)</button>
+      <button class="chip" data-filter="laptop">Laptops</button>
+      <input class="search-input" id="bench-search" type="search" placeholder="Filter GPU, board, issue #..." aria-label="Filter community benchmarks" />
+    </div>
+
+    <div class="bench-list" id="bench-list"></div>
+  </section>
+
+  <section id="setup-compass">
+    <h2>Interactive Windows Setup Compass</h2>
+    <p class="sec-sub">
+      Select your GPU family, usage mode, and system layout to generate the exact pre-boot key, Sleep strategy, Secure Boot path, and laptop power setting. Generic pre-boot UEFI works before any OS (Linux/multi-boot compatible); native Windows Cockpit &amp; CLI tooling are provided first-class.
+    </p>
+
+    <div class="compass-grid">
+      <div class="control-group">
+        <div class="q-block">
+          <span class="q-label">1. GPU Architecture</span>
+          <div class="opt-grid" data-group="arch">
+            <button class="opt-btn active" data-value="ada_ampere">RTX 40 (Ada) or RTX 30 (Ampere) — incl. RTX 2050 Mobile</button>
+            <button class="opt-btn" data-value="turing">RTX 20 Series / CMP 40HX / 50HX (Turing)</button>
+          </div>
+        </div>
+
+        <div class="q-block">
+          <span class="q-label">2. Machine &amp; Persistence Goal</span>
+          <div class="opt-grid" data-group="mode">
+            <button class="opt-btn active" data-value="auto_sleep">Desktop — Stickless Auto-Boot + Windows Sleep</button>
+            <button class="opt-btn" data-value="one_shot">Desktop — Try Once From USB (Stock on Reboot)</button>
+            <button class="opt-btn" data-value="laptop">Laptop — Hybrid iGPU / MUX + Power Management</button>
+          </div>
+        </div>
+
+        <div class="q-block">
+          <span class="q-label">3. Boot Partition &amp; Security</span>
+          <div class="opt-grid" data-group="security">
+            <button class="opt-btn active" data-value="standard">Standard (&gt; 100 MB ESP free, Secure Boot OFF or Appended)</button>
+            <button class="opt-btn" data-value="small_esp">Tight 100 MB Windows ESP (&lt; 81 MB free)</button>
+            <button class="opt-btn" data-value="vanguard">Secure Boot + Riot Vanguard Enabled</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="plan-card" id="compass-output"></div>
+    </div>
+  </section>
+
+  <section id="positioning">
+    <h2>How Universal GPU Unlock Compares to DIY Script / Kernel Repos</h2>
+    <p class="sec-sub">
+      Built on the foundational NVIDIA cold-state &amp; SEC2 research credited in the README, packaged so you do not need to install Visual Studio, EDK2, or LLVM just to unlock your GPU.
+    </p>
+
+    <div style="overflow-x:auto;">
+      <table class="matrix">
+        <thead>
+          <tr>
+            <th>Capability</th>
+            <th>Universal GPU Unlock (Prebuilt Release)</th>
+            <th>Typical DIY Source / Kernel / BIOS Approach</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Zero-Compile Ready ZIP</strong></td>
+            <td>Prebuilt <code>BOOTX64.EFI</code> &amp; <code>AdaUnlockDxe.efi</code> (Authenticode-signed for Secure Boot <code>db</code>), native Rust <code>gpu-unlock.exe</code>, plus trilingual GUI Dashboard.</td>
+            <td>Often requires local compiler setup, manual DKMS/kernel module builds, or extracting binary blobs manually.</td>
+          </tr>
+          <tr>
+            <td><strong>Hardware &amp; BIOS Safety</strong></td>
+            <td>Strictly <strong>RAM-only</strong>: <code>0</code> VBIOS writes, <code>0</code> BIOS ROM flashes, <code>ATTEMPT.FLG</code> anti-bootloop protection, live BIOS CSM blocker check.</td>
+            <td>Firmware ReBAR injectors (<code>ReBarDxe.ffs</code>) or permanent VBIOS mods carry motherboard brick risks or fail S4 resume.</td>
+          </tr>
+          <tr>
+            <td><strong>Windows Sleep &amp; Stickless Auto-Boot</strong></td>
+            <td>Option <code>[P]</code> / <code>[I]</code> arms Tier-2 <code>ShadowFACS</code> in UEFI RAM across single &amp; multi-GPU RTX 30/40 setups — no DSDT/FADT ROM edits, USB stays unplugged.</td>
+            <td>Reverts after S3 Sleep without trampoline persistence, or requires OS-level kernel/driver workarounds.</td>
+          </tr>
+          <tr>
+            <td><strong>Anti-Cheat &amp; Daily Tuning</strong></td>
+            <td>Tested with Secure Boot ON + Riot Vanguard (via Stickless <code>[I]</code>), automatic <code>GTX 16xx</code> skip, 1-click <code>-lgc</code> Sweetspot clock caps &amp; AC/battery Idle Guard.</td>
+            <td>Manual CLI steps; hybrid notebooks often drop back to stock under Windows <code>RTD3</code> / Root-Port <code>D3cold</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="pci-ids">
+    <h2>Supported PCI Device IDs (<code>10DE</code>)</h2>
+    <p class="sec-sub">
+      Verified directly against <code>src/gpu_device_ids.h</code>: <strong>90 supported NVIDIA PCI IDs</strong> total (26 Ada, 39 Ampere, 25 Turing).
+      <br>Excluded by design: <strong>RTX 50 (Blackwell)</strong> (no known SEC2 access path at <code>0xbadf5720</code>), <strong>GTX 16xx (<code>TU116/TU117</code>)</strong> (no Tensor Cores + Windows <code>RmInitAdapter</code> Code 43), and <strong>USB4 / Thunderbolt eGPUs</strong>.
+    </p>
+
+    <div class="id-panel">
+      <div class="toolbar" id="id-filters">
+        <button class="chip active" data-arch="all">All (90)</button>
+        <button class="chip" data-arch="ada">Ada Lovelace (26)</button>
+        <button class="chip" data-arch="ampere">Ampere (39)</button>
+        <button class="chip" data-arch="turing">Turing (25)</button>
+        <input class="search-input" id="id-search" type="search" placeholder="Search hex ID e.g. 2684, 25AD, 1E04..." aria-label="Search PCI Device ID" />
+      </div>
+      <div class="id-tags" id="id-tags"></div>
+    </div>
+  </section>
+
+  <section id="demo-preview">
+    <h2>Visual Preview &amp; Walkthrough</h2>
+    <p class="sec-sub">
+      Both the scaled UEFI menu (with live <code>[L] EN / 简体中文 / DE</code> switcher, BIOS CSM &amp; ReBAR probe) and the Windows Dashboard ship ready to run inside the release ZIP.
+    </p>
+    <div class="demo-grid">
+      <div class="frame-card">
+        <img src="images/uefi-boot-menu.png" alt="Universal GPU Unlock scaled UEFI pre-boot menu with [U], [P], [I], [R], [S], and live CSM/ReBAR probes" />
+        <div class="frame-cap">Scaled UEFI Pre-Boot Menu (<code>BOOTX64.EFI</code>): live CSM, ReBAR &amp; multi-language support.</div>
+      </div>
+      <div class="frame-card">
+        <img src="images/dashboard-v2.0.0.png" alt="Universal GPU Unlock Dashboard with live benchmark, S3 Armed badge, Power Limit slider, and clock lock buttons" />
+        <div class="frame-cap">Windows Dashboard (<code>Launch-Dashboard.bat</code>): quick TFLOPS check, Sweetspot presets &amp; Idle Guard.</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div>Universal GPU Unlock · GPL-2.0-only · RAM-only Pre-Boot UEFI Unlocker</div>
+    <div>
+      <a href="https://github.com/BrightRaider/universal-gpu-unlock/releases/latest">Releases</a> ·
+      <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues">Issues</a> ·
+      <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions">Discussions</a> ·
+      <a href="https://ko-fi.com/brightraider">Ko-fi</a>
+    </div>
+  </footer>
+</main>
+
+<script>
+  (function () {
+    "use strict";
+
+    var BENCHMARKS = [
+      { gpu: "RTX 4090 24GB (10DE:2684)", arch: "ada", laptop: false, platform: "MSI X670E / Z690 UD / FLUX & Video DiT", stock: 165.0, unlock: 255.0, metric: "FP16 TFLOPS", gain: "+54.5% / +59.4%", extra: "FLUX.1 +64.2% · MiniMax-H3 +36.3% · ComfyUI +15–25%", ref: "Issues #8, #14, #25, #444", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/25" },
+      { gpu: "RTX 4080 Trinity OC", arch: "ada", laptop: false, platform: "GIGABYTE X870 AORUS ELITE WIFI7 (9800X3D)", stock: null, unlock: 174.29, metric: "FP16 TFLOPS", gain: "Verified Unlocked", extra: "Full AD103 Tensor unlock verified", ref: "Issue #9", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/9" },
+      { gpu: "RTX 4060 Laptop 8GB (10DE:28E0)", arch: "ada", laptop: true, platform: "ASUS ROG Zephyrus G16 GU605MV (MSHybrid, ReBAR 8GB)", stock: 32.27, unlock: 53.79, metric: "FP16 TFLOPS", gain: "+66.7% FP16 / +68.8% BF16", extra: "54.38 BF16 (vs. 32.21) · Advanced Optimus compatible", ref: "Issue #39", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/39" },
+      { gpu: "RTX 4060 Laptop 8GB (10DE:28A0)", arch: "ada", laptop: true, platform: "Monster Tulpar T5 v23.1.2 (InsydeH2O, ReBAR 8GB, 115 W)", stock: 28.5, unlock: 53.93, metric: "FP16 TFLOPS", gain: "+89.2%", extra: "51.0 BF16 · 6.56x CUDA · D3cold Protected", ref: "Issue #36", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/36" },
+      { gpu: "RTX 3090 Ti 24GB", arch: "ampere", laptop: false, platform: "ASUS PRIME Z490-P (i7-10700)", stock: 67.5, unlock: 136.6, metric: "BF16 TFLOPS", gain: "+102%", extra: "132.4 TFLOPS FP16 / 136.6 TFLOPS BF16", ref: "Issue #495", url: "https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728" },
+      { gpu: "RTX 3080 Ti 12GB", arch: "ampere", laptop: false, platform: "MSI X570-A PRO", stock: 64.5, unlock: 119.0, metric: "FP16 TFLOPS", gain: "+84.5%", extra: "Second system (ASUS PRIME Z690-A): 127.61 FP16 (#16)", ref: "Issues #12, #16", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/12" },
+      { gpu: "RTX 3080 10GB", arch: "ampere", laptop: false, platform: "ASRock A520M-HVS (AM4)", stock: 54.76, unlock: 106.05, metric: "FP16 TFLOPS", gain: "+93.7%", extra: "Gainward Phoenix 10GB", ref: "Issue #17", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/17" },
+      { gpu: "RTX 3080 Laptop 16GB (10DE:249c)", arch: "ampere", laptop: true, platform: "Mobile UEFI (Hybrid, ReBAR 16GB, 155 W TGP)", stock: 39.4, unlock: 73.72, metric: "FP16 TFLOPS", gain: "+87.1%", extra: "7.00x CUDA · CLI 70.70 FP16 / 76.34 BF16", ref: "Discussion #26", url: "https://github.com/BrightRaider/universal-gpu-unlock/discussions/26" },
+      { gpu: "RTX 3070 8GB (10DE:2484)", arch: "ampere", laptop: false, platform: "ASUS TUF GAMING B550M-PLUS (5600G iGPU, ReBAR 8GB, GPU_UNLOCK)", stock: 36.9, unlock: 71.92, metric: "FP16 TFLOPS", gain: "+94.6%", extra: "72.11 BF16 · 35.63 TF32 · S3 ARMED · Strata LLM 1,376.5 tok/s", ref: "Issue #37", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/37" },
+      { gpu: "RTX 3060 Ti 8GB (10DE:2489)", arch: "ampere", laptop: false, platform: "MSI PRO Z790-A WIFI DDR4 (i5-14600KF)", stock: 30.0, unlock: 61.23, metric: "FP16 TFLOPS", gain: "+104.4%", extra: "61.97 BF16 · Second system (VeraCrypt + GTX 1660 SUPER): 60.95 FP16 / 69.34 BF16 + S3 (#23)", ref: "Issues #22, #23", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/22" },
+      { gpu: "RTX 3060 12GB (10DE:2504 / LHR)", arch: "ampere", laptop: false, platform: "Gigabyte B760M D2H / MSI MPG Z390 GAMING PLUS", stock: 24.2, unlock: 47.0, metric: "FP16 TFLOPS", gain: "+94.2%", extra: "46.08 FP16 + ~45% ComfyUI speedup (#11) · USB & Stickless [I] (#24)", ref: "Issues #11, #24", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/24" },
+      { gpu: "RTX 2050 Laptop 4GB (10DE:25AD)", arch: "ampere", laptop: true, platform: "ASUS TUF A15 (R5 7535HS, Hybrid, ReBAR 4GB, -lgc 405–1785)", stock: 15.44, unlock: 26.65, metric: "BF16 TFLOPS", gain: "+72.6% BF16 / +58.9% TF32", extra: "Peak 26.81 BF16 · 7.72 -> 12.27 TF32 · 14.99 FP16", ref: "Issue #40", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/40" },
+      { gpu: "RTX 2080 Ti 11GB (10DE:1E04)", arch: "turing", laptop: false, platform: "Pure UEFI (v2.1.5+ & GSP Mode)", stock: null, unlock: 96.0, metric: "FP16 TFLOPS", gain: "SDXL 42s -> 33s", extra: "84.82–96.0 FP16 · FMLA32 81.28 · 6.73x CUDA", ref: "Issue #31", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/31" },
+      { gpu: "RTX 2060 (Turing sm_75)", arch: "turing", laptop: false, platform: "Pure UEFI (v2.3.4 + GSP Mode, 172 W, [U] & [I])", stock: 26.4, unlock: 40.01, metric: "FP16 TFLOPS", gain: "+51.6%", extra: "40.42 TFLOPS FMLA32 · 6.25 TFLOPS FP32", ref: "Discussion #38", url: "https://github.com/BrightRaider/universal-gpu-unlock/discussions/38" }
+    ];
+
+    var PCI_IDS = {
+      ada: ["0x2684","0x2685","0x2689","0x2702","0x2703","0x2704","0x2705","0x2717","0x2757","0x2782","0x2783","0x2786","0x2788","0x27a0","0x27e0","0x2803","0x2805","0x2807","0x2808","0x2820","0x2860","0x2882","0x28a0","0x28a1","0x28e0","0x28e1"],
+      ampere: ["0x2203","0x2204","0x2205","0x2206","0x2207","0x2208","0x220a","0x220b","0x2216","0x2414","0x2420","0x2460","0x2482","0x2484","0x2486","0x2487","0x2488","0x2489","0x249c","0x249d","0x24dc","0x2501","0x2503","0x2504","0x2507","0x2508","0x2520","0x2544","0x2560","0x2582","0x2584","0x25a0","0x25a2","0x25a5","0x25ad","0x25e0","0x25e2","0x25ec","0x25ed"],
+      turing: ["0x1e02","0x1e04","0x1e07","0x1e09","0x1e30","0x1e35","0x1e81","0x1e82","0x1e84","0x1e87","0x1e89","0x1e91","0x1eb0","0x1eb1","0x1f02","0x1f03","0x1f06","0x1f07","0x1f08","0x1f0b","0x1f11","0x1f12","0x1f15","0x1f36","0x1f47"]
+    };
+
+    var maxTflops = 255.0;
+    var activeFilter = "all";
+    var benchList = document.getElementById("bench-list");
+    var benchSearch = document.getElementById("bench-search");
+
+    function renderBenchmarks() {
+      var q = benchSearch.value.trim().toLowerCase();
+      var rows = BENCHMARKS.filter(function (b) {
+        if (activeFilter === "laptop" && !b.laptop) return false;
+        if (activeFilter !== "all" && activeFilter !== "laptop" && b.arch !== activeFilter) return false;
+        if (q) {
+          var hay = (b.gpu + " " + b.platform + " " + b.extra + " " + b.ref).toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+      benchList.innerHTML = rows.map(function (b) {
+        var uW = Math.max(6, Math.min(100, (b.unlock / maxTflops) * 100)).toFixed(1);
+        var sHtml = "";
+        if (b.stock !== null) {
+          var sW = Math.max(4, Math.min(100, (b.stock / maxTflops) * 100)).toFixed(1);
+          sHtml = '<div class="bar-line"><span style="color:var(--muted)">Stock</span><div class="track"><div class="fill-stock" style="width:' + sW + '%"></div></div><span>' + b.stock + ' TF</span></div>';
+        }
+        return (
+          '<div class="bench-row">' +
+            '<div><div class="gpu-title">' + b.gpu + '</div><div class="gpu-meta">' + b.platform + '</div><div class="gpu-meta">' + b.extra + '</div></div>' +
+            '<div class="bars">' + sHtml + '<div class="bar-line"><span style="color:#fff;font-weight:600">Unlocked</span><div class="track"><div class="fill-unlock" style="width:' + uW + '%"></div></div><span style="font-weight:700">' + b.unlock + ' TF</span></div><div style="font-size:0.75rem;color:var(--muted)">Metric: ' + b.metric + '</div></div>' +
+            '<div class="gain-box"><div class="gain-pct">' + b.gain + '</div><a class="ref-link" href="' + b.url + '" target="_blank" rel="noopener">' + b.ref + '</a></div>' +
+          '</div>'
+        );
+      }).join("") || '<div class="bench-row"><div>No matching verified entries found.</div></div>';
+    }
+
+    document.getElementById("bench-filters").addEventListener("click", function (e) {
+      if (!e.target.classList.contains("chip")) return;
+      Array.prototype.forEach.call(this.querySelectorAll(".chip"), function (c) { c.classList.remove("active"); });
+      e.target.classList.add("active");
+      activeFilter = e.target.getAttribute("data-filter");
+      renderBenchmarks();
+    });
+    benchSearch.addEventListener("input", renderBenchmarks);
+
+    var state = { arch: "ada_ampere", mode: "auto_sleep", security: "standard" };
+    var compassOut = document.getElementById("compass-output");
+
+    function renderCompass() {
+      var isTuring = state.arch === "turing";
+      var keyBadge = "[I] Stickless Auto-Boot";
+      if (state.mode === "one_shot") keyBadge = "[U] Unlock Once";
+      else if (isTuring && state.mode === "laptop") keyBadge = "[U] or [I] + S4 Hibernate";
+
+      var steps = [];
+      steps.push("<strong>UEFI Prerequisite:</strong> Ensure <strong>BIOS CSM = Disabled (Pure UEFI)</strong>. Optional <em>Above 4G Decoding</em> &amp; <em>Resizable BAR</em> boost transfer speed (+10–15%) without blocking the unlock.");
+      if (isTuring) {
+        steps.push("<strong>Required for RTX 20 (Turing):</strong> Run <code>tools\\Toggle-Turing-GSP.bat</code> as Administrator in Windows (sets <code>EnableGpuFirmware=1</code>) and reboot to avoid Error Code 43.");
+      }
+
+      if (state.security === "small_esp" && !isTuring) {
+        steps.push("<strong>Free Windows Boot Partition Space:</strong> Run <code>Setup.bat</code> &rarr; <code>[3]</code> first to safely create a hidden <code>512 MB</code> <code>GPU_UNLOCK</code> FAT32 partition (needed because Ada/Ampere assets take ~85 MB).");
+      } else if (state.security === "small_esp" && isTuring) {
+        steps.push("<strong>Small ESP Check:</strong> Turing assets need only ~28 MB, so they usually fit directly inside a 100 MB ESP; if yours is fuller, run <code>Setup.bat</code> &rarr; <code>[3]</code> for a dedicated <code>GPU_UNLOCK</code> partition.");
+      }
+
+      steps.push("<strong>Prepare &amp; Boot USB:</strong> Run <code>Setup.bat</code> &rarr; <code>[1]</code> on a FAT32 flash drive, reboot via BIOS boot menu (<code>F8</code>/<code>F11</code>/<code>F12</code>), and pick <strong>" + keyBadge + "</strong>.");
+
+      if (state.security === "vanguard") {
+        steps.push("<strong>Secure Boot + Riot Vanguard:</strong> Use <strong>Stickless <code>[I]</code></strong>, remove the USB stick, and boot normally via <strong>Windows Boot Manager</strong>. In BIOS Secure Boot Key Management &rarr; <code>db</code>, choose <strong>Append</strong> (never replace OEM keys!) and select <code>AdaUnlock_SecureBoot.cer</code> if blocked.");
+      } else if (state.mode !== "one_shot") {
+        steps.push("<strong>Enable Auto-Boot (<code>[I]</code>):</strong> Type <code>INSTALL</code> + Enter inside the UEFI menu, unplug the USB stick, and boot Windows Boot Manager normally. <em>Tip:</em> If an ASUS or MSI board silently skips <code>DriverOrder</code>, disable BIOS <strong>Fast Boot</strong>.");
+      }
+
+      if (state.mode === "laptop") {
+        steps.push("<strong>Laptop Hybrid Power &amp; Idle Guard:</strong> If your notebook has a BIOS MUX switch, prefer <strong>dGPU-Direct</strong>. On Hybrid/Optimus laptops, turn on <strong>Idle Guard</strong> in <code>Launch-Dashboard.bat</code> (sets <code>RMDisableRtd3=1</code> and suppresses parent PCIe Root-Port <code>D3cold</code>).");
+      } else if (isTuring) {
+        steps.push("<strong>Sleep Persistence on RTX 20:</strong> Classic Windows Sleep (<code>[P]</code>) resets Turing cards and is intentionally hidden when only RTX 20 GPUs are present. Use a cold restart or <strong>S4 Hibernate</strong> (<code>tools\\Setup-FastResume.bat</code>).");
+      } else if (state.mode === "auto_sleep") {
+        steps.push("<strong>Windows Sleep Persistence:</strong> Stickless <code>[I]</code> (and USB <code>[P]</code>) arms Tier-2 ACPI <code>ShadowFACS</code> automatically across single and multi-GPU RTX 30/40 setups (requires classic <strong>ACPI S3</strong> in BIOS; on <strong>Modern Standby S0ix</strong> boards, use <strong>S4 Hibernate</strong> via <code>tools\\Setup-FastResume.bat</code>).");
+      }
+
+      steps.push("<strong>Verify &amp; Tune:</strong> Open <code>Launch-Dashboard.bat</code> (or <code>Check-GPU-Unlock.bat</code>) in Windows to verify unlocked TFLOPS and pick <strong>Sweetspot</strong> or <strong>Max Eff</strong> clock caps.");
+
+      var alerts = "";
+      if (state.mode === "laptop") {
+        alerts += '<div class="alert-box"><strong>Laptop Battery Warning:</strong> Active <strong>Idle Guard</strong> keeps the dGPU out of <code>0 W</code> <code>D3cold</code> power-off on both AC and battery power (the Dashboard shows an amber <code>IDLE GUARD: ON (BATTERY!)</code> alert). Turn Idle Guard off in <code>Launch-Dashboard.bat</code> before going unplugged for maximum battery life.</div>';
+      }
+      if (state.mode === "one_shot") {
+        alerts += '<div class="alert-box info"><strong>RAM-Only Reset:</strong> Option <code>[U]</code> leaves zero NVRAM entries and zero internal partition writes. A full shutdown reverts the GPU cleanly to factory stock.</div>';
+      }
+
+      compassOut.innerHTML =
+        '<div class="plan-header"><strong style="font-size:1.08rem;color:#fff">Recommended Execution Plan</strong><span class="keycap">' + keyBadge + '</span></div>' +
+        '<ol class="plan-steps">' + steps.map(function (s) { return "<li>" + s + "</li>"; }).join("") + "</ol>" +
+        alerts;
+    }
+
+    document.querySelectorAll(".opt-grid").forEach(function (grid) {
+      grid.addEventListener("click", function (e) {
+        var btn = e.target.closest(".opt-btn");
+        if (!btn) return;
+        grid.querySelectorAll(".opt-btn").forEach(function (b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        state[grid.getAttribute("data-group")] = btn.getAttribute("data-value");
+        renderCompass();
+      });
+    });
+
+    var activeArch = "all";
+    var idTags = document.getElementById("id-tags");
+    var idSearch = document.getElementById("id-search");
+
+    function renderIds() {
+      var q = idSearch.value.trim().toLowerCase().replace(/^0x/, "");
+      var items = [];
+      ["ada", "ampere", "turing"].forEach(function (a) {
+        if (activeArch !== "all" && activeArch !== a) return;
+        PCI_IDS[a].forEach(function (id) {
+          if (!q || id.toLowerCase().indexOf(q) !== -1) {
+            items.push({ id: id, arch: a, match: Boolean(q) });
+          }
+        });
+      });
+      idTags.innerHTML = items.map(function (it) {
+        return '<span class="id-pill' + (it.match ? " match" : "") + '">' + it.id + " (" + it.arch + ")</span>";
+      }).join("") || '<span style="color:var(--muted)">No matching verified PCI Device ID in src/gpu_device_ids.h.</span>';
+    }
+
+    document.getElementById("id-filters").addEventListener("click", function (e) {
+      if (!e.target.classList.contains("chip")) return;
+      this.querySelectorAll(".chip").forEach(function (c) { c.classList.remove("active"); });
+      e.target.classList.add("active");
+      activeArch = e.target.getAttribute("data-arch");
+      renderIds();
+    });
+    idSearch.addEventListener("input", renderIds);
+
+    renderBenchmarks();
+    renderCompass();
+    renderIds();
+  })();
+</script>
+</body>
+</html>
