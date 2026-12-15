@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" role="img" aria-label="Schnellere KI auf deiner GeForce: Ein FLUX-Bild dauert mit einer RTX 4090 nur 15 statt 25 Sekunden">
+<style>text{font-family:'Segoe UI',system-ui,-apple-system,Helvetica,Arial,'Microsoft YaHei','PingFang SC',sans-serif}.h{font-size:50px;font-weight:700;fill:#fff}.s{font-size:22px;fill:#b9d3c3}.l{font-size:20px;fill:#b9d3c3}.v{font-size:30px;font-weight:700;fill:#fff}.b{font-size:20px;font-weight:600;fill:#fff}</style>
+<rect width="1200" height="360" rx="22" fill="#0d2a1b"/>
+<text x="56" y="118" class="h">Schnellere KI auf</text><text x="56" y="176" class="h">deiner GeForce</text>
+<text x="56" y="224" class="s">Kostenlos. Für RTX 20, 30 und 40.</text><text x="56" y="254" class="s">An deiner Karte wird nichts dauerhaft verändert.</text>
+<g transform="translate(700 64)">
+<rect width="444" height="232" rx="16" fill="#123824"/>
+<text x="28" y="44" class="b">Ein KI-Bild (FLUX, RTX 4090)</text>
+<text x="28" y="86" class="l">Vorher</text>
+<rect x="28" y="98" width="290" height="26" rx="5" fill="#7c8f84"/><text x="332" y="121" class="v">25 s</text>
+<text x="28" y="160" class="l">Nachher</text>
+<rect x="28" y="172" width="176" height="26" rx="5" fill="#3ecb80"/><text x="218" y="195" class="v">15 s</text>
+</g>
+</svg>

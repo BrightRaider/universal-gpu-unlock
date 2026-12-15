@@ -4,81 +4,94 @@
 
 **English** | [简体中文](docs/README.zh-CN.md) | [Deutsch](docs/README.de.md)
 
-**Makes GeForce RTX 20, 30 and 40 cards faster for AI.<br>Free, and nothing is changed permanently on your graphics card.**
+<a href="https://brightraider.github.io/universal-gpu-unlock/"><img src="docs/images/readme-hero-en.svg" alt="Faster AI on your GeForce card: one FLUX image takes 15 instead of 25 seconds on an RTX 4090" width="100%"></a>
 
-[![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
-[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20Me%20A%20Coffee-ff5e5b?style=flat&logo=kofi&logoColor=white)](https://ko-fi.com/brightraider)
-
-### [Start here: check your card and follow the steps](https://brightraider.github.io/universal-gpu-unlock/)
-
-<img src="docs/images/dashboard-unlocked.png" alt="The Dashboard shows an unlocked RTX 4090" width="640" />
+<a href="https://brightraider.github.io/universal-gpu-unlock/"><img src="docs/images/readme-check-en.svg" alt="Check my card"></a>
+&nbsp;
+<a href="https://github.com/BrightRaider/universal-gpu-unlock/releases/latest"><img src="docs/images/readme-download-en.svg" alt="Download"></a>
 
 </div>
 
-NVIDIA slows down AI calculations on normal GeForce cards. This tool removes the limit before Windows starts. You keep the normal NVIDIA driver, and your games run as before.
+NVIDIA slows down AI calculations on normal GeForce cards. This tool removes the limit before Windows starts. Your games run as before.
 
 ## Does it work with my card?
 
-| Your card | |
-| :--- | :--- |
-| **RTX 40** and **RTX 30** | Yes |
-| **RTX 20** | Yes, with one extra step (see below) |
-| **Laptops** with these cards | Most of them. The [start page](https://brightraider.github.io/universal-gpu-unlock/) has the exact list. |
-| RTX 50, GTX 16 and older, AMD, Intel, cards in an external box | No |
+✅ **RTX 40** and **RTX 30**<br>
+✅ **RTX 20**, with one extra step<br>
+✅ Most **laptops** with these cards<br>
+❌ RTX 50, GTX, AMD, Intel
 
-## What gets faster?
+Not sure? The [start page](https://brightraider.github.io/universal-gpu-unlock/) usually finds your card by itself and shows how much faster it gets.
 
-| Example | Before | After |
-| :--- | ---: | ---: |
-| One AI image (FLUX, RTX 4090) | 25.0 s | **15.2 s** |
-| One AI video (MiniMax-H3, RTX 4090) | 304 s | **223 s** |
-| One AI image (SDXL, RTX 2080 Ti) | 42 s | **33 s** |
+## Three steps
 
-Training and reading long texts with a local chatbot also get faster. Games and the writing speed of most local chatbots stay the same.
+<table>
+<tr>
+<td width="33%" valign="top" align="center">
+<img src="docs/images/readme-step1.svg" alt="" width="220"><br>
+<b>1. Prepare a USB stick</b><br>
+Download the ZIP, unpack it, double-click <code>Setup.bat</code>, press <kbd>1</kbd>.
+</td>
+<td width="33%" valign="top" align="center">
+<img src="docs/images/readme-step2.svg" alt="" width="220"><br>
+<b>2. Start from it, press U</b><br>
+Restart the PC, choose the stick in the boot menu, press <kbd>U</kbd>.
+</td>
+<td width="33%" valign="top" align="center">
+<img src="docs/images/readme-step3.svg" alt="" width="220"><br>
+<b>3. Check it</b><br>
+Double-click <code>Check-GPU-Unlock.bat</code>. It must say <code>UNLOCKED</code>.
+</td>
+</tr>
+</table>
 
-## Get started
+**Happy with it?** Start from the stick again and press <kbd>I</kbd>. From then on, your card is unlocked at every start, without the stick.
 
-**Check these first:**
-- **CSM** must be off in the BIOS. Otherwise the screen can stay black.
-- **Secure Boot** must be off in the BIOS, or you [add our key](#secure-boot--anti-cheat).
-- Is your drive encrypted with **BitLocker**? Write down your recovery key first.
+**[Show me every step with pictures](https://brightraider.github.io/universal-gpu-unlock/#steps)**
+
+<details>
+<summary><b>Check this in the BIOS first</b></summary>
+
+- **CSM** must be off. Otherwise the screen can stay black.
+- **Secure Boot** must be off, or you [add our key](#secure-boot--anti-cheat).
+- **BitLocker:** if your drive is encrypted, write down your recovery key first.
 - **RTX 20 only:** right-click `tools\Toggle-Turing-GSP.bat`, choose "Run as administrator", then restart Windows.
+- **Boot menu key:** `F8` (ASUS), `F11` (MSI, ASRock), `F12` (Gigabyte).
 
-**Then:**
-1. **Prepare the stick:** [download the ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest) and unpack it. Plug in a USB stick (FAT32), double-click `Setup.bat` and press `1`.
-2. **Start from the stick:** restart the PC and press the boot menu key again and again: `F8` (ASUS), `F11` (MSI, ASRock) or `F12` (Gigabyte). Choose the entry with "USB".
-3. **Press `U`.** The card is unlocked and Windows starts.
-4. **Check:** double-click `Check-GPU-Unlock.bat`. `UNLOCKED` or `LOG_UNLOCK_OK` means it worked.
-5. **Keep it:** start from the stick again, press `I`, type `INSTALL` and press Enter. The PC restarts by itself. **Do not switch it off during this restart.** After that you no longer need the stick.
+</details>
 
-## Something is not working?
+<details>
+<summary><b>Something is not working</b></summary>
 
 - **Black screen:** wait two minutes, hold the power button until the PC is off, and start again. The next start skips the unlock and Windows starts normally.
-- **Unlock gone after sleep mode:** restart the PC. With RTX 20, use Hibernate instead of Sleep.
-- **More answers:** [help on the start page](https://brightraider.github.io/universal-gpu-unlock/#help).
+- **Not unlocked:** restart once more. If the last start was interrupted, the unlock is skipped one time.
+- **Gone after sleep mode:** restart the PC. With RTX 20, use Hibernate instead of Sleep.
 - **Still stuck?** Run `Setup.bat`, press `5`, and attach the log from the folder `Boot-Logs` to a [new issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose).
 
-## Good to know
+</details>
 
-- **Nothing permanent on the card:** when the PC is off, the card is back to normal.
+<details>
+<summary><b>Is it safe? How do I remove it?</b></summary>
+
+- Nothing is written permanently to the card. When the PC is off, it is back to normal.
 - **Remove it:** start from the stick, press `R`, type `REMOVE` and press Enter.
-- **At your own risk:** this is a free project by private people. There is no guarantee.
-- **Linux:** the unlock runs before any operating system starts, so it also works with Linux. The tools in the ZIP are made for Windows.
+- This is a free project by private people. There is no guarantee, you use it at your own risk.
+- It also works with Linux, because it runs before any operating system. The tools in the ZIP are made for Windows.
+
+</details>
 
 ### Secure Boot & Anti-Cheat
 
 - **Easiest way:** switch Secure Boot off in the BIOS.
-- **You want to keep it on:** open **Secure Boot → Key Management → Authorized Signatures (db)** in the BIOS, choose **Append** and select `AdaUnlock_SecureBoot.cer` from the stick. Never delete the existing keys.
-- **Valorant and League of Legends (Riot Vanguard):** tested with Secure Boot on and the automatic unlock (`I`). EAC, BattlEye and Ricochet have not been tested properly.
+- **Keep it on:** open **Secure Boot → Key Management → Authorized Signatures (db)** in the BIOS, choose **Append** and select `AdaUnlock_SecureBoot.cer` from the stick. Never delete the existing keys.
+- **Valorant, League of Legends (Riot Vanguard):** tested with Secure Boot on and the automatic unlock (`I`). EAC, BattlEye and Ricochet have not been tested properly.
 
 ## More
 
-- [All measurements, options and technical details](docs/DETAILS.md)
-- [Full manual](DOCUMENTATION.md) · [Sleep mode and automatic start](docs/OPERATIONS_AND_PERSISTENCE.md) · [Changelog](CHANGELOG.md)
-- [Build it yourself](docs/DETAILS.md#build-tests--documentation)
+[All measurements and technical details](docs/DETAILS.md) · [Manual](DOCUMENTATION.md) · [Changelog](CHANGELOG.md) · [Build it yourself](docs/DETAILS.md#build-tests--documentation) · [Support on Ko-fi](https://ko-fi.com/brightraider)
 
-## Acknowledgements
+<details>
+<summary><b>Thanks</b></summary>
 
 * **[geodnb](https://github.com/geodnb) / [Ablation Lab](https://github.com/Ablation-Lab):** Pioneering research, cold-state analysis, and register architecture insights ([GitHub](https://github.com/Ablation-Lab) · [YouTube @AblationLab](https://www.youtube.com/@AblationLab)).
 * **Zagitta & WildFlash1st:** Linux `gpu-unlock` research and `cmp90hx-unlock` work.
@@ -86,6 +99,4 @@ Training and reading long texts with a local chatbot also get faster. Games and 
 * **TOTORONG & JustAResearcher:** Early proof-of-concept Windows UEFI implementations.
 * **Igor Wallossek (Igor'sLAB):** Technical analysis, power verification, and community discussion.
 
-## Support
-
-Did it save you time? You can [buy me a coffee on Ko-fi](https://ko-fi.com/brightraider). It pays for updates and test hardware.
+</details>
