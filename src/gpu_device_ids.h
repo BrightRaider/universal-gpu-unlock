@@ -67,4 +67,4 @@
   X(0x1e91U)                       /* RTX 2070 SUPER Mobile / Max-Q (TU104M) */ \
   X(0x1f02U) X(0x1f07U) X(0x1f06U) /* RTX 2070, 2060 SUPER (TU106) */ \
   X(0x1f0bU)                       /* CMP 40HX (TU106) */ \
-  X(0x1f47U) X(0x1f03U) X(0x1f08U) X(0x1f12U) X(0x1f15U) X(0x1f36U) /* RTX 2060 / Mobile / Max-Q (TU106) */
+  X(0x1f47U) X(0x1f03U) X(0x1f08U) X(0x1f11U) X(0x1f12U) X(0x1f15U) X(0x1f36U) /* RTX 2060 / Mobile / Max-Q (TU106) */

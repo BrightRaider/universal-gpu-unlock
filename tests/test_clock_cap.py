@@ -256,6 +256,18 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(gsi.classify_unlock_status(37.9, p_maxq_2070s, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2070 SUPER Max-Q")["code"], "UNLOCKED")
         self.assertEqual(gsi.classify_unlock_status(37.9, p_mobile_2070s, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2070 SUPER Mobile")["code"], "UNLOCKED")
 
+        p_desktop_2060 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2060", 7, 5, 30)
+        p_mobile_2060 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2060 Mobile", 7, 5, 30)
+        p_laptop_2060 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2060 Laptop GPU", 7, 5, 30)
+        p_maxq_2060 = gsi.resolve_card_profile("NVIDIA GeForce RTX 2060 with Max-Q Design", 7, 5, 30)
+        self.assertEqual(p_desktop_2060["full_threshold"], 32.0)
+        self.assertEqual(p_mobile_2060["full_threshold"], 26.0)
+        self.assertEqual(p_laptop_2060["full_threshold"], 26.0)
+        self.assertEqual(p_maxq_2060["full_threshold"], 24.0)
+        self.assertEqual(gsi.classify_unlock_status(20.5, p_mobile_2060, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2060 Mobile")["code"], "TURING_UNVERIFIED")
+        self.assertEqual(gsi.classify_unlock_status(29.8, p_mobile_2060, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2060 Mobile")["code"], "UNLOCKED")
+        self.assertEqual(gsi.classify_unlock_status(26.5, p_maxq_2060, {}, None, 7, 5, gpu_name="NVIDIA GeForce RTX 2060 with Max-Q Design")["code"], "UNLOCKED")
+
         self.assertIn("OPEN", gsi.decode_plm_mask(0xFFFFFFFF))
         self.assertIn("STOCK-LOCK", gsi.decode_plm_mask(0xFFFFFF8F))
         self.assertIn("RELOCK-L0", gsi.decode_plm_mask(0xFFFFFFEF))
