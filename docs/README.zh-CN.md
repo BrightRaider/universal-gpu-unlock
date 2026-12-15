@@ -12,18 +12,23 @@
 
 </div>
 
-NVIDIA 限制了普通 GeForce 显卡的 AI 计算速度。这个工具会在 Windows 启动之前解除限制，游戏表现不变。
+NVIDIA 限制了普通 GeForce 显卡的 AI 计算速度。这个工具会在 Windows 启动之前解除限制。游戏表现不变，也不会对显卡做任何永久改动。
 
-## 我的显卡支持吗？
+## 有什么不同？
 
-✅ **RTX 40** 和 **RTX 30**<br>
-✅ **RTX 20**，需要多做一步<br>
-✅ 大部分使用这些显卡的**笔记本**<br>
-❌ RTX 50、GTX、AMD、Intel
+**据我们所知，这是唯一一个在 Windows 睡眠（S3）唤醒后仍然有效的解锁工具。** 让电脑睡眠，唤醒后继续工作，不用重启，也不用 U 盘。
 
-不确定？[项目主页](https://brightraider.github.io/universal-gpu-unlock/?lang=zh)通常可以自动识别你的显卡，并显示能快多少。
+|  | Universal GPU Unlock | 其他 Windows 解锁工具 |
+| :--- | :--- | :--- |
+| **睡眠之后** | ✅ 保持解锁（RTX 30 和 40） | ❌ 失效或未经测试 |
+| **日常使用** | ✅ 每次开机自动解锁，不需要 U 盘 | 因项目而异 |
+| **开始使用** | ✅ 下载、双击、按一个键 | 有些需要自行编译 |
+| **显卡** | ✅ RTX 20、30、40，笔记本，一台电脑多张显卡 | 通常只支持其中一部分 |
+| **Secure Boot** | ✅ 可以保持开启，已通过 Riot Vanguard 测试 | 通常必须关闭 |
 
-## 三个步骤
+<sub>根据 2026 年 12 月其他 18 个 Windows 项目的说明进行比较。如有过时内容，请告诉我们。</sub>
+
+## 60 秒快速上手
 
 <table>
 <tr>
@@ -45,7 +50,17 @@ NVIDIA 限制了普通 GeForce 显卡的 AI 计算速度。这个工具会在 Wi
 </tr>
 </table>
 
-**满意吗？** 再次从 U 盘启动，按 <kbd>I</kbd>。之后每次开机都会自动解锁，不再需要 U 盘。
+**成功了吗？再按一次 <kbd>I</kbd>。** 再次从 U 盘启动，按 <kbd>I</kbd>，输入 <code>INSTALL</code>。之后每次开机和睡眠唤醒后，显卡都会保持解锁，U 盘可以收起来了。
+
+| 按键 | 作用 | 不需要 U 盘 | 睡眠之后 |
+| :---: | :--- | :---: | :---: |
+| <kbd>U</kbd> | 解锁一次，关机后恢复 | 否 | 否 |
+| <kbd>P</kbd> | 解锁一次，睡眠后仍然有效 | 否 | ✅ 是 |
+| <kbd>I</kbd> | **每次开机自动解锁** | ✅ 是 | ✅ 是 |
+| <kbd>R</kbd> | 移除自动解锁 |  |  |
+| <kbd>S</kbd> | 正常启动 Windows |  |  |
+
+睡眠保持适用于使用传统睡眠模式（S3）的 RTX 30 和 40 电脑。许多新笔记本只有现代待机：睡眠后请重启，或使用休眠。RTX 20 也请使用休眠。
 
 **[查看带图片的完整步骤](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#steps)**
 
@@ -65,7 +80,7 @@ NVIDIA 限制了普通 GeForce 显卡的 AI 计算速度。这个工具会在 Wi
 
 - **黑屏：** 等待两分钟，长按电源键直到关机，再重新开机。下一次启动会跳过解锁，Windows 会正常启动。
 - **没有解锁：** 请再重启一次。如果上次启动被中断，会跳过一次解锁。
-- **睡眠后失效：** 重启电脑。RTX 20 请用休眠代替睡眠。
+- **睡眠后失效：** 重启电脑，下次请使用 `P` 或 `I`。
 - **还是不行？** 运行 `Setup.bat`，按 `5`，然后把 `Boot-Logs` 文件夹中的日志附到[新的 Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose)。
 
 </details>
@@ -80,6 +95,35 @@ NVIDIA 限制了普通 GeForce 显卡的 AI 计算速度。这个工具会在 Wi
 
 </details>
 
+## 我的显卡支持吗？
+
+✅ **RTX 40** 和 **RTX 30**<br>
+✅ **RTX 20**，需要多做一步<br>
+✅ 大部分使用这些显卡的**笔记本**<br>
+❌ RTX 50、GTX、AMD、Intel
+
+不确定？[项目主页](https://brightraider.github.io/universal-gpu-unlock/?lang=zh)通常可以自动识别你的显卡，并显示能快多少。
+
+## 哪些会变快？
+
+| 例子 | 显卡 | 之前 | 之后 | 提升 |
+| :--- | :--- | ---: | ---: | ---: |
+| 一张 AI 图片（FLUX） | RTX 4090 | 25.0 秒 | **15.2 秒** | +64% |
+| 一段 AI 视频（MiniMax-H3） | RTX 4090 | 304 秒 | **223 秒** | +36% |
+| 一张 AI 图片（SDXL） | RTX 2080 Ti | 42 秒 | **33 秒** | +27% |
+| 纯 AI 计算 | RTX 3070 | 36.9 TFLOPS | **71.9 TFLOPS** | +95% |
+| 纯 AI 计算 | RTX 3060 Ti | 30.0 TFLOPS | **61.2 TFLOPS** | +104% |
+
+训练模型和让本地聊天机器人读取长文本也会变快。游戏和大多数本地聊天机器人的输出速度保持不变。[全部测试数据](DETAILS.zh-CN.md)
+
+## 控制面板
+
+显示显卡是否已解锁、测试速度，并在 AI 工作时节省电力。双击 `Launch-Dashboard.bat` 启动。
+
+<div align="center">
+<img src="images/dashboard-v2.0.0.png" alt="Windows 中的控制面板" width="720">
+</div>
+
 ### 安全启动与反作弊
 
 - **最简单的方法：** 在 BIOS 中关闭 Secure Boot。
@@ -88,7 +132,7 @@ NVIDIA 限制了普通 GeForce 显卡的 AI 计算速度。这个工具会在 Wi
 
 ## 更多
 
-[全部测试数据和技术细节](DETAILS.zh-CN.md) · [手册](../DOCUMENTATION.md) · [更新日志](../CHANGELOG.md) · [自行编译](DETAILS.zh-CN.md#编译测试与文档) · [在 Ko-fi 上支持](https://ko-fi.com/brightraider)
+[全部测试数据和技术细节](DETAILS.zh-CN.md) · [睡眠保持的原理](OPERATIONS_AND_PERSISTENCE.md) · [手册](../DOCUMENTATION.md) · [更新日志](../CHANGELOG.md) · [自行编译](DETAILS.zh-CN.md#编译测试与文档) · [在 Ko-fi 上支持](https://ko-fi.com/brightraider)
 
 <details>
 <summary><b>致谢</b></summary>

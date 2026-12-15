@@ -12,18 +12,23 @@
 
 </div>
 
-NVIDIA bremst KI-Berechnungen auf normalen GeForce-Karten aus. Dieses Programm löst die Bremse, bevor Windows startet. Deine Spiele laufen wie vorher.
+NVIDIA bremst KI-Berechnungen auf normalen GeForce-Karten aus. Dieses Programm löst die Bremse, bevor Windows startet. Deine Spiele laufen wie vorher, und an deiner Karte wird nichts dauerhaft verändert.
 
-## Klappt es mit meiner Karte?
+## Was ist hier anders?
 
-✅ **RTX 40** und **RTX 30**<br>
-✅ **RTX 20**, mit einem Extra-Schritt<br>
-✅ Die meisten **Laptops** mit diesen Karten<br>
-❌ RTX 50, GTX, AMD, Intel
+**Soweit wir wissen, ist das der einzige Unlock für Windows, der auch nach dem Standby (S3) aktiv bleibt.** Du schickst den PC schlafen, weckst ihn auf und arbeitest weiter. Ohne Neustart und ohne USB-Stick.
 
-Nicht sicher? Die [Startseite](https://brightraider.github.io/universal-gpu-unlock/?lang=de) erkennt deine Karte meist selbst und zeigt, wie viel schneller sie wird.
+|  | Universal GPU Unlock | Andere Unlocks für Windows |
+| :--- | :--- | :--- |
+| **Nach dem Standby** | ✅ Bleibt entsperrt (RTX 30 und 40) | ❌ Weg oder nicht getestet |
+| **Im Alltag** | ✅ Bei jedem Start entsperrt, ohne Stick | Je nach Projekt |
+| **Einrichten** | ✅ Herunterladen, doppelklicken, Taste drücken | Manche musst du selbst bauen |
+| **Karten** | ✅ RTX 20, 30 und 40, Laptops, mehrere Karten in einem PC | Oft nur ein Teil davon |
+| **Secure Boot** | ✅ Kann anbleiben, mit Riot Vanguard getestet | Muss meistens aus sein |
 
-## Drei Schritte
+<sub>Verglichen mit den Beschreibungen von 18 anderen Windows-Projekten im Dezember 2026. Stimmt etwas nicht mehr? Sag uns bitte Bescheid.</sub>
+
+## 60-Sekunden-Schnellstart
 
 <table>
 <tr>
@@ -45,7 +50,17 @@ PC neu starten, im Boot-Menü den Stick wählen, <kbd>U</kbd> drücken.
 </tr>
 </table>
 
-**Zufrieden?** Starte noch einmal vom Stick und drücke <kbd>I</kbd>. Ab dann ist deine Karte bei jedem Start entsperrt, ohne Stick.
+**Es klappt? Dann drücke einmal <kbd>I</kbd>.** Starte noch einmal vom Stick, drücke <kbd>I</kbd> und tippe <code>INSTALL</code>. Ab dann ist deine Karte bei jedem Start und auch nach dem Standby entsperrt, und der Stick kann in die Schublade.
+
+| Taste | Was sie macht | Ohne Stick | Nach dem Standby |
+| :---: | :--- | :---: | :---: |
+| <kbd>U</kbd> | Einmal entsperren, bis du den PC ausschaltest | Nein | Nein |
+| <kbd>P</kbd> | Einmal entsperren, bleibt nach dem Standby aktiv | Nein | ✅ Ja |
+| <kbd>I</kbd> | **Bei jedem Start automatisch entsperren** | ✅ Ja | ✅ Ja |
+| <kbd>R</kbd> | Automatisches Entsperren entfernen |  |  |
+| <kbd>S</kbd> | Windows normal starten |  |  |
+
+Der Standby klappt mit RTX 30 und 40 auf PCs mit klassischem Standby (S3). Viele neue Laptops haben nur Modern Standby: Starte dort nach dem Standby neu oder nimm den Ruhezustand. Auch mit RTX 20 nimmst du den Ruhezustand.
 
 **[Zeig mir jeden Schritt mit Bildern](https://brightraider.github.io/universal-gpu-unlock/?lang=de#steps)**
 
@@ -65,7 +80,7 @@ PC neu starten, im Boot-Menü den Stick wählen, <kbd>U</kbd> drücken.
 
 - **Schwarzer Bildschirm:** Warte zwei Minuten, halte den Einschaltknopf gedrückt, bis der PC aus ist, und starte ihn wieder. Der nächste Start überspringt die Entsperrung, und Windows startet normal.
 - **Nicht entsperrt:** Starte noch einmal neu. Wurde der letzte Start unterbrochen, wird die Entsperrung einmal übersprungen.
-- **Nach dem Standby weg:** Starte den PC neu. Mit RTX 20 nimmst du den Ruhezustand statt Standby.
+- **Nach dem Standby weg:** Starte den PC neu und nimm beim nächsten Mal `P` oder `I`.
 - **Nichts hilft?** Starte `Setup.bat`, drücke `5` und hänge das Protokoll aus dem Ordner `Boot-Logs` an eine [neue Meldung auf GitHub](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose).
 
 </details>
@@ -80,6 +95,35 @@ PC neu starten, im Boot-Menü den Stick wählen, <kbd>U</kbd> drücken.
 
 </details>
 
+## Klappt es mit meiner Karte?
+
+✅ **RTX 40** und **RTX 30**<br>
+✅ **RTX 20**, mit einem Extra-Schritt<br>
+✅ Die meisten **Laptops** mit diesen Karten<br>
+❌ RTX 50, GTX, AMD, Intel
+
+Nicht sicher? Die [Startseite](https://brightraider.github.io/universal-gpu-unlock/?lang=de) erkennt deine Karte meist selbst und zeigt, wie viel schneller sie wird.
+
+## Was wird schneller?
+
+| Beispiel | Karte | Vorher | Nachher | Schneller um |
+| :--- | :--- | ---: | ---: | ---: |
+| Ein KI-Bild (FLUX) | RTX 4090 | 25,0 s | **15,2 s** | +64 % |
+| Ein KI-Video (MiniMax-H3) | RTX 4090 | 304 s | **223 s** | +36 % |
+| Ein KI-Bild (SDXL) | RTX 2080 Ti | 42 s | **33 s** | +27 % |
+| Reine KI-Berechnungen | RTX 3070 | 36,9 TFLOPS | **71,9 TFLOPS** | +95 % |
+| Reine KI-Berechnungen | RTX 3060 Ti | 30,0 TFLOPS | **61,2 TFLOPS** | +104 % |
+
+Auch das Training und das Einlesen langer Texte mit einem lokalen Chatbot werden schneller. Spiele und die Schreibgeschwindigkeit der meisten lokalen Chatbots bleiben gleich. [Alle Messwerte](DETAILS.de.md)
+
+## Das Dashboard
+
+Zeigt, ob deine Karte entsperrt ist, misst das Tempo und spart Strom, während deine KI arbeitet. Starte es mit `Launch-Dashboard.bat`.
+
+<div align="center">
+<img src="images/dashboard-v2.0.0.png" alt="Das Dashboard in Windows" width="720">
+</div>
+
 ### Secure Boot & Anti-Cheat
 
 - **Am einfachsten:** Schalte Secure Boot im BIOS aus.
@@ -88,7 +132,7 @@ PC neu starten, im Boot-Menü den Stick wählen, <kbd>U</kbd> drücken.
 
 ## Mehr
 
-[Alle Messwerte und technischen Details](DETAILS.de.md) · [Handbuch](../DOCUMENTATION.md) · [Änderungen](../CHANGELOG.md) · [Selbst bauen](DETAILS.de.md#build-tests--dokumentation) · [Auf Ko-fi unterstützen](https://ko-fi.com/brightraider)
+[Alle Messwerte und technischen Details](DETAILS.de.md) · [So funktioniert der Standby](OPERATIONS_AND_PERSISTENCE.md) · [Handbuch](../DOCUMENTATION.md) · [Änderungen](../CHANGELOG.md) · [Selbst bauen](DETAILS.de.md#build-tests--dokumentation) · [Auf Ko-fi unterstützen](https://ko-fi.com/brightraider)
 
 <details>
 <summary><b>Danke</b></summary>

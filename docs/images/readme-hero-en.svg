@@ -2,7 +2,7 @@
 <style>text{font-family:'Segoe UI',system-ui,-apple-system,Helvetica,Arial,'Microsoft YaHei','PingFang SC',sans-serif}.h{font-size:50px;font-weight:700;fill:#fff}.s{font-size:22px;fill:#b9d3c3}.l{font-size:20px;fill:#b9d3c3}.v{font-size:30px;font-weight:700;fill:#fff}.b{font-size:20px;font-weight:600;fill:#fff}</style>
 <rect width="1200" height="360" rx="22" fill="#0d2a1b"/>
 <text x="56" y="118" class="h">Faster AI on your</text><text x="56" y="176" class="h">GeForce card</text>
-<text x="56" y="224" class="s">Free. For RTX 20, 30 and 40.</text><text x="56" y="254" class="s">Nothing is changed permanently on your card.</text>
+<text x="56" y="224" class="s">Free. For RTX 20, 30 and 40.</text><text x="56" y="254" class="s">Stays unlocked after sleep mode (RTX 30, 40).</text>
 <g transform="translate(700 64)">
 <rect width="444" height="232" rx="16" fill="#123824"/>
 <text x="28" y="44" class="b">One AI image (FLUX, RTX 4090)</text>
