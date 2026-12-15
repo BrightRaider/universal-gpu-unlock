@@ -239,10 +239,9 @@ fn print_preflight_human(report: &PreflightReport) {
     }
     if report.dxe_boot_phase.present {
         println!(
-            "DXE BootPhase : phase={} status=0x{:x} gpu_data=0x{:x}",
+            "DXE BootPhase : phase={} efi_status=0x{:x}",
             report.dxe_boot_phase.phase.unwrap_or(0),
-            report.dxe_boot_phase.status_code.unwrap_or(0),
-            report.dxe_boot_phase.gpu_data.unwrap_or(0)
+            report.dxe_boot_phase.efi_status.unwrap_or(0)
         );
     } else {
         println!("DXE BootPhase : {}", report.dxe_boot_phase.status);

@@ -798,9 +798,9 @@ pub fn print_verify_human(rep: &VerifyReport) {
     }
     if rep.dxe_boot_phase.present {
         println!(
-            "  * DXE BootPhase      : phase={:?} status=0x{:x}",
+            "  * DXE BootPhase      : phase={} efi_status=0x{:x}",
             rep.dxe_boot_phase.phase.unwrap_or(0),
-            rep.dxe_boot_phase.status_code.unwrap_or(0)
+            rep.dxe_boot_phase.efi_status.unwrap_or(0)
         );
     }
     println!(

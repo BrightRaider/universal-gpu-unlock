@@ -164,9 +164,9 @@ pub struct S3Capabilities {
 pub struct DxeBootPhaseReport {
     pub status: String,
     pub present: bool,
+    pub version: Option<u32>,
     pub phase: Option<u32>,
-    pub status_code: Option<u32>,
-    pub gpu_data: Option<u64>,
+    pub efi_status: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -350,6 +350,7 @@ pub fn read_dxe_boot_phase() -> DxeBootPhaseReport {
     })
 }
 
+/// Layout written by ReportDxePhase() in src/dxe_main.c: UINT32 version, UINT32 phase, UINT64 EFI status.
 fn parse_dxe_boot_phase(data: &[u8]) -> Option<DxeBootPhaseReport> {
     if data.len() != 16 {
         return None;
@@ -357,9 +358,9 @@ fn parse_dxe_boot_phase(data: &[u8]) -> Option<DxeBootPhaseReport> {
     Some(DxeBootPhaseReport {
         status: "present".to_string(),
         present: true,
-        phase: Some(u32::from_le_bytes(data[0..4].try_into().ok()?)),
-        status_code: Some(u32::from_le_bytes(data[4..8].try_into().ok()?)),
-        gpu_data: Some(u64::from_le_bytes(data[8..16].try_into().ok()?)),
+        version: Some(u32::from_le_bytes(data[0..4].try_into().ok()?)),
+        phase: Some(u32::from_le_bytes(data[4..8].try_into().ok()?)),
+        efi_status: Some(u64::from_le_bytes(data[8..16].try_into().ok()?)),
         error: None,
     })
 }
@@ -2204,15 +2205,16 @@ mod tests {
         assert_eq!(clean_device_desc("  GPP Bridge  "), "GPP Bridge");
         assert_eq!(clean_device_desc("@pci.inf,%no-text%"), "");
 
-        let mut phase = Vec::new();
-        phase.extend_from_slice(&1u32.to_le_bytes());
-        phase.extend_from_slice(&7u32.to_le_bytes());
-        phase.extend_from_slice(&0x8000_0000_0000_0003u64.to_le_bytes());
-        let rep = parse_dxe_boot_phase(&phase).expect("16 bytes");
+        // struct { UINT32 version; UINT32 phase; UINT64 status; } in src/dxe_main.c
+        let mut raw = Vec::new();
+        raw.extend_from_slice(&1u32.to_le_bytes());
+        raw.extend_from_slice(&7u32.to_le_bytes());
+        raw.extend_from_slice(&0x8000_0000_0000_0003u64.to_le_bytes()); // EFI_UNSUPPORTED
+        let rep = parse_dxe_boot_phase(&raw).expect("16 bytes");
         assert!(rep.present && rep.status == "present" && rep.error.is_none());
-        assert_eq!((rep.phase, rep.status_code), (Some(1), Some(7)));
-        assert_eq!(rep.gpu_data, Some(0x8000_0000_0000_0003));
-        assert!(parse_dxe_boot_phase(&phase[..15]).is_none());
+        assert_eq!((rep.version, rep.phase), (Some(1), Some(7)));
+        assert_eq!(rep.efi_status, Some(0x8000_0000_0000_0003));
+        assert!(parse_dxe_boot_phase(&raw[..15]).is_none());
 
         // Desktop + USB UPS: battery present but short-term, no lid -> not portable.
         assert!(!is_portable_power_caps(false, true, true));
@@ -2271,5 +2273,16 @@ mod tests {
         // Shifted stock BIOS FACS (e.g. +0x40 = 0x8EB1D080) must never match.
         assert!(!xsdt_contains_shadow_fadt(&xsdt, 0x8EB1_D080));
         assert!(!xsdt_contains_shadow_fadt(&xsdt, 0x8EB1_D400));
+        let mut rsdt = b"RSDT".to_vec();
+        rsdt.resize(36, 0);
+        rsdt.extend_from_slice(&0xDC63_7200u32.to_le_bytes());
+        assert!(xsdt_contains_shadow_fadt(&rsdt, 0xDC63_7400));
+        let mut other = b"FACP".to_vec();
+        other.resize(44, 0);
+        assert!(!xsdt_contains_shadow_fadt(&other, 0xDC63_7400));
+        let mut low = b"XSDT".to_vec();
+        low.resize(36, 0);
+        low.extend_from_slice(&0x1200u64.to_le_bytes());
+        assert!(!xsdt_contains_shadow_fadt(&low, 0x1400));
     }
 }
