@@ -93,6 +93,7 @@
 
 | 已验证显卡 | 架构 | 主板与平台 | 实测吞吐量 | 参考链接 |
 | :--- | :--- | :--- | :--- | :--- |
+| **RTX 2060** | Turing (`sm_75`) | 纯 UEFI（`v2.3.4` + GSP 模式，`172 W`，`[U]` 与 `[I]`） | **40.01 TFLOPS FP16**（对比 `26.4` 基准 `+51.6%`，`FMLA32 40.42`，`FP32 6.25`） | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 | **RTX 2080 Ti 11GB (`10DE:1E04`)** | Turing (TU102) | 纯 UEFI（`v2.1.5+` + GSP 模式） | **84.82–96.0 TFLOPS FP16**（`FMLA32 81.28`，FP32 `6.73x`，SDXL `42s -> 33s`） | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
 | **RTX 2050 Laptop 4GB (`10DE:25AD`)** | Ampere (GA107) | ASUS TUF A15（`R5 7535HS`，混合输出，`ReBAR 4GB`，`-lgc 405–1785`） | **26.65–26.81 TFLOPS BF16**（对比 `15.44` `+72.6%`）、**12.27 TFLOPS TF32**（对比 `7.72` `+58.9%`），`14.99 FP16` | [@Udder664 in #40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
 | **Palit RTX 3060 12GB** | Ampere (GA106 LHR) | MSI MPG Z390 GAMING PLUS | **46.08 TFLOPS FP16**（ComfyUI 提速约 `45%`） | [@Fr4Ckt3r in #11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11) |
@@ -125,7 +126,7 @@
 </p>
 
 > [!NOTE]
-> **`v2.1.5` 之前的 Turing（`CMP 40HX` / `RTX 2060`）说明：** 早期 `v1.8.x` 对 **CMP 40HX（`0x1F0B`，[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18) / [#29](https://github.com/BrightRaider/universal-gpu-unlock/issues/29)）** 与 **RTX 2060 `TU104-150`（`0x1E89`，[#20](https://github.com/BrightRaider/universal-gpu-unlock/issues/20)）** 仅在 `v2.1.5` 修复真正 `0x004096xx` 解锁前确认过预引导识别，目前仍在 [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15) 等待配合 `EnableGpuFirmware=1` 与 `v2.2.0` 的复测算力数据。
+> **其他 `v2.1.5` 之前的 Turing 记录（`CMP 40HX` / `TU104-150`）：** **RTX 2060** 现已在 `v2.3.4` + GSP 模式下实测解锁验证（[Discussion #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38)）；而早期 `v1.8.x` 对 **CMP 40HX（`0x1F0B`，[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18) / [#29](https://github.com/BrightRaider/universal-gpu-unlock/issues/29)）** 与 **RTX 2060 `TU104-150`（`0x1E89`，[#20](https://github.com/BrightRaider/universal-gpu-unlock/issues/20)）** 仅测试了 `v2.1.5` 解锁修复前的预引导识别，目前仍在 [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15) 等待配合 `EnableGpuFirmware=1` 的复测数据。
 
 > [!TIP]
 > 以上数据均使用 Windows 下的 **`Check-GPU-Unlock.bat`**（或 **`gpu-unlock.exe verify`**）实测获得，欢迎在 Discussions 或 Issues 分享新设备实测记录。

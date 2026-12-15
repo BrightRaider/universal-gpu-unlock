@@ -93,6 +93,7 @@ Full ID definitions live in [src/gpu_device_ids.h](src/gpu_device_ids.h):
 
 | Verified GPU | Architecture | Platform | Measured Throughput | Reference |
 | :--- | :--- | :--- | :--- | :--- |
+| **RTX 2060** | Turing (`sm_75`) | Pure UEFI (`v2.3.4` + GSP Mode, `172 W`, `[U]` & `[I]`) | **40.01 TFLOPS FP16** (`+51.6%` vs. `26.4` baseline, `FMLA32 40.42`, `FP32 6.25`) | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 | **RTX 2080 Ti 11GB (`10DE:1E04`)** | Turing (TU102) | Pure UEFI (`v2.1.5+` + GSP Mode) | **84.82–96.0 TFLOPS FP16** (`FMLA32 81.28`, `6.73x` over FP32, SDXL `42s -> 33s`) | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
 | **RTX 2050 Laptop 4GB (`10DE:25AD`)** | Ampere (GA107) | ASUS TUF A15 (`R5 7535HS`, Hybrid, `ReBAR 4GB`, `-lgc 405–1785`) | **26.65–26.81 TFLOPS BF16** (`+72.6%` vs. `15.44`), **12.27 TFLOPS TF32** (`+58.9%` vs. `7.72`), `14.99 FP16` | [@Udder664 in #40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
 | **Palit RTX 3060 12GB** | Ampere (GA106 LHR) | MSI MPG Z390 GAMING PLUS | **46.08 TFLOPS FP16** (`~45%` ComfyUI speedup) | [@Fr4Ckt3r in #11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11) |
@@ -125,7 +126,7 @@ Full ID definitions live in [src/gpu_device_ids.h](src/gpu_device_ids.h):
 </p>
 
 > [!NOTE]
-> **Pre-`v2.1.5` Turing (`CMP 40HX` / `RTX 2060`) Status:** Earlier `v1.8.x` reports on **CMP 40HX (`0x1F0B`, [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18) / [#29](https://github.com/BrightRaider/universal-gpu-unlock/issues/29))** and **RTX 2060 `TU104-150` (`0x1E89`, [#20](https://github.com/BrightRaider/universal-gpu-unlock/issues/20))** confirmed UEFI discovery/boot prior to `v2.1.5`'s `0x004096xx` unlock fix and await `v2.2.0` + `EnableGpuFirmware=1` re-benchmarking (see [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15)).
+> **Other Pre-`v2.1.5` Turing (`CMP 40HX` / `TU104-150`) Logs:** While **RTX 2060** is now verified on `v2.3.4` + GSP Mode ([Discussion #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38)), earlier `v1.8.x` reports on **CMP 40HX (`0x1F0B`, [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18) / [#29](https://github.com/BrightRaider/universal-gpu-unlock/issues/29))** and **RTX 2060 `TU104-150` (`0x1E89`, [#20](https://github.com/BrightRaider/universal-gpu-unlock/issues/20))** only tested pre-`v2.1.5` UEFI discovery/boot and await `EnableGpuFirmware=1` re-benchmarking (see [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15)).
 
 > [!TIP]
 > Measured with **`Check-GPU-Unlock.bat`** (or **`gpu-unlock.exe verify`**) under Windows. Share new board/laptop results in Discussions or Issues!
