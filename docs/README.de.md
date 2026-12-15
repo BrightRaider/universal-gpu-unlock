@@ -163,7 +163,7 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 
 - **Nur im RAM (`0` VBIOS-Schreibzugriffe):** Es wird nichts dauerhaft auf die Grafikkarte geflasht. Nach komplettem Ausschalten ist alles wieder im Werkszustand; ein temporäres Boot-Flag (`ATTEMPT.FLG`) schützt bei abgebrochenem Start vor Boot-Loops.
 - **Offizielle NVIDIA-Treiber:** Läuft mit unveränderten Game-Ready- und Studio-Treibern. Dashboard und CLI prüfen Hintergrundlast (`> 15 %`), damit laufende Programme keine falschen Warnungen auslösen.
-- **Standby-, Ruhezustand- & Laptop-Helfer:** Über **Idle Guard** (im Dashboard oder `tools\Setup-FastResume.bat`) lässt sich Windows-Ruhezustand einrichten und verhindern, dass Hybrid-Notebooks den Unlock im Leerlauf zurücksetzen (`tools\Toggle-Sleep-Button.bat` schaltet Standby im Startmenü um).
+- **Standby-, Ruhezustand- & Laptop-Helfer:** Über **Idle Guard** (im Dashboard oder `tools\Setup-FastResume.bat`) lässt sich der **S4-Ruhezustand** (`0 W` im Schlafzustand) einrichten und verhindern, dass Hybrid-Notebooks den Unlock im Leerlauf zurücksetzen (`tools\Toggle-Sleep-Button.bat` schaltet Standby im Startmenü um). *(Auf Laptops verhindert ein aktiver Idle Guard das komplette `0 W`-Abschalten per `D3cold` und verbraucht dadurch im Akkubetrieb mehr Idle-Strom – unterwegs bei Bedarf einfach im Dashboard wieder ausschalten.)*
 
 ### Secure Boot & Anti-Cheat
 
@@ -174,7 +174,7 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 <details>
 <summary><b>Verifizierte Vanguard-, S3- &amp; Technik-Details</b></summary>
 
-- **S4-Ruhezustand & `ReBarDxe`-Hinweis:** Reiner Register-S4-Ruhezustand ist sicher; die Kombination mit fremden Pre-Boot-`ReBarDxe`-Mods (`0x610`/`0xBC0`) unter S4 Hibernate kann jedoch `Kernel-Power 41` auslösen. Idle Guard setzt `RMDisableRtd3=1`, schaltet AC-PCIe-ASPM aus und schützt auf Laptops zusätzlich den Parent-PCIe-Root-Port vor `D3cold` (`D3ColdSupported=0`, `D3ColdEnabled=0`, `PnPCapabilities=24`) inkl. Rollback.
+- **S4-Ruhezustand & `ReBarDxe`-Hinweis:** Reiner Register-S4-Ruhezustand (`0 W` Stromverbrauch im Schlafzustand) ist sicher; die Kombination mit fremden Pre-Boot-`ReBarDxe`-Mods (`0x610`/`0xBC0`) unter S4 Hibernate kann jedoch `Kernel-Power 41` auslösen. Idle Guard schaltet `SUB_PCIEXPRESS` `ASPM=0` nur am Netzteil aus, setzt `RMDisableRtd3=1` und die Root-Port-`D3cold`-Sperren (`D3ColdSupported=0`, `D3ColdEnabled=0`, `PnPCapabilities=24`) aber global in der Registry – unterwegs für volle Akkulaufzeit daher per Dashboard oder `tools\Setup-FastResume.bat --revert` wieder deaktivieren.
 - **S3 Sleep + Vanguard:** Getestet mit **aktivem Secure Boot** (`Confirm-SecureBootUEFI: True`) und `vgk` / `vgtray` / Riot Client sowohl nach sticklosen Neustarts (**224.52 TFLOPS**) als auch nach ACPI S3 Sleep/Wake (**221.19 TFLOPS**). Verlässliche Sleep-Persistenz erfordert klassisches **ACPI S3** im BIOS; **Modern Standby (`S0ix`)** ist reine Zyklus-Glückssache (stattdessen **ACPI S3**, **Idle Guard** oder **S4-Ruhezustand** nutzen).
 - **Fast Startup:** Falls nach Stromausfall `0xC00000D4` auftritt und `vgk.sys` pausiert, genügt ein normaler Windows-**Neustart** (umgeht `hiberfil.sys`).
 - **Details:** [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md) · [DOCUMENTATION.md](../DOCUMENTATION.md)

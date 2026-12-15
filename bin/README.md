@@ -163,7 +163,7 @@ Full ID definitions live in [src/gpu_device_ids.h](src/gpu_device_ids.h):
 
 - **RAM-only (0 VBIOS writes):** Nothing is ever permanently written to your GPU. Shutting down restores 100% factory stock, and a temporary boot flag (`ATTEMPT.FLG`) automatically reverts if a boot fails midway.
 - **Official NVIDIA Drivers:** Uses unmodified Game Ready / Studio drivers. The Dashboard and CLI check background GPU load (`> 15%`) so running apps don't trigger false stock warnings.
-- **Sleep, Hibernate & Laptop Helpers:** Use **Idle Guard** (in the Dashboard or `tools\Setup-FastResume.bat`) to set up Windows S4 Hibernate and stop hybrid laptops from resetting the unlock while idle (`tools\Toggle-Sleep-Button.bat` toggles sleep visibility).
+- **Sleep, Hibernate & Laptop Helpers:** Use **Idle Guard** (in the Dashboard or `tools\Setup-FastResume.bat`) to set up Windows **S4 Hibernate** (`0 W` when asleep) and stop hybrid laptops from resetting the unlock while idle (`tools\Toggle-Sleep-Button.bat` toggles sleep visibility). *(On laptops, leaving Idle Guard on prevents `D3cold` `0 W` power-off and uses more idle battery — switch it off in the Dashboard when running unplugged for maximum battery life.)*
 
 ### Secure Boot & Anti-Cheat
 
@@ -174,7 +174,7 @@ Full ID definitions live in [src/gpu_device_ids.h](src/gpu_device_ids.h):
 <details>
 <summary><b>Verified Vanguard, Sleep Internals &amp; Architecture Notes</b></summary>
 
-- **S4 Hibernate & Third-Party `ReBarDxe` Warning:** Pure register-based S4 Hibernate is safe, whereas combining third-party `ReBarDxe` overrides (`0x610`/`0xBC0`) with S4 Hibernation can trigger `Kernel-Power 41`. Idle Guard writes `RMDisableRtd3=1`, disables AC PCIe ASPM, and disables `D3cold` on mobile parent PCIe Root Ports (`D3ColdSupported=0`, `D3ColdEnabled=0`, `PnPCapabilities=24`) with rollback.
+- **S4 Hibernate & Third-Party `ReBarDxe` Warning:** Pure register-based S4 Hibernate (`0 W` suspended power draw) is safe, whereas combining third-party `ReBarDxe` overrides (`0x610`/`0xBC0`) with S4 Hibernation can trigger `Kernel-Power 41`. Idle Guard sets `SUB_PCIEXPRESS` `ASPM=0` on AC power, but writes `RMDisableRtd3=1` and mobile parent Root-Port `D3cold` suppression (`D3ColdSupported=0`, `D3ColdEnabled=0`, `PnPCapabilities=24`) globally in the Registry — so toggle it off via the Dashboard or `tools\Setup-FastResume.bat --revert` when you want maximum battery runtime on the road.
 - **S3 Sleep + Vanguard:** Tested with **Secure Boot enabled** (`Confirm-SecureBootUEFI: True`) and `vgk` / `vgtray` / Riot Client active across stickless reboots (**224.52 TFLOPS**) and ACPI S3 sleep/wake (**221.19 TFLOPS**). Reliable sleep persistence requires classic **ACPI S3** in BIOS; **Modern Standby (`S0ix`)** retention is cycle-dependent luck (use **ACPI S3**, **Idle Guard**, or **S4 Hibernate** instead).
 - **Fast Startup note:** If power loss triggers `0xC00000D4` and temporarily stops `vgk.sys`, run one normal Windows **Restart** (bypasses `hiberfil.sys`).
 - **Deep-Dive:** [OPERATIONS_AND_PERSISTENCE.md](docs/OPERATIONS_AND_PERSISTENCE.md) · [DOCUMENTATION.md](DOCUMENTATION.md)

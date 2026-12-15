@@ -163,7 +163,7 @@
 
 - **纯内存修改（`0` VBIOS 刷写）：** 不会对显卡写入任何永久改动，完全断电关机即恢复出厂状态；内置启动标记（`ATTEMPT.FLG`）会在异常中断后自动回退，防止卡死重启。
 - **官方原版驱动：** 直接兼容未修改的 NVIDIA Game Ready / Studio 驱动。控制面板与命令行会自动检测后台 GPU 负载（`> 15%`），避免误报。
-- **休眠与笔记本辅助：** 通过 **Idle Guard**（控制面板或 `tools\Setup-FastResume.bat`）可配置 Windows S4 休眠并阻止混合模式笔记本在空闲时重置解锁（`tools\Toggle-Sleep-Button.bat` 可切换睡眠按钮显示）。
+- **休眠与笔记本辅助：** 通过 **Idle Guard**（控制面板或 `tools\Setup-FastResume.bat`）可配置 Windows **S4 休眠**（休眠功耗 `0 W`）并阻止混合模式笔记本在空闲时重置解锁（`tools\Toggle-Sleep-Button.bat` 可切换睡眠按钮显示）。*（注意：在笔记本上保持 Idle Guard 开启会阻止独立显卡进入 `D3cold` `0 W` 断电状态，从而增加纯电池空载耗电——外出使用电池时可在控制面板中一键关闭。）*
 
 ### 安全启动与反作弊
 
@@ -174,7 +174,7 @@
 <details>
 <summary><b>Vanguard、睡眠底层与架构补充说明</b></summary>
 
-- **S4 休眠与第三方 `ReBarDxe` 注意事项：** 纯寄存器解锁配合 S4 休眠安全稳定，但若同时加载第三方 pre-boot `ReBarDxe` 补丁（`0x610`/`0xBC0`）再使用 S4 休眠可能触发 `Kernel-Power 41`。Idle Guard 会写入 `RMDisableRtd3=1`、关闭 AC 下的 PCIe ASPM，并在移动端禁用母 PCIe Root Port `D3cold`（`D3ColdSupported=0`、`D3ColdEnabled=0`、`PnPCapabilities=24`）且支持完整回滚。
+- **S4 休眠与第三方 `ReBarDxe` 注意事项：** 纯寄存器解锁配合 S4 休眠（休眠状态 `0 W`）安全稳定，但若同时加载第三方 pre-boot `ReBarDxe` 补丁（`0x610`/`0xBC0`）再使用 S4 休眠可能触发 `Kernel-Power 41`。Idle Guard 仅对交流电源关闭 PCIe ASPM（`ASPM=0`），但会在注册表中全局写入 `RMDisableRtd3=1` 及移动端母 PCIe Root Port `D3cold` 禁用（`D3ColdSupported=0`、`D3ColdEnabled=0`、`PnPCapabilities=24`）——需要最长电池续航时可通过控制面板或 `tools\Setup-FastResume.bat --revert` 一键关闭。
 - **S3 睡眠 + Vanguard：** 在 **Secure Boot 开启**（`Confirm-SecureBootUEFI: True`）且 `vgk` / `vgtray` / Riot Client 运行下，免 U 盘重启（**224.52 TFLOPS**）与 ACPI S3 唤醒（**221.19 TFLOPS**）均已验证通过。稳定保持需 BIOS 开启经典 **ACPI S3**；**现代待机（`S0ix`）** 仅取决于单次周期电源策略的随机运气（建议改用 **ACPI S3**、**Idle Guard** 或 **S4 休眠**）。
 - **快速启动（Fast Startup）：** 若意外断电触发 `0xC00000D4` 导致 `vgk.sys` 暂停，执行一次正常 Windows **重启（Restart）**（跳过 `hiberfil.sys`）即可。
 - **架构文档：** [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md) · [DOCUMENTATION.md](../DOCUMENTATION.md)
