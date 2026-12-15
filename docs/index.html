@@ -220,18 +220,18 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
 </section>
 
 <section id="help">
-  <h2 data-t="help_h">Something is not working?</h2>
-  <details><summary data-t="q1">The screen stays black</summary><div data-t="a1"><p>Wait two minutes. Then hold the power button until the PC is off, and switch it on again. The next start skips the unlock and Windows starts normally.</p><p>Check that CSM is switched off in the BIOS. If it is on, the screen can stay black.</p></div></details>
-  <details><summary data-t="q2">My stick does not appear, or I see "Secure Boot"</summary><div data-t="a2"><p>Switch off Secure Boot in the BIOS and try another USB port. If that does not help, run <code>Setup.bat</code> again and let it format the stick.</p></div></details>
-  <details><summary data-t="q3">The check says the card is not unlocked</summary><div data-t="a3"><p>Restart once more. If the PC was switched off during the last start, the unlock is skipped one time to protect you.</p><p>If you use the stick, you have to press <kbd>U</kbd> at every start.</p></div></details>
-  <details><summary data-t="q4">The unlock is gone after sleep mode</summary><div data-t="a4"><p>Restart the PC, then the card is unlocked again. To keep the unlock during sleep, use <kbd>P</kbd> or <kbd>I</kbd>. This works on RTX 30 and 40 if your PC uses the classic sleep mode (S3). On many new laptops it does not, so use Hibernate there.</p></div></details>
-  <details><summary data-t="q5">Nothing helps</summary><div data-t="a5"><p>Run <code>Setup.bat</code> and press <kbd>5</kbd>. It saves a log in the folder <code>Boot-Logs</code>. <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose">Open a new issue</a>, attach the log and tell me your card and mainboard.</p></div></details>
+  <h2 data-t="help_h">Quick help</h2>
+  <details><summary data-t="q1">Black screen at the first start</summary><div data-t="a1"><p>Wait two minutes. Then hold the power button until the PC is off, and switch it on again. The next start skips the unlock and Windows starts normally.</p><p>Check that CSM is switched off in the BIOS. If it is on, the screen can stay black.</p></div></details>
+  <details><summary data-t="q2">Stick and Secure Boot</summary><div data-t="a2"><p>Switch off Secure Boot in the BIOS and try another USB port. If that does not help, run <code>Setup.bat</code> again and let it format the stick.</p></div></details>
+  <details><summary data-t="q3">Switch the unlock on again</summary><div data-t="a3"><p>Restart once more. If the PC was switched off during the last start, the unlock is skipped one time to protect you.</p><p>If you use the stick, you have to press <kbd>U</kbd> at every start.</p></div></details>
+  <details><summary data-t="q4">Keep the unlock in sleep mode</summary><div data-t="a4"><p>Restart the PC, then the card is unlocked again. To keep the unlock during sleep, use <kbd>P</kbd> or <kbd>I</kbd>. This works on RTX 30 and 40 if your PC uses the classic sleep mode (S3). On many new laptops it does not, so use Hibernate there.</p></div></details>
+  <details><summary data-t="q5">Ask me</summary><div data-t="a5"><p>Run <code>Setup.bat</code> and press <kbd>5</kbd>. It saves a log in the folder <code>Boot-Logs</code>. <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose">Open a new issue</a>, attach the log and tell me your card and mainboard.</p></div></details>
 </section>
 
 <section id="questions">
   <h2 data-t="faq_h">Good to know</h2>
   <details><summary data-t="f1">Do my games run faster?</summary><div data-t="b1"><p>No. Games do not use the part of the card that NVIDIA slows down. They do not run slower either.</p></div></details>
-  <details><summary data-t="f2">Can this break my card?</summary><div data-t="b2"><p>Nothing is written permanently to the card. When the PC is off, the card is back to normal. What can happen is a black screen at the first try.</p><p>This is my private project, and it is free. I cannot give a guarantee. You use it at your own risk.</p></div></details>
+  <details><summary data-t="f2">Is it safe for my card?</summary><div data-t="b2"><p>Nothing is written permanently to the card. When the PC is off, the card is back to normal. What can happen is a black screen at the first try.</p><p>This is my private project, and it is free. I cannot give a guarantee. You use it at your own risk.</p></div></details>
   <details><summary data-t="f3">How do I get rid of it?</summary><div data-t="b3"><p>If you only used <kbd>U</kbd>: switch the PC off. That is all.</p><p>If you used <kbd>I</kbd>: start from the stick, press <kbd>R</kbd>, type <code>REMOVE</code> and press <kbd>Enter</kbd>.</p></div></details>
   <details><summary data-t="f4">Does it work with anti-cheat software?</summary><div data-t="b4"><p>It was tested with Riot Vanguard (Valorant, League of Legends), with Secure Boot switched on and the automatic unlock <kbd>I</kbd>. EAC, BattlEye and Ricochet have not been tested properly.</p></div></details>
   <details><summary data-t="f5">Windows warns me about an unknown publisher</summary><div data-t="b5"><p>The Windows program has no paid certificate, so this warning can appear. Only use files from my GitHub page. On the release page you find checksums to verify your download.</p></div></details>
@@ -282,7 +282,7 @@ var CASES=[["case1",25,15.2,"RTX 4090"],["case2",304,223,"RTX 4090"],["case3",42
 var EN={
 choose:"Please choose…",g40:"RTX 40",g30:"RTX 30",g20:"RTX 20",gno:"Another card",
 rtx50:"RTX 50 (all)",gtx16:"GTX 16 (1650, 1660 …)",old:"GTX 10 or older",amd:"AMD or Intel",egpu:"Card in an external box (USB4, Thunderbolt)",other:"My card is not in this list",
-yes:"Yes, it works with your {c}.",no:"No, it does not work with this card.",maybe:"Not supported yet.",
+yes:"Yes, it works with your {c}.",no:"This card is not supported.",maybe:"Not supported yet.",
 meas:"In pure AI calculations it is {x} times as fast.",before:"Before",after:"After",
 src:"Measured by a user on their own PC, in TFLOPS (trillion calculations per second). How much your programs gain depends on the program.",srcl:"Source",
 nomeas20:"I have no before-and-after measurement for this card yet. An RTX 2060 was {x} times as fast in pure AI calculations.",
@@ -320,21 +320,21 @@ s5_h:"Zufrieden? Dann dauerhaft einrichten",s5:"<ol><li>Starte noch einmal vom S
 s5b:"Steht dort, dass der USB-Stick stecken bleiben muss? Dann ist auf deiner Windows-Startpartition zu wenig Platz. Starte <code>Setup.bat</code>, drücke <kbd>3</kbd> und wiederhole danach diesen Schritt.",
 n_turing:"RTX 20: Nach dem Standby ist die Entsperrung weg. Starte den PC dann neu oder nimm den Ruhezustand statt Standby.",
 n_laptop:"Laptop: Wenn dein BIOS „Nur dedizierte Grafik“ anbietet, wähle das aus. Sonst öffne <code>Launch-Dashboard.bat</code> und schalte Idle Guard ein. Im Akkubetrieb schaltest du es wieder aus, weil es mehr Strom braucht.",
-help_h:"Etwas klappt nicht?",
-q1:"Der Bildschirm bleibt schwarz",a1:"<p>Warte zwei Minuten. Halte dann den Einschaltknopf gedrückt, bis der PC aus ist, und schalte ihn wieder ein. Der nächste Start überspringt die Entsperrung, und Windows startet normal.</p><p>Prüfe, ob CSM im BIOS ausgeschaltet ist. Ist es an, kann der Bildschirm schwarz bleiben.</p>",
-q2:"Mein Stick erscheint nicht, oder ich sehe „Secure Boot“",a2:"<p>Schalte Secure Boot im BIOS aus und probiere einen anderen USB-Anschluss. Hilft das nicht, starte <code>Setup.bat</code> noch einmal und lass den Stick formatieren.</p>",
-q3:"Die Prüfung sagt, die Karte ist nicht entsperrt",a3:"<p>Starte noch einmal neu. Wurde der PC beim letzten Start ausgeschaltet, wird die Entsperrung zum Schutz einmal übersprungen.</p><p>Wenn du den Stick benutzt, musst du bei jedem Start <kbd>U</kbd> drücken.</p>",
-q4:"Nach dem Standby ist die Entsperrung weg",a4:"<p>Starte den PC neu, dann ist die Karte wieder entsperrt. Damit sie im Standby entsperrt bleibt, nimm <kbd>P</kbd> oder <kbd>I</kbd>. Das geht mit RTX 30 und 40, wenn dein PC den klassischen Standby (S3) nutzt. Viele neue Laptops tun das nicht, nimm dort den Ruhezustand.</p>",
-q5:"Nichts davon hilft",a5:"<p>Starte <code>Setup.bat</code> und drücke <kbd>5</kbd>. Im Ordner <code>Boot-Logs</code> liegt dann ein Protokoll. <a href=\"https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose\">Melde das Problem auf GitHub</a>, hänge das Protokoll an und schreib dazu, welche Karte und welches Mainboard du hast.</p>",
+help_h:"Schnelle Hilfe",
+q1:"Schwarzer Bildschirm beim ersten Start",a1:"<p>Warte zwei Minuten. Halte dann den Einschaltknopf gedrückt, bis der PC aus ist, und schalte ihn wieder ein. Der nächste Start überspringt die Entsperrung, und Windows startet normal.</p><p>Prüfe, ob CSM im BIOS ausgeschaltet ist. Ist es an, kann der Bildschirm schwarz bleiben.</p>",
+q2:"Stick und Secure Boot",a2:"<p>Schalte Secure Boot im BIOS aus und probiere einen anderen USB-Anschluss. Hilft das nicht, starte <code>Setup.bat</code> noch einmal und lass den Stick formatieren.</p>",
+q3:"Entsperrung wieder einschalten",a3:"<p>Starte noch einmal neu. Wurde der PC beim letzten Start ausgeschaltet, wird die Entsperrung zum Schutz einmal übersprungen.</p><p>Wenn du den Stick benutzt, musst du bei jedem Start <kbd>U</kbd> drücken.</p>",
+q4:"Entsperrung im Standby behalten",a4:"<p>Starte den PC neu, dann ist die Karte wieder entsperrt. Damit sie im Standby entsperrt bleibt, nimm <kbd>P</kbd> oder <kbd>I</kbd>. Das geht mit RTX 30 und 40, wenn dein PC den klassischen Standby (S3) nutzt. Viele neue Laptops tun das nicht, nimm dort den Ruhezustand.</p>",
+q5:"Frag mich",a5:"<p>Starte <code>Setup.bat</code> und drücke <kbd>5</kbd>. Im Ordner <code>Boot-Logs</code> liegt dann ein Protokoll. <a href=\"https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose\">Melde das Problem auf GitHub</a>, hänge das Protokoll an und schreib dazu, welche Karte und welches Mainboard du hast.</p>",
 faq_h:"Gut zu wissen",
 f1:"Laufen meine Spiele schneller?",b1:"<p>Nein. Spiele nutzen den Teil der Karte nicht, den NVIDIA ausbremst. Sie laufen aber auch nicht langsamer.</p>",
-f2:"Kann meine Karte kaputtgehen?",b2:"<p>An der Karte wird nichts dauerhaft gespeichert. Ist der PC aus, ist sie wieder im Originalzustand. Passieren kann, dass der Bildschirm beim ersten Versuch schwarz bleibt.</p><p>Das ist mein privates Projekt, und es ist kostenlos. Eine Garantie kann ich nicht geben. Du nutzt es auf eigenes Risiko.</p>",
+f2:"Ist das sicher für meine Karte?",b2:"<p>An der Karte wird nichts dauerhaft gespeichert. Ist der PC aus, ist sie wieder im Originalzustand. Passieren kann, dass der Bildschirm beim ersten Versuch schwarz bleibt.</p><p>Das ist mein privates Projekt, und es ist kostenlos. Eine Garantie kann ich nicht geben. Du nutzt es auf eigenes Risiko.</p>",
 f3:"Wie werde ich es wieder los?",b3:"<p>Du hast nur <kbd>U</kbd> benutzt: Schalte den PC aus, das reicht.</p><p>Du hast <kbd>I</kbd> benutzt: Starte vom Stick, drücke <kbd>R</kbd>, tippe <code>REMOVE</code> und drücke <kbd>Enter</kbd>.</p>",
 f4:"Verträgt es sich mit Anti-Cheat-Programmen?",b4:"<p>Getestet ist es mit Riot Vanguard (Valorant, League of Legends), mit eingeschaltetem Secure Boot und der automatischen Entsperrung <kbd>I</kbd>. EAC, BattlEye und Ricochet sind nicht richtig getestet.</p>",
 f5:"Windows warnt vor einem unbekannten Herausgeber",b5:"<p>Das Windows-Programm hat kein gekauftes Zertifikat, deshalb kann diese Warnung kommen. Nimm nur Dateien von meiner GitHub-Seite. Dort stehen auch Prüfsummen, mit denen du den Download kontrollieren kannst.</p>",
 tech:"Alle Messwerte und technischen Details",issues:"Problem melden",kofi:"Projekt unterstützen",foot:"Kostenlos und quelloffen (GPL-2.0). Keine Verbindung zu NVIDIA.",
 choose:"Bitte auswählen …",gno:"Andere Karte",rtx50:"RTX 50 (alle)",gtx16:"GTX 16 (1650, 1660 …)",old:"GTX 10 oder älter",amd:"AMD oder Intel",egpu:"Karte in externer Box (USB4, Thunderbolt)",other_o:"Meine Karte steht nicht in der Liste",
-yes:"Ja, mit deiner {c} klappt es.",no:"Nein, damit klappt es nicht.",maybe:"Noch nicht unterstützt.",
+yes:"Ja, mit deiner {c} klappt es.",no:"Diese Karte wird nicht unterstützt.",maybe:"Noch nicht unterstützt.",
 meas:"Bei reinen KI-Berechnungen ist sie {x}‑mal so schnell.",before:"Vorher",after:"Nachher",
 src:"Von einem Nutzer am eigenen PC gemessen, in TFLOPS (Billionen Rechenschritte pro Sekunde). Wie viel deine Programme gewinnen, hängt vom Programm ab.",srcl:"Quelle",
 nomeas20:"Für diese Karte habe ich noch keinen Vorher-Nachher-Vergleich. Eine RTX 2060 war bei reinen KI-Berechnungen {x}‑mal so schnell.",
@@ -371,21 +371,21 @@ s5_h:"满意吗？设为永久生效",s5:"<ol><li>再次从 U 盘启动，按 <k
 s5b:"如果提示必须保持 U 盘连接，说明 Windows 启动分区空间不足。运行 <code>Setup.bat</code>，按 <kbd>3</kbd>，然后重复这一步。",
 n_turing:"RTX 20：睡眠后解锁会失效。请重启电脑，或者用休眠代替睡眠。",
 n_laptop:"笔记本：如果 BIOS 提供“仅独立显卡”选项，请选择它。否则打开 <code>Launch-Dashboard.bat</code> 并开启 Idle Guard。使用电池时请关闭它，因为会更耗电。",
-help_h:"遇到问题？",
-q1:"屏幕一直是黑的",a1:"<p>等待两分钟，然后长按电源键关机，再重新开机。下一次启动会跳过解锁，Windows 会正常启动。</p><p>请检查 BIOS 中的 CSM 是否已关闭。如果开启，屏幕可能会一直黑屏。</p>",
-q2:"找不到 U 盘，或者出现“Secure Boot”",a2:"<p>在 BIOS 中关闭 Secure Boot，并换一个 USB 接口。如果还不行，再次运行 <code>Setup.bat</code> 并让它格式化 U 盘。</p>",
-q3:"检查结果显示没有解锁",a3:"<p>请再重启一次。如果上次启动时电脑被关闭，为了安全，会跳过一次解锁。</p><p>使用 U 盘时，每次开机都要按 <kbd>U</kbd>。</p>",
-q4:"睡眠后解锁失效了",a4:"<p>重启电脑即可重新解锁。想在睡眠后保持解锁，请使用 <kbd>P</kbd> 或 <kbd>I</kbd>。这适用于使用传统睡眠模式（S3）的 RTX 30 和 40 电脑。许多新笔记本不支持，请改用休眠。</p>",
-q5:"都没有用",a5:"<p>运行 <code>Setup.bat</code>，按 <kbd>5</kbd>，日志会保存在 <code>Boot-Logs</code> 文件夹。<a href=\"https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose\">在 GitHub 上提交问题</a>，附上日志，并写明你的显卡和主板。</p>",
+help_h:"快速帮助",
+q1:"首次启动时黑屏",a1:"<p>等待两分钟，然后长按电源键关机，再重新开机。下一次启动会跳过解锁，Windows 会正常启动。</p><p>请检查 BIOS 中的 CSM 是否已关闭。如果开启，屏幕可能会一直黑屏。</p>",
+q2:"U 盘与 Secure Boot",a2:"<p>在 BIOS 中关闭 Secure Boot，并换一个 USB 接口。如果还不行，再次运行 <code>Setup.bat</code> 并让它格式化 U 盘。</p>",
+q3:"重新启用解锁",a3:"<p>请再重启一次。如果上次启动时电脑被关闭，为了安全，会跳过一次解锁。</p><p>使用 U 盘时，每次开机都要按 <kbd>U</kbd>。</p>",
+q4:"睡眠后保持解锁",a4:"<p>重启电脑即可重新解锁。想在睡眠后保持解锁，请使用 <kbd>P</kbd> 或 <kbd>I</kbd>。这适用于使用传统睡眠模式（S3）的 RTX 30 和 40 电脑。许多新笔记本不支持，请改用休眠。</p>",
+q5:"联系我",a5:"<p>运行 <code>Setup.bat</code>，按 <kbd>5</kbd>，日志会保存在 <code>Boot-Logs</code> 文件夹。<a href=\"https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose\">在 GitHub 上提交问题</a>，附上日志，并写明你的显卡和主板。</p>",
 faq_h:"常见问题",
 f1:"游戏会变快吗？",b1:"<p>不会。游戏用不到被 NVIDIA 限制的部分，但也不会变慢。</p>",
-f2:"会损坏显卡吗？",b2:"<p>不会向显卡写入任何永久数据。关机后显卡就恢复原样。第一次尝试时可能会黑屏。</p><p>这是我的个人免费项目，我无法提供任何保证，使用风险由你自己承担。</p>",
+f2:"对显卡安全吗？",b2:"<p>不会向显卡写入任何永久数据。关机后显卡就恢复原样。第一次尝试时可能会黑屏。</p><p>这是我的个人免费项目，我无法提供任何保证，使用风险由你自己承担。</p>",
 f3:"怎样移除？",b3:"<p>只用过 <kbd>U</kbd>：关机即可。</p><p>用过 <kbd>I</kbd>：从 U 盘启动，按 <kbd>R</kbd>，输入 <code>REMOVE</code>，再按 <kbd>Enter</kbd>。</p>",
 f4:"和反作弊软件兼容吗？",b4:"<p>已在开启 Secure Boot 并使用自动解锁 <kbd>I</kbd> 的情况下测试过 Riot Vanguard（《无畏契约》《英雄联盟》）。EAC、BattlEye 和 Ricochet 没有经过完整测试。</p>",
 f5:"Windows 提示未知发布者",b5:"<p>这个 Windows 程序没有购买证书，所以可能出现该提示。请只使用我 GitHub 页面上的文件。发布页面上有校验值，可以用来核对下载。</p>",
 tech:"全部测试数据和技术细节",issues:"报告问题",kofi:"支持项目",foot:"免费开源（GPL-2.0）。与 NVIDIA 无关。",
 choose:"请选择……",gno:"其他显卡",rtx50:"RTX 50（全部）",gtx16:"GTX 16（1650、1660 等）",old:"GTX 10 或更早",amd:"AMD 或 Intel",egpu:"外置显卡盒（USB4、Thunderbolt）",other_o:"列表中没有我的显卡",
-yes:"可以，你的 {c} 支持。",no:"不行，这款显卡不支持。",maybe:"暂不支持。",
+yes:"可以，你的 {c} 支持。",no:"这款显卡不受支持。",maybe:"暂不支持。",
 meas:"纯 AI 计算速度是原来的 {x} 倍。",before:"之前",after:"之后",
 src:"由用户在自己的电脑上测得，单位为 TFLOPS（每秒万亿次计算）。实际提升取决于你使用的程序。",srcl:"来源",
 nomeas20:"这款显卡还没有前后对比数据。RTX 2060 的纯 AI 计算速度是原来的 {x} 倍。",
@@ -488,6 +488,7 @@ setLang(q||store("gu-lang")||(navigator.language||"en").slice(0,2).toLowerCase()
 detected=detect();
 if(detected!==null){$("gpu").value=detected;renderAnswer()}
 })();
+window.addEventListener("load",function(){var e=location.hash&&document.getElementById(location.hash.slice(1));if(e)e.scrollIntoView({behavior:"instant"});});
 </script>
 </body>
 </html>

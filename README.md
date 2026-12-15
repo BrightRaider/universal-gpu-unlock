@@ -1,171 +1,171 @@
+<div align="center">
+
 # Universal GPU Unlock
 
-**English** | [简体中文](docs/README.zh-CN.md) | [Deutsch](docs/README.de.md) · [Project page with card check](https://brightraider.github.io/universal-gpu-unlock/)
+**English** | [简体中文](docs/README.zh-CN.md) | [Deutsch](docs/README.de.md) · [Project Page](https://brightraider.github.io/universal-gpu-unlock/)
+
+Pre-boot UEFI Tensor Core unlocker for NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RTX 20 (Turing) GPUs.
 
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
+[![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#safety--anti-cheat)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20Me%20A%20Coffee-ff5e5b?style=flat&logo=kofi&logoColor=white)](https://ko-fi.com/brightraider)
 
-I am a PC gamer and I run local AI on the same machine. NVIDIA throttles AI calculations on normal GeForce cards, while games get the full speed. Universal GPU Unlock removes that limit on RTX 20, 30 and 40. It runs before Windows, needs no modified drivers and writes nothing permanent to the graphics card.
+<p>
+  Survives Windows Sleep (S3) · Auto-Boot Without USB · Secure Boot &amp; Vanguard Tested · PyTorch, CUDA &amp; WSL2
+</p>
 
-On my RTX 4090, a FLUX image takes 15.2 instead of 25 seconds, and a MiniMax-H3 video 223 instead of 304 seconds. **And the unlock stays active after sleep mode**, which as far as I know no other one on Windows does.
+<img src="docs/images/dashboard-v2.0.0.png" alt="Universal GPU Unlock Dashboard on my RTX 4090" width="760" />
 
-<img src="docs/images/dashboard-v2.0.0.png" alt="The Dashboard on my PC: RTX 4090, unlocked, 216 TFLOPS" width="640" />
+</div>
 
-## The unlock survives sleep mode
+---
 
-When a PC goes to sleep, the card loses power, and the unlock with it. With other Windows solutions you then have to restart, often from the USB stick again. Mine unlocks the card once more while the PC wakes up, before Windows continues. On my PC I measured 224.5 TFLOPS after a normal start and 221.2 TFLOPS after sleep, with Secure Boot on and Riot Vanguard running.
+I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine. NVIDIA slows down AI matrix math (`FP16/BF16 -> FP32`) on GeForce cards and leaves gaming performance untouched. This tool brings back the full AI speed before Windows starts: **no VBIOS flashing**, **no USB stick after setup**, **no permanent changes to the card**, and your games run exactly as before.
 
-In December 2026 I went through the descriptions of 18 other Windows projects and found nothing like it. If you know one, tell me.
+- **Survives Windows Sleep (S3):** As far as I know, this is the only unlock for Windows that does. It unlocks the card again while the PC wakes up. On my RTX 4090: `224.5 TFLOPS` after a start, `221.2 TFLOPS` after sleep.
+- **Real AI Gains:** **FLUX.1-dev +64%** (`25.0s -> 15.2s`) and **MiniMax-H3 Video +36%** (`304s -> 223s`) on RTX 4090, **ComfyUI ~45% faster** on RTX 3060 ([#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)), **SDXL `42s -> 33s`** on RTX 2080 Ti ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)), and up to **`1,376.5 tok/s` LLM prefill** on RTX 3070 ([#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)).
+- **Made for Windows, Works With Linux:** The unlock runs before any operating system. The **[Project Page](https://brightraider.github.io/universal-gpu-unlock/)** checks your card and guides you through the setup.
 
-It works with RTX 30 and 40, also with several cards, and needs the classic sleep mode (ACPI S3). Many newer laptops only have Modern Standby. There, and with RTX 20, use Hibernate or restart the PC.
+## 60-Second Quick Start
 
-## 60-second quick start
+1. **Prepare (`Setup.bat`):** Download and extract the **[latest ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**, plug in a FAT32 USB drive, and run **`Setup.bat`**:
+   - `[1]` **New USB setup** / `[2]` **Update existing USB** *(checks your PC first)*
+   - `[3]` **Create hidden `512 MB` partition** *(optional, if your Windows boot partition is too small for `[I]`)*
+   - `[4]` **Open Dashboard** / `[5]` **Export boot log**
+2. **Boot & Unlock (`F8` / `F11` / `F12`):** Start from the USB drive and press a key. `[L]` switches the language, `[Space]` pauses:
+   - `[U]` **Unlock Once:** Unlocked for this session, until you shut the PC down.
+   - `[P]` **Unlock + Sleep:** Also stays unlocked after Windows Sleep *(RTX 30/40)*.
+   - `[I]` **Auto-Unlock Without USB:** Installs a small boot driver. Every start unlocks automatically, and RTX 30/40 stay unlocked after sleep. Type `INSTALL` to confirm. *(The PC then restarts by itself. Keep it switched on until Windows is up.)*
+   - `[R]` **Uninstall** *(type `REMOVE`)* / `[S]` **Boot Windows Normally**
+
+   <details>
+   <summary><b>Preview: UEFI Boot Menu</b></summary>
+   <br>
+   <img src="docs/images/uefi-boot-menu.png" alt="Preview: UEFI Boot Menu" width="760" />
+   </details>
+
+3. **Verify & Tune in Windows:** Open **`Launch-Dashboard.bat`** for live speed tests, Sleep status, Power Limit and Clock Caps, or run **`Check-GPU-Unlock.bat`** for a quick check.
+   - *Python:* Both use 64-bit Python (`3.10–3.13`), the speed test also CUDA PyTorch (`pip install torch --index-url https://download.pytorch.org/whl/cu128`). Without Python, run **`bin\gpu-unlock.exe verify --no-bench`**. `LOG_UNLOCK_OK` means your card is unlocked.
 
 > [!IMPORTANT]
-> **CSM must be off** in the BIOS. Otherwise the screen can stay black, or Windows reports Error Code 43. Switch **Secure Boot** off as well, or [add my key](#secure-boot--anti-cheat). If your drive is encrypted with BitLocker, write down the recovery key first.
+> **First-Boot Checklist:**
+> - **BIOS:** Set **CSM = Disabled** (Pure UEFI). This is required for a picture and a clean driver start. **Above 4G Decoding** + **Resizable BAR** are optional and add speed.
+> - **Secure Boot:** Switch it off or [add my key](#secure-boot--anti-cheat). With BitLocker, keep your recovery key at hand.
+> - **RTX 20:** Run `tools\Toggle-Turing-GSP.bat` as Administrator and reboot. For sleep, use **Hibernate** (`tools\Setup-FastResume.bat`).
 
-**1. Prepare the stick.** Download the [latest ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest), unpack it, plug in a FAT32 stick and start `Setup.bat`:
+---
 
-- `1` sets up a new stick, `2` updates one you already have.
-- `3` creates a hidden 512 MB partition. You only need it if your Windows boot partition is too small.
-- `4` opens the Dashboard, `5` saves the latest boot log.
+## Supported Hardware
 
-**2. Start from the stick.** Press `F8` (ASUS), `F11` (MSI, ASRock) or `F12` (Gigabyte) while the PC starts and choose the stick. You get this menu:
+| Generation | Architecture | Supported Models | Windows Sleep (S3) |
+| :--- | :--- | :--- | :--- |
+| **RTX 40 Series** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti / 4060, RTX 4090–4050 Laptop | Yes, single & multi-GPU |
+| **RTX 30 Series** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080, RTX 3070 Ti / 3070, RTX 3060 Ti / 3060, RTX 3050, RTX 3080 Ti–2050 Laptop, CMP 90HX | Yes, single & multi-GPU |
+| **RTX 20 Series** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Via Hibernate |
 
-<img src="docs/images/uefi-boot-menu.png" alt="The boot menu" width="760" />
-
-- `U` unlocks once. After you switch the PC off, everything is as before. Start with this one to try it out.
-- `P` also unlocks once, but survives sleep mode.
-- `I` installs a small boot driver. From then on the card is unlocked at every start, without the stick, and on RTX 30 and 40 after sleep mode too. You confirm by typing `INSTALL`. **The PC then restarts by itself. Do not switch it off while it does.**
-- `R` removes the boot driver again (type `REMOVE`), `S` starts Windows without the unlock.
-
-`L` changes the language, the space bar stops the countdown.
-
-**3. Check it in Windows.** Open a terminal in the unpacked folder and run `.\bin\gpu-unlock.exe verify --no-bench`. If the summary says `LOG_UNLOCK_OK`, your card is unlocked.
+- **Platforms & Multi-GPU:** Founders Edition and custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), several GPUs in one PC, and headless setups with the display on the iGPU.
+- **Laptops:** Switch the BIOS to **dGPU-Direct (MUX)** if available, or turn on **Idle Guard** in the Dashboard. It keeps the unlock active when the GPU is idle.
+- **Not supported:** RTX 50 (Blackwell), GTX 16xx, and USB4 / Thunderbolt eGPUs. All PCI Device IDs are in the [details](docs/DETAILS.md#supported-hardware).
 
 <details>
-<summary><b>Measure the speed and open the Dashboard (needs Python)</b></summary>
+<summary><b>Community-Verified Hardware &amp; Live Benchmarks</b></summary>
+<br>
 
-`Check-GPU-Unlock.bat` measures the speed, `Launch-Dashboard.bat` shows everything in one window. Both need 64-bit Python (3.10 to 3.13). To measure, you also need PyTorch with CUDA:
+| Verified GPU | Platform | Measured Throughput | Gain | Reference |
+| :--- | :--- | :--- | :--- | :--- |
+| **RTX 4090 24GB** | MSI MPG X670E Carbon WIFI (`7800X3D`) | 165 -> **255.0 TFLOPS** | **+54.5%** | [@Lizardon1024 in #8](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) |
+| **PNY RTX 4090 24GB** | Gigabyte Z690 UD AC (`i9-13900K`) | **255.0 TFLOPS** | **+59.4%** | [@jacyzheng in #444](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/444) |
+| **ZOTAC RTX 4080 Trinity OC** | Gigabyte X870 AORUS ELITE WIFI7 (`9800X3D`) | **174.29 TFLOPS** |  | [@joobadooby in #9](https://github.com/BrightRaider/universal-gpu-unlock/issues/9) |
+| **RTX 4060 Laptop 8GB** | Monster Tulpar T5 (`115 W`) | 28.5 -> **53.93 TFLOPS** | **+89.2%** | [@fadedninna in #36](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
+| **RTX 4060 Laptop 8GB** | ASUS ROG Zephyrus G16 | 32.27 -> **53.79 TFLOPS** | **+66.7%** | [@KunalSoude in #39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
+| **EVGA RTX 3090 Ti 24GB** | ASUS PRIME Z490-P (`i7-10700`) | **136.6 TFLOPS BF16** | **+102%** | [@m4ttfx in #495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
+| **RTX 3090 24GB** | Gigabyte TRX40 AORUS MASTER (`3960X`) | **117.24 TFLOPS** |  | [@williarob in #13](https://github.com/BrightRaider/universal-gpu-unlock/issues/13) |
+| **MSI RTX 3090 GAMING X TRIO** | ASUS ROG STRIX B550-E GAMING (`5800X3D`) | **105.10 TFLOPS** |  | Community verified |
+| **EVGA RTX 3080 Ti 12GB** | ASUS PRIME Z690-A | **127.61 TFLOPS** |  | [@crdobbs in #16](https://github.com/BrightRaider/universal-gpu-unlock/issues/16) |
+| **EVGA RTX 3080 Ti 12GB** | MSI X570-A PRO | 64.5 -> **119.0 TFLOPS** | **+84.5%** | [@Tank-99 in #12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
+| **Gainward RTX 3080 Phoenix 10GB** | ASRock A520M-HVS | 54.76 -> **106.05 TFLOPS** | **+93.7%** | [@KaengiSchmaengi in #17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
+| **RTX 3080 Laptop 16GB** | `155 W` TGP | 39.4 -> **73.72 TFLOPS** | **+87.1%** | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
+| **RTX 3070 8GB** | ASUS TUF GAMING B550M-PLUS (`5600G`) | 36.9 -> **71.92 TFLOPS** | **+94.6%** | [@orouge97 in #37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
+| **RTX 3060 Ti 8GB** | MSI PRO Z790-A WIFI (`i5-14600KF`) | **61.23 TFLOPS** | **+104.4%** | [@karadeveci in #22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
+| **RTX 3060 Ti 8GB** | VeraCrypt + GTX 1660 SUPER | **60.95 TFLOPS** |  | [@V85Sf in #23](https://github.com/BrightRaider/universal-gpu-unlock/issues/23) |
+| **Gigabyte RTX 3060 12GB** | Gigabyte B760M D2H | 24.2 -> **47.0 TFLOPS** | **+94.2%** | [@henry-richard7 in #24](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
+| **Palit RTX 3060 12GB** | MSI MPG Z390 GAMING PLUS | **46.08 TFLOPS** | ComfyUI **~45%** | [@Fr4Ckt3r in #11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11) |
+| **RTX 3090 + RTX 3060** | ASUS TUF GAMING Z590-PLUS WIFI | **86.0 + 49.6 TFLOPS BF16** |  | [@speechsyndev in #19](https://github.com/BrightRaider/universal-gpu-unlock/issues/19) |
+| **RTX 2050 Laptop 4GB** | ASUS TUF A15 (`R5 7535HS`) | 15.44 -> **26.65 TFLOPS BF16** | **+72.6%** | [@Udder664 in #40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
+| **RTX 2080 Ti 11GB** | GSP | **96.0 TFLOPS** | SDXL `42s -> 33s` | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
+| **RTX 2060** | GSP, `172 W` | 26.4 -> **40.01 TFLOPS** | **+51.6%** | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
-```text
-pip install torch --index-url https://download.pytorch.org/whl/cu128
-```
+<p align="center">
+  <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26">
+    <img src="https://github.com/user-attachments/assets/9b17608a-89c6-40f1-8744-65a2beb0d66f" alt="RTX 3080 Laptop, 73.72 TFLOPS" width="760" />
+  </a>
+  <br>
+  <sub><b>RTX 3080 Laptop 16GB unlocked at 73.72 TFLOPS</b> (+87.1%), shared by <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26">@offbyoneBB</a>.</sub>
+</p>
+
+> [!TIP]
+> Measured with **`Check-GPU-Unlock.bat`** in `FP16` unless noted. Share your own result in the [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) or [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) and I will add it!
 
 </details>
 
-With an **RTX 20**, first run `tools\Toggle-Turing-GSP.bat` as administrator and restart Windows. Otherwise the NVIDIA driver stops with Error Code 43.
+---
 
-There is also a guide on the [project page](https://brightraider.github.io/universal-gpu-unlock/#steps) that you can read on your phone while the PC restarts.
+## Performance Benchmarks (RTX 4090)
 
-## Supported cards
+| Workload / Format | Factory Stock | Unlocked | Measured Change |
+| :--- | :--- | :--- | :--- |
+| **FLUX.1-dev Sampling** | 1.20 it/s (25.0s) | **1.97 it/s (15.2s)** | **+64.2% faster** |
+| **MiniMax-H3 Video DiT** | 15.20 s/it (304s) | **11.15 s/it (223s)** | **+36.3% faster** |
+| **FP16 AI Matrix Math ($4096^2$)** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1%** |
+| **BF16 -> FP32 AI Matrix Math ($8192^2$)** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12.1%** |
+| **FP32 CUDA Shaders** | 51.3 TFLOPS | **48.7 TFLOPS** | **Stock parity** *(games)* |
+| **VRAM Copy Bandwidth** | 733.4 GB/s | **707.2 GB/s** | **Stock parity** |
 
-| Series | Models | Sleep mode |
-| :--- | :--- | :--- |
-| **RTX 40** | 4090, 4090 D, 4080, 4080 SUPER, 4070 Ti SUPER, 4070 Ti, 4070 SUPER, 4070, 4060 Ti, 4060, laptops from 4050 to 4090 | yes |
-| **RTX 30** | 3090 Ti, 3090, 3080 Ti, 3080, 3070 Ti, 3070, 3060 Ti, 3060, 3050, many laptops from RTX 2050 up, CMP 90HX | yes |
-| **RTX 20** | TITAN RTX, 2080 Ti, 2080, 2070, 2060 (also SUPER), some laptops, Quadro RTX, CMP 40HX and 50HX | no, use Hibernate |
+- **Why AI Speeds Up (and Gaming Stays Untouched):** NVIDIA only throttles the mixed-precision math (`FP16/BF16 -> FP32`) that image and video generators and AI training use. Gaming shaders (`FP32`) and VRAM run at factory speed, before and after.
+- **Better Efficiency (Clock Cap beats Power Limit):** Click **Sweetspot** in the Dashboard. In my MiniMax-H3 renders on the RTX 4090, that was up to **66s faster** than a `70%` power limit and used less total energy. Click **Gaming / Stock** before you play.
 
-RTX 50 does not work, nobody has found a way yet. GTX 16 has no Tensor Cores, so there is nothing to unlock. Cards in external USB4 or Thunderbolt boxes are not supported either. The full list with all device IDs is in the [details](docs/DETAILS.md#supported-hardware).
+More in the [technical details](docs/DETAILS.md).
 
-On **laptops**, switch the BIOS to the dedicated graphics card if you can. If not, turn on **Idle Guard** in the Dashboard, otherwise the card can lose the unlock when it is idle. Turn it off again on battery, because it uses more power.
+---
 
-## Measured by users
+## Safety & Anti-Cheat
 
-These numbers come from people in the issues and discussions. Before and after always come from the same PC, in TFLOPS at FP16 unless noted.
+- **RAM-only (0 VBIOS writes):** Nothing is ever permanently written to your GPU. Shutting down restores 100% factory stock.
+- **Boot protection:** If a start is interrupted, the next one boots plain Windows. Restart once and the unlock is back.
+- **Official NVIDIA Drivers:** Uses unmodified Game Ready / Studio drivers.
+- **Laptop on battery:** Turn **Idle Guard** off in the Dashboard for maximum battery life.
 
-| Card | PC | Before | After | |
-| :--- | :--- | ---: | ---: | :--- |
-| RTX 4090 | MSI X670E Carbon, 7800X3D | 165 | **255** | [@Lizardon1024](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) |
-| RTX 4060 Laptop | Monster Tulpar T5 | 28.5 | **53.9** | [@fadedninna](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
-| RTX 3080 10 GB | ASRock A520M-HVS | 54.8 | **106** | [@KaengiSchmaengi](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
-| RTX 3070 | ASUS TUF B550M-PLUS, 5600G | 36.9 | **71.9** | [@orouge97](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
-| RTX 3060 12 GB | Gigabyte B760M D2H | 24.2 | **47.0** | [@henry-richard7](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
-| RTX 2060 | 172 W | 26.4 | **40.0** | [@SugarFluff-WildHeart](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
+### Secure Boot & Anti-Cheat
 
-<details>
-<summary><b>9 more results and a screenshot</b></summary>
+- **Easiest:** Set **Secure Boot** to **Disabled** in the BIOS.
+- **Keep Secure Boot On:** Append `AdaUnlock_SecureBoot.cer` from your USB drive under **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** and save (`F10`). Always **append**, so the Microsoft/OEM keys stay in place.
+- **Riot Vanguard (*Valorant* / *League of Legends*):** Tested. Keep Secure Boot on, install **`[I]`** once, remove the USB drive and boot normally. *(EAC, BattlEye, and Ricochet were not systematically tested.)*
 
-| Card | PC | Before | After | |
-| :--- | :--- | ---: | ---: | :--- |
-| RTX 4080 | Gigabyte X870 AORUS ELITE, 9800X3D | | **174** | [@joobadooby](https://github.com/BrightRaider/universal-gpu-unlock/issues/9) |
-| RTX 4060 Laptop | ASUS ROG Zephyrus G16 | 32.3 | **53.8** | [@KunalSoude](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
-| RTX 3090 Ti | ASUS PRIME Z490-P, i7-10700 | 67.5 | **136.6** (BF16) | [@m4ttfx](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
-| RTX 3090 | Gigabyte TRX40 AORUS MASTER, 3960X | | **117** | [@williarob](https://github.com/BrightRaider/universal-gpu-unlock/issues/13) |
-| RTX 3080 Ti | MSI X570-A PRO | 64.5 | **119** | [@Tank-99](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
-| RTX 3080 Laptop | 155 W | 39.4 | **73.7** | [@offbyoneBB](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
-| RTX 3060 Ti | MSI PRO Z790-A, i5-14600KF | 30.0 | **61.2** | [@karadeveci](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
-| RTX 2050 Laptop | ASUS TUF A15 | 15.4 | **26.7** (BF16) | [@Udder664](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
-| RTX 2080 Ti | SDXL image in 33 instead of 42 s | | **96.0** | [@tesintest](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
+---
 
-<a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26"><img src="https://github.com/user-attachments/assets/9b17608a-89c6-40f1-8744-65a2beb0d66f" alt="RTX 3080 Laptop of offbyoneBB at 73.72 TFLOPS" width="620" /></a>
+## Documentation & Help
 
-<sub>Screenshot by @offbyoneBB: RTX 3080 Laptop at 73.72 TFLOPS.</sub>
+- **Docs:** [Technical details](docs/DETAILS.md) · [Sleep & auto-boot](docs/OPERATIONS_AND_PERSISTENCE.md) · [Full manual](DOCUMENTATION.md) · [Changelog](CHANGELOG.md) · [Build it yourself](docs/DETAILS.md#build-tests--documentation)
+- **Quick help:** [Black screen, stick, sleep mode](https://brightraider.github.io/universal-gpu-unlock/#help)
+- **Questions?** Run `Setup.bat` ➔ `[5]` and attach the log to an [issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose). I will take a look.
+- **Good to know:** This is my private project. You use it at your own risk.
 
-</details>
+---
 
-Is your card missing? Send me your result through the [issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) or [discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) and I will add it.
+## Acknowledgements
 
-## What gets faster, and what does not
+* **[geodnb](https://github.com/geodnb) / [Ablation Lab](https://github.com/Ablation-Lab):** Pioneering research, cold-state analysis, and register architecture insights ([GitHub](https://github.com/Ablation-Lab) · [YouTube @AblationLab](https://www.youtube.com/@AblationLab)).
+* **Zagitta & WildFlash1st:** Linux `gpu-unlock` research and `cmp90hx-unlock` work.
+* **[Ahsan Umair (@ahsanumair)](https://github.com/ahsanumair):** Initial Windows WPF UI layout groundwork (superseded by the Python Cockpit and `gpu-unlock.exe`).
+* **TOTORONG & JustAResearcher:** Early proof-of-concept Windows UEFI implementations.
+* **Igor Wallossek (Igor'sLAB):** Technical analysis, power verification, and community discussion.
 
-Images and videos gain the most (FLUX, SDXL, ComfyUI), then training, and local language models when they read long texts. While they write the answer, the graphics memory is the limit, so little changes with Q4 models. Games run exactly as fast as before.
+---
 
-You can also cap the clock in the Dashboard. On my 4090, the **Sweetspot** setting was up to 66 seconds faster in long MiniMax-H3 runs than a 70% power limit. Click **Gaming / Stock** before you play.
+## Support
 
-## Secure Boot & Anti-Cheat
+If Universal GPU Unlock saved render time or sped up your AI workflows, feel free to buy me a coffee to support ongoing updates and hardware testing:
 
-The easiest way is to switch Secure Boot off in the BIOS.
-
-If you want to keep it on, open **Secure Boot → Key Management → Authorized Signatures (db)** in the BIOS and add `AdaUnlock_SecureBoot.cer` from the stick. Choose **Append**, and never delete the existing keys.
-
-I tested it with Riot Vanguard (Valorant, League of Legends): Secure Boot on, `I` once, remove the stick, start normally. I have not tested EAC, BattlEye and Ricochet systematically.
-
-## If something does not work
-
-<details>
-<summary><b>The screen stays black</b></summary>
-
-Wait two minutes, then hold the power button and start again. The next start skips the unlock by itself and Windows comes up normally. Then check that CSM is off in the BIOS.
-
-</details>
-
-<details>
-<summary><b>The card is not unlocked after a start</b></summary>
-
-If the last start was interrupted, the unlock pauses once to be safe. Restart once more. On some ASUS and MSI boards you have to switch off Fast Boot in the BIOS so that `I` works.
-
-</details>
-
-<details>
-<summary><b>You are stuck</b></summary>
-
-Start `Setup.bat`, press `5` and attach the log to an [issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose). Without the log I can only guess.
-
-</details>
-
-## Is it safe?
-
-Nothing is flashed to the card. The unlock only lives in volatile registers and is gone as soon as the PC is off. With `I`, there is also a driver on the boot partition and an entry in the UEFI. `R` removes both.
-
-Still, this is my private project, and it works deep in the boot process. I cannot give a guarantee, you use it at your own risk.
-
-## More
-
-- [Details](docs/DETAILS.md): all measurements, device IDs and technical background
-- [Sleep mode and automatic start](docs/OPERATIONS_AND_PERSISTENCE.md), [manual](DOCUMENTATION.md) and [changelog](CHANGELOG.md)
-- [Build it yourself](docs/DETAILS.md#build-tests--documentation)
-
-## Thanks to
-
-- **[geodnb](https://github.com/geodnb) / [Ablation Lab](https://github.com/Ablation-Lab)** for the basic research on cold states and registers ([YouTube](https://www.youtube.com/@AblationLab))
-- **Zagitta & WildFlash1st** for `gpu-unlock` on Linux and `cmp90hx-unlock`
-- **[Ahsan Umair](https://github.com/ahsanumair)** for the first Windows interface
-- **TOTORONG & JustAResearcher** for the early UEFI prototypes on Windows
-- **Igor Wallossek (Igor'sLAB)** for analysis and measurements
-- and everyone who sent me logs and results
-
-If this project saves you time, you can buy me a coffee:
-
-<a href="https://ko-fi.com/brightraider"><img height="36" src="https://storage.ko-fi.com/cdn/kofi2.png?v=3" alt="Buy Me a Coffee at ko-fi.com" /></a>
+<a href='https://ko-fi.com/brightraider' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi2.png?v=3' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
