@@ -323,8 +323,14 @@ class ClockCapTests(unittest.TestCase):
             self.assertIn("RUN0001.TXT", d_arm)
 
             h_s0ix, d_s0ix = di18n.translate_s3_status(lang, {"code": "S0IX_WARN"}, True)
-            self.assertIn("S0ix", h_s0ix)
-            self.assertTrue(d_s0ix)
+            self.assertNotEqual(h_s0ix, h_arm)
+            self.assertIn("S0ix", d_s0ix)
+
+            # An interrupted start must be named, even on a PC with Modern Standby or an RTX 20.
+            for arch in (None, "sm_75"):
+                h_skip, d_skip = di18n.translate_s3_status(lang, {"code": "SAFEGUARD"}, True, gpu_arch=arch)
+                self.assertEqual(h_skip, di18n.STRINGS[lang]["s3_label_safeguard"])
+                self.assertEqual(d_skip, di18n.STRINGS[lang]["s3_detail_safeguard"])
 
             h_unv, _ = di18n.translate_s3_status(lang, {"code": "UNVERIFIED"}, True)
             self.assertTrue(h_unv)
@@ -334,8 +340,8 @@ class ClockCapTests(unittest.TestCase):
 
             for arch in ("sm_75", "Turing"):
                 h_tu, d_tu = di18n.translate_s3_status(lang, {"code": "NOT_ARMED"}, True, gpu_arch=arch)
-                self.assertIn("Turing", h_tu)
-                self.assertIn("S4", d_tu)
+                self.assertIn("RTX 20", h_tu)
+                self.assertTrue(d_tu)
                 h_tu_arm, _ = di18n.translate_s3_status(lang, {"code": "ARMED", "log_name": "RUN0001.TXT"}, True, gpu_arch=arch)
                 self.assertEqual(h_tu_arm, h_arm)
 
@@ -933,6 +939,17 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("run as Administrator", out)
         self.assertEqual(run(None)[0], 1)
+
+    def test_dashboard_shows_the_boot_result(self):
+        for code, color in (("UNLOCKED", "green"), ("UNLOCKED_BEFORE_SLEEP", "yellow"), ("SKIPPED_ONCE", "red"),
+                            ("NOT_UNLOCKED", "red"), ("UNKNOWN", "dim"), (None, "dim")):
+            for lang in di18n.SUPPORTED_LANGUAGES:
+                text, got = di18n.translate_boot_result(lang, {"boot_result": {"code": code}} if code else None)
+                self.assertEqual(got, color)
+                self.assertTrue(text)
+        armed = {"code": "ARMED", "label": "x", "detail": "y"}
+        with mock.patch.object(gu_boot_logs, "_scan_logs", return_value={"s3_status": armed, "boot_result": {"code": "UNLOCKED"}}):
+            self.assertEqual(gu_boot_logs.get_s3_armed_status(), dict(armed, boot_result={"code": "UNLOCKED"}))
 
     def test_result_sentence_is_always_clear(self):
         import quick_check

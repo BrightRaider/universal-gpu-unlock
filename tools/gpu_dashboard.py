@@ -19,6 +19,7 @@ from dashboard_i18n import (  # noqa: E402
     save_saved_language,
     t,
     translate_idle_guard_ui,
+    translate_boot_result,
     translate_s3_status,
     ui_font,
 )
@@ -171,6 +172,8 @@ class GpuUnlockApp(tk.Tk):
         self.apply_language_texts(initial=True)
         if os.name == "nt" and not cli_available():
             self.lbl_log.config(text=self._t("log_cli_missing"), fg=self.c_red)
+        elif self.s3_status.get("code") == "SAFEGUARD":
+            self.lbl_log.config(text=self._t("log_safeguard"), fg=self.c_red)
         self.refresh_all(log_key=None)
         self.after(POLL_INTERVAL_MS, self._poll_power_and_wake)
 
@@ -206,6 +209,8 @@ class GpuUnlockApp(tk.Tk):
         code = self.s3_status.get("code")
         if code == "ARMED":
             return self.c_green
+        if code == "SAFEGUARD":
+            return self.c_red
         if self._is_turing() and self.fw_is_uefi is not False:
             return "#40C4FF"
         if code in ("S0IX_WARN",):
@@ -325,10 +330,15 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_card_title_gpu = self._last_card_title
         self.lbl_arch = tk.Label(
             self.card_gpu,
-            text=self._t("hw_arch_vram", arch=self.gpu_info["arch"], sm=self.gpu_info["sm"], vram=self.gpu_info["vram"]),
+            text=self._t("hw_arch_vram", arch=self.gpu_info["arch"], vram=self.gpu_info["vram"]),
             font=self._font(9), fg=self.c_text_dim, bg=self.c_card,
         )
-        self.lbl_arch.pack(anchor="w", padx=12, pady=(0, 10))
+        self.lbl_arch.pack(anchor="w", padx=12)
+        self.lbl_boot = tk.Label(
+            self.card_gpu, font=self._font(9, "bold"), bg=self.c_card, wraplength=270, justify="left",
+        )
+        self.lbl_boot.pack(anchor="w", padx=12, pady=(2, 10))
+        self._show_boot_result()
 
         # Card 2: Firmware & S3 Persistence Live Traffic Light
         self.card_fw = self.create_card(
@@ -729,11 +739,12 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_card_title_gpu.config(text=self._t("card_hw_title"), font=self._font(8, "bold"))
         self.lbl_card_val_gpu.config(text=self._gpu_display_name(), font=self._font(10, "bold"))
         self.lbl_arch.config(
-            text=self._t("hw_arch_vram", arch=self.gpu_info["arch"], sm=self.gpu_info["sm"], vram=self.gpu_info["vram"]),
+            text=self._t("hw_arch_vram", arch=self.gpu_info["arch"], vram=self.gpu_info["vram"]),
             font=self._font(9),
         )
 
         self.lbl_card_title_s3.config(text=self._t("card_s3_title"), font=self._font(8, "bold"))
+        self._show_boot_result()
         self.lbl_card_val_s3.config(text=self._s3_card_headline(), fg=self._s3_card_colors(), font=self._font(10, "bold"))
         self.lbl_fw_detail.config(text=self.firmware_detail_text(), font=self._font(8))
 
@@ -1394,12 +1405,19 @@ class GpuUnlockApp(tk.Tk):
         if log_key and not self.benchmark_running and not self._pl_busy:
             self.lbl_log.config(text=self._t(log_key), fg=self.c_green)
 
+    def _show_boot_result(self):
+        """Answer "is my card unlocked?" from the boot log, without a speed test."""
+        text, color = translate_boot_result(self.lang, self.s3_status)
+        colors = {"green": self.c_green, "yellow": self.c_yellow, "red": self.c_red, "dim": self.c_text_dim}
+        self.lbl_boot.config(text=text, fg=colors[color], font=self._font(9, "bold"))
+
     def _show_system_state(self):
         """Update the GPU and firmware/S3 cards from the current fields."""
         self.lbl_card_val_gpu.config(text=self._gpu_display_name())
         self.lbl_arch.config(
-            text=self._t("hw_arch_vram", arch=self.gpu_info["arch"], sm=self.gpu_info["sm"], vram=self.gpu_info["vram"])
+            text=self._t("hw_arch_vram", arch=self.gpu_info["arch"], vram=self.gpu_info["vram"])
         )
+        self._show_boot_result()
         self.lbl_card_val_s3.config(text=self._s3_card_headline(), fg=self._s3_card_colors())
         self.lbl_fw_detail.config(text=self.firmware_detail_text())
 

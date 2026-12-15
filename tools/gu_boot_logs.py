@@ -202,9 +202,11 @@ def find_latest_run_log():
 
 def get_s3_armed_status():
     """Whether S3 persistence is armed: {"code", "label", "detail", ...} from gpu-unlock.exe."""
-    status = _scan_logs().get("s3_status")
+    report = _scan_logs()
+    status = report.get("s3_status")
     if isinstance(status, dict) and {"code", "label", "detail"} <= status.keys():
-        return status
+        # From the same scan, so the Dashboard needs no second process: see get_boot_result().
+        return dict(status, boot_result=report["boot_result"]) if "boot_result" in report else status
     return {
         "code": "UNVERIFIED",
         "label": "S3 STATUS UNKNOWN",
