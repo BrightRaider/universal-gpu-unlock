@@ -9,68 +9,98 @@
 [![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
-[![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#安全模式与反作弊)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20Me%20A%20Coffee-ff5e5b?style=flat&logo=kofi&logoColor=white)](https://ko-fi.com/brightraider)
 
-<p>
-  Windows 睡眠（S3）后仍保持解锁 · 免 U 盘自动解锁 · 已测试 Secure Boot 与 Vanguard · 适配 PyTorch、CUDA 与 WSL2
-</p>
-
-<img src="images/dashboard-v2.0.0.png" alt="我的 RTX 4090 上的 Universal GPU Unlock 控制面板" width="760" />
+<img src="images/dashboard-v2.0.0.png" alt="我的 RTX 4090 上的 Universal GPU Unlock 控制面板" width="560" />
 
 </div>
 
----
+我是一名 PC 玩家，同时也在同一台电脑上跑本地 AI。NVIDIA 限制了 GeForce 显卡的 AI 计算（`FP16/BF16`）。这个工具会在 Windows 启动之前恢复完整算力，游戏表现和以前完全一样。
 
-我是一名 PC 玩家，同时也在同一台电脑上跑本地 AI。NVIDIA 限制了 GeForce 显卡的 AI 矩阵计算性能（`FP16/BF16 -> FP32`），但游戏性能完全保持原样。这个工具会在 Windows 启动之前恢复完整的 AI 算力：**不刷写 VBIOS**、**安装后不再需要 U 盘**、**不对显卡做永久改动**，游戏表现和以前完全一样。
-
-- **Windows 睡眠（S3）后仍保持解锁：** 据我所知，这是 Windows 上唯一能做到这一点的解锁工具。电脑唤醒时会重新解锁显卡。在我的 RTX 4090 上：启动后 `224.5 TFLOPS`，睡眠唤醒后 `221.2 TFLOPS`。
-- **实际 AI 提速：** RTX 4090 上 **FLUX.1-dev +64%**（`25.0s -> 15.2s`）、**MiniMax-H3 视频 +36%**（`304s -> 223s`），RTX 3060 上 **ComfyUI 提速约 45%**（[#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)），RTX 2080 Ti 上 **SDXL `42s -> 33s`**（[#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)），RTX 3070 上 **LLM Prefill 高达 `1,376.5 tok/s`**（[#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)）。
-- **为 Windows 打造，也兼容 Linux：** 解锁在任何操作系统启动之前完成。**[项目主页](https://brightraider.github.io/universal-gpu-unlock/?lang=zh)** 可以检查你的显卡，并引导你完成安装。
+- **Windows 睡眠（S3）后仍保持解锁：** 据我所知，这是 Windows 上唯一能做到这一点的解锁工具 *（RTX 30/40）*。
+- **实际 AI 提速：** RTX 4090 上 FLUX.1-dev **+64%**、MiniMax-H3 视频 **+36%**，RTX 3060 上 ComfyUI 提速约 **45%**。
+- **免 U 盘自动解锁：** 只需设置一次，之后每次开机自动解锁。
+- **对显卡安全：** 不刷写 VBIOS，不做永久改动，使用 NVIDIA 官方驱动。
 
 ## 60 秒快速上手
 
-1. **制作启动盘（`Setup.bat`）：** 下载并解压 **[最新的 ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入 FAT32 格式 U 盘并运行 **`Setup.bat`**：
-   - `[1]` **全新制作启动 U 盘** / `[2]` **更新现有启动 U 盘** *（会先检查你的电脑）*
-   - `[3]` **创建隐藏的 `512 MB` 分区** *（可选，适用于 Windows 引导分区空间不足以安装 `[I]` 时）*
-   - `[4]` **打开控制面板** / `[5]` **导出启动日志**
-2. **开机引导与解锁（`F8` / `F11` / `F12`）：** 从 U 盘启动并按键。`[L]` 切换语言，`[空格]` 暂停：
-   - `[U]` **单次解锁：** 本次开机期间有效，直到关机。
-   - `[P]` **解锁 + 睡眠：** Windows 睡眠后也保持解锁 *（RTX 30/40）*。
-   - `[I]` **免 U 盘自动解锁：** 安装一个小型启动驱动。每次开机自动解锁，RTX 30/40 在睡眠后也保持解锁。输入 `INSTALL` 确认。*（之后电脑会自动重启，请保持开机直到进入 Windows。）*
-   - `[R]` **卸载** *（输入 `REMOVE`）* / `[S]` **正常启动 Windows**
+1. **准备：** 下载并解压 **[最新的 ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入 FAT32 格式 U 盘，运行 **`Setup.bat`** 并按 `1`。
+2. **解锁：** 重启电脑，用 `F8`、`F11` 或 `F12` 打开启动菜单，选择 U 盘，然后按键：
 
-   <details>
-   <summary><b>预览：UEFI 启动菜单</b></summary>
-   <br>
-   <img src="images/uefi-boot-menu-zh.png" alt="预览：UEFI 启动菜单" width="760" />
-   </details>
+   | 按键 | 作用 |
+   | :---: | :--- |
+   | `U` | **单次解锁**，直到关机 |
+   | `P` | **解锁 + 睡眠**，Windows 睡眠后也保持解锁 *（RTX 30/40）* |
+   | `I` | **免 U 盘自动解锁**，每次开机生效。输入 `INSTALL`，重启期间请保持开机 |
 
-3. **在 Windows 中验证与调优：** 运行 **`Launch-Dashboard.bat`** 查看实时测速、睡眠状态、功耗上限与频率限制，或运行 **`Check-GPU-Unlock.bat`** 快速检查。
-   - *Python：* 两者都使用 64 位 Python（`3.10–3.13`），测速还需要 CUDA 版 PyTorch（`pip install torch --index-url https://download.pytorch.org/whl/cu128`）。没有 Python 时可运行 **`bin\gpu-unlock.exe verify --no-bench`**，显示 `LOG_UNLOCK_OK` 即表示已解锁。
+3. **检查：** 在 Windows 中运行 **`Check-GPU-Unlock.bat`** *（需要 Python）*，没有 Python 时运行 **`bin\gpu-unlock.exe verify --no-bench`**。显示 `UNLOCKED` 或 `LOG_UNLOCK_OK` 即表示成功。
 
 > [!IMPORTANT]
-> **首次启动检查项：**
-> - **BIOS：** 设置 **CSM = Disabled**（纯 UEFI），这是正常显示画面和驱动正常启动的前提。**Above 4G Decoding** 与 **Resizable BAR** 为可选项，可以提速。
-> - **Secure Boot：** 关闭，或者[添加我的密钥](#安全启动与反作弊)。使用 BitLocker 时请准备好恢复密钥。
-> - **RTX 20：** 以管理员身份运行 `tools\Toggle-Turing-GSP.bat` 并重启。需要睡眠时请使用**休眠**（`tools\Setup-FastResume.bat`）。
+> **首次启动前：** 在 BIOS 中设置 **CSM = Disabled**，并关闭 **Secure Boot**，或者[添加我的密钥](#安全启动与反作弊)。使用 BitLocker 时请准备好恢复密钥。
+>
+> **RTX 20：** 还需以管理员身份运行 `tools\Toggle-Turing-GSP.bat` 并重启。
 
----
+<details>
+<summary><b>全部选项与启动菜单预览</b></summary>
+<br>
+
+**`Setup.bat`：** `1` 制作新 U 盘 · `2` 更新现有 U 盘 · `3` 创建隐藏的 `512 MB` 分区（适用于 Windows 引导分区空间不足以安装 `I` 时） · `4` 控制面板 · `5` 保存启动日志
+
+**启动菜单：** `R` 卸载 *（输入 `REMOVE`）* · `S` 正常启动 Windows · `L` 语言 · `空格` 暂停
+
+**BIOS：** **Above 4G Decoding** 与 **Resizable BAR** 为可选项，可以提速。
+
+**启动保护：** 如果启动被中断，下一次会正常进入 Windows。再重启一次，解锁即可恢复。
+
+<img src="images/uefi-boot-menu-zh.png" alt="UEFI 启动菜单" width="760" />
+
+</details>
+
+<details>
+<summary><b>控制面板、测速与省电</b></summary>
+<br>
+
+**`Launch-Dashboard.bat`** 显示实时测速、睡眠状态、功耗上限与频率限制。需要 64 位 Python（`3.10–3.13`），测速还需要 CUDA 版 PyTorch：
+
+```
+pip install torch --index-url https://download.pytorch.org/whl/cu128
+```
+
+**锁频优于降低功耗墙：** 在控制面板中点击 **Sweetspot**。在我的 RTX 4090 上渲染 MiniMax-H3 时，比 `70%` 功耗墙最多快 **66 秒**，总耗电量也更低。玩游戏前点击 **Gaming / Stock**。
+
+</details>
 
 ## 支持的硬件
 
-| 世代 | 架构 | 支持显卡型号 | Windows 睡眠（S3） |
-| :--- | :--- | :--- | :--- |
-| **RTX 40 系列** | **Ada Lovelace** | RTX 4090 / 4090D、RTX 4080 / SUPER、RTX 4070 Ti SUPER / Ti / SUPER / 4070、RTX 4060 Ti / 4060、RTX 4090–4050 笔记本 | 支持，单卡与多卡 |
-| **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / 3080、RTX 3070 Ti / 3070、RTX 3060 Ti / 3060、RTX 3050、RTX 3080 Ti–2050 笔记本、CMP 90HX | 支持，单卡与多卡 |
-| **RTX 20 系列** | **Turing** | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile、Quadro RTX、CMP 50HX / 40HX | 通过休眠 |
+| 世代 | 显卡 | Windows 睡眠 |
+| :--- | :--- | :--- |
+| **RTX 40** (Ada) | RTX 4060 至 4090，含 Ti、SUPER 与 4090D · 笔记本 4050 至 4090 | 支持 |
+| **RTX 30** (Ampere) | RTX 3050 至 3090 Ti · 笔记本 2050 至 3080 Ti · CMP 90HX | 支持 |
+| **RTX 20** (Turing) | RTX 2060 至 2080 Ti，含 SUPER · 部分笔记本 · TITAN RTX · Quadro RTX · CMP 40HX / 50HX | 通过休眠 |
 
-- **平台与多卡支持：** Founders Edition 与非公卡，Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)，一台电脑多张显卡，以及由核显输出画面的无头计算系统。
-- **笔记本：** 如有 **独显直连（MUX）** 请在 BIOS 中开启，或在控制面板中开启 **Idle Guard**，空闲时也能保持解锁。
-- **不支持：** RTX 50（Blackwell）、GTX 16 系列与 USB4 / 雷电外置显卡。全部 PCI 设备 ID 见[技术细节](DETAILS.zh-CN.md#支持的硬件)。
+**不支持：** RTX 50、GTX 16 与外置显卡（USB4 / 雷电）。
 
 <details>
-<summary><b>社区实测硬件与算力记录</b></summary>
+<summary><b>笔记本、多显卡与设备 ID</b></summary>
+<br>
+
+- **笔记本：** 如有 **独显直连（MUX）** 请在 BIOS 中开启，或在控制面板中开启 **Idle Guard**，空闲时也能保持解锁。使用电池时关闭它，可获得最长续航。
+- **多显卡：** 支持一台电脑多张显卡，也支持由核显输出画面。
+- **RTX 20 与休眠：** 使用 `I`，并运行一次 `tools\Setup-FastResume.bat`。休眠唤醒后显卡会重新解锁。
+- **设备 ID：** 全部 PCI ID 见[技术细节](DETAILS.zh-CN.md#支持的硬件)。
+
+</details>
+
+## 性能实测参考（RTX 4090）
+
+| 工作负载 | 原厂状态 | 解锁后 | 提升 |
+| :--- | :--- | :--- | :--- |
+| **FLUX.1-dev 生图** | 25.0 秒 | **15.2 秒** | **+64.2%** |
+| **MiniMax-H3 视频** | 304 秒 | **223 秒** | **+36.3%** |
+| **FP16 AI 矩阵计算** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1%** |
+
+<details>
+<summary><b>社区实测硬件与算力记录（21 条）</b></summary>
 <br>
 
 | 已验证显卡 | 平台 | 实测吞吐量 | 提升 | 参考链接 |
@@ -97,75 +127,30 @@
 | **RTX 2080 Ti 11GB** | GSP | **96.0 TFLOPS** | SDXL `42s -> 33s` | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
 | **RTX 2060** | GSP, `172 W` | 26.4 -> **40.01 TFLOPS** | **+51.6%** | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
-<p align="center">
-  <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26">
-    <img src="https://github.com/user-attachments/assets/9b17608a-89c6-40f1-8744-65a2beb0d66f" alt="RTX 3080 Laptop, 73.72 TFLOPS" width="760" />
-  </a>
-  <br>
-  <sub><b>RTX 3080 Laptop 16GB 解锁实测 73.72 TFLOPS</b>（+87.1%），分享者： <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26">@offbyoneBB</a>.</sub>
-</p>
+除非另有说明，均使用 **`Check-GPU-Unlock.bat`** 以 `FP16` 测得。欢迎在 [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) 或 [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) 分享你的结果，我会加进来！
 
-> [!TIP]
-> 除非另有说明，均使用 **`Check-GPU-Unlock.bat`** 以 `FP16` 测得。欢迎在 [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) 或 [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) 分享你的结果，我会加进来！
+<a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26"><img src="https://github.com/user-attachments/assets/9b17608a-89c6-40f1-8744-65a2beb0d66f" alt="RTX 3080 Laptop, 73.72 TFLOPS" width="620" /></a>
+
+<sub><b>RTX 3080 Laptop 16GB 解锁实测 73.72 TFLOPS</b>（+87.1%），分享者： <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26">@offbyoneBB</a>。</sub>
 
 </details>
 
----
-
-## 性能实测参考（RTX 4090）
-
-| 工作负载 / 测试项 | 原厂状态 | 解锁后 | 实测变化 |
-| :--- | :--- | :--- | :--- |
-| **FLUX.1-dev 生图采样** | 1.20 it/s (25.0s) | **1.97 it/s (15.2s)** | **提速 +64.2%** |
-| **MiniMax-H3 视频 DiT** | 15.20 s/it (304s) | **11.15 s/it (223s)** | **提速 +36.3%** |
-| **FP16 AI 矩阵计算（$4096^2$）** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1%** |
-| **BF16 -> FP32 AI 矩阵计算（$8192^2$）** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12.1%** |
-| **FP32 CUDA 浮点算力** | 51.3 TFLOPS | **48.7 TFLOPS** | **原厂持平** *（游戏）* |
-| **VRAM 显存拷贝带宽** | 733.4 GB/s | **707.2 GB/s** | **原厂持平** |
-
-- **为什么 AI 明显提速（而游戏性能不变）：** NVIDIA 只限制了图像、视频生成与 AI 训练使用的混合精度计算（`FP16/BF16 -> FP32`）。游戏着色器（`FP32`）与显存在解锁前后都保持原厂速度。
-- **更省电也更快（锁频优于降低功耗墙）：** 在控制面板中点击 **Sweetspot**。在我的 RTX 4090 上渲染 MiniMax-H3 时，比 `70%` 功耗墙最多快 **66 秒**，总耗电量也更低。玩游戏前点击 **Gaming / Stock**。
-
-更多内容见[技术细节](DETAILS.zh-CN.md)。
-
----
-
-## 安全模式与反作弊
-
-- **纯内存修改（0 VBIOS 刷写）：** 不会向显卡写入任何永久数据，关机后 100% 恢复出厂状态。
-- **启动保护：** 如果启动被中断，下一次会正常进入 Windows。再重启一次，解锁即可恢复。
-- **官方原版驱动：** 使用未修改的 NVIDIA Game Ready / Studio 驱动。
-- **笔记本使用电池时：** 在控制面板中关闭 **Idle Guard**，可获得最长续航。
-
-### 安全启动与反作弊
+## 安全启动与反作弊
 
 - **最简单的方法：** 在 BIOS 中将 **Secure Boot** 设为 **Disabled**。
-- **保持开启 Secure Boot：** 在 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）** U 盘里的 `AdaUnlock_SecureBoot.cer` 并保存（`F10`）。请始终选择追加，这样微软和厂商的密钥会保留。
-- **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 已测试。保持 Secure Boot 开启，安装一次 **`[I]`**，拔出 U 盘后正常启动。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
-
----
+- **保持开启：** 在 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）** U 盘里的 `AdaUnlock_SecureBoot.cer`，原有密钥会保留。
+- **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 已在开启 Secure Boot、使用 `I` 并拔出 U 盘的情况下测试。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
 
 ## 文档与帮助
 
-- **文档：** [技术细节](DETAILS.zh-CN.md) · [睡眠与自动启动](OPERATIONS_AND_PERSISTENCE.md) · [完整手册](../DOCUMENTATION.md) · [更新日志](../CHANGELOG.md) · [自行编译](DETAILS.zh-CN.md#编译测试与文档)
-- **快速帮助：** [黑屏、U 盘、睡眠](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#help)
-- **有问题？** 运行 `Setup.bat` ➔ `[5]`，把日志附到 [Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose)，我会查看。
-- **须知：** 这是我的个人项目，使用风险由你自己承担。
+[快速帮助](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#help) · [技术细节](DETAILS.zh-CN.md) · [睡眠与自动启动](OPERATIONS_AND_PERSISTENCE.md) · [手册](../DOCUMENTATION.md) · [更新日志](../CHANGELOG.md) · [自行编译](DETAILS.zh-CN.md#编译测试与文档)
 
----
+**有问题？** 运行 `Setup.bat`，按 `5`，把日志附到 [Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose)，我会查看。这是我的个人项目，使用风险由你自己承担。
 
 ## 致谢
 
-* **[geodnb](https://github.com/geodnb) / [Ablation Lab](https://github.com/Ablation-Lab)：** 开创性的显卡冷启动状态与寄存器架构研究（[GitHub](https://github.com/Ablation-Lab) · [YouTube @AblationLab](https://www.youtube.com/@AblationLab)）。
-* **Zagitta & WildFlash1st：** Linux `gpu-unlock` 与 `cmp90hx-unlock` 研究工作。
-* **[Ahsan Umair (@ahsanumair)](https://github.com/ahsanumair)：** 早期 Windows WPF 界面原型（现已由 Python 控制面板与 `gpu-unlock.exe` 接替）。
-* **TOTORONG & JustAResearcher：** 早期 Windows UEFI 概念验证实现。
-* **Igor Wallossek (Igor'sLAB)：** 技术分析、功耗验证与社区交流。
+**[geodnb](https://github.com/geodnb) / [Ablation Lab](https://github.com/Ablation-Lab)**（开创性研究，[YouTube](https://www.youtube.com/@AblationLab)）、**Zagitta & WildFlash1st**（Linux `gpu-unlock` 与 `cmp90hx-unlock`）、**[Ahsan Umair](https://github.com/ahsanumair)**（最早的 Windows 界面）、**TOTORONG & JustAResearcher**（早期 Windows UEFI 版本）、**Igor Wallossek (Igor'sLAB)**（分析与测量），以及所有分享实测结果的人。
 
----
+如果它帮你节省了渲染时间，欢迎请我喝杯咖啡：
 
-## 支持项目
-
-如果 Universal GPU Unlock 帮你节省了渲染时间或加速了本地 AI 工作流，欢迎请我喝杯咖啡支持持续更新与硬件测试：
-
-<a href='https://ko-fi.com/brightraider' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi2.png?v=3' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
+<a href="https://ko-fi.com/brightraider"><img height="36" src="https://storage.ko-fi.com/cdn/kofi2.png?v=3" alt="Buy Me a Coffee at ko-fi.com" /></a>
