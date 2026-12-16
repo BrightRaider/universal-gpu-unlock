@@ -2302,6 +2302,7 @@ mod tests {
         assert!(is_mobile_gpu_device_id(0x28a1));
         assert!(is_mobile_gpu_device_id(0x28e1));
         assert!(!is_mobile_gpu_device_id(0x2684));
+        assert!(!is_mobile_gpu_device_id(0x2709));
 
         // ShadowFACS page ends at +0x400 with ShadowFADT at fc - 0x200 inside XSDT/RSDT.
         let mut xsdt = Vec::from(&b"XSDT"[..]);

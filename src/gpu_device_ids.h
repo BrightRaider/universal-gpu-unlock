@@ -9,6 +9,7 @@
   X(0x2704U) /* RTX 4080 (AD103) */ \
   X(0x2703U) /* RTX 4080 SUPER (AD103) */ \
   X(0x2705U) /* RTX 4070 Ti SUPER (AD103) */ \
+  X(0x2709U) /* RTX 4070 (AD103) */ \
   X(0x2717U) /* RTX 4090 Laptop (AD103) */ \
   X(0x2757U) /* RTX 4090 Laptop (AD103) */ \
   X(0x2782U) /* RTX 4070 Ti (AD104) */ \

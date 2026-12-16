@@ -115,6 +115,8 @@ int main(void) {
   CHECK(GuIsAdaDeviceId(0x2689U), "RTX 4070 Ti SUPER AD102 (2689) must match Ada");
   CHECK(!GuIsAmpereDeviceId(0x2689U) && !GuIsTuringDeviceId(0x2689U), "RTX 4070 Ti SUPER (2689) must not match Ampere/Turing");
   CHECK(GuIsAdaDeviceId(0x2788U), "RTX 4060 Ti AD104 (2788) must match Ada");
+  CHECK(GuIsAdaDeviceId(0x2709U), "RTX 4070 AD103 (2709) must match Ada");
+  CHECK(!GuIsAmpereDeviceId(0x2709U) && !GuIsTuringDeviceId(0x2709U), "RTX 4070 (2709) must not match Ampere/Turing");
   CHECK(!GuIsAmpereDeviceId(0x2788U) && !GuIsTuringDeviceId(0x2788U), "RTX 4060 Ti AD104 (2788) must not match Ampere/Turing");
   CHECK(GuIsAdaDeviceId(0x2808U), "RTX 4060 AD106 (2808) must match Ada");
   CHECK(!GuIsAmpereDeviceId(0x2808U) && !GuIsTuringDeviceId(0x2808U), "RTX 4060 AD106 (2808) must not match Ampere/Turing");
@@ -148,6 +150,7 @@ int main(void) {
   CHECK(GuIsSupportedPciId(0x1f0b10deU), "CMP 40HX 0x1f0b10de must be supported");
   CHECK(GuIsSupportedPciId(0x268410deU), "RTX 4090 0x268410de must be supported");
   CHECK(GuIsSupportedPciId(0x268910deU), "RTX 4070 Ti SUPER AD102 0x268910de must be supported");
+  CHECK(GuIsSupportedPciId(0x270910deU), "RTX 4070 AD103 0x270910de must be supported");
   CHECK(GuIsSupportedPciId(0x271710deU), "RTX 4090 Laptop 0x271710de must be supported");
   CHECK(GuIsSupportedPciId(0x275710deU), "RTX 4090 Laptop 0x275710de must be supported");
   CHECK(GuIsSupportedPciId(0x27a010deU), "RTX 4080 Laptop 0x27a010de must be supported");

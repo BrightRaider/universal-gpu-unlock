@@ -216,7 +216,7 @@
       <a href="#benchmarks">GPU Benchmarks</a>
       <a href="#setup-compass">Setup Compass</a>
       <a href="#positioning">Why This Release</a>
-      <a href="#pci-ids">Supported IDs (90)</a>
+      <a href="#pci-ids">Supported IDs (91)</a>
       <a href="#demo-preview">Demo</a>
       <a href="https://github.com/BrightRaider/universal-gpu-unlock" target="_blank" rel="noopener">GitHub</a>
     </nav>
@@ -254,8 +254,8 @@
 
     <div class="stat-strip">
       <div class="stat">
-        <strong>90 PCI IDs</strong>
-        <span>26 Ada · 39 Ampere · 25 Turing (<code>src/gpu_device_ids.h</code>)</span>
+        <strong>91 PCI IDs</strong>
+        <span>27 Ada · 39 Ampere · 25 Turing (<code>src/gpu_device_ids.h</code>)</span>
       </div>
       <div class="stat">
         <strong>+64.2% FLUX.1</strong>
@@ -400,14 +400,14 @@
   <section id="pci-ids">
     <h2>Supported PCI Device IDs (<code>10DE</code>)</h2>
     <p class="sec-sub">
-      Verified directly against <code>src/gpu_device_ids.h</code>: <strong>90 supported NVIDIA PCI IDs</strong> total (26 Ada, 39 Ampere, 25 Turing).
+      Verified directly against <code>src/gpu_device_ids.h</code>: <strong>91 supported NVIDIA PCI IDs</strong> total (27 Ada, 39 Ampere, 25 Turing).
       <br>Excluded by design: <strong>RTX 50 (Blackwell)</strong> (no known SEC2 access path at <code>0xbadf5720</code>), <strong>GTX 16xx (<code>TU116/TU117</code>)</strong> (no Tensor Cores + Windows <code>RmInitAdapter</code> Code 43), and <strong>USB4 / Thunderbolt eGPUs</strong>.
     </p>
 
     <div class="id-panel">
       <div class="toolbar" id="id-filters">
-        <button class="chip active" data-arch="all">All (90)</button>
-        <button class="chip" data-arch="ada">Ada Lovelace (26)</button>
+        <button class="chip active" data-arch="all">All (91)</button>
+        <button class="chip" data-arch="ada">Ada Lovelace (27)</button>
         <button class="chip" data-arch="ampere">Ampere (39)</button>
         <button class="chip" data-arch="turing">Turing (25)</button>
         <input class="search-input" id="id-search" type="search" placeholder="Search hex ID e.g. 2684, 25AD, 1E04..." aria-label="Search PCI Device ID" />
@@ -466,7 +466,7 @@
     ];
 
     var PCI_IDS = {
-      ada: ["0x2684","0x2685","0x2689","0x2702","0x2703","0x2704","0x2705","0x2717","0x2757","0x2782","0x2783","0x2786","0x2788","0x27a0","0x27e0","0x2803","0x2805","0x2807","0x2808","0x2820","0x2860","0x2882","0x28a0","0x28a1","0x28e0","0x28e1"],
+      ada: ["0x2684","0x2685","0x2689","0x2702","0x2703","0x2704","0x2705","0x2709","0x2717","0x2757","0x2782","0x2783","0x2786","0x2788","0x27a0","0x27e0","0x2803","0x2805","0x2807","0x2808","0x2820","0x2860","0x2882","0x28a0","0x28a1","0x28e0","0x28e1"],
       ampere: ["0x2203","0x2204","0x2205","0x2206","0x2207","0x2208","0x220a","0x220b","0x2216","0x2414","0x2420","0x2460","0x2482","0x2484","0x2486","0x2487","0x2488","0x2489","0x249c","0x249d","0x24dc","0x2501","0x2503","0x2504","0x2507","0x2508","0x2520","0x2544","0x2560","0x2582","0x2584","0x25a0","0x25a2","0x25a5","0x25ad","0x25e0","0x25e2","0x25ec","0x25ed"],
       turing: ["0x1e02","0x1e04","0x1e07","0x1e09","0x1e30","0x1e35","0x1e81","0x1e82","0x1e84","0x1e87","0x1e89","0x1e91","0x1eb0","0x1eb1","0x1f02","0x1f03","0x1f06","0x1f07","0x1f08","0x1f0b","0x1f11","0x1f12","0x1f15","0x1f36","0x1f47"]
     };
