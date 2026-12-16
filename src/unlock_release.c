@@ -34,7 +34,7 @@ typedef struct {
   EFI_GRAPHICS_OUTPUT_PROTOCOL *gop_interface;
   EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE mode;
   EFI_GRAPHICS_OUTPUT_MODE_INFORMATION info;
-  UINT32 config[64];UINT64 attributes;
+  UINT32 config[64];UINT64 attributes,sync_attrs;
   UINT32 nv_driver_ver;UINTN nv_driver_size;
   EFI_HANDLE stop_image[3];UINTN stop_addr[3];BOOLEAN stop_mem_verified[3];
   UINTN stage,reported_additions,reported_removals;BOOLEAN ready,mutated,claimed,headless,csm_video;
@@ -722,9 +722,26 @@ EFI_STATUS GuUnlockPreflight(EFI_SYSTEM_TABLE *t,EFI_HANDLE self,EFI_HANDLE pci)
                 (Plan.config[1]&4?EFI_PCI_IO_ATTRIBUTE_BUS_MASTER:0);
   UINT64 allowed_attrs=decode|EFI_PCI_IO_ATTRIBUTE_IO;
   UINT64 checked_attrs=Plan.attributes&(EFI_PCI_IO_ATTRIBUTE_IO|EFI_PCI_IO_ATTRIBUTE_MEMORY|EFI_PCI_IO_ATTRIBUTE_BUS_MASTER);
+  Plan.sync_attrs=0;
   if(s==EFI_SUCCESS&&checked_attrs!=decode&&checked_attrs!=allowed_attrs) {
-    GuLog("Preflight failed at decode check: attrs=%#llx decode=%#llx\n", (unsigned long long)Plan.attributes, (unsigned long long)decode);
-    s=EFI_NOT_READY;
+    UINT64 missing_in_attrs = decode & ~checked_attrs;
+    UINT64 required_sync = missing_in_attrs & (EFI_PCI_IO_ATTRIBUTE_MEMORY|EFI_PCI_IO_ATTRIBUTE_BUS_MASTER);
+    UINT64 supported = 0;
+    EFI_STATUS sup_s = Gu.pci->Attributes(Gu.pci,EfiPciIoAttributeOperationSupported,0,&supported);
+    if ((decode & EFI_PCI_IO_ATTRIBUTE_MEMORY) &&
+        !(checked_attrs & ~allowed_attrs) &&
+        required_sync != 0 &&
+        sup_s == EFI_SUCCESS &&
+        (supported & required_sync) == required_sync) {
+      Plan.sync_attrs = missing_in_attrs & supported;
+      GuLog("Preflight: hardware decode (%#llx) missing from PciIo attrs (%#llx); will sync %#llx (supported=%#llx) after claim\n",
+            (unsigned long long)decode, (unsigned long long)Plan.attributes,
+            (unsigned long long)Plan.sync_attrs, (unsigned long long)supported);
+    } else {
+      GuLog("Preflight failed at decode check: attrs=%#llx decode=%#llx supported=%#llx\n",
+            (unsigned long long)Plan.attributes, (unsigned long long)decode, (unsigned long long)supported);
+      s=EFI_NOT_READY;
+    }
   }
   if(s==EFI_SUCCESS) { s=Snapshot(&Original); if(s!=EFI_SUCCESS) GuLog("Preflight failed at Snapshot(): %#llx\n", (unsigned long long)s); }
   if(s==EFI_SUCCESS) { s=Consumers(); if(s!=EFI_SUCCESS) GuLog("Preflight failed at Consumers(): %#llx\n", (unsigned long long)s); }
@@ -789,9 +806,10 @@ static EFI_STATUS ClaimRestore(VOID) {
       s=EFI_NOT_READY;
     }
   }
+  UINT64 enable_mask = mask | (Plan.sync_attrs & ~attrs);
   if(s==EFI_SUCCESS)s=io->Attributes(io,EfiPciIoAttributeOperationSupported,0,&supported);
-  if(s==EFI_SUCCESS&&(supported&mask)!=mask) {
-    GuLog("ClaimRestore failed at supported: supported=%#llx missing mask=%#llx\n", (unsigned long long)supported, (unsigned long long)mask);
+  if(s==EFI_SUCCESS&&(supported&enable_mask)!=enable_mask) {
+    GuLog("ClaimRestore failed at supported: supported=%#llx missing mask=%#llx\n", (unsigned long long)supported, (unsigned long long)enable_mask);
     s=EFI_UNSUPPORTED;
   }
   if(s==EFI_SUCCESS)s=Snapshot(&Current);
@@ -800,8 +818,8 @@ static EFI_STATUS ClaimRestore(VOID) {
     GraphDiff(3, TRUE);
     s=EFI_NOT_READY;
   }
-  if(s==EFI_SUCCESS&&mask) {
-    s=io->Attributes(io,EfiPciIoAttributeOperationEnable,mask,NULL);
+  if(s==EFI_SUCCESS&&enable_mask) {
+    s=io->Attributes(io,EfiPciIoAttributeOperationEnable,enable_mask,NULL);
     if(s!=EFI_SUCCESS) GuLog("ClaimRestore failed at Attributes Enable: %#llx\n", (unsigned long long)s);
   }
   b->RestoreTPL(old);
@@ -818,9 +836,10 @@ static EFI_STATUS ClaimRestore(VOID) {
   }
   if(s==EFI_SUCCESS)s=io->Attributes(io,EfiPciIoAttributeOperationGet,0,&attrs);
   if(s==EFI_SUCCESS) {
+    UINT64 allowed_after = Plan.attributes | Plan.sync_attrs;
     GuLog("ClaimRestore: post-enable attrs=%#llx (mem=%d bm=%d)\n",
       (unsigned long long)attrs, (int)!!(attrs & EFI_PCI_IO_ATTRIBUTE_MEMORY), (int)!!(attrs & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER));
-    if((!(Plan.attributes & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER) && (attrs & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER)) ||
+    if((!(allowed_after & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER) && (attrs & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER)) ||
        !(attrs & EFI_PCI_IO_ATTRIBUTE_MEMORY) ||
        (attrs & ~(EFI_PCI_IO_ATTRIBUTE_IO|EFI_PCI_IO_ATTRIBUTE_MEMORY|EFI_PCI_IO_ATTRIBUTE_BUS_MASTER))) {
       GuLog("ClaimRestore failed at post-enable attrs check: attrs=%#llx\n", (unsigned long long)attrs);

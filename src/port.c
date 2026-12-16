@@ -376,8 +376,9 @@ EFI_STATUS GuEnableMaster(VOID) {
            (Command & 2 ? EFI_PCI_IO_ATTRIBUTE_MEMORY : 0) |
            (Command & 4 ? EFI_PCI_IO_ATTRIBUTE_BUS_MASTER : 0);
   if (EFI_ERROR(Status) ||
-      (Before & (EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY)) !=
-          (Decode & (EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY)))
+      (Before & EFI_PCI_IO_ATTRIBUTE_MEMORY) != EFI_PCI_IO_ATTRIBUTE_MEMORY ||
+      ((Supported & EFI_PCI_IO_ATTRIBUTE_IO) &&
+       (Before & EFI_PCI_IO_ATTRIBUTE_IO) != (Decode & EFI_PCI_IO_ATTRIBUTE_IO)))
     goto fail;
   GuLog("Bus Master enable intent: command=%#x attributes=%#llx\n", Command,
         (unsigned long long)Before);

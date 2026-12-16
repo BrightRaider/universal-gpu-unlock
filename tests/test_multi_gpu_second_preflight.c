@@ -61,8 +61,18 @@ static EFI_LOADED_IMAGE_PROTOCOL MockSiblingLoaded;
 static int MockEnableSiblingImage = 0;
 static int MockEnableMmap = 0;
 static EFI_MEMORY_TYPE MockMmapMemType = EfiBootServicesCode;
+static UINT32 MockPciCmd = 0x0003U;
+static UINT64 MockPciAttrs = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY;
+static UINT64 MockPciSupported = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_BUS_MASTER;
+static UINT32 MockDisconnectClearCmdMask = 0;
+static UINT64 MockDisconnectClearAttrMask = 0;
+static int MockHeadless = 0;
+static int MockStage2Detached = 0;
+static int MockStage3Detached = 0;
 static const UINT8 MockPciPath[] = { 1, 1, 6, 0, 0, 1, 0x7f, 0xff, 4, 0 };
 static const UINT8 MockGopPath[] = { 1, 1, 6, 0, 0, 1, 2, 0x10, 8, 0, 0, 0, 0, 0, 0x7f, 0xff, 4, 0 };
+static const UINT8 MockIgpuGopPath[] = { 1, 1, 6, 0, 0, 2, 2, 0x10, 8, 0, 0, 0, 0, 0, 0x7f, 0xff, 4, 0 };
+static int MockPciClaimed = 0;
 
 static EFI_GRAPHICS_OUTPUT_MODE_INFORMATION MockGopInfo;
 static EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE MockGopMode;
@@ -81,9 +91,32 @@ static EFI_EVENT MockWaitEvent = (EFI_EVENT)(UINTN)0x9001;
 
 static EFI_STATUS EFIAPI StubInReset(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *T, BOOLEAN Ext) { (void)T; (void)Ext; return EFI_SUCCESS; }
 static EFI_STATUS EFIAPI StubInRead(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *T, EFI_INPUT_KEY *K) { (void)T; (void)K; return EFI_NOT_READY; }
-static EFI_STATUS EFIAPI StubDisconnect(EFI_HANDLE C, EFI_HANDLE D, EFI_HANDLE Ch) { (void)C; (void)D; (void)Ch; return EFI_SUCCESS; }
-static EFI_STATUS EFIAPI StubOpenProto(EFI_HANDLE H, EFI_GUID *P, VOID **I, EFI_HANDLE A, EFI_HANDLE C, UINT32 At) { (void)H; (void)P; (void)I; (void)A; (void)C; (void)At; return EFI_SUCCESS; }
-static EFI_STATUS EFIAPI StubCloseProto(EFI_HANDLE H, EFI_GUID *P, EFI_HANDLE A, EFI_HANDLE C) { (void)H; (void)P; (void)A; (void)C; return EFI_SUCCESS; }
+static EFI_STATUS EFIAPI StubDisconnect(EFI_HANDLE C, EFI_HANDLE D, EFI_HANDLE Ch) {
+  (void)Ch;
+  if (C == MOCK_GOP_H && D == MOCK_GFX_AGENT) {
+    MockStage2Detached = 1;
+  } else if (C == MOCK_PCI_H && D == MOCK_NV_AGENT) {
+    MockStage3Detached = 1;
+    MockPciCmd &= ~MockDisconnectClearCmdMask;
+    MockPciAttrs &= ~MockDisconnectClearAttrMask;
+  }
+  return EFI_SUCCESS;
+}
+static EFI_STATUS EFIAPI StubOpenProto(EFI_HANDLE H, EFI_GUID *P, VOID **I, EFI_HANDLE A, EFI_HANDLE C, UINT32 At) {
+  (void)C;
+  if (H == MOCK_PCI_H && P && Guid(P, &PciGuid) && (At & EFI_OPEN_PROTOCOL_EXCLUSIVE) && A == MOCK_SELF) {
+    MockPciClaimed = 1;
+    if (I) *I = &MockPciIo;
+  }
+  return EFI_SUCCESS;
+}
+static EFI_STATUS EFIAPI StubCloseProto(EFI_HANDLE H, EFI_GUID *P, EFI_HANDLE A, EFI_HANDLE C) {
+  (void)C;
+  if (H == MOCK_PCI_H && P && Guid(P, &PciGuid) && A == MOCK_SELF) {
+    MockPciClaimed = 0;
+  }
+  return EFI_SUCCESS;
+}
 static EFI_TPL EFIAPI StubRaiseTpl(EFI_TPL T) { return T; }
 static VOID EFIAPI StubRestoreTpl(EFI_TPL T) { (void)T; }
 static EFI_STATUS EFIAPI StubFreePool(VOID *B) { free(B); return EFI_SUCCESS; }
@@ -95,12 +128,28 @@ static EFI_STATUS EFIAPI StubPciRead(EFI_PCI_IO_PROTOCOL *T, EFI_PCI_IO_PROTOCOL
   (void)T; (void)W; (void)Off;
   UINT32 *c = (UINT32 *)Buf;
   for (UINTN i = 0; i < Cnt; i++) c[i] = 0;
-  if (Cnt >= 2) { c[0] = 0x250410DEU; c[1] = 0x0003U; }
+  if (Cnt >= 2) { c[0] = 0x250410DEU; c[1] = MockPciCmd; }
   return EFI_SUCCESS;
 }
 static EFI_STATUS EFIAPI StubPciAttrs(EFI_PCI_IO_PROTOCOL *T, EFI_PCI_IO_PROTOCOL_ATTRIBUTE_OPERATION Op, UINT64 A, UINT64 *Res) {
-  (void)T; (void)A;
-  if (Op == EfiPciIoAttributeOperationGet && Res) { *Res = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY; return EFI_SUCCESS; }
+  (void)T;
+  if (Op == EfiPciIoAttributeOperationGet && Res) { *Res = MockPciAttrs; return EFI_SUCCESS; }
+  if (Op == EfiPciIoAttributeOperationSupported && Res) { *Res = MockPciSupported; return EFI_SUCCESS; }
+  if (Op == EfiPciIoAttributeOperationEnable) {
+    if ((A & MockPciSupported) != A) return EFI_UNSUPPORTED;
+    MockPciAttrs |= A;
+    if (A & EFI_PCI_IO_ATTRIBUTE_IO) MockPciCmd |= 1U;
+    if (A & EFI_PCI_IO_ATTRIBUTE_MEMORY) MockPciCmd |= 2U;
+    if (A & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER) MockPciCmd |= 4U;
+    return EFI_SUCCESS;
+  }
+  if (Op == EfiPciIoAttributeOperationDisable) {
+    MockPciAttrs &= ~A;
+    if (A & EFI_PCI_IO_ATTRIBUTE_IO) MockPciCmd &= ~1U;
+    if (A & EFI_PCI_IO_ATTRIBUTE_MEMORY) MockPciCmd &= ~2U;
+    if (A & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER) MockPciCmd &= ~4U;
+    return EFI_SUCCESS;
+  }
   return EFI_UNSUPPORTED;
 }
 static EFI_STATUS EFIAPI StubBarAttrs(EFI_PCI_IO_PROTOCOL *T, UINT8 Bar, UINT64 *Sup, VOID **Res) {
@@ -139,7 +188,7 @@ static EFI_STATUS EFIAPI StubHandleProto(EFI_HANDLE H, EFI_GUID *P, VOID **I) {
   if (Guid(P, &GopGuid) && H == MOCK_GOP_H) { *I = &MockGopProto; return EFI_SUCCESS; }
   if (Guid(P, &PathGuid)) {
     if (H == MOCK_PCI_H) { *I = (VOID *)MockPciPath; return EFI_SUCCESS; }
-    if (H == MOCK_GOP_H) { *I = (VOID *)MockGopPath; return EFI_SUCCESS; }
+    if (H == MOCK_GOP_H) { *I = (VOID *)(MockHeadless ? MockIgpuGopPath : MockGopPath); return EFI_SUCCESS; }
   }
   if (Guid(P, &PciGuid) && H == MOCK_PCI_H) { *I = &MockPciIo; return EFI_SUCCESS; }
   if (Guid(P, &BindingGuid)) {
@@ -184,10 +233,29 @@ static EFI_STATUS EFIAPI StubProtoPerHandle(EFI_HANDLE H, EFI_GUID ***Buf, UINTN
   *Count = 1; *Buf = g; return EFI_SUCCESS;
 }
 static EFI_STATUS EFIAPI StubOpenInfo(EFI_HANDLE H, EFI_GUID *P, EFI_OPEN_PROTOCOL_INFORMATION_ENTRY **Buf, UINTN *Count) {
-  if ((H == MOCK_PCI_H && Guid(P, &PciGuid)) || (H == MOCK_GOP_H && Guid(P, &GopGuid))) {
+  if (H == MOCK_PCI_H && Guid(P, &PciGuid)) {
+    if (MockPciClaimed) {
+      EFI_OPEN_PROTOCOL_INFORMATION_ENTRY *e = (EFI_OPEN_PROTOCOL_INFORMATION_ENTRY *)malloc(sizeof(*e));
+      memset(e, 0, sizeof(*e));
+      e->AgentHandle = MOCK_SELF;
+      e->ControllerHandle = NULL;
+      e->Attributes = EFI_OPEN_PROTOCOL_EXCLUSIVE;
+      e->OpenCount = 1;
+      *Count = 1; *Buf = e; return EFI_SUCCESS;
+    }
+    if (!MockHeadless && !MockStage3Detached) {
+      EFI_OPEN_PROTOCOL_INFORMATION_ENTRY *e = (EFI_OPEN_PROTOCOL_INFORMATION_ENTRY *)malloc(sizeof(*e));
+      memset(e, 0, sizeof(*e));
+      e->AgentHandle = MOCK_NV_AGENT;
+      e->ControllerHandle = H;
+      e->Attributes = EFI_OPEN_PROTOCOL_BY_DRIVER;
+      e->OpenCount = 1;
+      *Count = 1; *Buf = e; return EFI_SUCCESS;
+    }
+  } else if (H == MOCK_GOP_H && Guid(P, &GopGuid) && !MockHeadless && !MockStage2Detached) {
     EFI_OPEN_PROTOCOL_INFORMATION_ENTRY *e = (EFI_OPEN_PROTOCOL_INFORMATION_ENTRY *)malloc(sizeof(*e));
     memset(e, 0, sizeof(*e));
-    e->AgentHandle = (H == MOCK_PCI_H) ? MOCK_NV_AGENT : MOCK_GFX_AGENT;
+    e->AgentHandle = MOCK_GFX_AGENT;
     e->ControllerHandle = H;
     e->Attributes = EFI_OPEN_PROTOCOL_BY_DRIVER;
     e->OpenCount = 1;
@@ -232,6 +300,15 @@ static void InitConsolePreflightMocks(void) {
   memset(&MockSiblingLoaded, 0, sizeof(MockSiblingLoaded));
   MockSiblingLoaded.ImageBase = MockSiblingCodeRegion; MockSiblingLoaded.ImageSize = sizeof(MockSiblingCodeRegion); MockSiblingLoaded.ImageCodeType = EfiBootServicesCode;
   MockEnableSiblingImage = 0; MockEnableMmap = 0; MockMmapMemType = EfiBootServicesCode;
+  MockPciCmd = 0x0003U;
+  MockPciAttrs = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY;
+  MockPciSupported = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_BUS_MASTER;
+  MockDisconnectClearCmdMask = 0;
+  MockDisconnectClearAttrMask = 0;
+  MockHeadless = 0;
+  MockStage2Detached = 0;
+  MockStage3Detached = 0;
+  MockPciClaimed = 0;
   MockNvBind.Stop = (EFI_DRIVER_BINDING_STOP)(VOID *)(MockCodeRegion + 64); MockNvBind.DriverBindingHandle = MOCK_NV_AGENT; MockNvBind.ImageHandle = MOCK_NV_AGENT; MockNvBind.Version = 0x60012;
   MockGfxBind.Stop = (EFI_DRIVER_BINDING_STOP)(VOID *)(MockCodeRegion + 128); MockGfxBind.DriverBindingHandle = MOCK_GFX_AGENT; MockGfxBind.ImageHandle = MOCK_GFX_AGENT; MockGfxBind.Version = 0x10;
 
@@ -450,6 +527,86 @@ int main(void) {
     memcpy(cfg_now, Plan.config, sizeof(cfg_now));
     cfg_now[0xf8 / 4] = 0U;
     CHECK(ConfigStable(cfg_now) == FALSE);
+  }
+
+  /* Hardware PCI decode vs PciIo attribute sync (Dell G15 5530 discrete & Optimus, refs #42) */
+  {
+    /* 1. Discrete GOP mode: cmd=0x7 (decode=0x700), PciIo attrs=0x300 (BUS_MASTER untracked),
+     *    Stage 3 DisconnectController clears IO|MEM (cmd drops to 0x4). Preflight stays read-only,
+     *    ClaimRestore syncs BUS_MASTER + restores IO|MEM -> attrs=0x700 & cmd=0x7. */
+    InitConsolePreflightMocks();
+    MockPfSt.ConsoleOutHandle = MOCK_OUT_H; MockPfSt.ConOut = &MockTextOut;
+    MockPfSt.ConsoleInHandle = MOCK_IN_H; MockPfSt.ConIn = &MockTextIn;
+    MockPfSt.StandardErrorHandle = MOCK_ERR_H; MockPfSt.StdErr = &MockTextErr;
+    MockPciCmd = 0x0007U;
+    MockPciAttrs = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY;
+    MockDisconnectClearCmdMask = 0x0003U;
+    MockDisconnectClearAttrMask = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY;
+    CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_SUCCESS);
+    CHECK(Plan.sync_attrs == EFI_PCI_IO_ATTRIBUTE_BUS_MASTER);
+    CHECK(MockPciAttrs == (EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY));
+    CHECK(GuUnlockRelease() == EFI_SUCCESS);
+    CHECK(Plan.attributes == (EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_BUS_MASTER));
+    CHECK(MockPciCmd == 0x0007U);
+    CHECK(GuUnlockReleased() == TRUE);
+
+    /* 2. Discrete GOP mode where DisconnectController clears all 3 bits (cmd drops to 0x0). */
+    InitConsolePreflightMocks();
+    MockPfSt.ConsoleOutHandle = MOCK_OUT_H; MockPfSt.ConOut = &MockTextOut;
+    MockPciCmd = 0x0007U;
+    MockPciAttrs = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY;
+    MockDisconnectClearCmdMask = 0x0007U;
+    MockDisconnectClearAttrMask = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY;
+    CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_SUCCESS);
+    CHECK(GuUnlockRelease() == EFI_SUCCESS);
+    CHECK(Plan.attributes == (EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_BUS_MASTER));
+    CHECK(MockPciCmd == 0x0007U);
+
+    /* 3. Hybrid Graphics / Optimus headless mode: cmd=0x7 (decode=0x700), PciIo attrs=0. */
+    InitConsolePreflightMocks();
+    MockPfSt.ConsoleOutHandle = MOCK_OUT_H; MockPfSt.ConOut = &MockTextOut;
+    MockHeadless = 1;
+    MockPciCmd = 0x0007U;
+    MockPciAttrs = 0ULL;
+    CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_SUCCESS);
+    CHECK(Plan.headless == TRUE);
+    CHECK(Plan.sync_attrs == (EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_BUS_MASTER));
+    CHECK(MockPciAttrs == 0ULL);
+    CHECK(GuUnlockRelease() == EFI_SUCCESS);
+    CHECK(Plan.attributes == (EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_BUS_MASTER));
+    CHECK(GuUnlockReleased() == TRUE);
+
+    /* 4. Optimus headless where Supported omits IO (only MEMORY | BUS_MASTER supported). */
+    InitConsolePreflightMocks();
+    MockPfSt.ConsoleOutHandle = MOCK_OUT_H; MockPfSt.ConOut = &MockTextOut;
+    MockHeadless = 1;
+    MockPciCmd = 0x0007U;
+    MockPciAttrs = 0ULL;
+    MockPciSupported = EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_BUS_MASTER;
+    CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_SUCCESS);
+    CHECK(Plan.sync_attrs == (EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_BUS_MASTER));
+    CHECK(GuUnlockRelease() == EFI_SUCCESS);
+    CHECK(Plan.attributes == (EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_BUS_MASTER));
+
+    /* 5. Negative boundaries: hardware missing MEMORY, attrs exceeding cmd, or missing Supported bit must still fail. */
+    InitConsolePreflightMocks();
+    MockPfSt.ConsoleOutHandle = MOCK_OUT_H; MockPfSt.ConOut = &MockTextOut;
+    MockPciCmd = 0x0005U; /* IO | BM, MEMORY OFF */
+    MockPciAttrs = EFI_PCI_IO_ATTRIBUTE_IO;
+    CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_NOT_READY);
+
+    InitConsolePreflightMocks();
+    MockPfSt.ConsoleOutHandle = MOCK_OUT_H; MockPfSt.ConOut = &MockTextOut;
+    MockPciCmd = 0x0003U; /* IO | MEM */
+    MockPciAttrs = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_BUS_MASTER;
+    CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_NOT_READY);
+
+    InitConsolePreflightMocks();
+    MockPfSt.ConsoleOutHandle = MOCK_OUT_H; MockPfSt.ConOut = &MockTextOut;
+    MockPciCmd = 0x0007U;
+    MockPciAttrs = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY;
+    MockPciSupported = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY; /* BUS_MASTER unsupported */
+    CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_NOT_READY);
   }
 
   if (failures) { printf("test_multi_gpu_second_preflight: %d failure(s)\n", failures); return 1; }
