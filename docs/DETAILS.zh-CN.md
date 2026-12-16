@@ -82,7 +82,7 @@
 
 | 已验证显卡 | 架构 | 主板与平台 | 实测吞吐量 | 参考链接 |
 | :--- | :--- | :--- | :--- | :--- |
-| **RTX 2060** | Turing (`sm_75`) | 纯 UEFI（`v2.3.4` + GSP 模式，`172 W`，`[U]` 与 `[I]`） | **40.01 TFLOPS FP16**（对比 `26.4` 基准 `+51.6%`，`FMLA32 40.42`，`FP32 6.25`） | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
+| **RTX 2060 (`10DE:1F08`)** | Turing (TU106) | ASUS TUF GAMING X570-PLUS Wi-Fi（`5950X`，`v2.3.4` + GSP 模式，`172 W`，`[U]` 与 `[I]`） | **40.01 TFLOPS FP16**（对比 `26.4` 基准 `+51.6%`，`FMLA32 40.42`，`FP32 6.25`） | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 | **RTX 2080 Ti 11GB (`10DE:1E04`)** | Turing (TU102) | 纯 UEFI（`v2.1.5+` + GSP 模式） | **84.82–96.0 TFLOPS FP16**（`FMLA32 81.28`，FP32 `6.73x`，SDXL `42s -> 33s`） | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
 | **RTX 2050 Laptop 4GB (`10DE:25AD`)** | Ampere (GA107) | ASUS TUF A15（`R5 7535HS`，混合输出，`ReBAR 4GB`，`-lgc 405–1785`） | **26.65–26.81 TFLOPS BF16**（对比 `15.44` `+72.6%`）、**12.27 TFLOPS TF32**（对比 `7.72` `+58.9%`），`14.99 FP16` | [@Udder664 in #40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
 | **Palit RTX 3060 12GB** | Ampere (GA106 LHR) | MSI MPG Z390 GAMING PLUS | **46.08 TFLOPS FP16**（ComfyUI 提速约 `45%`） | [@Fr4Ckt3r in #11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11) |

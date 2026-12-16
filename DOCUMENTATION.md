@@ -1150,3 +1150,7 @@ Four incremental hardware-verified fixes (`v2.3.4-test1` through `v2.3.4-test4` 
    Python reads it through `gu_boot_logs.get_boot_result()`. `quick_check.py` prefers its speed test and uses the log when the test cannot tell. `s3_status.code` is `SAFEGUARD` after a skipped unlock.
 3. **Boot menu texts (`src/uefi_lang.h`).** New texts may only use ASCII, the German characters and the CJK glyphs in that file, with at most 75 columns per line (a CJK character takes two). `GuGopPickLineColor()` finds the color by words such as `[OK]`, `[!]`, `REFUSED` or `LEGACY CSM VIDEO`, so these must stay. `tests/test_boot_select.c` checks glyphs, width and colors of every text.
 4. **Setup (`tools/Setup-AdaUnlock.ps1`).** The checks come from `gpu-unlock.exe preflight --json`, the copy from `gpu-unlock.exe install usb`. The file needs a UTF-8 BOM for PowerShell 5.1. `-LoadOnly` loads the functions for `tests/Run-WindowsHostTests.ps1`, which checks texts, findings and the decision between copying and formatting.
+
+### 13.69 Unreleased Updates (Post-v2.4.1)
+
+- **RTX 2060 (`10DE:1F08`, `TU106`) Hardware Details (`README*.md`, `docs/DETAILS*.md`, `docs/technical.html`, `refs discussion #38`):** Added `@SugarFluff-WildHeart`'s attached `RUN0001.TXT` (`[I]` `internal_esp=1`, `Driver0000`) and `RUN0002.TXT` (`DevID=0x1f08`, `FWSEC V2`, `PLM=0xffffffff`, `SS0=0x88888888`, `SS1=0x8`) platform details (**ASUS TUF GAMING X570-PLUS Wi-Fi**, **Ryzen 9 5950X**) to the community benchmark tables.
