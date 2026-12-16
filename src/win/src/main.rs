@@ -37,6 +37,8 @@ struct PreflightReport {
     power_source: win32::SystemPowerSourceInfo,
     idle_guard_battery_warning: bool,
     display_adapters: Vec<win32::DisplayAdapterInfo>,
+    #[serde(default)]
+    device_power: Vec<win32::GpuDevicePowerSummary>,
     nvml: nvml::TelemetryReport,
     s3_status: logs::S3ArmedReport,
     latest_boot_log: Option<logs::RunLogCandidate>,
@@ -97,6 +99,7 @@ fn collect_preflight_report() -> PreflightReport {
     let last_wake_time = win32::get_last_wake_time();
     let dxe_boot_phase = win32::read_dxe_boot_phase();
     let display_adapters = win32::enumerate_nvidia_display_adapters();
+    let device_power = win32::enumerate_nvidia_power_states(&display_adapters);
     let nvml = match NvmlSession::open() {
         Ok(sess) => sess.query_all(None),
         Err(err) => nvml::TelemetryReport {
@@ -132,6 +135,7 @@ fn collect_preflight_report() -> PreflightReport {
         power_source: guard.power_source,
         idle_guard_battery_warning: guard.drains_battery,
         display_adapters,
+        device_power,
         nvml,
         s3_status: log_scan.s3_status,
         latest_boot_log: log_scan.latest,
@@ -314,6 +318,21 @@ fn print_preflight_human(report: &PreflightReport) {
                 .map(|v| v.to_string())
                 .unwrap_or_else(|| "N/A".to_string())
         );
+    }
+    for dp in &report.device_power {
+        println!(
+            "  Power[{}] : {} | {}",
+            dp.gpu_driver_subkey,
+            dp.gpu_display_name(),
+            dp.gpu_power_text()
+        );
+        if dp.root_port_instance_id.is_some() || dp.root_port_power.is_some() {
+            println!(
+                "  RootPort    : {} | {}",
+                dp.root_port_display_name(),
+                dp.root_port_power_text()
+            );
+        }
     }
     if !report.blockers.is_empty() {
         println!("[BLOCKERS]");

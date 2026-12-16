@@ -579,6 +579,35 @@ pub fn sync_boot_lang_cfg(lang: &str, dry_run: bool) -> LangSyncReport {
     }
 }
 
+pub fn build_boot_log_info_text(
+    source_tag: &str,
+    latest_name: &str,
+    attempt_found: bool,
+    exported_count: usize,
+    power_states: &[win32::GpuDevicePowerSummary],
+) -> String {
+    let mut info = format!(
+        "Source: {source_tag}\nLatestFile: {latest_name}\nAttemptFlagPresent: {attempt_found}\nExportedCount: {exported_count}\n"
+    );
+    for dp in power_states {
+        info.push_str(&format!(
+            "GpuPower[{}]: {} | {}\n",
+            dp.gpu_driver_subkey,
+            dp.gpu_display_name(),
+            dp.gpu_power_text()
+        ));
+        if dp.root_port_instance_id.is_some() || dp.root_port_power.is_some() {
+            info.push_str(&format!(
+                "RootPortPower[{}]: {} | {}\n",
+                dp.gpu_driver_subkey,
+                dp.root_port_display_name(),
+                dp.root_port_power_text()
+            ));
+        }
+    }
+    info
+}
+
 pub fn default_export_dir() -> PathBuf {
     if let Ok(cwd) = env::current_dir() {
         let candidate = cwd.join("Boot-Logs");
@@ -812,13 +841,18 @@ fn copy_candidates(
     });
 
     if !dry_run && !exported.is_empty() {
-        let info = format!(
-            "Source: {source_tag}\nLatestFile: {}\nAttemptFlagPresent: {attempt_found}\nExportedCount: {}\n",
-            Path::new(&exported[0])
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or(""),
-            exported.len()
+        let latest_name = Path::new(&exported[0])
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        let power_states =
+            win32::enumerate_nvidia_power_states(&win32::enumerate_nvidia_display_adapters());
+        let info = build_boot_log_info_text(
+            &source_tag,
+            latest_name,
+            attempt_found,
+            exported.len(),
+            &power_states,
         );
         let _ = fs::write(dest_dir.join("BOOT_LOG_INFO.txt"), info);
     }
@@ -1055,5 +1089,45 @@ TRANSACTION OK PLM=0xffffffff\n";
             Some(0xDC63_7400),
         );
         assert_eq!(live_shadow.code, "ARMED");
+
+        let empty_info = build_boot_log_info_text("USB", "RUN0001.TXT", false, 1, &[]);
+        assert_eq!(
+            empty_info,
+            "Source: USB\nLatestFile: RUN0001.TXT\nAttemptFlagPresent: false\nExportedCount: 1\n"
+        );
+
+        let sample_power = win32::parse_cm_power_data(&{
+            let mut b = Vec::new();
+            b.extend_from_slice(&56u32.to_le_bytes());
+            b.extend_from_slice(&1u32.to_le_bytes()); // D0
+            b.extend_from_slice(&(0x01u32 | 0x08u32 | 0x80u32).to_le_bytes()); // D0, D3, WakeFromD3
+            b.extend_from_slice(&0u32.to_le_bytes());
+            b.extend_from_slice(&0u32.to_le_bytes());
+            b.extend_from_slice(&0u32.to_le_bytes());
+            for d in [0u32, 1, 4, 4, 4, 4, 4] {
+                b.extend_from_slice(&d.to_le_bytes());
+            }
+            b.extend_from_slice(&4u32.to_le_bytes()); // S3
+            b
+        })
+        .expect("sample power");
+        let summary = vec![win32::GpuDevicePowerSummary {
+            gpu_driver_subkey: "0000".to_string(),
+            gpu_label: "RTX 3070".to_string(),
+            pci_device_id: Some(0x2484),
+            gpu_instance_id: r"PCI\VEN_10DE&DEV_2484\0".to_string(),
+            gpu_power: Some(sample_power),
+            root_port_instance_id: Some(r"PCI\VEN_8086&DEV_A308\0".to_string()),
+            root_port_desc: Some("Intel PCIe Root Port".to_string()),
+            root_port_power: None,
+        }];
+        let info_with_power =
+            build_boot_log_info_text("ESP", "RUN0059.TXT", false, 2, &summary);
+        assert!(info_with_power.contains(
+            "GpuPower[0000]: RTX 3070 (0x2484) | State=D0 Caps=[D0,D3] Wake=[D3] Map(S0=D0 S1=D3 S3=D3 S4=D3 S5=D3)"
+        ));
+        assert!(info_with_power.contains(
+            "RootPortPower[0000]: Intel PCIe Root Port | Unavailable"
+        ));
     }
 }

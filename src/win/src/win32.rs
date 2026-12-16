@@ -68,6 +68,17 @@ pub const DRIVE_REMOVABLE_TYPE: u32 = 2;
 pub const DRIVE_FIXED_TYPE: u32 = 3;
 pub const BUS_TYPE_USB: i32 = BusTypeUsb;
 const ERROR_CANCELLED_CODE: u32 = 1223;
+const ERROR_INSUFFICIENT_BUFFER_CODE: u32 = 122;
+const SPDRP_DEVICE_POWER_DATA: u32 = 0x0000_001E;
+const CM_POWER_DATA_MIN_SIZE: usize = 56;
+const PDCAP_D0_SUPPORTED: u32 = 0x0000_0001;
+const PDCAP_D1_SUPPORTED: u32 = 0x0000_0002;
+const PDCAP_D2_SUPPORTED: u32 = 0x0000_0004;
+const PDCAP_D3_SUPPORTED: u32 = 0x0000_0008;
+const PDCAP_WAKE_FROM_D0_SUPPORTED: u32 = 0x0000_0010;
+const PDCAP_WAKE_FROM_D1_SUPPORTED: u32 = 0x0000_0020;
+const PDCAP_WAKE_FROM_D2_SUPPORTED: u32 = 0x0000_0040;
+const PDCAP_WAKE_FROM_D3_SUPPORTED: u32 = 0x0000_0080;
 const VT_I4_CODE: u16 = 3;
 const VT_UI4_CODE: u16 = 19;
 const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS_CODE: u32 = 0x0056_0000;
@@ -744,6 +755,189 @@ pub struct ParentRootPortTarget {
     pub root_port_class_key: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DevicePowerMapping {
+    pub s0: String,
+    pub s1: String,
+    pub s3: String,
+    pub s4: String,
+    pub s5: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DevicePowerData {
+    pub current_state: String,
+    pub capabilities_raw: u32,
+    pub supported_d_states: Vec<String>,
+    pub wake_from_d3: bool,
+    pub wake_states: Vec<String>,
+    pub deepest_system_wake: String,
+    pub mapping: DevicePowerMapping,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GpuDevicePowerSummary {
+    pub gpu_driver_subkey: String,
+    pub gpu_label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pci_device_id: Option<u16>,
+    pub gpu_instance_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu_power: Option<DevicePowerData>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_port_instance_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_port_desc: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_port_power: Option<DevicePowerData>,
+}
+
+impl GpuDevicePowerSummary {
+    pub fn gpu_display_name(&self) -> String {
+        match self.pci_device_id {
+            Some(id) => format!("{} (0x{id:04x})", self.gpu_label),
+            None => self.gpu_label.clone(),
+        }
+    }
+
+    pub fn root_port_display_name(&self) -> &str {
+        self.root_port_desc
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("PCI Express Root Port")
+    }
+
+    pub fn gpu_power_text(&self) -> &str {
+        self.gpu_power
+            .as_ref()
+            .map(|p| p.summary.as_str())
+            .unwrap_or("Unavailable")
+    }
+
+    pub fn root_port_power_text(&self) -> &str {
+        self.root_port_power
+            .as_ref()
+            .map(|p| p.summary.as_str())
+            .unwrap_or("Unavailable")
+    }
+}
+
+fn read_u32_le(bytes: &[u8], off: usize) -> Option<u32> {
+    let slice = bytes.get(off..off + 4)?;
+    let arr: [u8; 4] = slice.try_into().ok()?;
+    Some(u32::from_le_bytes(arr))
+}
+
+fn decode_device_power_state(val: u32) -> String {
+    match val {
+        0 => "Unspecified".to_string(),
+        1 => "D0".to_string(),
+        2 => "D1".to_string(),
+        3 => "D2".to_string(),
+        4 => "D3".to_string(),
+        n => format!("Unknown({n})"),
+    }
+}
+
+fn decode_system_power_state(val: u32) -> String {
+    match val {
+        0 => "Unspecified".to_string(),
+        1 => "S0".to_string(),
+        2 => "S1".to_string(),
+        3 => "S2".to_string(),
+        4 => "S3".to_string(),
+        5 => "S4".to_string(),
+        6 => "S5".to_string(),
+        n => format!("Unknown({n})"),
+    }
+}
+
+pub fn format_device_power_summary(power: &DevicePowerData) -> String {
+    let caps = if power.supported_d_states.is_empty() {
+        "none".to_string()
+    } else {
+        power.supported_d_states.join(",")
+    };
+    let wake = if power.wake_states.is_empty() {
+        "none".to_string()
+    } else {
+        power.wake_states.join(",")
+    };
+    format!(
+        "State={} Caps=[{}] Wake=[{}] Map(S0={} S1={} S3={} S4={} S5={})",
+        power.current_state,
+        caps,
+        wake,
+        power.mapping.s0,
+        power.mapping.s1,
+        power.mapping.s3,
+        power.mapping.s4,
+        power.mapping.s5
+    )
+}
+
+/// Parses a raw Windows `CM_POWER_DATA` (`SPDRP_DEVICE_POWER_DATA`) buffer.
+pub fn parse_cm_power_data(bytes: &[u8]) -> Option<DevicePowerData> {
+    if bytes.len() < CM_POWER_DATA_MIN_SIZE {
+        return None;
+    }
+    let pd_size = read_u32_le(bytes, 0)?;
+    if (pd_size as usize) < CM_POWER_DATA_MIN_SIZE || (pd_size as usize) > bytes.len() {
+        return None;
+    }
+    let current_state = decode_device_power_state(read_u32_le(bytes, 4)?);
+    let capabilities_raw = read_u32_le(bytes, 8)?;
+
+    let mut supported_d_states = Vec::new();
+    for (flag, label) in [
+        (PDCAP_D0_SUPPORTED, "D0"),
+        (PDCAP_D1_SUPPORTED, "D1"),
+        (PDCAP_D2_SUPPORTED, "D2"),
+        (PDCAP_D3_SUPPORTED, "D3"),
+    ] {
+        if (capabilities_raw & flag) != 0 {
+            supported_d_states.push(label.to_string());
+        }
+    }
+
+    let wake_from_d3 = (capabilities_raw & PDCAP_WAKE_FROM_D3_SUPPORTED) != 0;
+    let mut wake_states = Vec::new();
+    for (flag, label) in [
+        (PDCAP_WAKE_FROM_D0_SUPPORTED, "D0"),
+        (PDCAP_WAKE_FROM_D1_SUPPORTED, "D1"),
+        (PDCAP_WAKE_FROM_D2_SUPPORTED, "D2"),
+        (PDCAP_WAKE_FROM_D3_SUPPORTED, "D3"),
+    ] {
+        if (capabilities_raw & flag) != 0 {
+            wake_states.push(label.to_string());
+        }
+    }
+
+    // PD_PowerStateMapping[7] begins at offset 24 (SYSTEM_POWER_STATE: 1=S0, 2=S1, 4=S3, 5=S4, 6=S5).
+    let mapping = DevicePowerMapping {
+        s0: decode_device_power_state(read_u32_le(bytes, 24 + 4)?),
+        s1: decode_device_power_state(read_u32_le(bytes, 24 + 2 * 4)?),
+        s3: decode_device_power_state(read_u32_le(bytes, 24 + 4 * 4)?),
+        s4: decode_device_power_state(read_u32_le(bytes, 24 + 5 * 4)?),
+        s5: decode_device_power_state(read_u32_le(bytes, 24 + 6 * 4)?),
+    };
+    let deepest_system_wake = decode_system_power_state(read_u32_le(bytes, 52)?);
+
+    let mut data = DevicePowerData {
+        current_state,
+        capabilities_raw,
+        supported_d_states,
+        wake_from_d3,
+        wake_states,
+        deepest_system_wake,
+        mapping,
+        summary: String::new(),
+    };
+    data.summary = format_device_power_summary(&data);
+    Some(data)
+}
+
 /// True for a portable chassis: a lid switch, or a long-term system battery.
 /// `SystemBatteriesPresent` alone is not enough: a desktop with a USB UPS reports a
 /// battery too, but Windows marks UPS batteries as short-term (`BatteriesAreShortTerm`).
@@ -922,9 +1116,166 @@ pub fn build_parent_root_port_target(
     })
 }
 
-pub fn enumerate_nvidia_parent_root_ports(
-    adapters: &[DisplayAdapterInfo],
-) -> Vec<ParentRootPortTarget> {
+#[cfg_attr(target_pointer_width = "32", repr(C, packed))]
+#[cfg_attr(not(target_pointer_width = "32"), repr(C))]
+struct SpDevinfoData {
+    cb_size: u32,
+    class_guid: GUID,
+    dev_inst: u32,
+    reserved: usize,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<SpDevinfoData>() == 32);
+
+type SetupDiCreateDeviceInfoListFn = unsafe extern "system" fn(*const GUID, *mut c_void) -> *mut c_void;
+type SetupDiDestroyDeviceInfoListFn = unsafe extern "system" fn(*mut c_void) -> i32;
+type SetupDiOpenDeviceInfoWFn =
+    unsafe extern "system" fn(*mut c_void, *const u16, *mut c_void, u32, *mut SpDevinfoData) -> i32;
+type SetupDiGetDeviceRegistryPropertyWFn = unsafe extern "system" fn(
+    *mut c_void,
+    *mut SpDevinfoData,
+    u32,
+    *mut u32,
+    *mut u8,
+    u32,
+    *mut u32,
+) -> i32;
+
+struct OwnedDevInfoSet {
+    handle: *mut c_void,
+    destroy_fn: SetupDiDestroyDeviceInfoListFn,
+}
+
+impl Drop for OwnedDevInfoSet {
+    fn drop(&mut self) {
+        if !self.handle.is_null() && self.handle != INVALID_HANDLE_VALUE {
+            unsafe {
+                (self.destroy_fn)(self.handle);
+            }
+        }
+    }
+}
+
+struct SetupApiPowerReader {
+    _lib: libloading::Library,
+    create_list: SetupDiCreateDeviceInfoListFn,
+    destroy_list: SetupDiDestroyDeviceInfoListFn,
+    open_device: SetupDiOpenDeviceInfoWFn,
+    get_prop: SetupDiGetDeviceRegistryPropertyWFn,
+}
+
+impl SetupApiPowerReader {
+    fn open() -> Option<Self> {
+        let setupapi_path = trusted_windows_exe("setupapi.dll")?;
+        let lib = unsafe { libloading::Library::new(&setupapi_path) }.ok()?;
+        let (create_list, destroy_list, open_device, get_prop) = unsafe {
+            let f1 = *lib
+                .get::<SetupDiCreateDeviceInfoListFn>(b"SetupDiCreateDeviceInfoList\0")
+                .ok()?;
+            let f2 = *lib
+                .get::<SetupDiDestroyDeviceInfoListFn>(b"SetupDiDestroyDeviceInfoList\0")
+                .ok()?;
+            let f3 = *lib
+                .get::<SetupDiOpenDeviceInfoWFn>(b"SetupDiOpenDeviceInfoW\0")
+                .ok()?;
+            let f4 = *lib
+                .get::<SetupDiGetDeviceRegistryPropertyWFn>(b"SetupDiGetDeviceRegistryPropertyW\0")
+                .ok()?;
+            (f1, f2, f3, f4)
+        };
+        Some(Self {
+            _lib: lib,
+            create_list,
+            destroy_list,
+            open_device,
+            get_prop,
+        })
+    }
+
+    fn read_device_power_data(&self, instance_id: &str) -> Option<DevicePowerData> {
+        let raw_handle = unsafe { (self.create_list)(null(), null_mut()) };
+        if raw_handle.is_null() || raw_handle == INVALID_HANDLE_VALUE {
+            return None;
+        }
+        let info_set = OwnedDevInfoSet {
+            handle: raw_handle,
+            destroy_fn: self.destroy_list,
+        };
+
+        let mut dev_info: SpDevinfoData = unsafe { std::mem::zeroed() };
+        dev_info.cb_size = std::mem::size_of::<SpDevinfoData>() as u32;
+        let wide_id = to_wide_null(instance_id);
+        if unsafe { (self.open_device)(info_set.handle, wide_id.as_ptr(), null_mut(), 0, &mut dev_info) }
+            == 0
+        {
+            return None;
+        }
+
+        let mut buf = vec![0u8; 128];
+        let mut reg_type = 0u32;
+        let mut needed = 0u32;
+        let ok = unsafe {
+            (self.get_prop)(
+                info_set.handle,
+                &mut dev_info,
+                SPDRP_DEVICE_POWER_DATA,
+                &mut reg_type,
+                buf.as_mut_ptr(),
+                buf.len() as u32,
+                &mut needed,
+            )
+        };
+        let written = if ok != 0 {
+            needed as usize
+        } else if unsafe { GetLastError() } == ERROR_INSUFFICIENT_BUFFER_CODE
+            && (needed as usize) >= CM_POWER_DATA_MIN_SIZE
+            && needed <= 4096
+        {
+            buf.resize(needed as usize, 0);
+            reg_type = 0;
+            let mut needed2 = 0u32;
+            let ok2 = unsafe {
+                (self.get_prop)(
+                    info_set.handle,
+                    &mut dev_info,
+                    SPDRP_DEVICE_POWER_DATA,
+                    &mut reg_type,
+                    buf.as_mut_ptr(),
+                    buf.len() as u32,
+                    &mut needed2,
+                )
+            };
+            if ok2 == 0 {
+                return None;
+            }
+            if needed2 > 0 {
+                needed2 as usize
+            } else {
+                buf.len()
+            }
+        } else {
+            return None;
+        };
+
+        if reg_type != REG_BINARY || written < CM_POWER_DATA_MIN_SIZE || written > buf.len() {
+            return None;
+        }
+        parse_cm_power_data(&buf[..written])
+    }
+}
+
+struct NvidiaPciNode<'a> {
+    adapter: &'a DisplayAdapterInfo,
+    gpu_instance_id: String,
+    parent_instance_id: Option<String>,
+    parent_service: Option<String>,
+    parent_class_guid: Option<String>,
+    parent_driver: Option<String>,
+    parent_desc: Option<String>,
+}
+
+fn enumerate_nvidia_pci_nodes(adapters: &[DisplayAdapterInfo]) -> Vec<NvidiaPciNode<'_>> {
     if adapters.is_empty() {
         return Vec::new();
     }
@@ -952,13 +1303,7 @@ pub fn enumerate_nvidia_parent_root_ports(
         (*f1, *f2, *f3)
     };
 
-    let subkeys: HashSet<String> = adapters
-        .iter()
-        .map(|a| a.subkey.to_ascii_lowercase())
-        .collect();
-    let mut seen_ports = HashSet::new();
-    let mut targets = Vec::new();
-
+    let mut nodes = Vec::new();
     for hw_id in reg_enum_subkeys(HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Enum\PCI") {
         if !hw_id.to_ascii_uppercase().starts_with("VEN_10DE&") {
             continue;
@@ -972,15 +1317,18 @@ pub fn enumerate_nvidia_parent_root_ports(
             let Some((_, drv_sub)) = drv.rsplit_once('\\') else {
                 continue;
             };
-            if !subkeys.contains(&drv_sub.to_ascii_lowercase()) {
-                continue;
-            }
             if !drv
                 .get(.."{4d36e968-e325-11ce-bfc1-08002be10318}".len())
                 .is_some_and(|p| p.eq_ignore_ascii_case("{4d36e968-e325-11ce-bfc1-08002be10318}"))
             {
                 continue;
             }
+            let Some(adapter) = adapters
+                .iter()
+                .find(|a| a.subkey.eq_ignore_ascii_case(drv_sub))
+            else {
+                continue;
+            };
 
             let gpu_instance_id = format!(r"PCI\{hw_id}\{inst}");
             let gpu_id_w = to_wide_null(&gpu_instance_id);
@@ -988,41 +1336,129 @@ pub fn enumerate_nvidia_parent_root_ports(
             if unsafe { locate_devnode(&mut gpu_devinst, gpu_id_w.as_ptr(), 0) } != 0 {
                 continue;
             }
-            let mut parent_devinst = 0u32;
-            if unsafe { get_parent(&mut parent_devinst, gpu_devinst, 0) } != 0 {
-                continue;
-            }
-            let mut id_buf = vec![0u16; 512];
-            if unsafe { get_device_id(parent_devinst, id_buf.as_mut_ptr(), id_buf.len() as u32, 0) }
-                != 0
-            {
-                continue;
-            }
-            let parent_id = from_wide_slice(&id_buf);
-            if !seen_ports.insert(parent_id.to_ascii_lowercase()) {
-                continue;
-            }
-            let parent_enum_key = format!(r"SYSTEM\CurrentControlSet\Enum\{parent_id}");
-            let parent_service = reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "Service");
-            let parent_class_guid = reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "ClassGUID");
-            let parent_driver = reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "Driver");
-            let parent_desc = reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "FriendlyName")
-                .or_else(|| reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "DeviceDesc"));
 
-            if let Some(target) = build_parent_root_port_target(
-                &gpu_instance_id,
-                drv_sub,
-                &parent_id,
-                parent_service.as_deref(),
-                parent_class_guid.as_deref(),
-                parent_driver.as_deref(),
-                parent_desc.as_deref(),
-            ) {
-                targets.push(target);
+            let mut parent_instance_id = None;
+            let mut parent_service = None;
+            let mut parent_class_guid = None;
+            let mut parent_driver = None;
+            let mut parent_desc = None;
+
+            let mut parent_devinst = 0u32;
+            if unsafe { get_parent(&mut parent_devinst, gpu_devinst, 0) } == 0 {
+                let mut id_buf = vec![0u16; 512];
+                if unsafe { get_device_id(parent_devinst, id_buf.as_mut_ptr(), id_buf.len() as u32, 0) }
+                    == 0
+                {
+                    let parent_id = from_wide_slice(&id_buf);
+                    if !parent_id.is_empty() {
+                        let parent_enum_key = format!(r"SYSTEM\CurrentControlSet\Enum\{parent_id}");
+                        parent_service = reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "Service");
+                        parent_class_guid =
+                            reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "ClassGUID");
+                        parent_driver = reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "Driver");
+                        parent_desc =
+                            reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "FriendlyName")
+                                .or_else(|| {
+                                    reg_read_sz(HKEY_LOCAL_MACHINE, &parent_enum_key, "DeviceDesc")
+                                });
+                        parent_instance_id = Some(parent_id);
+                    }
+                }
             }
+
+            nodes.push(NvidiaPciNode {
+                adapter,
+                gpu_instance_id,
+                parent_instance_id,
+                parent_service,
+                parent_class_guid,
+                parent_driver,
+                parent_desc,
+            });
+        }
+    }
+    nodes
+}
+
+pub fn enumerate_nvidia_parent_root_ports(
+    adapters: &[DisplayAdapterInfo],
+) -> Vec<ParentRootPortTarget> {
+    let mut seen_ports = HashSet::new();
+    let mut targets = Vec::new();
+    for node in enumerate_nvidia_pci_nodes(adapters) {
+        let Some(ref parent_id) = node.parent_instance_id else {
+            continue;
+        };
+        if !seen_ports.insert(parent_id.to_ascii_lowercase()) {
+            continue;
+        }
+        if let Some(target) = build_parent_root_port_target(
+            &node.gpu_instance_id,
+            &node.adapter.subkey,
+            parent_id,
+            node.parent_service.as_deref(),
+            node.parent_class_guid.as_deref(),
+            node.parent_driver.as_deref(),
+            node.parent_desc.as_deref(),
+        ) {
+            targets.push(target);
         }
     }
     targets
+}
+
+pub fn enumerate_nvidia_power_states(adapters: &[DisplayAdapterInfo]) -> Vec<GpuDevicePowerSummary> {
+    let nodes = enumerate_nvidia_pci_nodes(adapters);
+    if nodes.is_empty() {
+        return Vec::new();
+    }
+    let reader = SetupApiPowerReader::open();
+    let mut results = Vec::new();
+    for node in nodes {
+        let gpu_power = reader
+            .as_ref()
+            .and_then(|r| r.read_device_power_data(&node.gpu_instance_id));
+        let root_target = node.parent_instance_id.as_deref().and_then(|parent_id| {
+            build_parent_root_port_target(
+                &node.gpu_instance_id,
+                &node.adapter.subkey,
+                parent_id,
+                node.parent_service.as_deref(),
+                node.parent_class_guid.as_deref(),
+                node.parent_driver.as_deref(),
+                node.parent_desc.as_deref(),
+            )
+        });
+        let (root_port_instance_id, root_port_desc, root_port_power) = match root_target {
+            Some(rp) => {
+                let rp_power = reader
+                    .as_ref()
+                    .and_then(|r| r.read_device_power_data(&rp.root_port_instance_id));
+                (
+                    Some(rp.root_port_instance_id),
+                    Some(rp.root_port_desc),
+                    rp_power,
+                )
+            }
+            None => (None, None, None),
+        };
+        let gpu_label = node
+            .adapter
+            .known_label
+            .clone()
+            .unwrap_or_else(|| node.adapter.driver_desc.clone());
+        results.push(GpuDevicePowerSummary {
+            gpu_driver_subkey: node.adapter.subkey.clone(),
+            gpu_label,
+            pci_device_id: node.adapter.pci_device_id,
+            gpu_instance_id: node.gpu_instance_id,
+            gpu_power,
+            root_port_instance_id,
+            root_port_desc,
+            root_port_power,
+        });
+    }
+    results
 }
 
 pub fn windows_boot_timestamp_unix() -> Option<f64> {
@@ -2323,5 +2759,105 @@ mod tests {
         low.resize(36, 0);
         low.extend_from_slice(&0x1200u64.to_le_bytes());
         assert!(!xsdt_contains_shadow_fadt(&low, 0x1400));
+    }
+
+    fn build_cm_power_bytes(
+        pd_size: u32,
+        current_state: u32,
+        caps: u32,
+        s_map: [u32; 7],
+        deepest_wake: u32,
+    ) -> Vec<u8> {
+        let mut buf = Vec::with_capacity(56);
+        buf.extend_from_slice(&pd_size.to_le_bytes());
+        buf.extend_from_slice(&current_state.to_le_bytes());
+        buf.extend_from_slice(&caps.to_le_bytes());
+        buf.extend_from_slice(&10u32.to_le_bytes()); // PD_D1Latency
+        buf.extend_from_slice(&20u32.to_le_bytes()); // PD_D2Latency
+        buf.extend_from_slice(&30u32.to_le_bytes()); // PD_D3Latency
+        for d in s_map {
+            buf.extend_from_slice(&d.to_le_bytes());
+        }
+        buf.extend_from_slice(&deepest_wake.to_le_bytes());
+        buf
+    }
+
+    #[test]
+    fn parses_cm_power_data_and_handles_missing_buffers() {
+        // S0->D0(1), S1->D2(3), S2->Unspecified(0), S3->D3(4), S4->D3(4), S5->D3(4)
+        let bytes = build_cm_power_bytes(
+            56,
+            1,
+            PDCAP_D0_SUPPORTED | PDCAP_D1_SUPPORTED | PDCAP_D2_SUPPORTED | PDCAP_D3_SUPPORTED | PDCAP_WAKE_FROM_D3_SUPPORTED,
+            [0, 1, 3, 0, 4, 4, 4],
+            4,
+        );
+        let parsed = parse_cm_power_data(&bytes).expect("valid 56-byte CM_POWER_DATA");
+        assert_eq!(parsed.current_state, "D0");
+        assert_eq!(parsed.supported_d_states, vec!["D0", "D1", "D2", "D3"]);
+        assert!(parsed.wake_from_d3);
+        assert_eq!(parsed.wake_states, vec!["D3"]);
+        assert_eq!(parsed.deepest_system_wake, "S3");
+        assert_eq!(
+            parsed.mapping,
+            DevicePowerMapping {
+                s0: "D0".to_string(),
+                s1: "D2".to_string(),
+                s3: "D3".to_string(),
+                s4: "D3".to_string(),
+                s5: "D3".to_string(),
+            }
+        );
+        assert_eq!(
+            parsed.summary,
+            "State=D0 Caps=[D0,D1,D2,D3] Wake=[D3] Map(S0=D0 S1=D2 S3=D3 S4=D3 S5=D3)"
+        );
+
+        // Device without WakeFromD3 (e.g. D0+D3 only, deepest wake Unspecified).
+        let no_wake_bytes = build_cm_power_bytes(
+            56,
+            4,
+            PDCAP_D0_SUPPORTED | PDCAP_D3_SUPPORTED,
+            [0, 1, 4, 4, 4, 4, 0],
+            0,
+        );
+        let no_wake = parse_cm_power_data(&no_wake_bytes).expect("valid no-wake CM_POWER_DATA");
+        assert_eq!(no_wake.current_state, "D3");
+        assert!(!no_wake.wake_from_d3);
+        assert!(no_wake.wake_states.is_empty());
+        assert_eq!(no_wake.deepest_system_wake, "Unspecified");
+        assert_eq!(
+            no_wake.summary,
+            "State=D3 Caps=[D0,D3] Wake=[none] Map(S0=D0 S1=D3 S3=D3 S4=D3 S5=Unspecified)"
+        );
+
+        // Oversized buffer matching larger PD_Size succeeds cleanly.
+        let mut extended = build_cm_power_bytes(72, 1, PDCAP_D0_SUPPORTED | PDCAP_D3_SUPPORTED, [0, 1, 4, 4, 4, 4, 4], 5);
+        extended.resize(72, 0);
+        assert_eq!(parse_cm_power_data(&extended).unwrap().deepest_system_wake, "S4");
+
+        // Missing, truncated, or corrupt PD_Size buffers never panic and return None.
+        assert!(parse_cm_power_data(&[]).is_none());
+        assert!(parse_cm_power_data(&bytes[..55]).is_none());
+        let bad_small_size = build_cm_power_bytes(52, 1, 0, [0; 7], 0);
+        assert!(parse_cm_power_data(&bad_small_size).is_none());
+        let bad_large_size = build_cm_power_bytes(64, 1, 0, [0; 7], 0);
+        assert!(parse_cm_power_data(&bad_large_size).is_none());
+
+        // Missing SPDRP_DEVICE_POWER_DATA degrades gracefully to "Unavailable".
+        let missing_summary = GpuDevicePowerSummary {
+            gpu_driver_subkey: "0000".to_string(),
+            gpu_label: "RTX 3070".to_string(),
+            pci_device_id: Some(0x2484),
+            gpu_instance_id: r"PCI\VEN_10DE&DEV_2484\0".to_string(),
+            gpu_power: None,
+            root_port_instance_id: Some(r"PCI\VEN_8086&DEV_A308\0".to_string()),
+            root_port_desc: None,
+            root_port_power: None,
+        };
+        assert_eq!(missing_summary.gpu_display_name(), "RTX 3070 (0x2484)");
+        assert_eq!(missing_summary.root_port_display_name(), "PCI Express Root Port");
+        assert_eq!(missing_summary.gpu_power_text(), "Unavailable");
+        assert_eq!(missing_summary.root_port_power_text(), "Unavailable");
     }
 }

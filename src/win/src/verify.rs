@@ -7,7 +7,8 @@ use crate::model::{is_gtx16_no_tensor, VERSION_STRING, VERSION_TAG};
 use crate::nvml::{NvmlSession, TelemetryReport};
 use crate::tweak;
 use crate::win32::{
-    self, DisplayAdapterInfo, DxeBootPhaseReport, FirmwareModeInfo, S3Capabilities,
+    self, DisplayAdapterInfo, DxeBootPhaseReport, FirmwareModeInfo, GpuDevicePowerSummary,
+    S3Capabilities,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -143,6 +144,8 @@ pub struct VerifyReport {
     pub latest_boot_log: Option<RunLogCandidate>,
     pub boot_result: BootResult,
     pub display_adapters: Vec<DisplayAdapterInfo>,
+    #[serde(default)]
+    pub device_power: Vec<GpuDevicePowerSummary>,
     pub nvml: TelemetryReport,
     pub turing_gsp_enabled: Option<bool>,
     pub idle_guard_active: bool,
@@ -186,6 +189,7 @@ pub fn run_verify(
     let last_wake_time = win32::get_last_wake_time();
     let dxe_boot_phase = win32::read_dxe_boot_phase();
     let display_adapters = win32::enumerate_nvidia_display_adapters();
+    let device_power = win32::enumerate_nvidia_power_states(&display_adapters);
     let log_scan = logs::scan_run_logs(&acpi_s3);
     let firmware_boot = read_firmware_boot_diagnostic(dxe_boot_phase.present, &log_scan.logs);
     let nvml = match NvmlSession::open() {
@@ -273,6 +277,7 @@ pub fn run_verify(
         latest_boot_log: log_scan.latest,
         boot_result: log_scan.boot_result,
         display_adapters,
+        device_power,
         nvml,
         turing_gsp_enabled,
         idle_guard_active,
@@ -859,6 +864,21 @@ pub fn print_verify_human(rep: &VerifyReport) {
                 .map(|v| v.to_string())
                 .unwrap_or_else(|| "?".into()),
         );
+    }
+    for dp in &rep.device_power {
+        println!(
+            "  * GPU Power [{}]   : {} | {}",
+            dp.gpu_driver_subkey,
+            dp.gpu_display_name(),
+            dp.gpu_power_text()
+        );
+        if dp.root_port_instance_id.is_some() || dp.root_port_power.is_some() {
+            println!(
+                "  * Root Port Power    : {} | {}",
+                dp.root_port_display_name(),
+                dp.root_port_power_text()
+            );
+        }
     }
 
     if let Some(ref b) = rep.bench {
