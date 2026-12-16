@@ -10,34 +10,39 @@ param(
     [switch]$NonInteractive
 )
 
+# All texts are in Setup-AdaUnlock.ps1 (English, German, Chinese).
+. (Join-Path $PSScriptRoot 'Setup-AdaUnlock.ps1') -LoadOnly
+
+function Stop-GuPartition([int]$Code) {
+    Write-Host ''
+    if (-not $NonInteractive) { $null = Read-Host "  $(Get-GuText 'bye')" }
+    exit $Code
+}
+
 # 1. Require Administrator Privileges
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
-    Write-Host "====================================================================" -ForegroundColor Cyan
-    Write-Host "  Requesting Administrator privileges..." -ForegroundColor Yellow
-    Write-Host "====================================================================" -ForegroundColor Cyan
+    Write-Host "  $(Get-GuText 'admin')" -ForegroundColor Cyan
     $cmd = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
     if ($TargetDrive) { $cmd += " -TargetDrive `"$TargetDrive`"" }
     if ($Hidden) { $cmd += " -Hidden" }
     if ($NonInteractive) { $cmd += " -NonInteractive" }
-    Start-Process powershell -ArgumentList $cmd -Verb RunAs
+    try { Start-Process powershell -ArgumentList $cmd -Verb RunAs -ErrorAction Stop }
+    catch {
+        Write-Host "  $(Get-GuText 'stopped')" -ForegroundColor Yellow
+        Stop-GuPartition 0
+    }
     exit
 }
 
 Clear-Host
-Write-Host "====================================================================" -ForegroundColor Cyan
-Write-Host "  UNIVERSAL GPU UNLOCK - Dedicated Internal ESP Creator (512 MB)" -ForegroundColor White
-Write-Host "====================================================================" -ForegroundColor Cyan
-Write-Host "  Resolves the standard 100 MB Windows EFI partition space crunch for" -ForegroundColor Gray
-Write-Host "  Option [I] (Stickless DXE Driver) on Ada (RTX 40) and Ampere (RTX 30)." -ForegroundColor Gray
-Write-Host ""
-Write-Host "  HOW IT WORKS:" -ForegroundColor Yellow
-Write-Host "  1. Shrinks a selected internal SSD volume by 512 MB (leaving all data intact)." -ForegroundColor Gray
-Write-Host "  2. Creates a dedicated 512 MB FAT32 partition labeled 'GPU_UNLOCK'." -ForegroundColor Gray
-Write-Host "  3. UEFI BIOS automatically discovers and mounts this FAT32 partition on boot." -ForegroundColor Gray
-Write-Host "  4. Option [I] in the bootloader automatically deploys AdaUnlockDxe.efi" -ForegroundColor Gray
-Write-Host "     and NVIDIA GSP firmware assets (~85 MB) onto this partition." -ForegroundColor Gray
-Write-Host "--------------------------------------------------------------------" -ForegroundColor DarkGray
+Write-Host ('=' * 74) -ForegroundColor DarkGray
+Write-Host "  $(Get-GuText 'p_title')" -ForegroundColor White
+Write-Host ('=' * 74) -ForegroundColor DarkGray
+Write-Host ''
+Write-Host "  $(Get-GuText 'p_why')"
+Write-Host "  $(Get-GuText 'p_how')"
+Write-Host ''
 
 # 2. Check for an existing GPU_UNLOCK partition
 try {
@@ -50,15 +55,8 @@ try {
         Select-Object -First 1
     if ($existing) {
         $exMb = [math]::Round($existing.Size / 1MB)
-        Write-Host ""
-        Write-Host "  [OK] Dedicated unlock partition already exists:" -ForegroundColor Green
-        Write-Host "       Drive: $($existing.DriveLetter): | Label: $($existing.FileSystemLabel) | Size: ${exMb} MB | FileSystem: FAT32" -ForegroundColor Green
-        Write-Host ""
-        Write-Host "  No additional partition needs to be created. Option [I] will use this drive!" -ForegroundColor Cyan
-        Write-Host ""
-        Write-Host "Press any key to exit..."
-        if (-not $NonInteractive) { [void][System.Console]::ReadKey($true) }
-        exit 0
+        Write-Host "  $(Get-GuText 'p_exists' $exMb)" -ForegroundColor Green
+        Stop-GuPartition 0
     }
 } catch { Write-Verbose "Scan existing: $($_.Exception.Message)" }
 
@@ -77,7 +75,7 @@ try {
                 $disk.BusType -in 'ATA','SATA','SAS','NVMe','RAID','SCSI','SCM','UFS','MMC') {
                 $candidates += [PSCustomObject]@{
                     DriveLetter     = $v.DriveLetter
-                    Label           = if ($v.FileSystemLabel) { $v.FileSystemLabel } else { "(No Label)" }
+                    Label           = if ($v.FileSystemLabel) { $v.FileSystemLabel } else { Get-GuText 'p_nolabel' }
                     DiskNumber      = $part.DiskNumber
                     DiskName        = $disk.FriendlyName
                     PartitionNumber = $part.PartitionNumber
@@ -92,34 +90,27 @@ try {
         }
     }
 } catch {
-    Write-Host "  [ERROR] Failed to query disk volumes: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "  $(Get-GuText 'failed' $_.Exception.Message)" -ForegroundColor Red
 }
 
 if ($candidates.Count -eq 0) {
-    Write-Host ""
-    Write-Host "  [!] No suitable GPT volumes with at least 1 GB free space found." -ForegroundColor Yellow
-    Write-Host "      You can manually create a 500 MB FAT32 partition using Windows Disk Management." -ForegroundColor DarkYellow
-    Write-Host ""
-    if (-not $NonInteractive) {
-        $openDm = Read-Host "  Would you like to open Windows Disk Management (diskmgmt.msc) now? (y/N)"
-        if ($openDm -match '^[yYjJ]') { Start-Process diskmgmt.msc }
-    }
+    Write-Host "  $(Get-GuText 'p_none')" -ForegroundColor Yellow
+    if (-not $NonInteractive -and (Read-Host "  $(Get-GuText 'p_disk_ask')") -match '^[yYjJ]') { Start-Process diskmgmt.msc }
     exit 1
 }
 
 # Sort candidates: non-C: drives first (secondary SSDs are safest), then by free space
 $sorted = @($candidates | Sort-Object @{ Expression = 'IsSystemDrive' }, @{ Expression = 'FreeGb'; Descending = $true })
 
-Write-Host ""
-Write-Host "  Available Internal Volumes with Free Space:" -ForegroundColor Cyan
+Write-Host "  $(Get-GuText 'p_list')" -ForegroundColor Cyan
 for ($i = 0; $i -lt $sorted.Count; $i++) {
     $c = $sorted[$i]
-    $tag = if ($c.IsSystemDrive) { " (System C:)" } else { " (Recommended - Data)" }
-    Write-Host "    [$($i+1)] Drive $($c.DriveLetter): [$($c.Label)] - $($c.FreeGb) GB Free / $($c.TotalGb) GB Total ($($c.DiskName))$tag"
+    $tag = if ($c.IsSystemDrive) { Get-GuText 'p_windows' } elseif ($i -eq 0) { Get-GuText 'p_best' } else { '' }
+    Write-Host "    [$($i+1)] $(Get-GuText 'p_item' $c.DriveLetter, $c.Label, $c.FreeGb, $c.TotalGb, $c.DiskName) $tag"
 }
-Write-Host "    [M] Open Windows Disk Management (diskmgmt.msc) for manual partitioning" -ForegroundColor Gray
-Write-Host "    [Q] Cancel / Quit" -ForegroundColor Gray
-Write-Host ""
+Write-Host "    [M] $(Get-GuText 'p_disk')" -ForegroundColor Gray
+Write-Host "    [Q] $(Get-GuText 'p_quit')" -ForegroundColor Gray
+Write-Host ''
 
 $selectedCandidate = $null
 
@@ -129,10 +120,10 @@ if ($TargetDrive) {
 }
 
 if (-not $selectedCandidate -and -not $NonInteractive) {
-    $choice = Read-Host "  Select volume to shrink by 512 MB [1-$($sorted.Count), M, Q]"
+    $choice = Read-Host "  $(Get-GuText 'p_ask')"
     if ($choice -match '^[qQ]') {
-        Write-Host "  Aborted by user." -ForegroundColor Yellow
-        exit 0
+        Write-Host "  $(Get-GuText 'stopped')" -ForegroundColor Yellow
+        Stop-GuPartition 0
     }
     if ($choice -match '^[mM]') {
         Start-Process diskmgmt.msc
@@ -144,20 +135,19 @@ if (-not $selectedCandidate -and -not $NonInteractive) {
 }
 
 if (-not $selectedCandidate) {
-    Write-Host "  Invalid selection or target drive not found." -ForegroundColor Red
-    exit 1
+    Write-Host "  $(Get-GuText 'p_bad')" -ForegroundColor Red
+    Stop-GuPartition 1
 }
 
 Write-Host ""
-Write-Host "  Selected Volume: Drive $($selectedCandidate.DriveLetter): ($($selectedCandidate.Label), Disk $($selectedCandidate.DiskNumber))" -ForegroundColor Yellow
-Write-Host "  Action: Shrink by 512 MB and create a dedicated FAT32 partition 'GPU_UNLOCK'." -ForegroundColor Yellow
-Write-Host ""
+Write-Host "  $(Get-GuText 'p_plan' $selectedCandidate.DriveLetter)" -ForegroundColor Yellow
+Write-Host ''
 
 if (-not $NonInteractive) {
-    $confirm = Read-Host "  Proceed with creating the 512 MB partition on Disk $($selectedCandidate.DiskNumber)? (y/N)"
+    $confirm = Read-Host "  $(Get-GuText 'p_go')"
     if ($confirm -notmatch '^[yYjJ]') {
-        Write-Host "  Operation cancelled." -ForegroundColor Yellow
-        exit 0
+        Write-Host "  $(Get-GuText 'stopped')" -ForegroundColor Yellow
+        Stop-GuPartition 0
     }
 }
 
@@ -167,7 +157,7 @@ $diskNum = $selectedCandidate.DiskNumber
 $partitionNum = $selectedCandidate.PartitionNumber
 $hiddenSelected = [bool]$Hidden
 if (-not $Hidden -and -not $NonInteractive) {
-    $hiddenSelected = (Read-Host "  Hide drive letter from Windows Explorer (Y/n)?") -notmatch '^[nN]'
+    $hiddenSelected = (Read-Host "  $(Get-GuText 'p_hide')") -notmatch '^[nN]'
 }
 
 $newPart = $null
@@ -221,36 +211,14 @@ try {
         $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -ErrorAction Stop
     }
 } catch {
-    Write-Host "  [ERROR] $($_.Exception.Message)" -ForegroundColor Red
-    Write-Host "  Review the resulting layout in Disk Management before retrying." -ForegroundColor Yellow
-    exit 1
+    Write-Host "  $(Get-GuText 'failed' $_.Exception.Message)" -ForegroundColor Red
+    Write-Host "  $(Get-GuText 'p_look')" -ForegroundColor Yellow
+    Stop-GuPartition 1
 }
 
-Write-Host ""
-Write-Host "====================================================================" -ForegroundColor Cyan
-if ($formatSuccess -and $newPart) {
-    Write-Host "  SUCCESS: Dedicated 512 MB FAT32 Unlock Partition is Ready!" -ForegroundColor Green
-    Write-Host "====================================================================" -ForegroundColor Cyan
-    $driveDisplay = if ($hiddenApplied) { "(Hidden - No Drive Letter)" } else { "$($newPart.DriveLetter):" }
-    Write-Host "  * Drive Letter:    $driveDisplay" -ForegroundColor White
-    Write-Host "  * Volume Label:    GPU_UNLOCK" -ForegroundColor White
-    Write-Host "  * File System:     FAT32 (UEFI Boot Compliant)" -ForegroundColor White
-    Write-Host "  * Physical Disk:   Disk $diskNum ($($selectedCandidate.DiskName))" -ForegroundColor White
-    Write-Host ""
-    Write-Host "  NEXT STEPS FOR STICKLESS PERSISTENCE:" -ForegroundColor Yellow
-    Write-Host "  1. Reboot your PC and boot from your Universal GPU Unlock USB stick." -ForegroundColor Gray
-    Write-Host "  2. At the boot prompt, press [I], type INSTALL and press Enter." -ForegroundColor Gray
-    Write-Host "  3. The bootloader will automatically detect this 512 MB FAT32 partition" -ForegroundColor Gray
-    Write-Host "     and install AdaUnlockDxe.efi and all active firmware assets onto it!" -ForegroundColor Gray
-    Write-Host "  4. You can now remove the USB stick. Your system will unlock on every boot!" -ForegroundColor Gray
-} else {
-    Write-Host "  PARTITION CREATION PARTIALLY COMPLETED" -ForegroundColor Yellow
-    Write-Host "====================================================================" -ForegroundColor Cyan
-    Write-Host "  The partition was created but formatting may require manual completion." -ForegroundColor Yellow
-    Write-Host "  Opening Windows Disk Management (diskmgmt.msc)..." -ForegroundColor Yellow
-    Start-Process diskmgmt.msc
-}
-
-Write-Host ""
-Write-Host "Press any key to exit..."
-if (-not $NonInteractive) { [void][System.Console]::ReadKey($true) }
+Write-Host ''
+Write-Host "  $(Get-GuText 'p_done')" -ForegroundColor Green
+Write-Host ''
+Write-Host "  $(Get-GuText 'p_next1')"
+Write-Host "  $(Get-GuText 'p_next2')"
+Stop-GuPartition 0

@@ -42,9 +42,10 @@ foreach ($file in $files) {
             Assert ($want -eq $have) "Placeholder differs: $lang/$key"
         }
     }
-    foreach ($used in [regex]::Matches((Get-Content -LiteralPath $setup -Raw), "Get-GuText '(\w+)'")) {
-        Assert ($keys -contains $used.Groups[1].Value) "Unknown setup text: $($used.Groups[1].Value)"
-    }
+    $scripts = foreach ($file in 'tools\Setup-AdaUnlock.ps1', 'tools\Create-Unlock-Partition.ps1') { Get-Content -LiteralPath (Join-Path $root $file) -Raw }
+    $usedKeys = @([regex]::Matches(($scripts -join "`n"), "(?:Get-GuText|Write-GuTitle) '(\w+)'") | ForEach-Object { $_.Groups[1].Value })
+    $usedKeys += ([regex]::Match((Get-Content -LiteralPath (Join-Path $root 'Launch-Dashboard.bat') -Raw), '-Say (\S+)').Groups[1].Value -split ',')
+    foreach ($used in $usedKeys) { Assert ($keys -contains $used) "Unknown setup text: $used" }
     Assert ((Get-GuSetupLanguage 'de-AT') -eq 'de' -and (Get-GuSetupLanguage 'zh-CN') -eq 'zh' -and (Get-GuSetupLanguage 'fr-FR') -eq 'en') 'Setup language detection failed.'
 
     $ids = Get-GuSupportedGpuIds $root
@@ -76,6 +77,32 @@ foreach ($file in $files) {
     Assert ((Get-GuStickAction (New-Stick 'NTFS' 64GB) 'C:\gpu') -eq 'big') 'Windows cannot format 64 GB with FAT32.'
     Assert ((Get-GuStickAction (New-Stick 'exFAT' 16GB) 'x:\gpu') -eq 'same') 'Setup must not format the stick it runs from.'
     Assert ((Get-GuStickName (New-Stick 'FAT32' 16GB)) -eq 'X: (STICK, 16 GB)') 'Stick name is wrong.'
+
+    # "Update" must offer only sticks that already contain the tool.
+    function Test-Path([string]$LiteralPath) { $LiteralPath -eq $script:guTestFile }
+    $script:guTestFile = 'X:\EFI\BOOT\AdaUnlockDxe.efi'
+    Assert (Test-GuPreparedStick (New-Stick 'FAT32' 16GB)) 'A prepared stick was not recognized.'
+    Assert (-not (Test-GuPreparedStick (New-Stick 'NTFS' 16GB))) 'An NTFS drive must not be updated.'
+    $script:guTestFile = 'X:\photo.jpg'
+    Assert (-not (Test-GuPreparedStick (New-Stick 'FAT32' 16GB))) 'Update must leave other sticks alone.'
+}
+
+# The menu returns 10 + the chosen number, and Setup.bat must know every number.
+& {
+    $setupBat = Get-Content -LiteralPath (Join-Path $root 'Setup.bat') -Raw
+    foreach ($bat in Get-ChildItem -LiteralPath $root, (Join-Path $root 'tools') -Filter '*.bat') {
+        $text = Get-Content -LiteralPath $bat.FullName -Raw
+        $labels = @([regex]::Matches($text, '(?m)^:(\w+)') | ForEach-Object { $_.Groups[1].Value })
+        Assert (@($labels | Select-Object -Unique).Count -eq $labels.Count) "$($bat.Name) has a label twice."
+        foreach ($target in [regex]::Matches($text, '(?i)(?:goto|call) :(\w+)')) {
+            Assert ($labels -contains $target.Groups[1].Value) "$($bat.Name) jumps to an unknown label: $($target.Groups[1].Value)"
+        }
+    }
+    foreach ($case in @('Q', 10), @('1', 11), @('5', 15)) {
+        $null = $case[0] | & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\Setup-AdaUnlock.ps1') -Menu
+        Assert ($LASTEXITCODE -eq $case[1]) "Menu answer $($case[0]) returned $LASTEXITCODE."
+        Assert ($setupBat.Contains("`"%CHOICE%`"==`"$($case[1])`"")) "Setup.bat does not handle $($case[1])."
+    }
 }
 
 $tokens = $null

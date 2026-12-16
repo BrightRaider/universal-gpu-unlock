@@ -3,63 +3,50 @@ setlocal
 cd /d "%~dp0"
 title Universal GPU Unlock - Setup
 
+:: The menu and all texts are in Setup-AdaUnlock.ps1 (English, German, Chinese).
+set "SETUP_PS1=%~dp0tools\Setup-AdaUnlock.ps1"
+if not exist "%SETUP_PS1%" set "SETUP_PS1=%~dp0Setup-AdaUnlock.ps1"
+set "PS=powershell.exe -NoProfile -ExecutionPolicy Bypass -File"
+
 if /i "%~1"=="--new" goto :new_usb
 if /i "%~1"=="--update" goto :update_usb
 if /i "%~1"=="--partition" goto :create_part
 if /i "%~1"=="--export-log" goto :export_log
 if /i "%~1"=="--uninstall" goto :uninstall
 
-:menu
-cls
-echo ====================================================================
-echo      UNIVERSAL GPU UNLOCK - SETUP
-echo ====================================================================
-echo.
-echo   [1] Prepare a USB stick   (start here)
-echo   [2] Update a stick you already use
-echo   [3] Make room on this PC  (only if the boot menu asked for it)
-echo   [4] Open the Dashboard
-echo   [5] Save a log to ask for help
-echo   [Q] Quit
-echo.
-echo ====================================================================
-set "CHOICE="
-set /p "CHOICE=Press a number and Enter: "
-
-if "%CHOICE%"=="1" goto :new_usb
-if "%CHOICE%"=="2" goto :update_usb
-if "%CHOICE%"=="3" goto :create_part
-if "%CHOICE%"=="4" goto :dashboard
-if "%CHOICE%"=="5" goto :export_log
-if /i "%CHOICE%"=="Q" exit /b 0
-goto :menu
+%PS% "%SETUP_PS1%" -Menu
+set "CHOICE=%ERRORLEVEL%"
+if "%CHOICE%"=="10" exit /b 0
+if "%CHOICE%"=="11" goto :new_usb
+if "%CHOICE%"=="12" goto :update_usb
+if "%CHOICE%"=="13" goto :create_part
+if "%CHOICE%"=="14" goto :dashboard
+if "%CHOICE%"=="15" goto :save_log
+pause
+exit /b 1
 
 :new_usb
-set "SETUP_PS1=%~dp0tools\Setup-AdaUnlock.ps1"
-if not exist "%SETUP_PS1%" set "SETUP_PS1=%~dp0Setup-AdaUnlock.ps1"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SETUP_PS1%"
+%PS% "%SETUP_PS1%"
 if errorlevel 1 pause
 exit /b %ERRORLEVEL%
 
 :update_usb
-set "UPD_BAT=%~dp0tools\Update-USB.bat"
-if not exist "%UPD_BAT%" set "UPD_BAT=%~dp0Update-USB.bat"
-call "%UPD_BAT%"
+%PS% "%SETUP_PS1%" -Update
 exit /b %ERRORLEVEL%
 
 :create_part
-set "PART_BAT=%~dp0tools\Create-Unlock-Partition.bat"
-if exist "%PART_BAT%" (
-    call "%PART_BAT%"
-    exit /b %ERRORLEVEL%
-)
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\Create-Unlock-Partition.ps1"
+%PS% "%~dp0tools\Create-Unlock-Partition.ps1"
 exit /b %ERRORLEVEL%
 
 :dashboard
 call "%~dp0Launch-Dashboard.bat"
 exit /b %ERRORLEVEL%
 
+:save_log
+%PS% "%SETUP_PS1%" -SaveLog
+exit /b %ERRORLEVEL%
+
+:: Without questions, for scripts.
 :export_log
 if exist "%~dp0bin\gpu-unlock.exe" (
     "%~dp0bin\gpu-unlock.exe" logs export --dest "%~dp0Boot-Logs"
@@ -67,7 +54,7 @@ if exist "%~dp0bin\gpu-unlock.exe" (
 )
 set "EXP_PS1=%~dp0tools\Export-Boot-Log.ps1"
 if not exist "%EXP_PS1%" set "EXP_PS1=%~dp0Export-Boot-Log.ps1"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%EXP_PS1%" -Destination "%~dp0Boot-Logs"
+%PS% "%EXP_PS1%" -Destination "%~dp0Boot-Logs"
 if errorlevel 1 pause
 exit /b %ERRORLEVEL%
 

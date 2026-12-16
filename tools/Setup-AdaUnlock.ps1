@@ -3,11 +3,20 @@
     Prepares a USB stick for Universal GPU Unlock.
 .DESCRIPTION
     Checks this PC and shows only what needs attention, then copies the files to a FAT32 stick.
-    Texts: English, German and Chinese, chosen by the Windows display language.
+    Texts: English, German and Chinese, chosen by the Windows display language. This file holds
+    all setup texts; Create-Unlock-Partition.ps1 loads them from here.
+.PARAMETER Menu
+    Show the start menu of Setup.bat. The exit code is 10 + the chosen number (10 = quit).
+.PARAMETER Update
+    Update a stick that already contains Universal GPU Unlock.
+.PARAMETER SaveLog
+    Save the boot logs to the folder Boot-Logs and show the newest one.
+.PARAMETER Say
+    Print these texts and exit (used by the batch files).
 .PARAMETER LoadOnly
-    Load the functions without running the setup (used by the tests).
+    Load the functions without running the setup.
 #>
-param([switch]$LoadOnly)
+param([switch]$LoadOnly, [switch]$Menu, [switch]$Update, [switch]$SaveLog, [string[]]$Say)
 
 $GuSetupTexts = @{
     en = @{
@@ -52,6 +61,48 @@ $GuSetupTexts = @{
         bootkey = 'If the stick is not listed there: restart and press F8 (ASUS), F11 (MSI, ASRock) or F12 (Gigabyte).'
         restart_ask = 'Save your work first. Restart now? (y/N)'
         bye = 'Press Enter to close this window'
+        menu_title = 'UNIVERSAL GPU UNLOCK {0} - Setup'
+        m1 = 'Prepare a USB stick   (start here)'
+        m2 = 'Update a stick you already use'
+        m3 = 'Make room on this PC  (only if the boot menu asks for it)'
+        m4 = 'Open the Dashboard'
+        m5 = 'Save a log to ask for help'
+        mq = 'Quit'
+        menu_ask = 'Press a number and Enter'
+        upd_title = 'UNIVERSAL GPU UNLOCK {0} - Update your USB stick'
+        upd_plug = 'No stick with Universal GPU Unlock found. Plug it in and press Enter (or type Q to stop)'
+        upd_copy = 'Copying the files. Please wait and leave the stick plugged in...'
+        upd_done = 'DONE. Your USB stick is up to date.'
+        upd_auto = 'Do you use the automatic unlock without the stick? Then start from the stick once, press I and type INSTALL.'
+        log_title = 'UNIVERSAL GPU UNLOCK {0} - Save a log'
+        log_ok = 'DONE. The newest log is saved here:'
+        log_next = 'Attach this file to your question: github.com/BrightRaider/universal-gpu-unlock/issues'
+        log_none = 'No log found. Start the PC once with the unlock and then try again.'
+        py_need = 'The Dashboard needs Python, and it was not found on this PC.'
+        py_get = 'Get it here: https://www.python.org/downloads/ In the installer, tick "Add python.exe to PATH".'
+        py_key = 'You do not need Python for the unlock itself. Press a key to check now if your card is unlocked.'
+        p_title = 'UNIVERSAL GPU UNLOCK - Make room on this PC'
+        p_why = 'The automatic unlock (key I) needs about 85 MB. On many PCs, the Windows boot partition is too small for that.'
+        p_how = 'This step takes 512 MB from a drive and makes a small extra partition. Your files stay where they are.'
+        p_exists = 'This PC already has the extra partition ({0} MB). There is nothing to do here.'
+        p_none = 'No suitable drive found. It needs at least 1 GB of free space.'
+        p_disk_ask = 'Open Windows Disk Management, so you can do it yourself? (y/N)'
+        p_list = 'Which drive can give up 512 MB?'
+        p_item = '{0}: {1}, {2} GB of {3} GB free ({4})'
+        p_nolabel = 'no name'
+        p_best = '<- recommended'
+        p_windows = '<- Windows'
+        p_disk = 'Open Windows Disk Management'
+        p_quit = 'Cancel'
+        p_ask = 'Enter the number'
+        p_bad = 'This choice is not in the list. Nothing was changed.'
+        p_plan = 'Drive {0}: gets 512 MB smaller. The new partition is called GPU_UNLOCK.'
+        p_go = 'Continue? (y/N)'
+        p_hide = 'Hide the new partition in Explorer? (Y/n)'
+        p_look = 'Open Windows Disk Management and check the drive before you try again.'
+        p_done = 'DONE. The new partition is ready.'
+        p_next1 = '1. Start from your USB stick, press I and type INSTALL.'
+        p_next2 = '2. The PC restarts by itself. Keep it switched on until Windows is up, then remove the stick.'
     }
     de = @{
         title = 'UNIVERSAL GPU UNLOCK {0} - USB-Stick vorbereiten'
@@ -95,6 +146,48 @@ $GuSetupTexts = @{
         bootkey = 'Steht der Stick dort nicht: Starte neu und drücke F8 (ASUS), F11 (MSI, ASRock) oder F12 (Gigabyte).'
         restart_ask = 'Speichere vorher deine Arbeit. Jetzt neu starten? (j/N)'
         bye = 'Drücke Enter, um das Fenster zu schließen'
+        menu_title = 'UNIVERSAL GPU UNLOCK {0} - Setup'
+        m1 = 'USB-Stick vorbereiten      (hier anfangen)'
+        m2 = 'Vorhandenen Stick aktualisieren'
+        m3 = 'Platz auf dem PC schaffen  (nur wenn das Boot-Menü danach fragt)'
+        m4 = 'Dashboard öffnen'
+        m5 = 'Log speichern, um Hilfe zu bekommen'
+        mq = 'Beenden'
+        menu_ask = 'Drücke eine Nummer und Enter'
+        upd_title = 'UNIVERSAL GPU UNLOCK {0} - USB-Stick aktualisieren'
+        upd_plug = 'Kein Stick mit Universal GPU Unlock gefunden. Stecke ihn ein und drücke Enter (oder tippe Q zum Beenden)'
+        upd_copy = 'Dateien werden kopiert. Bitte warten und den Stick stecken lassen...'
+        upd_done = 'FERTIG. Dein USB-Stick ist auf dem neuesten Stand.'
+        upd_auto = 'Nutzt du die automatische Entsperrung ohne Stick? Dann starte einmal vom Stick, drücke I und tippe INSTALL.'
+        log_title = 'UNIVERSAL GPU UNLOCK {0} - Log speichern'
+        log_ok = 'FERTIG. Das neueste Log liegt hier:'
+        log_next = 'Hänge diese Datei an deine Frage an: github.com/BrightRaider/universal-gpu-unlock/issues'
+        log_none = 'Kein Log gefunden. Starte den PC einmal mit der Entsperrung und versuche es dann noch einmal.'
+        py_need = 'Das Dashboard braucht Python, und das wurde auf diesem PC nicht gefunden.'
+        py_get = 'Hier bekommst du es: https://www.python.org/downloads/ Setze im Installer den Haken bei "Add python.exe to PATH".'
+        py_key = 'Für die Entsperrung selbst brauchst du kein Python. Drücke eine Taste, um jetzt zu prüfen, ob deine Karte entsperrt ist.'
+        p_title = 'UNIVERSAL GPU UNLOCK - Platz auf dem PC schaffen'
+        p_why = 'Die automatische Entsperrung (Taste I) braucht etwa 85 MB. Auf vielen PCs ist die Windows-Startpartition dafür zu klein.'
+        p_how = 'Dieser Schritt nimmt 512 MB von einem Laufwerk und legt eine kleine zusätzliche Partition an. Deine Dateien bleiben, wo sie sind.'
+        p_exists = 'Dieser PC hat die zusätzliche Partition schon ({0} MB). Hier ist nichts zu tun.'
+        p_none = 'Kein passendes Laufwerk gefunden. Es muss mindestens 1 GB frei sein.'
+        p_disk_ask = 'Soll ich die Windows-Datenträgerverwaltung öffnen, damit du es selbst machen kannst? (j/N)'
+        p_list = 'Welches Laufwerk kann 512 MB abgeben?'
+        p_item = '{0}: {1}, {2} GB von {3} GB frei ({4})'
+        p_nolabel = 'ohne Namen'
+        p_best = '<- empfohlen'
+        p_windows = '<- Windows'
+        p_disk = 'Windows-Datenträgerverwaltung öffnen'
+        p_quit = 'Abbrechen'
+        p_ask = 'Gib die Nummer ein'
+        p_bad = 'Diese Auswahl gibt es nicht. Es wurde nichts geändert.'
+        p_plan = 'Laufwerk {0}: wird 512 MB kleiner. Die neue Partition heißt GPU_UNLOCK.'
+        p_go = 'Weitermachen? (j/N)'
+        p_hide = 'Die neue Partition im Explorer ausblenden? (J/n)'
+        p_look = 'Öffne die Windows-Datenträgerverwaltung und sieh dir das Laufwerk an, bevor du es noch einmal versuchst.'
+        p_done = 'FERTIG. Die neue Partition ist bereit.'
+        p_next1 = '1. Starte von deinem USB-Stick, drücke I und tippe INSTALL.'
+        p_next2 = '2. Der PC startet von selbst neu. Lass ihn an, bis Windows da ist, und zieh dann den Stick ab.'
     }
     zh = @{
         title = 'UNIVERSAL GPU UNLOCK {0} - 准备 U 盘'
@@ -138,6 +231,48 @@ $GuSetupTexts = @{
         bootkey = '如果没有列出 U 盘：重启并按 F8（华硕）、F11（微星、华擎）或 F12（技嘉）。'
         restart_ask = '请先保存工作。现在重启吗？(y/N)'
         bye = '按 Enter 关闭窗口'
+        menu_title = 'UNIVERSAL GPU UNLOCK {0} - 安装程序'
+        m1 = '制作 U 盘（从这里开始）'
+        m2 = '更新已有的 U 盘'
+        m3 = '在电脑上腾出空间（仅在启动菜单提示时需要）'
+        m4 = '打开控制面板'
+        m5 = '保存日志以便求助'
+        mq = '退出'
+        menu_ask = '输入数字并按 Enter'
+        upd_title = 'UNIVERSAL GPU UNLOCK {0} - 更新 U 盘'
+        upd_plug = '未找到装有 Universal GPU Unlock 的 U 盘。请插入后按 Enter（输入 Q 退出）'
+        upd_copy = '正在复制文件。请稍候，不要拔出 U 盘...'
+        upd_done = '完成。你的 U 盘已是最新版本。'
+        upd_auto = '如果你使用免 U 盘自动解锁：请从 U 盘启动一次，按 I 并输入 INSTALL。'
+        log_title = 'UNIVERSAL GPU UNLOCK {0} - 保存日志'
+        log_ok = '完成。最新的日志保存在：'
+        log_next = '提问时请附上这个文件：github.com/BrightRaider/universal-gpu-unlock/issues'
+        log_none = '未找到日志。请先使用解锁功能启动一次电脑，然后重试。'
+        py_need = '控制面板需要 Python，但这台电脑上没有找到。'
+        py_get = '下载地址：https://www.python.org/downloads/ 安装时请勾选 "Add python.exe to PATH"。'
+        py_key = '解锁本身不需要 Python。按任意键即可检查显卡是否已解锁。'
+        p_title = 'UNIVERSAL GPU UNLOCK - 在电脑上腾出空间'
+        p_why = '自动解锁（按键 I）需要约 85 MB。许多电脑的 Windows 启动分区空间不够。'
+        p_how = '这一步会从一个驱动器中划出 512 MB，创建一个小的额外分区。你的文件不受影响。'
+        p_exists = '这台电脑已经有这个额外分区（{0} MB），无需任何操作。'
+        p_none = '未找到合适的驱动器。至少需要 1 GB 可用空间。'
+        p_disk_ask = '是否打开 Windows 磁盘管理，自己创建？(y/N)'
+        p_list = '从哪个驱动器划出 512 MB？'
+        p_item = '{0}: {1}，可用 {2} GB，共 {3} GB（{4}）'
+        p_nolabel = '无名称'
+        p_best = '<- 推荐'
+        p_windows = '<- Windows'
+        p_disk = '打开 Windows 磁盘管理'
+        p_quit = '取消'
+        p_ask = '输入数字'
+        p_bad = '没有这个选项。未做任何更改。'
+        p_plan = '驱动器 {0}: 将减少 512 MB。新分区名为 GPU_UNLOCK。'
+        p_go = '继续吗？(y/N)'
+        p_hide = '在资源管理器中隐藏新分区吗？(Y/n)'
+        p_look = '重试之前，请打开 Windows 磁盘管理检查该驱动器。'
+        p_done = '完成。新分区已准备好。'
+        p_next1 = '1. 从 U 盘启动，按 I 并输入 INSTALL。'
+        p_next2 = '2. 电脑会自动重启。请保持开机直到进入 Windows，然后拔出 U 盘。'
     }
 }
 
@@ -192,6 +327,15 @@ function Get-GuUsbSticks {
     }
 }
 
+# A stick that was prepared by this or an older version.
+function Test-GuPreparedStick($Stick) {
+    if ($Stick.Volume.FileSystem -ne 'FAT32') { return $false }
+    foreach ($file in 'EFI\BOOT\AdaUnlockDxe.efi', 'src\version.h', 'AD102-UNLOCK', 'GPU-UNLOCK') {
+        if (Test-Path -LiteralPath ($Stick.Root + $file)) { return $true }
+    }
+    return $false
+}
+
 function Get-GuStickName($Stick) {
     $label = if ($Stick.Volume.FileSystemLabel) { "$($Stick.Volume.FileSystemLabel), " } else { '' }
     '{0} ({1}{2:N0} GB)' -f $Stick.Root.TrimEnd('\'), $label, ($Stick.Volume.Size / 1GB)
@@ -207,11 +351,9 @@ function Get-GuStickAction($Stick, [string]$RepoRoot) {
 
 if ($LoadOnly) { return }
 
-$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdmin) {
-    Write-Host (Get-GuText 'admin') -ForegroundColor Cyan
-    Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
-    exit
+if ($Say) {
+    foreach ($key in ($Say -split ',')) { Write-Host "  $(Get-GuText $key)" }
+    exit 0
 }
 
 function Stop-GuSetup([string]$Message, [int]$Code = 1) {
@@ -222,6 +364,14 @@ function Stop-GuSetup([string]$Message, [int]$Code = 1) {
     exit $Code
 }
 
+function Write-GuTitle([string]$Key) {
+    Clear-Host
+    Write-Host ('=' * 74) -ForegroundColor DarkGray
+    Write-Host "  $(Get-GuText $Key (Get-GuVersion $repoRoot))" -ForegroundColor White
+    Write-Host ('=' * 74) -ForegroundColor DarkGray
+    Write-Host ''
+}
+
 $toolsDir = Split-Path -Parent $PSCommandPath
 $repoRoot = if ((Split-Path -Leaf $toolsDir) -eq 'tools') { Split-Path -Parent $toolsDir } else { $toolsDir }
 $deployModule = @((Join-Path $toolsDir 'Deploy-UsbCommon.ps1'), (Join-Path $repoRoot 'tools\Deploy-UsbCommon.ps1')) |
@@ -229,36 +379,89 @@ $deployModule = @((Join-Path $toolsDir 'Deploy-UsbCommon.ps1'), (Join-Path $repo
 . $deployModule
 $cli = Join-Path $repoRoot 'bin\gpu-unlock.exe'
 
-Clear-Host
-Write-Host ('=' * 74) -ForegroundColor DarkGray
-Write-Host "  $(Get-GuText 'title' (Get-GuVersion $repoRoot))" -ForegroundColor White
-Write-Host ('=' * 74) -ForegroundColor DarkGray
-Write-Host ''
+if ($Menu) {
+    while ($true) {
+        Write-GuTitle 'menu_title'
+        foreach ($n in 1..5) { Write-Host "  [$n] $(Get-GuText "m$n")" }
+        Write-Host "  [Q] $(Get-GuText 'mq')"
+        Write-Host ''
+        $answer = Read-Host "  $(Get-GuText 'menu_ask')"
+        if ($null -eq $answer -or $answer -match '^\s*[qQ]') { exit 10 }
+        if ($answer -match '^\s*([1-5])\s*$') { exit (10 + [int]$Matches[1]) }
+    }
+}
+
+# Only formatting and the RTX 20 setting need administrator rights; updating a stick does not.
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+function Start-GuElevated([string]$Arguments = '') {
+    Write-Host "  $(Get-GuText 'admin')" -ForegroundColor Cyan
+    try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" $Arguments" }
+    catch { Stop-GuSetup (Get-GuText 'stopped') 0 }
+    exit 0
+}
+
+if ($SaveLog) {
+    Write-GuTitle 'log_title'
+    if (-not (Test-Path -LiteralPath $cli)) { Stop-GuSetup (Get-GuText 'cli_missing') }
+    $folder = Join-Path $repoRoot 'Boot-Logs'
+    $arguments = @('logs', 'export', '--dest', $folder)
+    if ($isAdmin) { $arguments += '--include-esp' }
+    $null = & $cli @arguments 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        # The logs may be on the Windows boot partition, which only an administrator can read.
+        if (-not $isAdmin) { Start-GuElevated '-SaveLog' }
+        Stop-GuSetup (Get-GuText 'log_none')
+    }
+    $info = Get-Content -LiteralPath (Join-Path $folder 'BOOT_LOG_INFO.txt') -ErrorAction SilentlyContinue
+    $name = ($info | Where-Object { $_ -match '^LatestFile:\s*(.+)$' } | ForEach-Object { $Matches[1].Trim() } | Select-Object -First 1)
+    $path = if ($name) { Join-Path $folder $name } else { $folder }
+    Write-Host "  $(Get-GuText 'log_ok')" -ForegroundColor Green
+    Write-Host "  $path"
+    Write-Host ''
+    Write-Host "  $(Get-GuText 'log_next')" -ForegroundColor Cyan
+    Start-Process explorer.exe -ArgumentList $(if ($name) { "/select,`"$path`"" } else { "`"$path`"" })
+    Write-Host ''
+    $null = Read-Host "  $(Get-GuText 'bye')"
+    exit 0
+}
+
+if ($Update) {
+    Write-GuTitle 'upd_title'
+} else {
+    if (-not $isAdmin) { Start-GuElevated }
+    Write-GuTitle 'title'
+}
 if (-not (Test-Path -LiteralPath $cli)) { Stop-GuSetup (Get-GuText 'cli_missing') }
 
-# --- Step 1: this PC ---------------------------------------------------------
-Write-Host (Get-GuText 's1') -ForegroundColor Cyan
-$preflight = $null
-try { $preflight = ((& $cli preflight --json) -join "`n") | ConvertFrom-Json } catch { Write-Verbose "$($_.Exception.Message)" }
-if (-not $preflight) { Stop-GuSetup (Get-GuText 'cli_missing') }
-foreach ($finding in @(Get-GuSetupFindings $preflight (Get-GuSupportedGpuIds $repoRoot))) {
-    $text = if ($finding.Value) { Get-GuText $finding.Key $finding.Value } else { Get-GuText $finding.Key }
-    if ($finding.Level -eq 'ok') { Write-Host "  [OK] $text" -ForegroundColor Green } else { Write-Host "  [!]  $text" -ForegroundColor Yellow }
-    if ($finding.Key -eq 'gsp' -and (Read-Host "       $(Get-GuText 'gsp_ask')") -notmatch '^\s*[nN]') {
-        $null = & $cli tweak gsp enable
-        if ($LASTEXITCODE -eq 0) { Write-Host "       $(Get-GuText 'gsp_ok')" -ForegroundColor Green }
-        else { Write-Host "       $(Get-GuText 'gsp_bad')" -ForegroundColor Yellow }
+if (-not $Update) {
+    # --- Step 1: this PC ---------------------------------------------------------
+    Write-Host (Get-GuText 's1') -ForegroundColor Cyan
+    $preflight = $null
+    try { $preflight = ((& $cli preflight --json) -join "`n") | ConvertFrom-Json } catch { Write-Verbose "$($_.Exception.Message)" }
+    if (-not $preflight) { Stop-GuSetup (Get-GuText 'cli_missing') }
+    foreach ($finding in @(Get-GuSetupFindings $preflight (Get-GuSupportedGpuIds $repoRoot))) {
+        $text = if ($finding.Value) { Get-GuText $finding.Key $finding.Value } else { Get-GuText $finding.Key }
+        if ($finding.Level -eq 'ok') { Write-Host "  [OK] $text" -ForegroundColor Green } else { Write-Host "  [!]  $text" -ForegroundColor Yellow }
+        if ($finding.Key -eq 'gsp' -and (Read-Host "       $(Get-GuText 'gsp_ask')") -notmatch '^\s*[nN]') {
+            $null = & $cli tweak gsp enable
+            if ($LASTEXITCODE -eq 0) { Write-Host "       $(Get-GuText 'gsp_ok')" -ForegroundColor Green }
+            else { Write-Host "       $(Get-GuText 'gsp_bad')" -ForegroundColor Yellow }
+        }
     }
 }
 
 # --- Step 2: the stick -------------------------------------------------------
-Write-Host ''
-Write-Host (Get-GuText 's2') -ForegroundColor Cyan
-$sticks = @(Get-GuUsbSticks)
+if (-not $Update) {
+    Write-Host ''
+    Write-Host (Get-GuText 's2') -ForegroundColor Cyan
+}
+function Get-GuChoices { @(Get-GuUsbSticks | Where-Object { -not $Update -or (Test-GuPreparedStick $_) }) }
+$sticks = @(Get-GuChoices)
 while (-not $sticks.Count) {
-    if ((Read-Host "  $(Get-GuText 'plug')") -match '^\s*[qQ]') { Stop-GuSetup (Get-GuText 'stopped') 0 }
+    $answer = Read-Host "  $(if ($Update) { Get-GuText 'upd_plug' } else { Get-GuText 'plug' })"
+    if ($null -eq $answer -or $answer -match '^\s*[qQ]') { Stop-GuSetup (Get-GuText 'stopped') 0 }
     Start-Sleep -Seconds 2
-    $sticks = @(Get-GuUsbSticks)
+    $sticks = @(Get-GuChoices)
 }
 $stick = $sticks[0]
 if ($sticks.Count -gt 1) {
@@ -289,11 +492,19 @@ switch (Get-GuStickAction $stick $repoRoot) {
 
 # --- Step 3: copy ------------------------------------------------------------
 Write-Host ''
-Write-Host (Get-GuText 's3') -ForegroundColor Cyan
+Write-Host $(if ($Update) { "  $(Get-GuText 'upd_copy')" } else { Get-GuText 's3' }) -ForegroundColor Cyan
 $output = @(& $cli install usb --drive $drive --repo $repoRoot 2>&1 | ForEach-Object { "$_" })
 if ($LASTEXITCODE -ne 0) { Stop-GuSetup (Get-GuText 'failed' (($output | Where-Object { $_ } | Select-Object -Last 3) -join ' ')) }
 
 Write-Host ''
+if ($Update) {
+    Write-Host "  $(Get-GuText 'upd_done')" -ForegroundColor Green
+    Write-Host ''
+    Write-Host "  $(Get-GuText 'upd_auto')" -ForegroundColor Cyan
+    Write-Host ''
+    $null = Read-Host "  $(Get-GuText 'bye')"
+    exit 0
+}
 Write-Host "  $(Get-GuText 'done')" -ForegroundColor Green
 Write-Host ''
 foreach ($key in 'n1', 'n2', 'n3') { Write-Host "  $(Get-GuText $key)" }

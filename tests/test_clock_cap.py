@@ -987,6 +987,8 @@ class ClockCapTests(unittest.TestCase):
             for name in ("Check-GPU-Unlock.bat", "Launch-Dashboard.bat"):
                 shutil.copy(os.path.join(repo, name), os.path.join(tmp, "a b"))
             open(os.path.join(tmp, "a b", "tools", "quick_check.py"), "w").close()
+            open(os.path.join(tmp, "a b", "tools", "gpu_dashboard.py"), "w").close()
+            shutil.copy(os.path.join(repo, "tools", "Setup-AdaUnlock.ps1"), os.path.join(tmp, "a b", "tools"))
             # Stand-in for gpu-unlock.exe: where.exe ends with an error code and prints a line.
             shutil.copy(os.path.join(os.environ["SystemRoot"], "System32", "where.exe"),
                         os.path.join(tmp, "a b", "bin", "gpu-unlock.exe"))
@@ -1000,6 +1002,12 @@ class ClockCapTests(unittest.TestCase):
                                  capture_output=True, text=True, errors="replace", env=env, timeout=30)
             self.assertIn("The line RESULT above", run.stdout)
             self.assertNotIn("quick_check", run.stdout + run.stderr)
+            # The Dashboard explains how to get Python and then runs the check.
+            env["PATH"] += ";" + os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0")
+            run = subprocess.run(["cmd", "/c", os.path.join(tmp, "a b", "Launch-Dashboard.bat")], input="\n\n",
+                                 capture_output=True, text=True, errors="replace", env=env, timeout=60)
+            self.assertIn("https://www.python.org/downloads/", run.stdout)
+            self.assertIn("The line RESULT above", run.stdout)
 
     def test_every_python_tool_is_deployed_to_usb(self):
         """The tools import each other, so one file missing on the stick breaks all of them."""

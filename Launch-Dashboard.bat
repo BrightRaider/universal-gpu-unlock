@@ -27,14 +27,9 @@ exit /b 0
 
 :NoPython
 echo ====================================================================
-echo   The Dashboard needs Python, and it was not found on this PC.
-echo   Get it here: https://www.python.org/downloads/
-echo   In the installer, tick "Add python.exe to PATH".
-echo.
-echo   You do not need Python for the unlock itself.
-echo   Press a key to check now if your card is unlocked.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\Setup-AdaUnlock.ps1" -Say py_need,py_get,py_key
 echo ====================================================================
-pause
+pause >nul
 call "%~dp0Check-GPU-Unlock.bat"
 exit /b 1
 

@@ -7,6 +7,17 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [Unreleased]
+
+### Key Changes
+- **Setup Menu in Three Languages (`Setup.bat`, `tools/Setup-AdaUnlock.ps1`, `tools/Create-Unlock-Partition.ps1`, `tools/Update-USB.bat`, `Launch-Dashboard.bat`):**
+  - The menu of `Setup.bat` and everything behind it now use English, German or Chinese, like the guided setup: updating a stick, making room on the PC, saving a log and the note when Python is missing.
+  - `[5]` now shows where the log is and opens the folder. Before, the window closed at once.
+  - `[2]` offers only sticks that already contain Universal GPU Unlock.
+  - The partition step no longer closes its window before an error can be read. The disk operation itself is unchanged.
+
+---
+
 ## [v2.4.1] - 2026-12-16
 
 Easy-to-use release: every screen now uses plain words, and every check ends with a clear answer. It also fixes the check script on PCs without Python. The unlock and S3 code is unchanged from `v2.3.5`:
