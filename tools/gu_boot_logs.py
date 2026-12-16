@@ -221,15 +221,9 @@ def get_s3_armed_status():
 def get_boot_result():
     """Is the card unlocked, according to the newest boot log? {"code", "text"} with one plain sentence.
 
-    Codes: UNLOCKED, UNLOCKED_BEFORE_SLEEP, SKIPPED_ONCE, NOT_UNLOCKED, UNKNOWN."""
+    Codes: UNLOCKED, UNLOCKED_BEFORE_SLEEP, SKIPPED_ONCE, NOT_UNLOCKED, UNKNOWN.
+    The text is in the language of Windows, or None if gpu-unlock.exe did not answer."""
     result = _scan_logs().get("boot_result")
     if isinstance(result, dict) and {"code", "text"} <= result.keys():
         return result
-    return {
-        "code": "UNKNOWN",
-        "text": (
-            "NOT SURE. bin\\gpu-unlock.exe is missing or blocked. Please extract the ZIP again."
-            if os.name == "nt"
-            else "NOT SURE. The boot log can only be checked on Windows."
-        ),
-    }
+    return {"code": "UNKNOWN", "text": None}

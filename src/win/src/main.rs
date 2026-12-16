@@ -855,9 +855,25 @@ fn flag_value(args: &[String], flag: &str) -> Option<String> {
 
 fn print_json<T: Serialize>(value: &T) {
     match serde_json::to_string_pretty(value) {
-        Ok(s) => println!("{s}"),
+        Ok(s) => println!("{}", ascii_json(&s)),
         Err(e) => println!("{{\"error\":\"{e}\"}}"),
     }
+}
+
+/// Escapes everything outside ASCII as `\uXXXX`. PowerShell and other callers read the output
+/// in the code page of Windows, which would break German or Chinese texts.
+fn ascii_json(json: &str) -> String {
+    let mut out = String::with_capacity(json.len());
+    for c in json.chars() {
+        if c.is_ascii() {
+            out.push(c);
+        } else {
+            for unit in c.encode_utf16(&mut [0; 2]) {
+                out.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+    }
+    out
 }
 
 fn resolve_clock_cap_cli_target(raw_args: &[String]) -> Result<model::ClockCapTarget, String> {
@@ -887,7 +903,7 @@ fn resolve_clock_cap_cli_target(raw_args: &[String]) -> Result<model::ClockCapTa
 fn emit_err(msg: &str, json_mode: bool, code: u8) -> ExitCode {
     if json_mode {
         let escaped = serde_json::to_string(msg).unwrap_or_else(|_| "\"error\"".to_string());
-        println!("{{\"error\":{escaped}}}");
+        println!("{{\"error\":{}}}", ascii_json(&escaped));
     } else {
         eprintln!("[ERROR] {msg}");
     }
@@ -938,6 +954,14 @@ mod tests {
             "--json".into(),
         ];
         assert_eq!(extract_positional_args(&args), vec!["install", "usb"]);
+    }
+
+    #[test]
+    fn json_output_is_ascii_and_keeps_the_text() {
+        let text = "prüfe \"U 盘\" 😀";
+        let json = ascii_json(&serde_json::to_string(text).unwrap());
+        assert!(json.is_ascii());
+        assert_eq!(serde_json::from_str::<String>(&json).unwrap(), text);
     }
 
     #[test]

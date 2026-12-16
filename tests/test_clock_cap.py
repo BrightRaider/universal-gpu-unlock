@@ -970,8 +970,17 @@ class ClockCapTests(unittest.TestCase):
             with self.subTest(codes=codes, boot=log["code"]):
                 self.assertTrue(quick_check.build_result_sentence(codes, log).startswith(start))
 
+                # The first words are the same in every language, so anyone can read a pasted result.
+                english = quick_check.build_result_sentence(codes, log)
+                for lang in ("de", "zh"):
+                    text = quick_check.build_result_sentence(codes, log, lang)
+                    self.assertEqual(text.split(".")[0], english.split(".")[0])
+
         # Without gpu-unlock.exe the answer names the missing file.
-        self.assertEqual(gu_boot_logs.get_boot_result()["code"], "UNKNOWN")
+        missing = gu_boot_logs.get_boot_result()
+        self.assertEqual(missing["code"], "UNKNOWN")
+        for lang in di18n.SUPPORTED_LANGUAGES:
+            self.assertTrue(quick_check.build_result_sentence([], missing, lang).startswith("NOT SURE. "))
         with mock.patch.object(gu_cli, "find_gpu_unlock_cli", return_value="x"), \
                 mock.patch.object(gu_cli, "cli_available", return_value=True), \
                 mock.patch.object(gu_cli, "run_cli_json", return_value=(0, {"boot_result": skipped})):
@@ -996,18 +1005,18 @@ class ClockCapTests(unittest.TestCase):
             os.makedirs(stub)
             with open(os.path.join(stub, "python.bat"), "w") as f:
                 f.write("@exit /b 9009\n")
-            env = dict(os.environ, PATH=os.path.join(os.environ["SystemRoot"], "System32") + ";" + stub,
+            system32 = os.path.join(os.environ["SystemRoot"], "System32")
+            env = dict(os.environ, PATH=";".join((system32, os.path.join(system32, "WindowsPowerShell", "v1.0"), stub)),
                        USERPROFILE=tmp, CONDA_PREFIX="")
             run = subprocess.run(["cmd", "/c", os.path.join(tmp, "a b", "Check-GPU-Unlock.bat"), "--no-pause"],
-                                 capture_output=True, text=True, errors="replace", env=env, timeout=30)
-            self.assertIn("The line RESULT above", run.stdout)
+                                 capture_output=True, text=True, errors="replace", env=env, timeout=60)
+            self.assertIn("RESULT", run.stdout)  # "The line RESULT above ...", in the language of Windows
             self.assertNotIn("quick_check", run.stdout + run.stderr)
             # The Dashboard explains how to get Python and then runs the check.
-            env["PATH"] += ";" + os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0")
             run = subprocess.run(["cmd", "/c", os.path.join(tmp, "a b", "Launch-Dashboard.bat")], input="\n\n",
                                  capture_output=True, text=True, errors="replace", env=env, timeout=60)
             self.assertIn("https://www.python.org/downloads/", run.stdout)
-            self.assertIn("The line RESULT above", run.stdout)
+            self.assertIn("RESULT", run.stdout)
 
     def test_every_python_tool_is_deployed_to_usb(self):
         """The tools import each other, so one file missing on the stick breaks all of them."""

@@ -9,6 +9,7 @@ import subprocess
 
 # Shared helpers (gu_*.py) live next to this script.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from dashboard_i18n import detect_system_language, t  # noqa: E402
 from gu_benchmark import (  # noqa: E402
     build_quick_check_summary_badge,
     get_quick_check_badge_tag,
@@ -449,22 +450,23 @@ def _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time):
         print(f"  * Last Wake (S3/S4)  : {wake_time}")
 
 
-def build_result_sentence(status_codes, boot):
+def build_result_sentence(status_codes, boot, lang="en"):
     """The last line for the user: is the card unlocked? Speed test first, boot log if the test cannot tell."""
+    boot_text = boot["text"] or t(lang, "result_no_cli" if os.name == "nt" else "result_no_windows")
     codes = [c for c in status_codes if c != "NO_TENSOR_CORES"]
     if status_codes and not codes:
-        return "NOT SUPPORTED. GTX 16 cards have no AI cores, so there is nothing to unlock."
+        return t(lang, "result_gtx16")
     if codes and all(c in ("UNLOCKED", "UNLOCKED_UNDER_LOAD") for c in codes):
-        return "UNLOCKED. The speed test confirms it."
+        return t(lang, "result_speed_test")
     if "STOCK" in codes:
         if boot["code"] in ("SKIPPED_ONCE", "UNLOCKED_BEFORE_SLEEP", "NOT_UNLOCKED"):
-            return boot["text"]
-        return "NOT UNLOCKED. The speed test shows normal factory speed. Start from the USB stick and press U."
+            return boot_text
+        return t(lang, "result_stock_speed")
     if "EXTERNAL_LOAD" in codes:
-        return f"{boot['text']} (Another program is using the card, so the speed test was not exact.)"
+        return f"{boot_text} {t(lang, 'result_busy')}"
     if codes:
-        return f"{boot['text']} (The speed test alone could not confirm it.)"
-    return boot["text"]
+        return f"{boot_text} {t(lang, 'result_unsure')}"
+    return boot_text
 
 
 def _print_dxe_phase():
@@ -489,6 +491,10 @@ def main():
     if "--reapply-pl" in sys.argv:
         print("Re-enable wake tuning in the dashboard to update the legacy scheduled task.")
         sys.exit(1)
+
+    # Redirected output uses the code page of Windows, which may lack some characters.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
 
     json_mode = "--json" in sys.argv
     bench_only = "--bench-only" in sys.argv
@@ -533,9 +539,10 @@ def main():
         if guide["note"]:
             print(f"  [!] Note: {guide['note']}")
         boot = get_boot_result()
+        lang = detect_system_language()
         print("-" * 72)
-        print(f"  RESULT: {boot['text']}")
-        print("  (PyTorch is only needed to measure the speed, not for the unlock.)")
+        print(f"  RESULT: {build_result_sentence([], boot, lang)}")
+        print(f"  {t(lang, 'result_torch')}")
         print("=" * 72)
         sys.exit(1 if boot["code"] in ("SKIPPED_ONCE", "NOT_UNLOCKED") else 0)
 
@@ -623,7 +630,7 @@ def main():
         print(f"  {C_CYAN}Summary: {summary_badge}{C_RESET}")
 
     print("-" * 72)
-    sentence = build_result_sentence([r.get("status_code") for r in results], get_boot_result())
+    sentence = build_result_sentence([r.get("status_code") for r in results], get_boot_result(), detect_system_language())
     color = C_GREEN_BOLD if sentence.startswith("UNLOCKED") else (C_YELLOW if sentence.startswith("NOT SURE") else C_RED_BOLD)
     print(f"  {color}RESULT: {sentence}{C_RESET}")
     print("=" * 72)

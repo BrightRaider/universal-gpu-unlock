@@ -900,7 +900,7 @@ pub fn print_verify_human(rep: &VerifyReport) {
     println!("  Summary: {}", rep.summary_badge);
     // A finished benchmark is the better answer than the boot log.
     match rep.unlocked {
-        Some(true) => println!("  RESULT: UNLOCKED. The speed test confirms it."),
+        Some(true) => println!("  RESULT: {}", logs::result_text("speed_test", win32::get_os_ui_language())),
         Some(false) => {}
         None => println!("  RESULT: {}", rep.boot_result.text),
     }

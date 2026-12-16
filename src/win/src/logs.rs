@@ -109,37 +109,53 @@ pub fn classify_boot_result(
     s3_code: &str,
     last_wake_unix: Option<f64>,
 ) -> BootResult {
-    let (code, text) = match log.filter(|l| l.from_current_boot) {
-        None => (
-            "UNKNOWN",
-            "NOT SURE. There is no log from this start. If you use the USB stick, leave it plugged in and check again.",
-        ),
-        Some(l) if l.safeguard_skipped => (
-            "SKIPPED_ONCE",
-            "NOT UNLOCKED. The last start was interrupted, so the unlock was skipped once to be safe. Restart the PC.",
-        ),
+    let (code, key) = match log.filter(|l| l.from_current_boot) {
+        None => ("UNKNOWN", "no_log"),
+        Some(l) if l.safeguard_skipped => ("SKIPPED_ONCE", "skipped"),
         Some(l) if l.unlock_ok => {
             // Firmware and Windows clocks can differ a little, and waking takes time after the log.
             let slept = last_wake_unix.is_some_and(|wake| wake > l.mtime_unix + 180.0);
             if slept && s3_code != "ARMED" {
-                (
-                    "UNLOCKED_BEFORE_SLEEP",
-                    "NOT SURE. Your card was unlocked at this start, but the PC was in sleep mode since then. Restart the PC to be safe.",
-                )
+                ("UNLOCKED_BEFORE_SLEEP", "slept")
             } else {
-                ("UNLOCKED", "UNLOCKED. Your card was unlocked at this start.")
+                ("UNLOCKED", "unlocked")
             }
         }
-        Some(l) if l.stock_mode => (
-            "NOT_UNLOCKED",
-            "NOT UNLOCKED. This start was without the unlock. Start from the USB stick and press U.",
-        ),
-        Some(_) => (
-            "NOT_UNLOCKED",
-            "NOT UNLOCKED. The unlock did not finish at this start. Run Setup.bat and press 5 to save the log for a help request.",
-        ),
+        Some(l) if l.stock_mode => ("NOT_UNLOCKED", "stock"),
+        Some(_) => ("NOT_UNLOCKED", "unfinished"),
     };
-    BootResult { code, text }
+    BootResult {
+        code,
+        text: result_text(key, win32::get_os_ui_language()),
+    }
+}
+
+/// The sentence after `RESULT:`. It starts with the same English words in every language,
+/// so that a result pasted into an issue can be understood by everyone.
+pub fn result_text(key: &str, lang: &str) -> &'static str {
+    match (key, lang) {
+        ("no_log", "de") => "NOT SURE. Es gibt kein Log von diesem Start. Nutzt du den USB-Stick, lass ihn stecken und prüfe noch einmal.",
+        ("no_log", "zh") => "NOT SURE. 没有这次启动的日志。如果你使用 U 盘，请保持插入并重新检查。",
+        ("no_log", _) => "NOT SURE. There is no log from this start. If you use the USB stick, leave it plugged in and check again.",
+        ("skipped", "de") => "NOT UNLOCKED. Der letzte Start wurde unterbrochen, deshalb wurde die Entsperrung zur Sicherheit einmal übersprungen. Starte den PC neu.",
+        ("skipped", "zh") => "NOT UNLOCKED. 上次启动被中断，为了安全，这次跳过了解锁。请重启电脑。",
+        ("skipped", _) => "NOT UNLOCKED. The last start was interrupted, so the unlock was skipped once to be safe. Restart the PC.",
+        ("slept", "de") => "NOT SURE. Deine Karte wurde bei diesem Start entsperrt, aber der PC war seitdem im Standby. Starte den PC zur Sicherheit neu.",
+        ("slept", "zh") => "NOT SURE. 这次启动时显卡已解锁，但之后电脑进入过睡眠。为保险起见，请重启电脑。",
+        ("slept", _) => "NOT SURE. Your card was unlocked at this start, but the PC was in sleep mode since then. Restart the PC to be safe.",
+        ("unlocked", "de") => "UNLOCKED. Deine Karte wurde bei diesem Start entsperrt.",
+        ("unlocked", "zh") => "UNLOCKED. 这次启动时显卡已解锁。",
+        ("unlocked", _) => "UNLOCKED. Your card was unlocked at this start.",
+        ("stock", "de") => "NOT UNLOCKED. Dieser Start war ohne Entsperrung. Starte vom USB-Stick und drücke U.",
+        ("stock", "zh") => "NOT UNLOCKED. 这次启动没有解锁。请从 U 盘启动并按 U。",
+        ("stock", _) => "NOT UNLOCKED. This start was without the unlock. Start from the USB stick and press U.",
+        ("speed_test", "de") => "UNLOCKED. Der Geschwindigkeitstest bestätigt es.",
+        ("speed_test", "zh") => "UNLOCKED. 速度测试已确认。",
+        ("speed_test", _) => "UNLOCKED. The speed test confirms it.",
+        (_, "de") => "NOT UNLOCKED. Die Entsperrung wurde bei diesem Start nicht fertig. Starte Setup.bat und drücke 5, um das Log für eine Hilfeanfrage zu speichern.",
+        (_, "zh") => "NOT UNLOCKED. 这次启动时解锁没有完成。请运行 Setup.bat 并按 5 保存日志，以便求助。",
+        _ => "NOT UNLOCKED. The unlock did not finish at this start. Run Setup.bat and press 5 to save the log for a help request.",
+    }
 }
 
 pub fn collect_run_log_candidates(boot_ts: Option<f64>) -> Vec<RunLogCandidate> {
@@ -865,6 +881,19 @@ mod tests {
             plm_hex: p.plm_hex,
             plm_summary: p.plm_summary,
             relock_detected: p.relock_detected,
+        }
+    }
+
+    #[test]
+    fn result_text_starts_with_the_same_words_in_every_language() {
+        for key in ["no_log", "skipped", "slept", "unlocked", "stock", "speed_test", "unfinished"] {
+            let en = result_text(key, "en");
+            let start = &en[..=en.find('.').unwrap()];
+            assert!(matches!(start, "UNLOCKED." | "NOT UNLOCKED." | "NOT SURE."));
+            for lang in ["de", "zh"] {
+                let text = result_text(key, lang);
+                assert!(text.starts_with(start) && text != en, "{key}/{lang}");
+            }
         }
     }
 

@@ -31,15 +31,12 @@ if not defined CLI_EXE goto :NoCli
 "%CLI_EXE%" verify --no-bench
 set "RC=%ERRORLEVEL%"
 echo.
-echo   The line RESULT above tells you if your card is unlocked.
-echo   To measure the speed as well, install Python and PyTorch. You do not need them
-echo   for the unlock itself.
+call :Say chk_line,chk_speed
 goto :Done
 
 :NoCli
 echo ====================================================================
-echo   [ERROR] bin\gpu-unlock.exe is missing. Your antivirus may have
-echo   removed it. Please extract the ZIP again.
+call :Say cli_missing
 echo ====================================================================
 set "RC=1"
 
@@ -47,6 +44,11 @@ set "RC=1"
 echo.
 if not "%~1"=="--no-pause" pause
 exit /b %RC%
+
+:: Print texts in the language of Windows.
+:Say
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\Setup-AdaUnlock.ps1" -Say %*
+exit /b 0
 
 :: Accept only a Python that really runs. A new Windows has a python.exe that
 :: just opens the Microsoft Store.

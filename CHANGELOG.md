@@ -15,6 +15,11 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
   - `[5]` now shows where the log is and opens the folder. Before, the window closed at once.
   - `[2]` offers only sticks that already contain Universal GPU Unlock.
   - The partition step no longer closes its window before an error can be read. The disk operation itself is unchanged.
+- **Check Result in Three Languages (`src/win/src/logs.rs`, `src/win/src/verify.rs`, `tools/quick_check.py`, `Check-GPU-Unlock.bat`):**
+  - The line `RESULT` and the hints below it use the language of Windows. The first words (`UNLOCKED`, `NOT UNLOCKED`, `NOT SURE`) stay English, so a result in an issue can be read by everyone.
+
+### Internal
+- **JSON output is ASCII (`src/win/src/main.rs`, `tools/gu_cli.py`):** `gpu-unlock.exe --json` writes other characters as `\uXXXX`. Scripts read it in the code page of Windows, which could break German or Chinese texts. `boot_result.text` is now translated; scripts should use `boot_result.code`.
 
 ---
 

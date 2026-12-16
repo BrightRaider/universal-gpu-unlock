@@ -75,7 +75,8 @@ def run_cli_json(args, timeout=15):
         return None, None
     try:
         proc = subprocess.run(
-            [cli_exe, *args, "--json"], capture_output=True, text=True, timeout=timeout, **hidden_window()
+            [cli_exe, *args, "--json"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=timeout, **hidden_window()
         )
     except Exception:
         return None, None

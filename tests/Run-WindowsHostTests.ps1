@@ -44,7 +44,9 @@ foreach ($file in $files) {
     }
     $scripts = foreach ($file in 'tools\Setup-AdaUnlock.ps1', 'tools\Create-Unlock-Partition.ps1') { Get-Content -LiteralPath (Join-Path $root $file) -Raw }
     $usedKeys = @([regex]::Matches(($scripts -join "`n"), "(?:Get-GuText|Write-GuTitle) '(\w+)'") | ForEach-Object { $_.Groups[1].Value })
-    $usedKeys += ([regex]::Match((Get-Content -LiteralPath (Join-Path $root 'Launch-Dashboard.bat') -Raw), '-Say (\S+)').Groups[1].Value -split ',')
+    foreach ($bat in 'Launch-Dashboard.bat', 'Check-GPU-Unlock.bat') {
+        $usedKeys += [regex]::Matches((Get-Content -LiteralPath (Join-Path $root $bat) -Raw), '(?:-|call :)Say (\w\S*)') | ForEach-Object { $_.Groups[1].Value -split ',' }
+    }
     foreach ($used in $usedKeys) { Assert ($keys -contains $used) "Unknown setup text: $used" }
     Assert ((Get-GuSetupLanguage 'de-AT') -eq 'de' -and (Get-GuSetupLanguage 'zh-CN') -eq 'zh' -and (Get-GuSetupLanguage 'fr-FR') -eq 'en') 'Setup language detection failed.'
 
