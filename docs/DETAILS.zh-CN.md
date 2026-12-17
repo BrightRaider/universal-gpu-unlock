@@ -103,6 +103,7 @@
 | **ZOTAC RTX 4080 Trinity OC** | Ada (AD103) | GIGABYTE X870 AORUS ELITE WIFI7（`9800X3D`） | **174.29 TFLOPS FP16** | [@joobadooby in #9](https://github.com/BrightRaider/universal-gpu-unlock/issues/9) |
 | **PNY RTX 4090 24GB** | Ada (AD102) | Gigabyte Z690 UD AC-Y1（`i9-13900K`） | **255.0 TFLOPS**（`+59.4%`，ComfyUI `+15–25%`） | [@jacyzheng in #444](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/444) |
 | **RTX 4090 24GB** | Ada (AD102) | MSI MPG X670E Carbon WIFI（`7800X3D` 核显） | **255.0 TFLOPS FP16**（`165 -> 255`，`+54.5%`，多硬盘 ESP、无头计算与 S3） | [@Lizardon1024 in #8](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) · [#14](https://github.com/BrightRaider/universal-gpu-unlock/issues/14) · [#25](https://github.com/BrightRaider/universal-gpu-unlock/issues/25) |
+| **ASUS ROG RTX 4090 24GB (`10DE:2684`)** | Ada (AD102) | ASRock Phantom Gaming X870E Nova WiFi（`Ryzen 9 9950X3D`，`v2.4.1`，Windows 11 纯 UEFI，`ReBAR 32768 MiB`，PCIe Gen4 x16，`600 W`，S3 未测） | **237.64–253.06 TFLOPS**（`140.57 -> 237.64 / 239.90 / 253.06`，峰值 `+80.02%`；各次运行条件与 FP32 吞吐量有波动） | [@SugarFluff-WildHeart in #43](https://github.com/BrightRaider/universal-gpu-unlock/discussions/43) |
 | **RTX 4090 24GB** | Ada (AD102) | 混合核显与多屏 UEFI | 多屏交接与 LoRA 训练提速验证 | [@gabrielfougeron in #5](https://github.com/BrightRaider/universal-gpu-unlock/issues/5) |
 | **ASUS WS C621E SAGE 工作站** | 多路 Xeon | ASPEED AST2500 BMC / IPMI | 多控制台隔离验证 | [@andvalb in #2](https://github.com/BrightRaider/universal-gpu-unlock/issues/2) |
 

@@ -256,9 +256,9 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
 var VERSION="2.4.1", SIZE_MB=87;
 var REPO="https://github.com/BrightRaider/universal-gpu-unlock";
 
-// [name, group, laptop, PCI IDs from src/gpu_device_ids.h, before, after, source]. Values: README.md, same PC and format.
+// [name, group, laptop, PCI IDs from src/gpu_device_ids.h, before, after, source, extraSource?]. Values: README.md, same PC and format.
 var CARDS=[
-["RTX 4090","40",0,"2684",165,255,"/issues/8"],["RTX 4090 D","40",0,"2685"],["RTX 4080 SUPER","40",0,"2702 2703"],["RTX 4080","40",0,"2704"],
+["RTX 4090","40",0,"2684",165,255,"/issues/8","/discussions/43"],["RTX 4090 D","40",0,"2685"],["RTX 4080 SUPER","40",0,"2702 2703"],["RTX 4080","40",0,"2704"],
 ["RTX 4070 Ti SUPER","40",0,"2705 2689"],["RTX 4070 Ti","40",0,"2782"],["RTX 4070 SUPER","40",0,"2783"],["RTX 4070","40",0,"2786 2709"],
 ["RTX 4060 Ti","40",0,"2803 2805 2807 2788"],["RTX 4060","40",0,"2808 2882"],
 ["RTX 4090 Laptop","40",1,"2717 2757"],["RTX 4080 Laptop","40",1,"27a0 27e0"],["RTX 4070 Laptop","40",1,"2820 2860"],
@@ -284,7 +284,7 @@ choose:"Please choose…",g40:"RTX 40",g30:"RTX 30",g20:"RTX 20",gno:"Another ca
 rtx50:"RTX 50 (all)",gtx16:"GTX 16 (1650, 1660 …)",old:"GTX 10 or older",amd:"AMD or Intel",egpu:"Card in an external box (USB4, Thunderbolt)",other:"My card is not in this list",
 yes:"Yes, it works with your {c}.",no:"This card is not supported.",maybe:"Not supported yet.",
 meas:"In pure AI calculations it is {x} times as fast.",before:"Before",after:"After",
-src:"Measured by a user on their own PC, in TFLOPS (trillion calculations per second). How much your programs gain depends on the program.",srcl:"Source",
+src:"Measured by a user on their own PC, in TFLOPS (trillion calculations per second). How much your programs gain depends on the program.",srcl:"Source",src_43:"Also reported (ASRock X870E Nova WiFi, {a} → {b}–{c} TFLOPS, conditions & FP32 varied, S3 untested): <a href=\"{u}\">Discussion #43</a>.",
 nomeas20:"I have no before-and-after measurement for this card yet. An RTX 2060 was {x} times as fast in pure AI calculations.",
 nomeas:"I have no before-and-after measurement for this card yet. Other cards of this series were {x} times as fast in pure AI calculations.",
 new:"This laptop card is supported, but not every version has been tested yet. Please tell me if it worked.",
@@ -336,7 +336,7 @@ tech:"Alle Messwerte und technischen Details",issues:"Problem melden",kofi:"Proj
 choose:"Bitte auswählen …",gno:"Andere Karte",rtx50:"RTX 50 (alle)",gtx16:"GTX 16 (1650, 1660 …)",old:"GTX 10 oder älter",amd:"AMD oder Intel",egpu:"Karte in externer Box (USB4, Thunderbolt)",other_o:"Meine Karte steht nicht in der Liste",
 yes:"Ja, mit deiner {c} klappt es.",no:"Diese Karte wird nicht unterstützt.",maybe:"Noch nicht unterstützt.",
 meas:"Bei reinen KI-Berechnungen ist sie {x}‑mal so schnell.",before:"Vorher",after:"Nachher",
-src:"Von einem Nutzer am eigenen PC gemessen, in TFLOPS (Billionen Rechenschritte pro Sekunde). Wie viel deine Programme gewinnen, hängt vom Programm ab.",srcl:"Quelle",
+src:"Von einem Nutzer am eigenen PC gemessen, in TFLOPS (Billionen Rechenschritte pro Sekunde). Wie viel deine Programme gewinnen, hängt vom Programm ab.",srcl:"Quelle",src_43:"Weiterer Bericht (ASRock X870E Nova WiFi, {a} → {b}–{c} TFLOPS, Bedingungen & FP32 variierten, S3 ungetestet): <a href=\"{u}\">Diskussion #43</a>.",
 nomeas20:"Für diese Karte habe ich noch keinen Vorher-Nachher-Vergleich. Eine RTX 2060 war bei reinen KI-Berechnungen {x}‑mal so schnell.",
 nomeas:"Für diese Karte habe ich noch keinen Vorher-Nachher-Vergleich. Andere Karten dieser Reihe waren bei reinen KI-Berechnungen {x}‑mal so schnell.",
 new:"Diese Laptop-Karte wird unterstützt, aber noch nicht jede Version ist getestet. Schreib mir bitte, ob es geklappt hat.",
@@ -387,7 +387,7 @@ tech:"全部测试数据和技术细节",issues:"报告问题",kofi:"支持项�
 choose:"请选择……",gno:"其他显卡",rtx50:"RTX 50（全部）",gtx16:"GTX 16（1650、1660 等）",old:"GTX 10 或更早",amd:"AMD 或 Intel",egpu:"外置显卡盒（USB4、Thunderbolt）",other_o:"列表中没有我的显卡",
 yes:"可以，你的 {c} 支持。",no:"这款显卡不受支持。",maybe:"暂不支持。",
 meas:"纯 AI 计算速度是原来的 {x} 倍。",before:"之前",after:"之后",
-src:"由用户在自己的电脑上测得，单位为 TFLOPS（每秒万亿次计算）。实际提升取决于你使用的程序。",srcl:"来源",
+src:"由用户在自己的电脑上测得，单位为 TFLOPS（每秒万亿次计算）。实际提升取决于你使用的程序。",srcl:"来源",src_43:"另一份实测（ASRock X870E Nova WiFi，{a} → {b}–{c} TFLOPS，运行条件与 FP32 有波动，S3 未测）：<a href=\"{u}\">讨论 #43</a>。",
 nomeas20:"这款显卡还没有前后对比数据。RTX 2060 的纯 AI 计算速度是原来的 {x} 倍。",
 nomeas:"这款显卡还没有前后对比数据。同系列其他显卡的纯 AI 计算速度是原来的 {x} 倍。",
 new:"这款笔记本显卡受支持，但并非所有版本都经过测试。请告诉我是否成功。",
@@ -425,7 +425,7 @@ function renderAnswer(){
     if(c[5]){
       var url=c[6].indexOf("http")===0?c[6]:REPO+c[6];
       h+="<p>"+t("meas",{x:num(Math.round(c[5]/c[4]*10)/10)})+'</p><div class="bars">'+bar(t("before"),c[4],c[5],"",num(c[4]))+bar(t("after"),c[5],c[5],"new",num(c[5]))+"</div>";
-      h+='<p class="small">'+t("src")+' <a href="'+url+'">'+t("srcl")+"</a></p>";
+      h+='<p class="small">'+t("src")+' <a href="'+url+'">'+t("srcl")+"</a>"+(c[7]?" · "+t("src_43",{u:REPO+c[7],a:num(140.57),b:num(237.64),c:num(253.06)}):"")+"</p>";
     } else h+="<p>"+t(c[1]==="20"?"nomeas20":"nomeas",{x:range(c[1])})+"</p>";
     if(c[0]==="RTX 2060 Laptop") h+='<p class="note">'+t("new")+"</p>";
     h+='<div class="row"><a class="btn main" href="'+zip()+'">'+t("dl",{v:"v"+VERSION,m:SIZE_MB})+'</a><a class="btn" href="#prepare">'+t("go")+"</a></div>";
