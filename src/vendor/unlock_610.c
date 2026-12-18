@@ -1067,10 +1067,9 @@ static int unlock_transaction_layout(struct unlock_transaction_work *work)
 				mb = (mb / 16u) * 15u;
 		}
 		if (!mb || inaccessible(mb)) {
-			if (gpu_is_turing_device(work->pdev->device))
-				mb = 11264; /* Standard TU102 RTX 2080 Ti 11GB fallback */
-			else
-				return GU_RESULT(-ENODEV);
+			dev_err(&work->pdev->dev,
+				"layout rejected: unable to determine VRAM size (mb=%#x)\n", mb);
+			return GU_RESULT(-ENODEV);
 		}
 	}
 
@@ -1238,8 +1237,12 @@ static int unlock_transaction_radix(struct unlock_transaction_work *work)
 	int ret = 0;
 
 	if (Gu.s3_persist_armed) {
-		(VOID)GuS3AllocateArena();
-		Gu.s3_arena_active = TRUE;
+		if (!EFI_ERROR(GuS3AllocateArena())) {
+			Gu.s3_arena_active = TRUE;
+		} else {
+			dev_err(&work->pdev->dev, "S3 arena allocation failed; continuing without arena\n");
+			Gu.s3_arena_active = FALSE;
+		}
 	}
 
 	work->page_count = (u32)(r->table_pages + r->pages[3]);
@@ -1361,8 +1364,12 @@ static int unlock_transaction_dma(struct unlock_transaction_work *work)
 	if (GU_DIAG(dma_set_coherent_mask(dev, DMA_BIT_MASK(32))))
 		return GU_RESULT(-EIO);
 	if (Gu.s3_persist_armed) {
-		(VOID)GuS3AllocateArena();
-		Gu.s3_arena_active = TRUE;
+		if (!EFI_ERROR(GuS3AllocateArena())) {
+			Gu.s3_arena_active = TRUE;
+		} else {
+			dev_err(dev, "S3 arena allocation failed; continuing without arena\n");
+			Gu.s3_arena_active = FALSE;
+		}
 	}
 	work->booter_cpu = diag_dma_alloc(work, "booter", work->booter_image_size,
 					      &work->booter_dma, GFP_KERNEL);

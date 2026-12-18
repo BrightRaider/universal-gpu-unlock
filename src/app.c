@@ -148,7 +148,8 @@ static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   GuBootSilence();
 
   UINTN unlocked_count = 0, failed = 0;
-  UINT32 options = (Gu.already_unlocked ? 0U : GU_UNLOCK_VERIFY_WINDOWS) | (enable_s3 ? GU_UNLOCK_REGISTER_S3 : 0U);
+  UINT32 options = ((device_count > 1 || !Gu.already_unlocked) ? GU_UNLOCK_VERIFY_WINDOWS : 0U) |
+                   (enable_s3 ? GU_UNLOCK_REGISTER_S3 : 0U);
   s = GuUnlockAllGpus(t, image, gpu, device_count, options, "", &stage,
                       &unlocked_count, &failed);
   if (s != EFI_SUCCESS)

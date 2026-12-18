@@ -63,6 +63,8 @@ typedef struct {
   BOOLEAN installed;
   BOOLEAN applied;
   VOID *orig_rsdp;
+  VOID *orig_rsdp_acpi10;
+  VOID *orig_rsdp_acpi20;
   VOID *shadow_rsdp;
   VOID *high_acpi_page;
   EFI_PHYSICAL_ADDRESS high_acpi_phys;
@@ -129,14 +131,23 @@ UINT32 GuAcpiApplyShadowConfigTable(VOID) {
 }
 
 UINT32 GuAcpiRestoreConfigTable(VOID) {
-  if (!mShadowState.installed || !mShadowState.system_table || !mShadowState.orig_rsdp) return 0;
+  if (!mShadowState.installed || !mShadowState.system_table ||
+      (!mShadowState.orig_rsdp && !mShadowState.orig_rsdp_acpi10 && !mShadowState.orig_rsdp_acpi20)) return 0;
   EFI_SYSTEM_TABLE *st = mShadowState.system_table;
   UINT32 count = 0;
   for (UINTN i = 0; i < st->NumberOfTableEntries; i++) {
-    if (GuCompareGuid(&st->ConfigurationTable[i].VendorGuid, &mAcpi20TableGuid) ||
-        GuCompareGuid(&st->ConfigurationTable[i].VendorGuid, &mAcpi10TableGuid)) {
-      st->ConfigurationTable[i].VendorTable = mShadowState.orig_rsdp;
-      count++;
+    if (GuCompareGuid(&st->ConfigurationTable[i].VendorGuid, &mAcpi20TableGuid)) {
+      VOID *orig = mShadowState.orig_rsdp_acpi20 ? mShadowState.orig_rsdp_acpi20 : mShadowState.orig_rsdp;
+      if (orig) {
+        st->ConfigurationTable[i].VendorTable = orig;
+        count++;
+      }
+    } else if (GuCompareGuid(&st->ConfigurationTable[i].VendorGuid, &mAcpi10TableGuid)) {
+      VOID *orig = mShadowState.orig_rsdp_acpi10 ? mShadowState.orig_rsdp_acpi10 : mShadowState.orig_rsdp;
+      if (orig) {
+        st->ConfigurationTable[i].VendorTable = orig;
+        count++;
+      }
     }
   }
   mShadowState.applied = FALSE;
@@ -163,7 +174,7 @@ EFI_STATUS EFIAPI GuHookedS3Save(
   GuAcpiRestoreConfigTable();
 
   EFI_STATUS Status = EFI_SUCCESS;
-  if (mShadowState.orig_s3_save != NULL) {
+  if (mShadowState.orig_s3_save != NULL && (UINTN)mShadowState.orig_s3_save >= 4096U) {
     Status = mShadowState.orig_s3_save(This, Context);
   }
 
@@ -258,20 +269,28 @@ EFI_STATUS GuAcpiInstallEbsHook(IN EFI_SYSTEM_TABLE *SystemTable) {
 
 EFI_STATUS GuAcpiUninstallEbsHook(IN EFI_SYSTEM_TABLE *SystemTable) {
   if (mShadowState.s3_save_hook_active && mShadowState.acpi_s3_save_protocol != NULL) {
-    mShadowState.acpi_s3_save_protocol->S3Save = mShadowState.orig_s3_save;
+    if (mShadowState.acpi_s3_save_protocol->S3Save == GuHookedS3Save) {
+      mShadowState.acpi_s3_save_protocol->S3Save = mShadowState.orig_s3_save;
+    } else {
+      GuLog("S3 Plan C: AcpiS3Save->S3Save was chained by another driver; leaving intact\n");
+    }
     mShadowState.s3_save_hook_active = FALSE;
   }
 
   if (mShadowState.hook_active && SystemTable && SystemTable->BootServices) {
     if (mShadowState.orig_exit_boot_services != NULL) {
-      SystemTable->BootServices->ExitBootServices = mShadowState.orig_exit_boot_services;
-      if (SystemTable->BootServices->CalculateCrc32 != NULL) {
-        SystemTable->BootServices->Hdr.CRC32 = 0;
-        SystemTable->BootServices->CalculateCrc32(
-            SystemTable->BootServices,
-            SystemTable->BootServices->Hdr.HeaderSize,
-            &SystemTable->BootServices->Hdr.CRC32
-        );
+      if (SystemTable->BootServices->ExitBootServices == GuHookedExitBootServices) {
+        SystemTable->BootServices->ExitBootServices = mShadowState.orig_exit_boot_services;
+        if (SystemTable->BootServices->CalculateCrc32 != NULL) {
+          SystemTable->BootServices->Hdr.CRC32 = 0;
+          SystemTable->BootServices->CalculateCrc32(
+              SystemTable->BootServices,
+              SystemTable->BootServices->Hdr.HeaderSize,
+              &SystemTable->BootServices->Hdr.CRC32
+          );
+        }
+      } else {
+        GuLog("S3 Plan C: ExitBootServices was chained by another driver; leaving intact\n");
       }
       mShadowState.orig_exit_boot_services = NULL;
     }
@@ -549,6 +568,16 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   /* Derive High ACPI base and target addresses */
   EFI_PHYSICAL_ADDRESS high_acpi_phys = (ShadowFacsPhys >= GU_HIGH_SHADOW_FACS_OFF) ?
       (ShadowFacsPhys - GU_HIGH_SHADOW_FACS_OFF) : ShadowFacsPhys;
+#ifndef GU_S3_HOST_TEST
+  if (ShadowFacsPhys > 0xFFFFFFFFULL - 0x0CULL ||
+      TelemetryPhys > 0xFFFFFFFFULL ||
+      GpuBar0Phys > 0xFFFFFFFFULL ||
+      ContextPhys > 0xFFFFFFFFULL - 0x30000ULL ||
+      FwsecDmaPhys > 0xFFFFFFFFULL) {
+    GuLog("GuAcpiBuildTrampolineCodeEx: ERROR - 64-bit physical address exceeds 32-bit real-mode limit\n");
+    return 0;
+  }
+#endif
   UINT32 shadow_wake_phys = (UINT32)(ShadowFacsPhys + 0x0C);
   UINT32 high_telem_dest = TelemetryPhys ? (UINT32)TelemetryPhys : (UINT32)(high_acpi_phys + 0x0500);
   UINT32 bar0_target = GpuBar0Phys ? (UINT32)GpuBar0Phys :
@@ -2312,7 +2341,7 @@ static BOOLEAN GuAcpiEnsureRealFacsVector(
     IN OUT EFI_ACPI_2_0_FIRMWARE_ACPI_CONTROL_STRUCTURE *RealFacs,
     IN EFI_PHYSICAL_ADDRESS TrampolinePhys
 ) {
-  if (!RealFacs || !TrampolinePhys) return FALSE;
+  if (!RealFacs || !TrampolinePhys || RealFacs->Length < 32U) return FALSE;
   BOOLEAN rearmed = (RealFacs->FirmwareWakingVector != (UINT32)TrampolinePhys) ||
                     (RealFacs->XFirmwareWakingVector != 0) ||
                     (RealFacs->Flags != 0);
@@ -2459,6 +2488,16 @@ EFI_STATUS GuAcpiRefreshShadowChain(
 
   BOOLEAN rearmed = GuAcpiEnsureRealFacsVector(info.real_facs, mShadowState.trampoline_phys);
   mShadowState.orig_rsdp = (VOID *)(UINTN)info.rsdp;
+  if (info.config_table_acpi10_idx >= 0 &&
+      (UINTN)info.config_table_acpi10_idx < mShadowState.system_table->NumberOfTableEntries) {
+    mShadowState.orig_rsdp_acpi10 =
+        mShadowState.system_table->ConfigurationTable[info.config_table_acpi10_idx].VendorTable;
+  }
+  if (info.config_table_acpi20_idx >= 0 &&
+      (UINTN)info.config_table_acpi20_idx < mShadowState.system_table->NumberOfTableEntries) {
+    mShadowState.orig_rsdp_acpi20 =
+        mShadowState.system_table->ConfigurationTable[info.config_table_acpi20_idx].VendorTable;
+  }
   mShadowState.shadow_rsdp = (VOID *)(UINTN)info.shadow_rsdp_phys;
 
   if (RefreshInfo) {
@@ -2493,7 +2532,25 @@ EFI_STATUS GuAcpiInstallShadowFacs(
     return s;
   }
 
-  /* Check for prior wake telemetry in low trampoline memory or low pages (0x90000..0x9F000) */
+  /* Read optional persisted telemetry page address (avoids blind physical RAM scanning). */
+  static const EFI_GUID mGuTelemVarGuid = {
+    0x454a4dea, 0xdf8b, 0x4766, { 0x8a, 0x38, 0x2e, 0x12, 0xab, 0x24, 0xa2, 0xd0 }
+  };
+  EFI_PHYSICAL_ADDRESS saved_telem_phys = 0;
+  if (SystemTable->RuntimeServices && SystemTable->RuntimeServices->GetVariable) {
+    UINTN vlen = sizeof(saved_telem_phys);
+    UINT32 vattrs = 0;
+    EFI_PHYSICAL_ADDRESS vval = 0;
+    EFI_STATUS vs = SystemTable->RuntimeServices->GetVariable(
+        L"GuS3TelemetryPage", (EFI_GUID *)&mGuTelemVarGuid, &vattrs, &vlen, &vval);
+    if (!EFI_ERROR(vs) && vlen == sizeof(vval) &&
+        vval >= 0x00100000ULL && vval < 0x100000000ULL && (vval & 0xFFFULL) == 0ULL &&
+        (vval < 0xDADDA000ULL || vval >= 0xDC8DA000ULL)) {
+      saved_telem_phys = vval;
+    }
+  }
+
+  /* Check for prior wake telemetry in our own low trampoline buffer. */
   UINT8 *low_base = (UINT8 *)LowTrampBuffer;
   UINT8 *telemetry_page = NULL;
   EFI_PHYSICAL_ADDRESS telemetry_phys = 0;
@@ -2505,23 +2562,6 @@ EFI_STATUS GuAcpiInstallShadowFacs(
       telemetry_phys = LowTrampPhys;
     }
   }
-
-#ifndef GU_S3_HOST_TEST
-  if (!telemetry_page && LowTrampPhys < 0x00100000ULL) {
-    /* Scan 16 low-memory pages from 0x00090000 to 0x0009F000 (4-KB steps) */
-    for (EFI_PHYSICAL_ADDRESS page_addr = 0x00090000ULL; page_addr <= 0x0009F000ULL; page_addr += 4096) {
-      UINT8 *candidate = (UINT8 *)(UINTN)page_addr;
-      if (*(UINT32 *)(candidate + GU_TRAMP_MAGIC_OFF) == GU_TRAMP_TELEMETRY_MAGIC) {
-        UINT16 entry_chk = *(UINT16 *)(candidate + GU_TRAMP_ENTRY_STATUS_OFF);
-        if (entry_chk == 0xAA01 || entry_chk == 0xDEAD) {
-          telemetry_page = candidate;
-          telemetry_phys = page_addr;
-          break;
-        }
-      }
-    }
-  }
-#endif
 
   if (telemetry_page != NULL) {
     UINT16 entry_status = *(UINT16 *)(telemetry_page + GU_TRAMP_ENTRY_STATUS_OFF);
@@ -2571,36 +2611,14 @@ EFI_STATUS GuAcpiInstallShadowFacs(
       unlk_page = telemetry_page + (GU_TRAMP_REAL_FACS_MIRROR_OFF - GU_TELEM_UNLOCK_MAGIC_OFF);
       GuLog("S3 Prior Wake Telemetry: Located mirrored hardware unlock telemetry at low offset +%#x\n",
             (unsigned)GU_TRAMP_REAL_FACS_MIRROR_OFF);
-    } else if (*(UINT32 *)(unlk_page + GU_TELEM_UNLOCK_MAGIC_OFF) != GU_TELEM_UNLOCK_MAGIC) {
-#ifndef GU_S3_HOST_TEST
-      /* Scan candidate dedicated telemetry pages outside NVS for UNLK block */
-      static const EFI_PHYSICAL_ADDRESS candidate_high_pages[] = {
-        0xDADD9000ULL, 0xDC617000ULL, 0xD8261000ULL, 0xDC618000ULL, 0xDA000000ULL,
-        0xD9000000ULL, 0xD8000000ULL, 0xDC000000ULL, 0xDC600000ULL, 0xDC800000ULL,
-        0xDB000000ULL, 0xDD000000ULL, 0xDE000000ULL, 0xDF000000ULL
-      };
-      for (UINTN i = 0; i < sizeof(candidate_high_pages)/sizeof(candidate_high_pages[0]); i++) {
-        UINT8 *cand = (UINT8 *)(UINTN)candidate_high_pages[i];
-        if (*(UINT32 *)(cand + GU_TELEM_UNLOCK_MAGIC_OFF) == GU_TELEM_UNLOCK_MAGIC) {
-          unlk_page = cand;
-          GuLog("S3 Prior Wake Telemetry: Located high hardware unlock telemetry at %#llx\n",
-                (unsigned long long)candidate_high_pages[i]);
-          break;
-        }
+    } else if (*(UINT32 *)(unlk_page + GU_TELEM_UNLOCK_MAGIC_OFF) != GU_TELEM_UNLOCK_MAGIC &&
+               saved_telem_phys != 0) {
+      UINT8 *cand = (UINT8 *)(UINTN)saved_telem_phys;
+      if (*(UINT32 *)(cand + GU_TELEM_UNLOCK_MAGIC_OFF) == GU_TELEM_UNLOCK_MAGIC) {
+        unlk_page = cand;
+        GuLog("S3 Prior Wake Telemetry: Located saved high hardware unlock telemetry at %#llx\n",
+              (unsigned long long)saved_telem_phys);
       }
-      /* Dynamic scan: If not found in candidate list, scan 128 pages (512 KB) downwards from 0xDADD9000 (v1.8.62) */
-      if (*(UINT32 *)(unlk_page + GU_TELEM_UNLOCK_MAGIC_OFF) != GU_TELEM_UNLOCK_MAGIC) {
-        for (EFI_PHYSICAL_ADDRESS scan_addr = 0xDADD9000ULL; scan_addr >= 0xDAB00000ULL; scan_addr -= 4096) {
-          UINT8 *cand = (UINT8 *)(UINTN)scan_addr;
-          if (*(UINT32 *)(cand + GU_TELEM_UNLOCK_MAGIC_OFF) == GU_TELEM_UNLOCK_MAGIC) {
-            unlk_page = cand;
-            GuLog("S3 Prior Wake Telemetry: Located high hardware unlock telemetry at %#llx (dynamic scan)\n",
-                  (unsigned long long)scan_addr);
-            break;
-          }
-        }
-      }
-#endif
     }
 
     if (*(UINT32 *)(unlk_page + GU_TELEM_UNLOCK_MAGIC_OFF) == GU_TELEM_UNLOCK_MAGIC) {
@@ -2883,6 +2901,13 @@ EFI_STATUS GuAcpiInstallShadowFacs(
   Info->telemetry_page_phys = telem_page_phys;
   mShadowState.telemetry_page_phys = telem_page_phys;
   if (telem_page_phys != 0) {
+    if (telem_page_phys != saved_telem_phys &&
+        SystemTable->RuntimeServices && SystemTable->RuntimeServices->SetVariable) {
+      (VOID)SystemTable->RuntimeServices->SetVariable(
+          L"GuS3TelemetryPage", (EFI_GUID *)&mGuTelemVarGuid,
+          EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS,
+          sizeof(telem_page_phys), &telem_page_phys);
+    }
     GuLog("S3 Dedicated Telemetry Page: Allocated at %#llx (outside NVS 0xdadda000..0xdc8da000)\n",
           (unsigned long long)telem_page_phys);
   } else {
@@ -2956,6 +2981,18 @@ EFI_STATUS GuAcpiInstallShadowFacs(
   mShadowState.installed = TRUE;
   mShadowState.applied = FALSE;
   mShadowState.orig_rsdp = (VOID *)(UINTN)Info->rsdp;
+  mShadowState.orig_rsdp_acpi10 = NULL;
+  mShadowState.orig_rsdp_acpi20 = NULL;
+  if (Info->config_table_acpi10_idx >= 0 &&
+      (UINTN)Info->config_table_acpi10_idx < SystemTable->NumberOfTableEntries) {
+    mShadowState.orig_rsdp_acpi10 =
+        SystemTable->ConfigurationTable[Info->config_table_acpi10_idx].VendorTable;
+  }
+  if (Info->config_table_acpi20_idx >= 0 &&
+      (UINTN)Info->config_table_acpi20_idx < SystemTable->NumberOfTableEntries) {
+    mShadowState.orig_rsdp_acpi20 =
+        SystemTable->ConfigurationTable[Info->config_table_acpi20_idx].VendorTable;
+  }
   mShadowState.shadow_rsdp = (VOID *)(UINTN)Info->shadow_rsdp_phys;
   mShadowState.high_acpi_page = (VOID *)high_acpi_base;
   mShadowState.high_acpi_phys = high_acpi_phys;
@@ -3061,7 +3098,7 @@ EFI_STATUS GuAcpiInstallShadowFacs(
           r10[16], r10[17], r10[18], r10[19]);
   }
 
-  if (mShadowState.orig_s3_save != NULL) {
+  if (mShadowState.orig_s3_save != NULL && (UINTN)mShadowState.orig_s3_save >= 4096U) {
     const UINT8 *fn_bytes = (const UINT8 *)(UINTN)mShadowState.orig_s3_save;
     GuLog("AcpiS3Save->S3Save Code Hex Dump (256 bytes at %#llx):\n", (unsigned long long)(UINTN)fn_bytes);
     for (UINTN row = 0; row < 16; row++) {

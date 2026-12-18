@@ -14,6 +14,7 @@ BOOLEAN GuIsUnlocked(VOID) { return FALSE; }
 const GU_ARCH_ASSETS *GuGetArchAssets(VOID) { return NULL; }
 VOID *GuAlloc(size_t n) { (void)n; return NULL; }
 VOID GuFree(VOID *p) { (void)p; }
+EFI_STATUS GuAcpiRefreshShadowChain(GU_ACPI_SHADOW_REFRESH_INFO *RefreshInfo) { (void)RefreshInfo; return EFI_SUCCESS; }
 EFI_STATUS GuAcpiInstallEbsHook(EFI_SYSTEM_TABLE *SystemTable) { (void)SystemTable; return EFI_SUCCESS; }
 EFI_STATUS GuAcpiUninstallEbsHook(EFI_SYSTEM_TABLE *SystemTable) { (void)SystemTable; return EFI_SUCCESS; }
 UINT32 GuAcpiApplyShadowConfigTable(VOID) { return 0; }

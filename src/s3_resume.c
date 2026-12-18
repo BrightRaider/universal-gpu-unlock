@@ -279,20 +279,28 @@ EFI_STATUS GuS3PrepareAndRegister(EFI_SYSTEM_TABLE *t) {
           }
           gpu_unlock_booter_patch(nvs_base + 0x01000, image_size, &hdr,
                                   bdata + 72 + image_size, sig_bytes, fuse_ver);
-        } else {
+        } else if (bsize <= 0x10000U) {
           ctx->booter_size = (UINT32)bsize;
           memcpy(nvs_base + 0x01000, bdata, ctx->booter_size);
+        } else {
+          GuLog("GuS3PrepareAndRegister: Booter image too large for legacy NVS slot (%llu > 65536)\n",
+                (unsigned long long)bsize);
         }
-      } else {
+      } else if (bsize <= 0x10000U) {
         ctx->booter_size = (UINT32)bsize;
         memcpy(nvs_base + 0x01000, bdata, ctx->booter_size);
+      } else {
+        GuLog("GuS3PrepareAndRegister: Booter image too large for legacy NVS slot (%llu > 65536)\n",
+              (unsigned long long)bsize);
       }
     }
-    if (GuAssets[1].firmware.data && GuAssets[1].firmware.size) {
+    if (GuAssets[1].firmware.data && GuAssets[1].firmware.size &&
+        GuAssets[1].firmware.size <= 0x10000U) {
       ctx->v67_size = (UINT32)GuAssets[1].firmware.size;
       memcpy(nvs_base + 0x11000, GuAssets[1].firmware.data, ctx->v67_size);
     }
-    if (GuAssets[3].firmware.data && GuAssets[3].firmware.size) {
+    if (GuAssets[3].firmware.data && GuAssets[3].firmware.size &&
+        GuAssets[3].firmware.size <= 0x09000U) {
       ctx->boot_size = (UINT32)GuAssets[3].firmware.size;
       memcpy(nvs_base + 0x21000, GuAssets[3].firmware.data, ctx->boot_size);
     }
@@ -326,7 +334,8 @@ EFI_STATUS GuS3PrepareAndRegister(EFI_SYSTEM_TABLE *t) {
         GuLog("GuS3PrepareAndRegister: Persistent FWSEC: dma=%#llx sz=%#x (EfiReservedMemoryType)\n",
               (unsigned long long)Gu.s3_fwsec_dma, (unsigned)Gu.s3_fwsec_size);
       }
-    } else if (GuAssets[4].firmware.data && GuAssets[4].firmware.size) {
+    } else if (GuAssets[4].firmware.data && GuAssets[4].firmware.size &&
+               GuAssets[4].firmware.size <= 0x01000U) {
       ctx->meta_size = (UINT32)GuAssets[4].firmware.size;
       memcpy(nvs_base + 0x2A000, GuAssets[4].firmware.data, ctx->meta_size);
       /* Ensure WPR magic is populated for AD102 even in fallback */
@@ -366,6 +375,9 @@ EFI_STATUS GuS3PrepareAndRegister(EFI_SYSTEM_TABLE *t) {
 
     if (!EFI_ERROR(s_dispatch) || (!EFI_ERROR(s_mmio0) && !EFI_ERROR(s_mmio1))) {
       boot_script_ok = TRUE;
+      if (t->BootServices->FreePages) {
+        (VOID)t->BootServices->FreePages(low_tramp_phys, 1);
+      }
       GuLog("S3 Persistence: Registered via UEFI Boot Script Protocol (NVS=%#llx Dispatch=%#llx)\n",
             (unsigned long long)nvs_phys, (unsigned long long)s_dispatch);
       Gu.s3_registered = TRUE;
@@ -403,6 +415,10 @@ EFI_STATUS GuS3PrepareAndRegister(EFI_SYSTEM_TABLE *t) {
 
   GuLog("GuS3PrepareAndRegister: ACPI FACS Trampoline installation failed (%#llx)\n",
         (unsigned long long)facs_status);
+  if (t->BootServices->FreePages) {
+    (VOID)t->BootServices->FreePages(low_tramp_phys, 1);
+    (VOID)t->BootServices->FreePages(nvs_phys, 64);
+  }
   Gu.s3_registered = FALSE;
   Gu.s3_status = facs_status;
   return facs_status;

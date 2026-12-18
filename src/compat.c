@@ -88,7 +88,7 @@ void dma_wmb(void) {
 #else
   __atomic_thread_fence(__ATOMIC_SEQ_CST);
 #endif
-  if (Gu.pci->Flush && EFI_ERROR(Gu.pci->Flush(Gu.pci)))
+  if (Gu.pci && Gu.pci->Flush && EFI_ERROR(Gu.pci->Flush(Gu.pci)))
     Gu.fault = TRUE;
 }
 void *kzalloc(size_t N, int Flags) {

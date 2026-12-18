@@ -312,6 +312,15 @@ static EFI_STATUS OpenRotatedRunLog(EFI_FILE_PROTOCOL *dir,
           dir_read_ok = TRUE;
           break;
         }
+        if (sz < offsetof(EFI_FILE_INFO, FileName) + sizeof(CHAR16) || sz > sizeof(u.raw)) {
+          continue;
+        }
+        {
+          UINTN name_chars = (sz - offsetof(EFI_FILE_INFO, FileName)) / sizeof(CHAR16);
+          if (name_chars == 0U)
+            continue;
+          u.info.FileName[name_chars - 1U] = 0;
+        }
         dir_read_ok = TRUE;
         if (u.info.Attribute & EFI_FILE_DIRECTORY)
           continue;
@@ -350,6 +359,14 @@ static EFI_STATUS OpenRotatedRunLog(EFI_FILE_PROTOCOL *dir,
           EFI_STATUS rs = dir->Read(dir, &sz, u.raw);
           if (rs != EFI_SUCCESS || sz == 0)
             break;
+          if (sz < offsetof(EFI_FILE_INFO, FileName) + sizeof(CHAR16) || sz > sizeof(u.raw))
+            continue;
+          {
+            UINTN name_chars = (sz - offsetof(EFI_FILE_INFO, FileName)) / sizeof(CHAR16);
+            if (name_chars == 0U)
+              continue;
+            u.info.FileName[name_chars - 1U] = 0;
+          }
           if (u.info.Attribute & EFI_FILE_DIRECTORY)
             continue;
           UINTN num = ParseRunLogNumber(u.info.FileName);
@@ -493,13 +510,23 @@ EFI_STATUS GuBootOpen(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
 
   EFI_STATUS closed = dir->Close(dir);
   if (s != EFI_SUCCESS || !Log) {
-    if (usb)
+    if (usb) {
+      if (Log && Log->Close) {
+        (VOID)Log->Close(Log);
+        Log = NULL;
+      }
       return s == EFI_SUCCESS ? EFI_OUT_OF_RESOURCES : s;
+    }
     Log = NULL;
   }
 
-  if (closed != EFI_SUCCESS)
+  if (closed != EFI_SUCCESS) {
+    if (Log && Log->Close) {
+      (VOID)Log->Close(Log);
+      Log = NULL;
+    }
     return closed;
+  }
 
   if (!b->SetWatchdogTimer)
     return EFI_UNSUPPORTED;
@@ -1363,7 +1390,8 @@ EFI_STATUS GuBootWindows(VOID) {
   if (!Windows)
     return EFI_NOT_READY;
 
-  /* Plan C: Install ExitBootServices Sandwich Hook right before starting Windows */
+  /* Plan C: Refresh shadow chain from live ACPI tables and install EBS hook before Windows */
+  (VOID)GuAcpiRefreshShadowChain(NULL);
   (VOID)GuAcpiInstallEbsHook(Table);
 
   /* Apply Shadow ACPI tables immediately before StartImage(Windows) */

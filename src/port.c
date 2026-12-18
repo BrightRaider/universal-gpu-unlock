@@ -160,6 +160,7 @@ EFI_STATUS GuDmaAllocate(UINTN N, VOID **C, UINT64 *D) {
   Entry->bytes = Entry->pages * 4096;
   Entry->is_arena = FALSE;
 
+  UINTN PrevArenaUsed = Gu.s3_arena_used_pages;
   if (Gu.s3_persist_armed && Gu.s3_arena_active && Gu.s3_arena_armed &&
       (Gu.s3_arena_used_pages + Entry->pages <= Gu.s3_arena_pages)) {
     /* Sub-allocate from contiguous Reserved Arena (<4GB) */
@@ -209,14 +210,14 @@ EFI_STATUS GuDmaAllocate(UINTN N, VOID **C, UINT64 *D) {
       Gu.retained = TRUE;
       return Status;
     }
-    if (!Entry->is_arena) {
-      if (EFI_ERROR(Gu.pci->FreeBuffer(Gu.pci, Entry->pages, Entry->cpu))) {
-        Entry->mapped = FALSE;
-        Entry->next = Gu.allocations;
-        Gu.allocations = Entry;
-        Gu.retained = TRUE;
-        return Status;
-      }
+    if (Entry->is_arena) {
+      Gu.s3_arena_used_pages = PrevArenaUsed;
+    } else if (EFI_ERROR(Gu.pci->FreeBuffer(Gu.pci, Entry->pages, Entry->cpu))) {
+      Entry->mapped = FALSE;
+      Entry->next = Gu.allocations;
+      Gu.allocations = Entry;
+      Gu.retained = TRUE;
+      return Status;
     }
     GuFree(Entry);
     return Status;
@@ -348,7 +349,8 @@ EFI_STATUS GuConfigWrite(EFI_PCI_IO_PROTOCOL_WIDTH W, UINT32 O, VOID *V) {
   return Status;
 }
 VOID GuStall(UINTN Microseconds) {
-  Gu.bs->Stall(Microseconds);
+  if (Gu.bs && Gu.bs->Stall)
+    Gu.bs->Stall(Microseconds);
   Gu.ticks += Microseconds;
 }
 EFI_STATUS GuEnableMaster(VOID) {

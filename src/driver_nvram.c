@@ -896,12 +896,16 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   if (s != EFI_SUCCESS || !vol_path) return EFI_UNSUPPORTED;
 
   UINTN vol_size = GetDevicePathSize(vol_path);
-  if (vol_size < 4) return EFI_UNSUPPORTED;
+  if (vol_size < 4 || vol_size > 1024U) return EFI_UNSUPPORTED;
   UINTN vol_nodes_size = vol_size - 4; // exclude end node
 
   UINTN path_bytes = StrSize16(install_path);
+  if (path_bytes < 2 || path_bytes > 512U) return EFI_BAD_BUFFER_SIZE;
   UINTN file_node_len = 4 + path_bytes;
   UINTN total_dp_len = vol_nodes_size + file_node_len + 4; // plus end node
+  if (file_node_len > 0xFFFFU || total_dp_len > 1024U || total_dp_len > 0xFFFFU) {
+    return EFI_BAD_BUFFER_SIZE;
+  }
   UINTN desc_bytes = sizeof(DriverDescription);
 
   UINTN load_opt_size = sizeof(UINT32) + sizeof(UINT16) + desc_bytes + total_dp_len;

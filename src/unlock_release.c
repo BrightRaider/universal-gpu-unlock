@@ -777,50 +777,67 @@ static EFI_STATUS ClaimRestore(VOID) {
   UINT32 c[64];UINT64 mask=0,attrs=0,supported=0;
   EFI_STATUS s=ReadConfig(c);if(s==EFI_SUCCESS&&!DecodeMask(c,&mask))s=EFI_NOT_READY;
   GuLog("Decode restore intent: status=%#llx IO_MEM_mask=%#llx\n",(unsigned long long)s,(unsigned long long)mask);
+  UINT32 fail_reason = 0U;
+  UINT64 log_attrs = 0, log_exp = 0, log_sup = 0, log_mask = 0;
+  EFI_STATUS log_err = EFI_SUCCESS;
+  BOOLEAN need_diff_pre = FALSE, need_diff_post = FALSE;
   EFI_TPL old=b->RaiseTPL(TPL_NOTIFY);
   if(s==EFI_SUCCESS)s=ReadConfig(c);
   if(s==EFI_SUCCESS&&!DecodeMask(c,&mask)) {
-    GuLog("ClaimRestore failed at DecodeMask 2\n");
+    fail_reason = 1U;
     s=EFI_NOT_READY;
   }
   if(s==EFI_SUCCESS)s=Snapshot(&Current);
   if(s==EFI_SUCCESS&&!Expected(3,FALSE)) {
-    GuLog("ClaimRestore failed at Expected(3, FALSE)\n");
-    GraphDiff(3, FALSE);
+    fail_reason = 2U;
+    need_diff_pre = TRUE;
     s=EFI_NOT_READY;
   }
   if(s==EFI_SUCCESS)s=b->OpenProtocol(Plan.pci,&PciGuid,(VOID **)&io,Plan.self,NULL,EFI_OPEN_PROTOCOL_EXCLUSIVE);
-  if(s!=EFI_SUCCESS) GuLog("ClaimRestore failed at OpenProtocol: %#llx\n", (unsigned long long)s);
-  if(s==EFI_SUCCESS){Plan.claimed=TRUE;Gu.owned=TRUE;if(io!=Gu.pci){GuLog("ClaimRestore failed: io != Gu.pci\n");s=EFI_COMPROMISED_DATA;}}
+  if(s!=EFI_SUCCESS && fail_reason==0U){ fail_reason = 3U; log_err = s; }
+  if(s==EFI_SUCCESS){Plan.claimed=TRUE;Gu.owned=TRUE;if(io!=Gu.pci){fail_reason = 4U;s=EFI_COMPROMISED_DATA;}}
   if(s==EFI_SUCCESS)s=io->Attributes(io,EfiPciIoAttributeOperationGet,0,&attrs);
   if(s==EFI_SUCCESS) {
     UINT64 exp_pre = Plan.attributes & ~mask;
     UINT64 chk_pre = attrs & (EFI_PCI_IO_ATTRIBUTE_IO|EFI_PCI_IO_ATTRIBUTE_MEMORY|EFI_PCI_IO_ATTRIBUTE_BUS_MASTER);
-    GuLog("ClaimRestore: pre-enable attrs=%#llx (plan=%#llx mask=%#llx exp=%#llx)\n",
-      (unsigned long long)attrs, (unsigned long long)Plan.attributes, (unsigned long long)mask, (unsigned long long)exp_pre);
+    log_attrs = attrs; log_exp = exp_pre; log_mask = mask;
     if((!(Plan.attributes & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER) && (attrs & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER)) ||
        (chk_pre != exp_pre && chk_pre != Plan.attributes && chk_pre != 0 && chk_pre != EFI_PCI_IO_ATTRIBUTE_IO && chk_pre != (Plan.attributes & (EFI_PCI_IO_ATTRIBUTE_IO|EFI_PCI_IO_ATTRIBUTE_MEMORY)))) {
-      GuLog("ClaimRestore failed at pre-enable attrs: attrs=%#llx exp=%#llx\n", (unsigned long long)attrs, (unsigned long long)exp_pre);
+      fail_reason = 5U;
       s=EFI_NOT_READY;
     }
   }
   UINT64 enable_mask = mask | (Plan.sync_attrs & ~attrs);
   if(s==EFI_SUCCESS)s=io->Attributes(io,EfiPciIoAttributeOperationSupported,0,&supported);
   if(s==EFI_SUCCESS&&(supported&enable_mask)!=enable_mask) {
-    GuLog("ClaimRestore failed at supported: supported=%#llx missing mask=%#llx\n", (unsigned long long)supported, (unsigned long long)enable_mask);
+    fail_reason = 6U; log_sup = supported; log_mask = enable_mask;
     s=EFI_UNSUPPORTED;
   }
   if(s==EFI_SUCCESS)s=Snapshot(&Current);
   if(s==EFI_SUCCESS&&!Expected(3,TRUE)) {
-    GuLog("ClaimRestore failed at Expected(3, TRUE)\n");
-    GraphDiff(3, TRUE);
+    fail_reason = 7U;
+    need_diff_post = TRUE;
     s=EFI_NOT_READY;
   }
   if(s==EFI_SUCCESS&&enable_mask) {
     s=io->Attributes(io,EfiPciIoAttributeOperationEnable,enable_mask,NULL);
-    if(s!=EFI_SUCCESS) GuLog("ClaimRestore failed at Attributes Enable: %#llx\n", (unsigned long long)s);
+    if(s!=EFI_SUCCESS){ fail_reason = 8U; log_err = s; }
   }
   b->RestoreTPL(old);
+  if(log_attrs || fail_reason == 5U) {
+    GuLog("ClaimRestore: pre-enable attrs=%#llx (plan=%#llx mask=%#llx exp=%#llx)\n",
+      (unsigned long long)log_attrs, (unsigned long long)Plan.attributes, (unsigned long long)log_mask, (unsigned long long)log_exp);
+  }
+  if(fail_reason == 1U) GuLog("ClaimRestore failed at DecodeMask 2\n");
+  else if(fail_reason == 2U) GuLog("ClaimRestore failed at Expected(3, FALSE)\n");
+  else if(fail_reason == 3U) GuLog("ClaimRestore failed at OpenProtocol: %#llx\n", (unsigned long long)log_err);
+  else if(fail_reason == 4U) GuLog("ClaimRestore failed: io != Gu.pci\n");
+  else if(fail_reason == 5U) GuLog("ClaimRestore failed at pre-enable attrs: attrs=%#llx exp=%#llx\n", (unsigned long long)log_attrs, (unsigned long long)log_exp);
+  else if(fail_reason == 6U) GuLog("ClaimRestore failed at supported: supported=%#llx missing mask=%#llx\n", (unsigned long long)log_sup, (unsigned long long)log_mask);
+  else if(fail_reason == 7U) GuLog("ClaimRestore failed at Expected(3, TRUE)\n");
+  else if(fail_reason == 8U) GuLog("ClaimRestore failed at Attributes Enable: %#llx\n", (unsigned long long)log_err);
+  if(need_diff_pre) GraphDiff(3, FALSE);
+  if(need_diff_post) GraphDiff(3, TRUE);
   if(s==EFI_SUCCESS)s=ReadConfig(c);
   if(s==EFI_SUCCESS&&!Equal(c,Plan.config,sizeof(c))) {
     GuLog("ClaimRestore: config change detected after restore:\n");
@@ -867,11 +884,11 @@ EFI_STATUS GuUnlockRelease(VOID) {
     if(s==EFI_SUCCESS&&!Equal(c,Plan.config,sizeof(c)))s=EFI_NOT_READY;
     if(s==EFI_SUCCESS&&!GuColdEntry())s=EFI_NOT_READY;
     if(s==EFI_SUCCESS)s=Gops(FALSE);
+    BOOLEAN pre_detach_diff = FALSE;
     EFI_TPL old=b->RaiseTPL(TPL_NOTIFY);
     if(s==EFI_SUCCESS)s=Snapshot(&Current);
     if(s==EFI_SUCCESS&&!Expected(stage-1,FALSE)) {
-      NOTE("GuUnlockRelease: pre-detach Expected(%zu) failed\n", (size_t)(stage-1));
-      GraphDiff(stage-1, FALSE);
+      pre_detach_diff = TRUE;
       s=EFI_NOT_READY;
     }
     if(s==EFI_SUCCESS && (stage==3 || !Plan.headless)) {
@@ -880,14 +897,18 @@ EFI_STATUS GuUnlockRelease(VOID) {
       else if(stage < 3) s=Driver(stage-1);
     }
     b->RestoreTPL(old);
+    if(pre_detach_diff) {
+      NOTE("GuUnlockRelease: pre-detach Expected(%zu) failed\n", (size_t)(stage-1));
+      GraphDiff(stage-1, FALSE);
+    }
     if(s!=EFI_SUCCESS||Gu.fault)return s==EFI_SUCCESS?EFI_DEVICE_ERROR:s;
-    /* Record before the callback: an error may follow a partial driver stop. */
-    Plan.mutated=TRUE;
     if(stage==1 && !Plan.out_agent) {
       s=EFI_SUCCESS;
     } else if(stage==3 && !Plan.nv_agent) {
       s=EFI_SUCCESS;
     } else {
+      /* Record before the callback: an error may follow a partial driver stop. */
+      Plan.mutated=TRUE;
       s=b->DisconnectController(stage==3?Plan.pci:Plan.gop,
         stage==1?Plan.out_agent:stage==2?Plan.gfx_agent:Plan.nv_agent,NULL);
     }
@@ -1244,7 +1265,8 @@ UINT32 GuProbePreMenuRebarStatus(EFI_SYSTEM_TABLE *t) {
             for (UINT32 idx = 0U; idx < nbars; idx++) {
               UINT32 ctrl = ctrl0;
               if (idx > 0U &&
-                  EFI_ERROR(Gu.pci->Pci.Read(Gu.pci, EfiPciIoWidthUint32, ext_off + 0x08U + idx * 8U, 1U, &ctrl))) {
+                  ((ext_off + 0x08U + idx * 8U > 0xFFCU) ||
+                   EFI_ERROR(Gu.pci->Pci.Read(Gu.pci, EfiPciIoWidthUint32, ext_off + 0x08U + idx * 8U, 1U, &ctrl)))) {
                 break;
               }
               UINT32 bar_idx = ctrl & 0x7U;
@@ -1524,7 +1546,7 @@ static BOOLEAN TryBindStagedVbiosEfiGop(EFI_SYSTEM_TABLE *t, EFI_HANDLE image, E
   dp.Mem.Header.Length[1] = (UINT8)((sizeof(MEMMAP_DEVICE_PATH) >> 8) & 0xFF);
   dp.Mem.MemoryType = EfiBootServicesCode;
   dp.Mem.StartingAddress = (EFI_PHYSICAL_ADDRESS)(UINTN)pe_buf;
-  dp.Mem.EndingAddress = (EFI_PHYSICAL_ADDRESS)((UINTN)pe_buf + pe_size);
+  dp.Mem.EndingAddress = (EFI_PHYSICAL_ADDRESS)((UINTN)pe_buf + (pe_size ? (pe_size - 1U) : 0U));
   dp.End.Type = END_DEVICE_PATH_TYPE;
   dp.End.SubType = END_ENTIRE_DEVICE_PATH_SUBTYPE;
   dp.End.Length[0] = 4;
@@ -1669,7 +1691,8 @@ static EFI_STATUS EFIAPI FallbackGopBlt(
 
   if (BltOperation == EfiBltVideoFill) {
     if (!BltBuffer) return EFI_INVALID_PARAMETER;
-    if (DestinationX + Width > fb_w || DestinationY + Height > fb_h) return EFI_INVALID_PARAMETER;
+    if (DestinationX > fb_w || Width > fb_w - DestinationX ||
+        DestinationY > fb_h || Height > fb_h - DestinationY) return EFI_INVALID_PARAMETER;
     UINT32 pixel = *(UINT32 *)BltBuffer;
     for (UINTN y = 0; y < Height; y++) {
       UINT32 *dst_line = fb + (DestinationY + y) * fb_w + DestinationX;
@@ -1678,9 +1701,11 @@ static EFI_STATUS EFIAPI FallbackGopBlt(
     return EFI_SUCCESS;
   }
   if (BltOperation == EfiBltBufferToVideo) {
-    if (!BltBuffer) return EFI_INVALID_PARAMETER;
-    if (DestinationX + Width > fb_w || DestinationY + Height > fb_h) return EFI_INVALID_PARAMETER;
+    if (!BltBuffer || (Delta % sizeof(UINT32)) != 0) return EFI_INVALID_PARAMETER;
+    if (DestinationX > fb_w || Width > fb_w - DestinationX ||
+        DestinationY > fb_h || Height > fb_h - DestinationY) return EFI_INVALID_PARAMETER;
     UINTN src_stride = Delta ? Delta / sizeof(UINT32) : Width;
+    if (SourceX > src_stride || Width > src_stride - SourceX) return EFI_INVALID_PARAMETER;
     for (UINTN y = 0; y < Height; y++) {
       UINT32 *dst_line = fb + (DestinationY + y) * fb_w + DestinationX;
       const UINT32 *src_line = (const UINT32 *)BltBuffer + (SourceY + y) * src_stride + SourceX;
@@ -1689,9 +1714,11 @@ static EFI_STATUS EFIAPI FallbackGopBlt(
     return EFI_SUCCESS;
   }
   if (BltOperation == EfiBltVideoToBltBuffer) {
-    if (!BltBuffer) return EFI_INVALID_PARAMETER;
-    if (SourceX + Width > fb_w || SourceY + Height > fb_h) return EFI_INVALID_PARAMETER;
+    if (!BltBuffer || (Delta % sizeof(UINT32)) != 0) return EFI_INVALID_PARAMETER;
+    if (SourceX > fb_w || Width > fb_w - SourceX ||
+        SourceY > fb_h || Height > fb_h - SourceY) return EFI_INVALID_PARAMETER;
     UINTN dst_stride = Delta ? Delta / sizeof(UINT32) : Width;
+    if (DestinationX > dst_stride || Width > dst_stride - DestinationX) return EFI_INVALID_PARAMETER;
     for (UINTN y = 0; y < Height; y++) {
       const UINT32 *src_line = fb + (SourceY + y) * fb_w + SourceX;
       UINT32 *dst_line = (UINT32 *)BltBuffer + (DestinationY + y) * dst_stride + DestinationX;
@@ -1700,8 +1727,10 @@ static EFI_STATUS EFIAPI FallbackGopBlt(
     return EFI_SUCCESS;
   }
   if (BltOperation == EfiBltVideoToVideo) {
-    if (SourceX + Width > fb_w || SourceY + Height > fb_h ||
-        DestinationX + Width > fb_w || DestinationY + Height > fb_h) return EFI_INVALID_PARAMETER;
+    if (SourceX > fb_w || Width > fb_w - SourceX ||
+        SourceY > fb_h || Height > fb_h - SourceY ||
+        DestinationX > fb_w || Width > fb_w - DestinationX ||
+        DestinationY > fb_h || Height > fb_h - DestinationY) return EFI_INVALID_PARAMETER;
     for (UINTN y_idx = 0; y_idx < Height; y_idx++) {
       UINTN y = (DestinationY <= SourceY) ? y_idx : (Height - 1 - y_idx);
       UINT32 *dst_line = fb + (DestinationY + y) * fb_w + DestinationX;
