@@ -7,19 +7,37 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
-## [Unreleased]
+## [v2.5.0] - 2026-12-18
+
+Major hardening and cleanup release skipping an intermediate `v2.4.2`, bringing full trilingual setup/check output, hardware PCI/S3 safety fixes, `RTX 4070 AD103` (`10DE:2709`), read-only `CM_POWER_DATA` diagnostics, and a complete code-review hardening pass across UEFI C, Rust, Python, PowerShell, and batch scripts.
 
 ### Key Changes
-- **Setup Menu in Three Languages (`Setup.bat`, `tools/Setup-AdaUnlock.ps1`, `tools/Create-Unlock-Partition.ps1`, `tools/Update-USB.bat`, `Launch-Dashboard.bat`):**
-  - The menu of `Setup.bat` and everything behind it now use English, German or Chinese, like the guided setup: updating a stick, making room on the PC, saving a log and the note when Python is missing.
-  - `[5]` now shows where the log is and opens the folder. Before, the window closed at once.
-  - `[2]` offers only sticks that already contain Universal GPU Unlock.
-  - The partition step no longer closes its window before an error can be read. The disk operation itself is unchanged.
-- **Check Result in Three Languages (`src/win/src/logs.rs`, `src/win/src/verify.rs`, `tools/quick_check.py`, `Check-GPU-Unlock.bat`):**
-  - The line `RESULT` and the hints below it use the language of Windows. The first words (`UNLOCKED`, `NOT UNLOCKED`, `NOT SURE`) stay English, so a result in an issue can be read by everyone.
-
-### Internal
-- **JSON output is ASCII (`src/win/src/main.rs`, `tools/gu_cli.py`):** `gpu-unlock.exe --json` writes other characters as `\uXXXX`. Scripts read it in the code page of Windows, which could break German or Chinese texts. `boot_result.text` is now translated; scripts should use `boot_result.code`.
+- **Setup Menu & Check Result in Three Languages (`Setup.bat`, `tools/Setup-AdaUnlock.ps1`, `tools/Create-Unlock-Partition.ps1`, `tools/Update-USB.bat`, `Launch-Dashboard.bat`, `src/win/src/logs.rs`, `src/win/src/verify.rs`, `tools/quick_check.py`, `Check-GPU-Unlock.bat`):**
+  - The `Setup.bat` menu and every screen behind it now follow English, German, or Chinese. `[5]` keeps the window open and opens the log folder (skipped when elevated to avoid spawning an elevated Explorer); `[2]` lists only prepared sticks.
+  - The `RESULT` line and hints below it follow the Windows language while keeping the leading keywords (`UNLOCKED`, `NOT UNLOCKED`, `NOT SURE`) in English.
+  - `gpu-unlock.exe --json` escapes non-ASCII characters as `\uXXXX` so Windows code-page consumers cannot corrupt German or Chinese text.
+- **New Device ID & Diagnostics (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `src/win/src/logs.rs`, `src/win/src/model.rs`, `src/win/src/verify.rs`):**
+  - Added verified **RTX 4070 (AD103, `10DE:2709`)** across firmware, Windows CLI lookup tables, docs, and project pages (`91` total IDs: `27` Ada, `39` Ampere, `25` Turing).
+  - Added read-only `CM_POWER_DATA` (`SPDRP_DEVICE_POWER_DATA`) diagnostics per NVIDIA GPU and parent PCIe Root Port to `preflight`, `verify`, and `BOOT_LOG_INFO.txt` (backward-compatible JSON).
+  - Documented the Discussion `#43` RTX 4090 benchmark (`140.57 -> 237.64–253.06 TFLOPS`, `+80.02%`) and MiniMax-H3 efficiency sweep (SM clock cap + `~975 mV` undervolt) in `docs/DETAILS*.md` and `DOCUMENTATION.md`, and removed the inline community screenshot from the README tables.
+- **UEFI C Firmware Hardening (`src/`):**
+  - Synced hardware PCI decode bits with `PciIo->Attributes` before exclusive claim (`refs #42`), added `GuEnableMaster` `0xffff`/error checks, `GuSlotRevive` segment/read checks, `GopOnTarget` bounds checks, and `s3_facs.c` FADT/RSDP/bridge-table bounds checks.
+  - Deferred `GuLog()`/`GraphDiff()` calls out of `TPL_NOTIFY` in `ClaimRestore()` and `GuUnlockRelease()`, and only mark `Plan.mutated = TRUE` immediately before `DisconnectController()`.
+  - Replaced blind physical RAM scans in `s3_facs.c` (`0x00090000..0x0009F000`, hardcoded high candidates, and `0xDADD9000..0xDAB00000`) with a validated `GuS3TelemetryPage` UEFI variable (written only when the allocated page changes).
+  - Separated `orig_rsdp_acpi10` / `orig_rsdp_acpi20` restore pointers, verified hook ownership (`ExitBootServices` and `AcpiS3Save->S3Save`) on uninstall, guarded 32-bit real-mode physical casts and `RealFacs->Length >= 32`, and added `GuAcpiRefreshShadowChain(NULL)` inside `GuBootWindows()`.
+  - Removed the unsafe hardcoded `11264` MiB Turing VRAM fallback in `src/vendor/unlock_610.c` (fails safely if FB size cannot be read), checked `GuS3AllocateArena()` return status, rolled back `s3_arena_used_pages` on DMA allocation failure, freed unused S3 pages on Tier-1/error paths, checked legacy NVS slot sizes, validated `EFI_FILE_INFO` / `total_dp_len` / `FallbackGopBlt` bounds, fixed `MEMMAP_DEVICE_PATH.EndingAddress`, and fixed multi-GPU `GU_UNLOCK_VERIFY_WINDOWS` gating in `src/app.c`.
+- **Rust CLI Hardening (`src/win/src/`):**
+  - Added `run_command_with_timeout()` (180 s timeout on Python benchmark), `CREATE_NO_WINDOW` + env-based `run_powershell_encoded_with_env()` (no single-quote injection in `tweak_hibernate`), proper `hProcess`/timeout/`GetExitCodeProcess` checks in `run_elevated_exe()`, and `EventID=1` wake query filtering.
+  - Added `IdleGuardBackupConfig.ac_aspm` to back up and restore the real PCIe ASPM AC setting (EN/DE/ZH `powercfg` parsing), preserved OEM `PnPCapabilities` bits (`cur | 0x18`), emitted UTF-8 XML header + unique temp file for scheduled wake task, removed elevated Explorer restart, and quarantined corrupt `config.json`.
+  - Fixed `classify_s3_status_pure` (`shadow_fadt_in_xsdt == Some(false)` -> `NOT_ARMED`), avoided directory creation on `logs export --dry-run`, scoped `turing_gsp_enabled` to Turing, accounted for `.gu-new` staging peak bytes, omitted `[P]` in `README-USB.txt` when `hide_s3` is set, and scanned `DriverOrder` slots `>= 256`.
+  - Tightened `nvml.rs` (no bare `"nvml.dll"` fallback, bounded buffers, bare-UUID matching) and `install.rs` (TOCTOU disk/partition checks, rollback after `New-Partition`, truthful `DriverOrder` errors).
+- **Python, PowerShell & Batch Hardening (`tools/`, `Setup.bat`):**
+  - Aligned `Export-Boot-Log.ps1` `BOOT_LOG_INFO.txt` keys with `logs.rs` (`LatestFile:`), escaped trailing backslashes for `CommandLineToArgvW`, avoided elevated Explorer launches across `Export-Boot-Log.ps1` / `Setup-AdaUnlock.ps1` / `Toggle-Sleep-Button.bat`, and fixed `$env:SELF` UAC quoting + `-NoProfile` in `Toggle-Sleep-Button.bat` / `Toggle-Turing-GSP.bat`.
+  - Made `Deploy-UsbCommon.ps1` count `src\profile.c` asset lines dynamically and omit `[P]` from `README-USB.txt` when `-HideS3` is enabled; added `-PassThru -Wait`, 1 MiB alignment tolerance, and rollback on failure to `Create-Unlock-Partition.ps1`; fixed `Setup.bat` exit-code passthrough and quoted optional uninstall args.
+  - Quarantined corrupt `config.json` in `gu_config.py`, switched `gu_boot_logs.py` to `WinDLL` + `SetThreadErrorMode` + `list2cmdline` + fresh-export tracking, batched multi-command elevated `nvidia-smi` calls into one UAC prompt with UUID normalization in `gu_tuning.py`, added `get_tuning_info()` / `get_gpu_snapshot()` to eliminate duplicate subprocess spawns, fixed `[UNKNOWN]` empty badge in `gu_benchmark.py`, added `clip.exe` timeout/trusted path in `quick_check.py`, moved `sync_boot_lang_cfg` off the Tk thread, added POSIX CJK font fallback, and guarded worker `self.after()` calls + UI sync bugs in `gpu_dashboard.py`.
+- **Docs, CI & Tests (`tests/check_device_id_sync.py`, `docs/`, `.github/workflows/`):**
+  - Added `tests/check_device_id_sync.py` verifying all `91` IDs across `src/gpu_device_ids.h`, `docs/DETAILS*.md`, and `docs/technical.html`, wired into CI and `src/Build-Release-Zip.ps1`.
+  - Cleaned up stale docs (`READ_ONLY_GPU_TOPOLOGY_DIAGNOSTIC.md`, `OPERATIONS_AND_PERSISTENCE.md`, `technical.html` preset labels, `DETAILS*.md` 15 MHz clock-bin phrasing), added `*.bat`/`*.ps1` CRLF rules, and added `-RequireSigning` to `src/Find-VcVars.ps1`.
 
 ---
 
