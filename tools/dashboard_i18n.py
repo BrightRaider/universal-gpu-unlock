@@ -66,7 +66,7 @@ def load_saved_language():
     return detect_system_language()
 
 
-def save_saved_language(lang):
+def save_saved_language(lang, sync_boot=True):
     """Persist selected UI language into config.json under ui.language."""
     norm = normalize_language(lang)
     try:
@@ -79,7 +79,8 @@ def save_saved_language(lang):
         ui_cfg["language"] = norm
         cfg["ui"] = ui_cfg
         gu_config.save_user_config(cfg)
-        gu_boot_logs.sync_boot_lang_cfg(norm)
+        if sync_boot:
+            gu_boot_logs.sync_boot_lang_cfg(norm)
     except Exception:
         pass
     return norm
@@ -87,7 +88,10 @@ def save_saved_language(lang):
 
 def ui_font(lang, size, weight=None):
     """Return a clean Tkinter font tuple suitable for the active language."""
-    family = "Microsoft YaHei UI" if (lang == "zh" and os.name == "nt") else "Segoe UI"
+    if os.name == "nt":
+        family = "Microsoft YaHei UI" if lang == "zh" else "Segoe UI"
+    else:
+        family = "Noto Sans CJK SC" if lang == "zh" else "TkDefaultFont"
     if weight:
         return (family, size, weight)
     return (family, size)

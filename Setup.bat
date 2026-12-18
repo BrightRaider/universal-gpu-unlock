@@ -22,7 +22,8 @@ if "%CHOICE%"=="12" goto :update_usb
 if "%CHOICE%"=="13" goto :create_part
 if "%CHOICE%"=="14" goto :dashboard
 if "%CHOICE%"=="15" goto :save_log
-pause
+if "%CHOICE%"=="0" exit /b 0
+if not "%CHOICE%"=="" exit /b %CHOICE%
 exit /b 1
 
 :new_usb
@@ -64,6 +65,9 @@ if not exist "%~dp0bin\gpu-unlock.exe" (
     pause
     exit /b 1
 )
-"%~dp0bin\gpu-unlock.exe" uninstall --include-esp %2 %3
+set "EXTRA_ARGS="
+if not "%~2"=="" set "EXTRA_ARGS="%~2""
+if not "%~3"=="" set "EXTRA_ARGS=%EXTRA_ARGS% "%~3""
+"%~dp0bin\gpu-unlock.exe" uninstall --include-esp %EXTRA_ARGS%
 if errorlevel 1 pause
 exit /b %ERRORLEVEL%

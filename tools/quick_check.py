@@ -17,15 +17,17 @@ from gu_benchmark import (  # noqa: E402
     run_tensor_benchmark,
 )
 from gu_boot_logs import get_boot_result, get_s3_armed_status  # noqa: E402
+from gu_cli import hidden_window, trusted_windows_exe  # noqa: E402
 from gu_gpu import (  # noqa: E402
     cuda_gpu_uuid,
+    get_gpu_snapshot,
     get_pcie_info,
     get_rebar_info,
     is_gtx16_no_tensor,
     normalize_gpu_uuid,
 )
 from gu_system_info import get_dxe_boot_phase, get_firmware_mode, get_last_wake_time  # noqa: E402
-from gu_tuning import get_clock_cap_info, get_power_limit_info  # noqa: E402
+from gu_tuning import get_clock_cap_info, get_power_limit_info, get_tuning_info  # noqa: E402
 
 C_GREEN = "\033[92m"
 C_GREEN_BOLD = "\033[92;1m"
@@ -69,9 +71,17 @@ def _matches_gpu_selector(dev_idx, props, selector):
 def copy_to_clipboard(text):
     if os.name == "nt":
         try:
-            proc = subprocess.Popen(["clip.exe"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
-            proc.communicate(input=text.encode("utf-16le"))
-            return True
+            clip = trusted_windows_exe("clip.exe") or "clip.exe"
+            proc = subprocess.Popen(
+                [clip], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL, **hidden_window()
+            )
+            try:
+                proc.communicate(input=text.encode("utf-16le"), timeout=5)
+                return proc.returncode == 0
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+                return False
         except Exception:
             pass
     return False
@@ -89,8 +99,7 @@ def run_gpu_benchmark(torch_mod, dev_idx):
     ms_tf32, tflops_tf32 = bench["tf32"]
     ms_fp32, tflops_fp32 = bench["fp32"]
     gpu_uuid = cuda_gpu_uuid(props)
-    bar1, fb, rebar_active = get_rebar_info(gpu_uuid)
-    gen_max, width_max, is_throttled = get_pcie_info(gpu_uuid)
+    (bar1, fb, rebar_active), (gen_max, width_max, is_throttled) = get_gpu_snapshot(gpu_uuid)
 
     return {
         "dev_idx": dev_idx,
@@ -510,15 +519,13 @@ def main():
     fw_str, fw_is_uefi = get_firmware_mode()
     wake_time = get_last_wake_time()
     s3_status = get_s3_armed_status()
-    pl_info = get_power_limit_info(0)
-    clk_info = get_clock_cap_info(0)
+    pl_info, clk_info = get_tuning_info(0)
 
     try:
         global torch
         import torch
     except ImportError:
-        bar1, fb, rebar_active = get_rebar_info()
-        gen_max, width_max, is_throttled = get_pcie_info()
+        (bar1, fb, rebar_active), (gen_max, width_max, is_throttled) = get_gpu_snapshot(0)
         _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time)
         if rebar_active is True:
             print(f"  * Resizable BAR      : {C_GREEN}[OK] ENABLED (BAR1: {bar1} MiB / VRAM: {fb} MiB){C_RESET}")
@@ -538,7 +545,7 @@ def main():
         print(f"    {guide['command']}")
         if guide["note"]:
             print(f"  [!] Note: {guide['note']}")
-        boot = get_boot_result()
+        boot = s3_status.get("boot_result") if isinstance(s3_status.get("boot_result"), dict) else get_boot_result()
         lang = detect_system_language()
         print("-" * 72)
         print(f"  RESULT: {build_result_sentence([], boot, lang)}")
@@ -572,8 +579,8 @@ def main():
 
     dev_count = torch.cuda.device_count()
     gpu_uuid = cuda_gpu_uuid(torch.cuda.get_device_properties(0)) if dev_count else None
-    pl_info = get_power_limit_info(gpu_uuid)
-    clk_info = get_clock_cap_info(gpu_uuid)
+    if gpu_uuid:
+        pl_info, clk_info = get_tuning_info(gpu_uuid)
 
     _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time)
     print(f"  * NVIDIA CUDA GPUs   : {dev_count} device(s) detected")

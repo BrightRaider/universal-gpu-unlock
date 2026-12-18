@@ -1027,6 +1027,33 @@ class ClockCapTests(unittest.TestCase):
         listed = set(re.findall(r"'([\w-]+\.py)'", body[:body.index("\n}")]))
         self.assertEqual(listed, {fn for fn in os.listdir(tools) if fn.endswith(".py")})
 
+    def test_batch2_hardening_guards(self):
+        # Corrupt config.json must be quarantined instead of silently wiped on next save.
+        cfg_dir = os.path.join(self._tmp.name, "UniversalGpuUnlock")
+        os.makedirs(cfg_dir, exist_ok=True)
+        cfg_path = os.path.join(cfg_dir, "config.json")
+        with open(cfg_path, "w", encoding="utf-8") as f:
+            f.write("{not valid json")
+        with mock.patch.object(gu_config, "get_config_dir", return_value=cfg_dir):
+            self.assertEqual(gu_config.load_user_config(), {})
+        self.assertFalse(os.path.exists(cfg_path))
+        quarantined = [fn for fn in os.listdir(cfg_dir) if fn.startswith("config.corrupt.")]
+        self.assertEqual(len(quarantined), 1)
+
+        # Empty benchmark results must never report [STOCK].
+        badge = gu_benchmark.build_quick_check_summary_badge([], "UEFI")
+        self.assertTrue(badge.startswith("[UNKNOWN]"))
+
+        # UUID selector matching ignores case and optional GPU- prefix.
+        u1 = "GPU-12345678-1234-1234-1234-1234567890AB"
+        u2 = "12345678-1234-1234-1234-1234567890ab"
+        self.assertTrue(gu_tuning._gpu_selector_matches(u1, u2))
+        self.assertFalse(gu_tuning._gpu_selector_matches(u1, "0"))
+
+        # Non-Windows CJK font fallback uses a CJK-capable font instead of Segoe UI.
+        with mock.patch.object(di18n.os, "name", "posix"):
+            self.assertEqual(di18n.ui_font("zh", 10)[0], "Noto Sans CJK SC")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

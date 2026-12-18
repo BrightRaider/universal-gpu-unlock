@@ -27,12 +27,14 @@ if (-not $isAdmin) {
     if ($TargetDrive) { $cmd += " -TargetDrive `"$TargetDrive`"" }
     if ($Hidden) { $cmd += " -Hidden" }
     if ($NonInteractive) { $cmd += " -NonInteractive" }
-    try { Start-Process powershell -ArgumentList $cmd -Verb RunAs -ErrorAction Stop }
+    try {
+        $proc = Start-Process powershell.exe -ArgumentList $cmd -Verb RunAs -PassThru -Wait -ErrorAction Stop
+        exit $proc.ExitCode
+    }
     catch {
         Write-Host "  $(Get-GuText 'stopped')" -ForegroundColor Yellow
         Stop-GuPartition 0
     }
-    exit
 }
 
 Clear-Host
@@ -161,6 +163,8 @@ if (-not $Hidden -and -not $NonInteractive) {
 }
 
 $newPart = $null
+$shrunk = $null
+$existingGuids = @()
 $formatSuccess = $false
 $hiddenApplied = $false
 try {
@@ -188,8 +192,9 @@ try {
     $offset = $shrunk.Offset + $shrunk.Size
     $created = New-Partition -InputObject $disk -Offset $offset -Size $shrinkBytes -ErrorAction Stop
     $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $created.PartitionNumber -ErrorAction Stop
+    $offsetAligned = ($newPart.Offset -ge $offset) -and (($newPart.Offset - $offset) -lt 1MB)
     if (-not $newPart.Guid -or $newPart.Guid -ne $created.Guid -or $newPart.Guid -in $existingGuids -or
-        $newPart.Offset -ne $offset -or $newPart.Size -ne $shrinkBytes -or $newPart.IsBoot -or $newPart.IsSystem -or
+        -not $offsetAligned -or $newPart.Size -ne $shrinkBytes -or $newPart.IsBoot -or $newPart.IsSystem -or
         (Get-Disk -Number $diskNum -ErrorAction Stop).UniqueId -ne $selectedCandidate.DiskId) {
         throw 'The newly created partition could not be verified.'
     }
@@ -211,6 +216,12 @@ try {
         $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -ErrorAction Stop
     }
 } catch {
+    if ($newPart -and -not $newPart.IsBoot -and -not $newPart.IsSystem -and $newPart.Guid -and ($newPart.Guid -notin $existingGuids) -and -not $formatSuccess) {
+        try { Remove-Partition -InputObject $newPart -Confirm:$false -ErrorAction Stop } catch {}
+    }
+    if ($shrunk -and -not $formatSuccess) {
+        try { Resize-Partition -InputObject $shrunk -Size $selectedCandidate.CurrentPartSize -ErrorAction Stop } catch {}
+    }
     Write-Host "  $(Get-GuText 'failed' $_.Exception.Message)" -ForegroundColor Red
     Write-Host "  $(Get-GuText 'p_look')" -ForegroundColor Yellow
     Stop-GuPartition 1

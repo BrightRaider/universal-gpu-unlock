@@ -96,6 +96,26 @@ def get_nvml_gpu_list():
     return gpus
 
 
+def get_gpu_snapshot(gpu_index=0):
+    """Fetch ((bar1, fb, rebar_active), (gen_max, width_max, is_throttled)) with one CLI call."""
+    g0 = _cli_gpu_telemetry(gpu_index)
+    if g0:
+        rebar = (
+            (g0.get("bar1_total_mib"), g0.get("fb_total_mib"), g0.get("rebar_active"))
+            if g0.get("bar1_total_mib") is not None
+            else get_rebar_info(gpu_index)
+        )
+        gen_max = g0.get("pcie_max_gen") if g0.get("pcie_max_gen") is not None else g0.get("pcie_gen")
+        width_max = g0.get("pcie_max_width") if g0.get("pcie_max_width") is not None else g0.get("pcie_width")
+        pcie = (
+            (gen_max, width_max, (width_max < 8 or gen_max < 3))
+            if (gen_max is not None and width_max is not None)
+            else get_pcie_info(gpu_index)
+        )
+        return rebar, pcie
+    return get_rebar_info(gpu_index), get_pcie_info(gpu_index)
+
+
 def get_rebar_info(gpu_index=0):
     g0 = _cli_gpu_telemetry(gpu_index)
     if g0 and g0.get("bar1_total_mib") is not None:

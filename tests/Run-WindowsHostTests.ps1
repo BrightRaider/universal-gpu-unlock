@@ -217,6 +217,7 @@ try {
         Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'EFI\BOOT\hide_s3.cfg') -PathType Leaf) 'hide_s3.cfg missing.'
         Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'EFI\BOOT\lang.cfg') -PathType Leaf) 'lang.cfg missing.'
         Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'README-USB.txt') -PathType Leaf) 'README-USB.txt missing.'
+        Assert (-not (Get-Content -LiteralPath (Join-Path $deployTemp 'README-USB.txt') -Raw).Contains('[P]')) 'README-USB.txt must omit [P] when HideS3 is enabled.'
         Assert ($res.AssetsCopied -eq 16) "Expected 16 assets copied, got $($res.AssetsCopied)."
     }
 } finally {
@@ -285,7 +286,7 @@ foreach ($tweakCmd in @(
         Source = 'Drive F: (USB)'
     }
     $noteOut = (Get-GuBootLogInfoLines -Latest $sampleLatest -ExportedCount 1 -AttemptPresent $false) -join "`n"
-    Assert ($noteOut.Contains('Latest exported log: RUN0007.TXT')) 'BOOT_LOG_INFO.txt must use relative filename.'
+    Assert ($noteOut.Contains('LatestFile: RUN0007.TXT')) 'BOOT_LOG_INFO.txt must use relative LatestFile.'
     Assert (-not $noteOut.Contains('TestUser') -and -not $noteOut.Contains('C:\Users')) 'BOOT_LOG_INFO.txt leaked full host path.'
 }
 

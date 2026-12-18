@@ -9,7 +9,8 @@ if %errorlevel% neq 0 (
     echo ====================================================================
     echo   Requesting Administrator privileges...
     echo ====================================================================
-    powershell -Command "Start-Process '%~f0' -Verb RunAs"
+    set "SELF=%~f0"
+    powershell.exe -NoProfile -Command "Start-Process -FilePath $env:SELF -Verb RunAs"
     exit /b
 )
 
@@ -72,10 +73,7 @@ echo.
 set "RESTART_EXP="
 set /p "RESTART_EXP=Restart Windows Explorer now to apply immediately? [Y/N] (Default: Y): "
 if /i "%RESTART_EXP%"=="n" goto :done
-taskkill /f /im explorer.exe >nul 2>&1
-timeout /t 1 /nobreak >nul
-start explorer.exe
-echo Explorer restarted successfully.
+echo Please restart Windows Explorer from Task Manager (or sign out and back in) to apply immediately.
 
 :done
 echo.

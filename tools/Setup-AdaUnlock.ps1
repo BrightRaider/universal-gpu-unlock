@@ -428,7 +428,9 @@ if ($SaveLog) {
     Write-Host "  $path"
     Write-Host ''
     Write-Host "  $(Get-GuText 'log_next')" -ForegroundColor Cyan
-    Start-Process explorer.exe -ArgumentList $(if ($name) { "/select,`"$path`"" } else { "`"$path`"" })
+    if (-not $isAdmin) {
+        Start-Process explorer.exe -ArgumentList $(if ($name) { "/select,`"$path`"" } else { "`"$path`"" })
+    }
     Write-Host ''
     $null = Read-Host "  $(Get-GuText 'bye')"
     exit 0

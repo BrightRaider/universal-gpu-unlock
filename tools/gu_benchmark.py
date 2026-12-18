@@ -434,7 +434,7 @@ def get_quick_check_badge_tag(status_code, is_unlocked=False):
 def build_quick_check_summary_badge(results, fw_str):
     """Build the single-line summary/clipboard badge without masking LOW_CLOCKS_OR_TDP."""
     if not results:
-        return f"[STOCK] No GPU results | BIOS: {fw_str}"
+        return f"[UNKNOWN] No GPU results | BIOS: {fw_str}"
     if len(results) == 1:
         r0 = results[0]
         tag = get_quick_check_badge_tag(r0.get("status_code"), r0.get("is_unlocked", False))

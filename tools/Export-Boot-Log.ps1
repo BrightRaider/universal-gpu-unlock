@@ -116,11 +116,19 @@ function Get-GuBootLogInfoLines {
 
     $latestFileName = [System.IO.Path]::GetFileName([string]$Latest.Path)
     return @(
-        "Latest exported log: $latestFileName",
         "Source: $($Latest.Source)",
-        "Exported files: $ExportedCount",
-        "ATTEMPT.FLG present: $AttemptPresent"
+        "LatestFile: $latestFileName",
+        "AttemptFlagPresent: $AttemptPresent",
+        "ExportedCount: $ExportedCount"
     )
+}
+
+function ConvertTo-Win32CommandLineArg {
+    param([string]$Value)
+    # Escape backslashes immediately before quotes and at the end of a quoted arg.
+    $escaped = [regex]::Replace($Value, '(\\*)"', '$1$1\"')
+    $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
+    return "`"$escaped`""
 }
 
 function Copy-ExportLogs {
@@ -172,7 +180,9 @@ try {
             Write-Host "  Requesting Administrator privileges to inspect EFI System Partition..." -ForegroundColor Yellow
             Write-Host "====================================================================" -ForegroundColor Cyan
         }
-        $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Destination `"$Destination`" -MaxFiles $MaxFiles -Elevated"
+        $safeScript = ConvertTo-Win32CommandLineArg $PSCommandPath
+        $safeDest = ConvertTo-Win32CommandLineArg $Destination
+        $argList = "-NoProfile -ExecutionPolicy Bypass -File $safeScript -Destination $safeDest -MaxFiles $MaxFiles -Elevated"
         if ($Quiet) { $argList += " -Quiet" }
         $proc = Start-Process powershell.exe -ArgumentList $argList -Verb RunAs -PassThru -Wait
         exit $proc.ExitCode
@@ -222,9 +232,11 @@ try {
             Write-Host "  [!] ATTEMPT.FLG is currently present on the boot volume!" -ForegroundColor Yellow
         }
         Write-Host ""
-        try {
-            Start-Process explorer.exe -ArgumentList "/select,`"$($latest.Path)`"" | Out-Null
-        } catch {}
+        if (-not $Elevated -and -not (Test-IsAdmin)) {
+            try {
+                Start-Process explorer.exe -ArgumentList "/select,`"$($latest.Path)`"" | Out-Null
+            } catch {}
+        }
         pause
     }
     exit 0

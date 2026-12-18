@@ -16,6 +16,77 @@ import gu_gpu
 WAKE_TASK_NAME = "UniversalGpuUnlock_ReapplyPL"
 
 
+def _gpu_selector_matches(saved, current):
+    if saved is None or current is None:
+        return False
+    norm_saved = gu_gpu.normalize_gpu_uuid(saved)
+    norm_cur = gu_gpu.normalize_gpu_uuid(current)
+    if norm_saved and norm_cur:
+        return norm_saved.lower() == norm_cur.lower()
+    return str(saved).strip().lower() == str(current).strip().lower()
+
+
+def _parse_power_info_cli(data):
+    return {
+        "draw_w": data.get("power_draw_w"),
+        "current_w": data.get("power_limit_w"),
+        "default_w": data.get("power_default_w"),
+        "min_w": data.get("power_min_w"),
+        "max_w": data.get("power_max_w"),
+        "eco_w": data.get("eco_w"),
+        "stock_w": data.get("stock_w"),
+        "adjustable": bool(data.get("power_adjustable")),
+        "error": None,
+    }
+
+
+def _parse_clock_info_cli(data, gpu_index, gpu_name=""):
+    clocks = list(data.get("supported_graphics_clocks_mhz") or [])
+    info = {
+        "name": gpu_name or data.get("name") or "",
+        "current_sm_mhz": data.get("sm_clock_mhz"),
+        "max_sm_mhz": data.get("max_sm_clock_mhz"),
+        "min_sm_mhz": data.get("min_sm_clock_mhz"),
+        "sw_power_cap": data.get("sw_power_cap"),
+        "supported_clocks": clocks,
+        "adjustable": bool(data.get("clock_adjustable")),
+        "efficiency_mhz": data.get("efficiency_mhz"),
+        "sweetspot_mhz": data.get("sweetspot_mhz"),
+        "is_ada": bool(data.get("is_ada")),
+        "lock_enabled": False,
+        "locked_min_mhz": None,
+        "locked_max_mhz": None,
+        "error": None,
+    }
+    if info["adjustable"] and gpu_name and info["min_sm_mhz"] is not None and info["max_sm_mhz"] is not None:
+        presets = resolve_clock_cap_presets(
+            info["name"], info["min_sm_mhz"], info["max_sm_mhz"], clocks
+        )
+        info["efficiency_mhz"] = presets["efficiency_mhz"]
+        info["sweetspot_mhz"] = presets["sweetspot_mhz"]
+        info["is_ada"] = presets["is_ada"]
+    cfg = gu_config.load_user_config()
+    clk_cfg = cfg.get("clock_lock", {})
+    if clk_cfg.get("enabled") and _gpu_selector_matches(clk_cfg.get("gpu_index", 0), gpu_index):
+        info["lock_enabled"] = True
+        info["locked_min_mhz"] = clk_cfg.get("min_mhz")
+        info["locked_max_mhz"] = clk_cfg.get("max_mhz")
+    elif data.get("lock_enabled"):
+        info["lock_enabled"] = True
+        info["locked_min_mhz"] = data.get("locked_min_mhz")
+        info["locked_max_mhz"] = data.get("locked_max_mhz")
+    return info
+
+
+def get_tuning_info(gpu_index=0, gpu_name=""):
+    """Fetch (power_limit_info, clock_cap_info) with a single gpu-unlock.exe call when available."""
+    if gpu_index is not None and gu_cli.cli_available():
+        rc, data = gu_cli.run_cli_json(["power", "info", "--gpu", str(gpu_index)])
+        if rc == 0 and isinstance(data, dict) and "power_adjustable" in data and "clock_adjustable" in data:
+            return _parse_power_info_cli(data), _parse_clock_info_cli(data, gpu_index, gpu_name)
+    return get_power_limit_info(gpu_index), get_clock_cap_info(gpu_index, gpu_name)
+
+
 def get_power_limit_info(gpu_index=0):
     """Query draw, current/default/min/max power limit and compute Eco/Stock/Max markers."""
     result = {
@@ -137,12 +208,25 @@ def _run_nvidia_smi_batch(cmd_arg_lists, allow_uac=True, action_label="GPU tunin
         exe = gu_cli.trusted_windows_exe("nvidia-smi.exe")
         if not exe:
             return False, "System NVIDIA SMI executable was not found."
-        for args in clean_lists:
-            launched, exit_code, cancelled, error = gu_cli.run_elevated_exe(exe, subprocess.list2cmdline(args))
-            if cancelled:
-                return False, "Administrator permission (UAC) was cancelled."
-            if not launched or exit_code != 0:
-                return False, error or f"Elevated {action_label} exited with code {exit_code}."
+        if len(clean_lists) == 1:
+            launched, exit_code, cancelled, error = gu_cli.run_elevated_exe(exe, subprocess.list2cmdline(clean_lists[0]))
+        else:
+            ps_exe = gu_cli.trusted_windows_exe(r"WindowsPowerShell\v1.0\powershell.exe")
+            if not ps_exe:
+                return False, "System PowerShell executable was not found."
+            exe_ps = exe.replace("'", "''")
+            lines = []
+            for args in clean_lists:
+                toks = ", ".join(f"'{a}'" for a in args)
+                lines.append(f"& '{exe_ps}' {toks}; if ($LASTEXITCODE -ne 0) {{ exit $LASTEXITCODE }}")
+            encoded = base64.b64encode("\n".join(lines).encode("utf-16le")).decode("ascii")
+            launched, exit_code, cancelled, error = gu_cli.run_elevated_exe(
+                ps_exe, f"-NoProfile -NonInteractive -EncodedCommand {encoded}"
+            )
+        if cancelled:
+            return False, "Administrator permission (UAC) was cancelled."
+        if not launched or exit_code != 0:
+            return False, error or f"Elevated {action_label} exited with code {exit_code}."
         return True, ""
 
     return False, f"Administrator permissions required for {action_label}."
@@ -257,36 +341,7 @@ def get_clock_cap_info(gpu_index=0, gpu_name=""):
     if gpu_index is not None and gu_cli.cli_available():
         rc, data = gu_cli.run_cli_json(["power", "info", "--gpu", str(gpu_index)])
         if rc == 0 and isinstance(data, dict) and "clock_adjustable" in data:
-            if not info["name"] and data.get("name"):
-                info["name"] = data["name"]
-            info["current_sm_mhz"] = data.get("sm_clock_mhz")
-            info["max_sm_mhz"] = data.get("max_sm_clock_mhz")
-            info["min_sm_mhz"] = data.get("min_sm_clock_mhz")
-            info["sw_power_cap"] = data.get("sw_power_cap")
-            clocks = list(data.get("supported_graphics_clocks_mhz") or [])
-            info["supported_clocks"] = clocks
-            info["adjustable"] = bool(data.get("clock_adjustable"))
-            info["efficiency_mhz"] = data.get("efficiency_mhz")
-            info["sweetspot_mhz"] = data.get("sweetspot_mhz")
-            info["is_ada"] = bool(data.get("is_ada"))
-            if info["adjustable"] and gpu_name and info["min_sm_mhz"] is not None and info["max_sm_mhz"] is not None:
-                presets = resolve_clock_cap_presets(
-                    info["name"], info["min_sm_mhz"], info["max_sm_mhz"], clocks
-                )
-                info["efficiency_mhz"] = presets["efficiency_mhz"]
-                info["sweetspot_mhz"] = presets["sweetspot_mhz"]
-                info["is_ada"] = presets["is_ada"]
-            cfg = gu_config.load_user_config()
-            clk_cfg = cfg.get("clock_lock", {})
-            if clk_cfg.get("enabled") and str(clk_cfg.get("gpu_index", 0)) == str(gpu_index):
-                info["lock_enabled"] = True
-                info["locked_min_mhz"] = clk_cfg.get("min_mhz")
-                info["locked_max_mhz"] = clk_cfg.get("max_mhz")
-            elif data.get("lock_enabled"):
-                info["lock_enabled"] = True
-                info["locked_min_mhz"] = data.get("locked_min_mhz")
-                info["locked_max_mhz"] = data.get("locked_max_mhz")
-            return info
+            return _parse_clock_info_cli(data, gpu_index, gpu_name)
 
     exe = gu_cli.find_nvidia_smi() if gpu_index is not None else None
     if not exe:
@@ -341,7 +396,7 @@ def get_clock_cap_info(gpu_index=0, gpu_name=""):
 
     cfg = gu_config.load_user_config()
     clk_cfg = cfg.get("clock_lock", {})
-    if clk_cfg.get("enabled") and str(clk_cfg.get("gpu_index", 0)) == str(gpu_index):
+    if clk_cfg.get("enabled") and _gpu_selector_matches(clk_cfg.get("gpu_index", 0), gpu_index):
         info["lock_enabled"] = True
         info["locked_min_mhz"] = clk_cfg.get("min_mhz")
         info["locked_max_mhz"] = clk_cfg.get("max_mhz")
@@ -352,7 +407,7 @@ def get_clock_cap_info(gpu_index=0, gpu_name=""):
 def _save_clock_lock_state(gpu_index, enabled, min_mhz=None, max_mhz=None, reapply_on_wake=None):
     cfg = gu_config.load_user_config()
     clk_cfg = cfg.setdefault("clock_lock", {})
-    if str(clk_cfg.get("gpu_index")) != str(gpu_index):
+    if not _gpu_selector_matches(clk_cfg.get("gpu_index"), gpu_index):
         clk_cfg.clear()
     clk_cfg["gpu_index"] = gpu_index
     clk_cfg["enabled"] = bool(enabled)

@@ -211,7 +211,10 @@ function Get-GuDeploymentFiles([string]$RepoRoot, [string]$Version) {
     $expected = @{}
     $profiles = Get-Content -LiteralPath (Join-Path $RepoRoot 'src\profile.c') -Raw -ErrorAction Stop
     $entries = [regex]::Matches($profiles, 'L"\\\\([A-Z0-9-]+)\\\\([^"]+)",\s*"[^"]+",\s*"([0-9a-f]{64})",\s*(\d+)')
-    if ($entries.Count -ne 16) { throw 'Could not read all firmware asset entries from src\profile.c.' }
+    $expectedAssetLines = [regex]::Matches($profiles, '"gpu-unlock/[^"]+"').Count
+    if ($entries.Count -lt 1 -or $entries.Count -ne $expectedAssetLines) {
+        throw "Could not read all firmware asset entries from src\profile.c ($($entries.Count)/$expectedAssetLines)."
+    }
     foreach ($entry in $entries) {
         $folder = $entry.Groups[1].Value
         $name = $entry.Groups[2].Value
@@ -337,6 +340,7 @@ function Deploy-UniversalToUsb {
     Emit-Log "  [OK] Boot menu language preset set to '$bootLang' (switch anytime with [L] at boot)." "Green"
 
     # 4. Write USB README
+    $pLine = if ($HideS3) { "" } else { "   - [P] Like U, but the card also stays unlocked after sleep mode`r`n" }
     $readmeContent = @"
 # UNIVERSAL GPU UNLOCK $AppVersion - USB stick
 
@@ -345,8 +349,7 @@ function Deploy-UniversalToUsb {
 2. Choose the entry with 'USB'.
 3. Press a key in the menu:
    - [U] Unlock once (until you switch the PC off)
-   - [P] Like U, but the card also stays unlocked after sleep mode
-   - [I] Always unlock automatically, without the stick (type INSTALL and press Enter)
+$pLine   - [I] Always unlock automatically, without the stick (type INSTALL and press Enter)
    - [R] Remove the automatic unlock (type REMOVE and press Enter)
    - [S] Start Windows normally, without unlocking
 4. In Windows, double-click Check-GPU-Unlock.bat to see if it worked.

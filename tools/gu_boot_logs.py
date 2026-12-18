@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-2.0-only
 """
 import ctypes
 import os
+import subprocess
 from ctypes import wintypes
 
 import gu_cli
@@ -28,9 +29,9 @@ def _enumerate_hidden_fat32_roots():
     if os.name != "nt":
         return []
     roots = []
-    k32 = ctypes.windll.kernel32
-    k32.SetErrorMode.argtypes = [wintypes.UINT]
-    k32.SetErrorMode.restype = wintypes.UINT
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.SetThreadErrorMode.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    k32.SetThreadErrorMode.restype = wintypes.BOOL
     k32.FindFirstVolumeW.argtypes = [wintypes.LPWSTR, wintypes.DWORD]
     k32.FindFirstVolumeW.restype = wintypes.HANDLE
     k32.FindNextVolumeW.argtypes = [wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD]
@@ -59,7 +60,8 @@ def _enumerate_hidden_fat32_roots():
 
     invalid = wintypes.HANDLE(-1).value
     handle = invalid
-    old_mode = k32.SetErrorMode(0x0001)  # SEM_FAILCRITICALERRORS
+    old_mode = wintypes.DWORD(0)
+    mode_changed = bool(k32.SetThreadErrorMode(0x0001, ctypes.byref(old_mode)))  # SEM_FAILCRITICALERRORS
     try:
         buf = ctypes.create_unicode_buffer(1024)
         handle = k32.FindFirstVolumeW(buf, 1024)
@@ -84,10 +86,11 @@ def _enumerate_hidden_fat32_roots():
                 k32.FindVolumeClose(handle)
             except Exception:
                 pass
-        try:
-            k32.SetErrorMode(old_mode)
-        except Exception:
-            pass
+        if mode_changed:
+            try:
+                k32.SetThreadErrorMode(old_mode.value, None)
+            except Exception:
+                pass
     return roots
 
 
@@ -179,11 +182,37 @@ def export_latest_boot_logs(repo_dir=None, max_files=10, allow_uac=True):
     if not allow_uac or gu_cli.is_windows_admin():
         return False, None, not_found
     # The logs may be on the EFI System Partition, which needs administrator rights.
-    params = f'logs export --include-esp --dest "{dest_dir}" --max {int(max_files)} --json'
+    before = {}
+    try:
+        for fn in os.listdir(dest_dir):
+            if fn.upper().startswith("RUN") and fn.upper().endswith(".TXT"):
+                full = os.path.join(dest_dir, fn)
+                before[full] = os.stat(full).st_mtime_ns
+    except OSError:
+        pass
+    params = subprocess.list2cmdline(
+        ["logs", "export", "--include-esp", "--dest", dest_dir, "--max", str(int(max_files)), "--json"]
+    )
     launched, exit_code, cancelled, uac_err = gu_cli.run_elevated_exe(cli_exe, params, timeout_ms=30000)
     if not launched:
         return False, None, uac_err or ("Administrator elevation cancelled." if cancelled else "Failed to launch elevated log exporter.")
-    latest_path, count = _newest_exported_log(dest_dir) if exit_code == 0 else (None, 0)
+    if exit_code != 0:
+        return False, None, not_found
+    fresh = []
+    try:
+        for fn in os.listdir(dest_dir):
+            if fn.upper().startswith("RUN") and fn.upper().endswith(".TXT"):
+                full = os.path.join(dest_dir, fn)
+                mt = os.stat(full).st_mtime_ns
+                if before.get(full) != mt:
+                    fresh.append((mt, full))
+    except OSError:
+        pass
+    if fresh:
+        latest_path = max(fresh)[1]
+        count = len(fresh)
+    else:
+        latest_path, count = _newest_exported_log(dest_dir)
     if not latest_path:
         return False, None, not_found
     return True, latest_path, f"Exported {count} log(s) from EFI System Partition to Boot-Logs ({os.path.basename(latest_path)})."

@@ -18,13 +18,19 @@ def get_config_dir():
 
 def load_user_config():
     path = os.path.join(get_config_dir(), "config.json")
+    if not os.path.exists(path):
+        return {}
     try:
-        if os.path.exists(path):
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if isinstance(data, dict):
-                    return data
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data
     except Exception:
+        pass
+    try:
+        quarantine = os.path.join(get_config_dir(), f"config.corrupt.{os.getpid()}.json")
+        os.replace(path, quarantine)
+    except OSError:
         pass
     return {}
 
