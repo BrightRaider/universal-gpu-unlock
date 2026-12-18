@@ -107,14 +107,6 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 | **RTX 4090 24GB** | Ada (AD102) | Hybrid iGPU / Multi-Display UEFI | Display-Handover & LoRA-Training-Speedup verifiziert | [@gabrielfougeron in #5](https://github.com/BrightRaider/universal-gpu-unlock/issues/5) |
 | **ASUS WS C621E SAGE Workstation** | Multi-Socket Xeon | ASPEED AST2500 BMC / IPMI | Multi-Console-Isolation verifiziert | [@andvalb in #2](https://github.com/BrightRaider/universal-gpu-unlock/issues/2) |
 
-<p align="center">
-  <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26">
-    <img src="https://github.com/user-attachments/assets/9b17608a-89c6-40f1-8744-65a2beb0d66f" alt="RTX 3080 Laptop 16GB entsperrt mit 73,72 TFLOPS FP16 im Universal GPU Unlock Dashboard" width="760" />
-  </a>
-  <br>
-  <sub><b>RTX 3080 Laptop 16GB (<code>10DE:249c</code>) entsperrt mit 73,72 TFLOPS FP16</b> (+87,1 % ggü. 39,4 TFLOPS Referenz, 7.00x CUDA, 155 W TGP) — geteilt von <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/26">@offbyoneBB in Discussion #26</a>.</sub>
-</p>
-
 > [!NOTE]
 > **Weitere Turing-Berichte vor `v2.1.5` (`CMP 40HX` / `TU104-150`):** Während die **RTX 2060** inzwischen mit `v2.3.4` + GSP-Modus verifiziert ist ([Discussion #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38)), betrafen ältere `v1.8.x`-Meldungen zu **CMP 40HX (`0x1F0B`, [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18) / [#29](https://github.com/BrightRaider/universal-gpu-unlock/issues/29))** und **RTX 2060 `TU104-150` (`0x1E89`, [#20](https://github.com/BrightRaider/universal-gpu-unlock/issues/20))** noch die reine `v1.8.x`-Erkennung vor dem `v2.1.5`-Unlock-Fix und warten aktuell noch auf `EnableGpuFirmware=1`-Messwerte ([#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15)).
 
