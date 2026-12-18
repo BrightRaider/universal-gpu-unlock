@@ -433,6 +433,24 @@ pub fn classify_s3_status_pure(
                     };
                 }
             }
+            if let Some(false) = caps.fadt.as_ref().and_then(|f| f.shadow_fadt_in_xsdt) {
+                return S3ArmedReport {
+                    code: "NOT_ARMED".to_string(),
+                    label: "S3 NOT ARMED (RealFADT)".to_string(),
+                    detail: match fw_ctrl {
+                        Some(fc) => format!(
+                            "Kernel XSDT does not point to ShadowFADT (FADT FirmwareCtrl=0x{fc:08X}). Boot [P] or [I] via UEFI."
+                        ),
+                        None => "Kernel XSDT does not point to ShadowFADT. Boot [P] or [I] via UEFI."
+                            .to_string(),
+                    },
+                    s3_supported: caps.s3_supported,
+                    s0ix_active: false,
+                    firmware_ctrl: fw_ctrl,
+                    shadow_facs: l.shadow_facs,
+                    log_name: Some(l.name.clone()),
+                };
+            }
             return S3ArmedReport {
                 code: "ARMED".to_string(),
                 label: "S3 ARMED (Plan C Logged)".to_string(),
@@ -608,10 +626,10 @@ pub fn build_boot_log_info_text(
     info
 }
 
-pub fn default_export_dir() -> PathBuf {
+pub fn default_export_dir_for(dry_run: bool) -> PathBuf {
     if let Ok(cwd) = env::current_dir() {
         let candidate = cwd.join("Boot-Logs");
-        if fs::create_dir_all(&candidate).is_ok() {
+        if dry_run || fs::create_dir_all(&candidate).is_ok() {
             return candidate;
         }
     }
@@ -1029,6 +1047,22 @@ TRANSACTION OK PLM=0xffffffff\n";
 
         let real = classify_s3_status_pure(&caps_s3, Some(&log), Some(0xDC60_0000), Some(0xDC60_0000));
         assert_eq!(real.code, "NOT_ARMED");
+
+        let caps_no_shadow_fadt = S3Capabilities {
+            s3_supported: Some(true),
+            s4_supported: Some(true),
+            s0ix_active: false,
+            fadt: Some(win32::AcpiFadtInfo {
+                firmware_ctrl: 0xDC61_0000,
+                checksum: 0,
+                flags: 0,
+                s0ix_fadt: false,
+                length: 276,
+                shadow_fadt_in_xsdt: Some(false),
+            }),
+        };
+        let no_shadow = classify_s3_status_pure(&caps_no_shadow_fadt, Some(&log), Some(0xDC60_0000), Some(0xDC61_0000));
+        assert_eq!(no_shadow.code, "NOT_ARMED");
 
         let caps_s0ix = S3Capabilities {
             s3_supported: Some(false),

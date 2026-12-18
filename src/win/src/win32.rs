@@ -67,6 +67,7 @@ use windows_sys::Win32::UI::Shell::{
 pub const DRIVE_REMOVABLE_TYPE: u32 = 2;
 pub const DRIVE_FIXED_TYPE: u32 = 3;
 pub const BUS_TYPE_USB: i32 = BusTypeUsb;
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const ERROR_CANCELLED_CODE: u32 = 1223;
 const ERROR_INSUFFICIENT_BUFFER_CODE: u32 = 122;
 const SPDRP_DEVICE_POWER_DATA: u32 = 0x0000_001E;
@@ -1655,21 +1656,91 @@ pub fn run_elevated_exe(exe: &Path, params: &str, timeout_ms: u32) -> Result<u32
     }
 
     if sei.hProcess.is_null() {
-        return Ok(0);
+        return Err("ShellExecuteExW returned no process handle.".to_string());
     }
     let _proc_guard = OwnedHandle(sei.hProcess);
     let wait = unsafe { WaitForSingleObject(sei.hProcess, timeout_ms) };
-    if wait != 0 {
+    if wait == 0x0000_0102 {
         return Err("Elevated process timed out.".to_string());
     }
+    if wait != 0 {
+        let err = unsafe { GetLastError() };
+        return Err(format!("WaitForSingleObject failed (wait={wait}, WinError {err})."));
+    }
     let mut exit_code = 1u32;
-    unsafe {
-        let _ = GetExitCodeProcess(sei.hProcess, &mut exit_code);
+    let got_code = unsafe { GetExitCodeProcess(sei.hProcess, &mut exit_code) };
+    if got_code == 0 {
+        let err = unsafe { GetLastError() };
+        return Err(format!("GetExitCodeProcess failed (WinError {err})."));
     }
     if exit_code != 0 {
         return Err(format!("Elevated command exited with code {exit_code}."));
     }
     Ok(exit_code)
+}
+
+pub fn run_command_with_timeout(
+    cmd: &mut Command,
+    timeout_ms: u64,
+) -> Result<std::process::Output, String> {
+    use std::io::Read;
+    use std::process::Stdio;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed spawning process: {e}"))?;
+
+    let mut out_pipe = child.stdout.take();
+    let mut err_pipe = child.stderr.take();
+    let out_thread = thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut p) = out_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_thread = thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut p) = err_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = out_thread.join();
+                    let _ = err_thread.join();
+                    return Err(format!("Process timed out after {} ms.", timeout_ms));
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = out_thread.join();
+                let _ = err_thread.join();
+                return Err(format!("Failed waiting for process: {e}"));
+            }
+        }
+    };
+
+    let stdout = out_thread.join().unwrap_or_default();
+    let stderr = err_thread.join().unwrap_or_default();
+    Ok(std::process::Output {
+        status,
+        stdout,
+        stderr,
+    })
 }
 
 fn reg_open_read(root: HKEY, subkey: &str) -> Option<OwnedRegKey> {
@@ -2523,12 +2594,21 @@ fn base64_encode(input: &[u8]) -> String {
     out
 }
 
-pub fn run_powershell_encoded(script: &str) -> Result<String, String> {
+pub fn run_powershell_encoded_with_env(
+    script: &str,
+    extra_env: &[(&str, &str)],
+) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
     let ps = trusted_windows_exe(r"WindowsPowerShell\v1.0\powershell.exe")
         .unwrap_or_else(|| PathBuf::from("powershell.exe"));
     let encoded = encode_utf16le_base64(script);
-    let out = Command::new(&ps)
-        .args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded])
+    let mut cmd = Command::new(&ps);
+    cmd.args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded]);
+    for (k, v) in extra_env {
+        cmd.env(k, v);
+    }
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let out = cmd
         .output()
         .map_err(|e| format!("Failed to invoke powershell.exe: {e}"))?;
     let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -2542,6 +2622,10 @@ pub fn run_powershell_encoded(script: &str) -> Result<String, String> {
         });
     }
     Ok(stdout)
+}
+
+pub fn run_powershell_encoded(script: &str) -> Result<String, String> {
+    run_powershell_encoded_with_env(script, &[])
 }
 
 #[cfg(test)]

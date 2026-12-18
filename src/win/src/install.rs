@@ -881,14 +881,19 @@ pub fn validate_usb_install_preflight(
 
 fn compute_net_required_bytes(target_root: &Path, manifest: &[ManifestEntry]) -> u64 {
     let mut delta = 0u64;
+    let mut max_file = 0u64;
     for entry in manifest {
         let dest = target_root.join(&entry.destination);
         let existing_len = fs::metadata(dest).map(|m| m.len()).unwrap_or(0);
         if entry.size_bytes > existing_len {
-            delta += entry.size_bytes - existing_len;
+            delta = delta.saturating_add(entry.size_bytes - existing_len);
+        }
+        if entry.size_bytes > max_file {
+            max_file = entry.size_bytes;
         }
     }
-    delta
+    // Account for staging `<dest>.gu-new` alongside the existing file before replacement.
+    delta.saturating_add(max_file)
 }
 
 pub fn deploy_manifest_transactional(
@@ -943,7 +948,7 @@ pub fn deploy_manifest_transactional(
         tx.write_text_file(&lang_cfg, &format!("{lang}\n"))?;
 
         let readme = safe_join_relative(target_root, "README-USB.txt")?;
-        tx.write_text_file(&readme, &build_usb_readme())?;
+        tx.write_text_file(&readme, &build_usb_readme(hide_s3))?;
         Ok(())
     })();
 
@@ -965,7 +970,12 @@ fn safe_join_relative(root: &Path, rel: &str) -> Result<PathBuf, String> {
     Ok(root.join(rel))
 }
 
-fn build_usb_readme() -> String {
+fn build_usb_readme(hide_s3: bool) -> String {
+    let p_line = if hide_s3 {
+        ""
+    } else {
+        "   - [P] Like U, but the card also stays unlocked after sleep mode\n"
+    };
     format!(
         "\
 # UNIVERSAL GPU UNLOCK {VERSION_TAG} - USB stick
@@ -975,8 +985,7 @@ fn build_usb_readme() -> String {
 2. Choose the entry with 'USB'.
 3. Press a key in the menu:
    - [U] Unlock once (until you switch the PC off)
-   - [P] Like U, but the card also stays unlocked after sleep mode
-   - [I] Always unlock automatically, without the stick (type INSTALL and press Enter)
+{p_line}   - [I] Always unlock automatically, without the stick (type INSTALL and press Enter)
    - [R] Remove the automatic unlock (type REMOVE and press Enter)
    - [S] Start Windows normally, without unlocking
 4. In Windows, double-click Check-GPU-Unlock.bat to see if it worked.
@@ -1470,14 +1479,22 @@ fn scan_own_driver_slots(
     priv_guard: &win32::SystemEnvPrivilege,
     captured: &mut Vec<(String, Vec<u8>, u32)>,
 ) -> Vec<u16> {
+    let mut slots: std::collections::BTreeSet<u16> = (0..DRIVER_SCAN_SLOTS as u16).collect();
+    if let Ok(Some((order_bytes, _))) =
+        win32::read_efi_variable(priv_guard, EFI_GLOBAL_VARIABLE_GUID, "DriverOrder")
+    {
+        for chunk in order_bytes.chunks_exact(2) {
+            slots.insert(u16::from_le_bytes([chunk[0], chunk[1]]));
+        }
+    }
     let mut own = Vec::new();
-    for slot in 0..DRIVER_SCAN_SLOTS {
+    for slot in slots {
         let name = format!("Driver{slot:04X}");
         if let Ok(Some((data, attrs))) =
             win32::read_efi_variable(priv_guard, EFI_GLOBAL_VARIABLE_GUID, &name)
         {
             if is_own_efi_load_option(&data) {
-                own.push(slot as u16);
+                own.push(slot);
                 captured.push((name, data, attrs));
             }
         }

@@ -203,14 +203,14 @@ pub fn run_verify(
         },
     };
 
-    let turing_gsp_enabled = if display_adapters.is_empty() {
+    let turing_adapters: Vec<&win32::DisplayAdapterInfo> = display_adapters
+        .iter()
+        .filter(|a| a.arch_family.as_deref() == Some("Turing"))
+        .collect();
+    let turing_gsp_enabled = if turing_adapters.is_empty() {
         None
     } else {
-        Some(
-            display_adapters
-                .iter()
-                .any(|a| a.enable_gpu_firmware == Some(1)),
-        )
+        Some(turing_adapters.iter().all(|a| a.enable_gpu_firmware == Some(1)))
     };
     let guard_summary = tweak::inspect_idle_guard_platform();
     let idle_guard_active = guard_summary.active;
@@ -369,7 +369,7 @@ fn run_python_benchmark(selector: Option<&str>, repo_opt: Option<&Path>) -> Benc
         #[cfg(windows)]
         cmd.creation_flags(CREATE_NO_WINDOW);
 
-        let out = match cmd.output() {
+        let out = match win32::run_command_with_timeout(&mut cmd, 180_000) {
             Ok(o) => o,
             Err(e) => {
                 last_err = Some(format!("Failed invoking {}: {e}", py.display()));
@@ -921,7 +921,7 @@ pub fn print_verify_human(rep: &VerifyReport) {
     // A finished benchmark is the better answer than the boot log.
     match rep.unlocked {
         Some(true) => println!("  RESULT: {}", logs::result_text("speed_test", win32::get_os_ui_language())),
-        Some(false) => {}
+        Some(false) => println!("  RESULT: NOT UNLOCKED. Speed test measured stock rate."),
         None => println!("  RESULT: {}", rep.boot_result.text),
     }
     println!("========================================================================");

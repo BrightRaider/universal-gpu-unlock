@@ -229,6 +229,7 @@ trait IdleGuardOps {
     fn read_dword(&self, key_path: &str, value_name: &str) -> Option<u32>;
     fn write_dword(&mut self, key_path: &str, value_name: &str, value: u32) -> Result<(), String>;
     fn delete_value(&mut self, key_path: &str, value_name: &str) -> Result<bool, String>;
+    fn query_pcie_aspm_ac(&self) -> Option<u32>;
     fn set_pcie_aspm_ac(&mut self, value: u32) -> Result<(), String>;
 }
 
@@ -249,6 +250,10 @@ impl IdleGuardOps for LiveIdleGuardOps {
 
     fn delete_value(&mut self, key_path: &str, value_name: &str) -> Result<bool, String> {
         win32::reg_delete_hklm_value(key_path, value_name)
+    }
+
+    fn query_pcie_aspm_ac(&self) -> Option<u32> {
+        query_pcie_aspm_ac()
     }
 
     fn set_pcie_aspm_ac(&mut self, value: u32) -> Result<(), String> {
@@ -372,7 +377,7 @@ fn idle_guard_status(ctx: &IdleGuardContext, ops: &dyn IdleGuardOps) -> TweakRep
 }
 
 /// RMDisableRtd3 on every NVIDIA adapter, plus the D3cold values of the parent root ports on laptops.
-fn idle_guard_values(ctx: &IdleGuardContext) -> Vec<GuardValue> {
+fn idle_guard_values(ctx: &IdleGuardContext, ops: &dyn IdleGuardOps) -> Vec<GuardValue> {
     let mut values = Vec::new();
     for a in ctx.adapters {
         let key_path = display_class_key(a);
@@ -398,14 +403,15 @@ fn idle_guard_values(ctx: &IdleGuardContext) -> Vec<GuardValue> {
         add(&rp.root_port_enum_params_key, D3COLD_SUPPORTED_VALUE, 0);
         add(&rp.root_port_enum_params_key, D3COLD_ENABLED_VALUE, 0);
         if let Some(ref class_key) = rp.root_port_class_key {
-            add(class_key, PNP_CAPABILITIES_VALUE, PNP_DISABLE_D3COLD_POWER_DOWN);
+            let cur_pnp = ops.read_dword(class_key, PNP_CAPABILITIES_VALUE).unwrap_or(0);
+            add(class_key, PNP_CAPABILITIES_VALUE, cur_pnp | PNP_DISABLE_D3COLD_POWER_DOWN);
         }
     }
     values
 }
 
 fn idle_guard_enable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Result<TweakReport, String> {
-    let values = idle_guard_values(ctx);
+    let values = idle_guard_values(ctx, &*ops);
     let mut affected: Vec<String> = values.iter().map(|v| v.description.clone()).collect();
     affected.push("powercfg AC SUB_PCIEXPRESS ASPM=0".into());
     if !ctx.is_mobile_platform && !ctx.root_ports.is_empty() {
@@ -441,7 +447,11 @@ fn idle_guard_enable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Resu
         })
         .collect();
     let mut guarded_cfg = original_cfg.clone();
-    guarded_cfg.idle_guard_backup = merge_idle_guard_backup(&original_cfg.idle_guard_backup, &saved);
+    guarded_cfg.idle_guard_backup = merge_idle_guard_backup(
+        &original_cfg.idle_guard_backup,
+        &saved,
+        ops.query_pcie_aspm_ac(),
+    );
     save_user_config_to(ctx.config_dir, &guarded_cfg).map_err(|e| {
         format!("Idle Relock Guard not changed: the backup of the current values could not be saved ({e}).")
     })?;
@@ -462,7 +472,11 @@ fn idle_guard_enable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Resu
 
 /// Adds the current values to the backup. Values that are already backed up keep their older
 /// (original) entry, so running enable twice does not overwrite them.
-fn merge_idle_guard_backup(existing: &IdleGuardBackupConfig, saved: &[SavedValue]) -> IdleGuardBackupConfig {
+fn merge_idle_guard_backup(
+    existing: &IdleGuardBackupConfig,
+    saved: &[SavedValue],
+    current_ac_aspm: Option<u32>,
+) -> IdleGuardBackupConfig {
     let mut entries = if existing.active { existing.entries.clone() } else { Vec::new() };
     for (key_path, value_name, previous) in saved {
         let known = entries.iter().any(|b| {
@@ -476,7 +490,12 @@ fn merge_idle_guard_backup(existing: &IdleGuardBackupConfig, saved: &[SavedValue
             });
         }
     }
-    IdleGuardBackupConfig { active: true, entries }
+    let ac_aspm = if existing.active {
+        existing.ac_aspm.or(current_ac_aspm)
+    } else {
+        current_ac_aspm
+    };
+    IdleGuardBackupConfig { active: true, entries, ac_aspm }
 }
 
 /// Writes all guard values and switches AC ASPM off; on any failure the registry is rolled back.
@@ -548,7 +567,8 @@ fn idle_guard_disable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Res
         })
         .collect();
     affected.extend(skipped);
-    affected.push("powercfg AC SUB_PCIEXPRESS ASPM=1".into());
+    let restore_aspm = cfg.idle_guard_backup.ac_aspm.unwrap_or(1);
+    affected.push(format!("powercfg AC SUB_PCIEXPRESS ASPM={restore_aspm}"));
 
     if ctx.dry_run {
         let (active, _) = live_idle_guard_state(&*ops, ctx.adapters, ctx.root_ports);
@@ -557,7 +577,7 @@ fn idle_guard_disable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Res
             false,
             active || !plan.is_empty(),
             affected,
-            "Dry-run: would restore AC PCIe ASPM (SUB_PCIEXPRESS/ASPM=1), remove RMDisableRtd3, and restore backed-up Root-Port D3cold settings.",
+            &format!("Dry-run: would restore AC PCIe ASPM (SUB_PCIEXPRESS/ASPM={restore_aspm}), remove RMDisableRtd3, and restore backed-up Root-Port D3cold settings."),
         ));
     }
     if !ctx.elevated {
@@ -577,7 +597,7 @@ fn idle_guard_disable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Res
         }
         undo.push((key_path.clone(), value_name.clone(), current));
     }
-    if let Err(e) = ops.set_pcie_aspm_ac(1) {
+    if let Err(e) = ops.set_pcie_aspm_ac(restore_aspm) {
         rollback_multi_dword_changes(ops, &undo);
         return Err(e);
     }
@@ -753,18 +773,16 @@ pub fn tweak_hibernate(
 
             if create_shortcut {
                 if let Some(ref lnk) = shortcut_path {
-                    let esc_lnk = lnk.to_string_lossy().replace('\'', "''");
-                    let ps = format!(
-                        "$ErrorActionPreference='Stop'; \
+                    let ps = "$ErrorActionPreference='Stop'; \
                          $wsh=New-Object -ComObject WScript.Shell; \
-                         $sc=$wsh.CreateShortcut('{esc_lnk}'); \
+                         $sc=$wsh.CreateShortcut($env:GU_SHORTCUT_PATH); \
                          $sc.TargetPath=\"$env:SystemRoot\\System32\\shutdown.exe\"; \
                          $sc.Arguments='/h'; \
                          $sc.IconLocation=\"$env:SystemRoot\\System32\\shell32.dll, 27\"; \
                          $sc.Description='Hibernate PC while preserving GPU rate-limiter unlock'; \
-                         $sc.Save()"
-                    );
-                    win32::run_powershell_encoded(&ps)?;
+                         $sc.Save()";
+                    let lnk_str = lnk.to_string_lossy();
+                    win32::run_powershell_encoded_with_env(ps, &[("GU_SHORTCUT_PATH", &lnk_str)])?;
                 }
             }
             Ok(TweakReport {
@@ -896,9 +914,26 @@ pub fn tweak_wake_task(
             if !win32::is_elevated() {
                 return Err("Administrator privileges required to register wake task.".into());
             }
-            let xml_path = env::temp_dir().join(format!("gu-wake-{}.xml", std::process::id()));
-            fs::write(&xml_path, xml.as_bytes())
-                .map_err(|e| format!("Failed writing task XML: {e}"))?;
+            static WAKE_XML_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let seq = WAKE_XML_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let xml_path = env::temp_dir().join(format!(
+                "gu-wake-{}-{}-{seq}.xml",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0)
+            ));
+            {
+                use std::io::Write;
+                let mut f = fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&xml_path)
+                    .map_err(|e| format!("Failed creating temp task XML: {e}"))?;
+                f.write_all(xml.as_bytes())
+                    .map_err(|e| format!("Failed writing task XML: {e}"))?;
+            }
             let create_res = run_checked(
                 &schtasks,
                 &[
@@ -972,7 +1007,8 @@ pub fn build_wake_task_xml(nvidia_smi_path: &str, commands: &[Vec<String>]) -> S
         ));
     }
     format!(
-        "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n\
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n\
          <Triggers><EventTrigger><Enabled>true</Enabled>\n\
          <Subscription>&lt;QueryList&gt;&lt;Query Id=\"0\" Path=\"System\"&gt;&lt;Select Path=\"System\"&gt;*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and (EventID=1)]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription>\n\
          </EventTrigger></Triggers>\n\
@@ -999,6 +1035,38 @@ fn build_pcie_aspm_ac_args(value: u32) -> [&'static str; 5] {
     ["/setacvalueindex", "scheme_current", SUB_PCIEXPRESS_GUID, PCI_ASPM_GUID, idx]
 }
 
+fn parse_powercfg_ac_index(output: &str) -> Option<u32> {
+    for line in output.lines() {
+        let low = line.trim().to_ascii_lowercase();
+        if let Some(pos) = low.rfind("0x") {
+            let hex = low[pos + 2..]
+                .chars()
+                .take_while(|c| c.is_ascii_hexdigit())
+                .collect::<String>();
+            if !hex.is_empty() && (low.contains("ac") || low.contains("wechselstrom") || low.contains("交流")) {
+                if let Ok(v) = u32::from_str_radix(&hex, 16) {
+                    return Some(v);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn query_pcie_aspm_ac() -> Option<u32> {
+    use std::os::windows::process::CommandExt;
+    let powercfg = win32::trusted_windows_exe("powercfg.exe")?;
+    let out = Command::new(&powercfg)
+        .args(["/q", "scheme_current", SUB_PCIEXPRESS_GUID, PCI_ASPM_GUID])
+        .creation_flags(win32::CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    parse_powercfg_ac_index(&String::from_utf8_lossy(&out.stdout))
+}
+
 fn set_pcie_aspm_ac(value: u32) -> Result<(), String> {
     let powercfg = win32::trusted_windows_exe("powercfg.exe")
         .ok_or_else(|| "System32\\powercfg.exe not found.".to_string())?;
@@ -1009,8 +1077,10 @@ fn set_pcie_aspm_ac(value: u32) -> Result<(), String> {
 }
 
 fn run_checked(exe: &PathBuf, args: &[&str]) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
     let out = Command::new(exe)
         .args(args)
+        .creation_flags(win32::CREATE_NO_WINDOW)
         .output()
         .map_err(|e| format!("Failed invoking {}: {e}", exe.display()))?;
     if !out.status.success() {
@@ -1100,6 +1170,10 @@ mod tests {
 
         fn delete_value(&mut self, key_path: &str, value_name: &str) -> Result<bool, String> {
             Ok(self.regs.remove(&Self::key(key_path, value_name)).is_some())
+        }
+
+        fn query_pcie_aspm_ac(&self) -> Option<u32> {
+            Some(2)
         }
 
         fn set_pcie_aspm_ac(&mut self, value: u32) -> Result<(), String> {
@@ -1242,8 +1316,60 @@ mod tests {
         assert_eq!(ops.read_dword(rp_enum, D3COLD_ENABLED_VALUE), None);
         assert_eq!(ops.read_dword(rp_cls, PNP_CAPABILITIES_VALUE), Some(16));
         assert_eq!(ops.read_dword(unrelated_cls, PNP_CAPABILITIES_VALUE), Some(0));
-        assert_eq!(ops.aspm_calls, vec![0, 0, 1]);
+        assert_eq!(ops.aspm_calls, vec![0, 0, 2]);
 
+        let _ = fs::remove_dir_all(&cfg_dir);
+    }
+
+    #[test]
+    fn parse_powercfg_ac_index_handles_en_de_zh() {
+        assert_eq!(
+            parse_powercfg_ac_index("    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000002"),
+            Some(1)
+        );
+        assert_eq!(
+            parse_powercfg_ac_index("    Aktueller Wechselstromindex für Energieeinstellung: 0x00000002"),
+            Some(2)
+        );
+        assert_eq!(
+            parse_powercfg_ac_index("    当前交流电源设置索引: 0x00000000"),
+            Some(0)
+        );
+        assert_eq!(parse_powercfg_ac_index("no index here"), None);
+    }
+
+    #[test]
+    fn pnp_capabilities_preserves_oem_bits_and_xml_has_utf8_header() {
+        let mut ops = MockIdleGuardOps::new();
+        let rp_cls = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e97d-e325-11ce-bfc1-08002be10318}\0001".to_string();
+        ops.regs.insert(MockIdleGuardOps::key(&rp_cls, PNP_CAPABILITIES_VALUE), 0x21);
+        let adapters = vec![DisplayAdapterInfo {
+            subkey: "0000".into(),
+            driver_desc: "Test Mobile GPU".into(),
+            matching_device_id: Some(r"pci\ven_10de&dev_28a1".into()),
+            pci_device_id: Some(0x28a1),
+            arch_family: Some("Ada".into()),
+            known_label: None,
+            enable_gpu_firmware: None,
+            rm_disable_rtd3: None,
+        }];
+        let root_ports = vec![ParentRootPortTarget {
+            gpu_driver_subkey: "0000".into(),
+            gpu_instance_id: r"PCI\VEN_10DE&DEV_28A1".into(),
+            root_port_instance_id: r"PCI\VEN_8086&DEV_7E4D".into(),
+            root_port_desc: "Root Port".into(),
+            root_port_enum_params_key: r"SYSTEM\CurrentControlSet\Enum\PCI\RP\Device Parameters".into(),
+            root_port_class_key: Some(rp_cls.clone()),
+        }];
+        let cfg_dir = temp_cfg_dir("oem-bits");
+        let _ = tweak_idle_guard_with("enable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        assert_eq!(ops.read_dword(&rp_cls, PNP_CAPABILITIES_VALUE), Some(0x21 | 0x18));
+        let st = tweak_idle_guard_with("status", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        assert!(st.message.contains("RootPort D3cold guard: 1/1"));
+        let _ = tweak_idle_guard_with("disable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        assert_eq!(ops.read_dword(&rp_cls, PNP_CAPABILITIES_VALUE), Some(0x21));
+        let xml = build_wake_task_xml(r"C:\Windows\System32\nvidia-smi.exe", &[vec!["-pl".into(), "350".into()]]);
+        assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
         let _ = fs::remove_dir_all(&cfg_dir);
     }
 

@@ -585,7 +585,7 @@ fn cmd_logs(
         "export" => {
             let dest = flag_value(raw_args, "--dest")
                 .map(PathBuf::from)
-                .unwrap_or_else(logs::default_export_dir);
+                .unwrap_or_else(|| logs::default_export_dir_for(dry_run));
             let max_files = flag_value(raw_args, "--max")
                 .and_then(|s| s.parse::<usize>().ok())
                 .unwrap_or(10);

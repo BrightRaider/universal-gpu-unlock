@@ -59,11 +59,13 @@ pub struct IdleGuardBackupConfig {
     pub active: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub entries: Vec<RegDwordBackupEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ac_aspm: Option<u32>,
 }
 
 impl IdleGuardBackupConfig {
     pub fn is_empty(&self) -> bool {
-        !self.active && self.entries.is_empty()
+        !self.active && self.entries.is_empty() && self.ac_aspm.is_none()
     }
 }
 
