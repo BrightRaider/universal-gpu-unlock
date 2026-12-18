@@ -55,6 +55,12 @@ try {
     $pagesVer = if ((Get-Content -LiteralPath 'docs\index.html' -Raw) -match 'var VERSION="([^"]+)"') { $matches[1] } else { '' }
     if ($pagesVer -ne $plainVer) { throw "docs\index.html VERSION '$pagesVer' does not match src\version.h '$plainVer'" }
 
+    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($pyCmd) {
+        & $pyCmd.Source (Join-Path $repoRoot 'tests\check_device_id_sync.py')
+        if ($LASTEXITCODE -ne 0) { throw "tests\check_device_id_sync.py failed (exit=$LASTEXITCODE)" }
+    }
+
     if ($DryRun) {
         Write-Output "DRY_RUN=OK VERSION=$ver TARGET=$OutPath"
         return

@@ -283,7 +283,7 @@
         <div class="tag">Diffusion Sampling</div>
         <h3>FLUX.1-dev (RTX 4090)</h3>
         <div class="wf-metric">+64.2% faster</div>
-        <div class="wf-note">1.20 it/s (25.0s) &rarr; <strong>1.97 it/s (15.2s)</strong>. Sweetspot clock cap beats 70% power limit by up to 66s in MiniMax-H3.</div>
+        <div class="wf-note">1.20 it/s (25.0s) &rarr; <strong>1.97 it/s (15.2s)</strong>. Balanced clock cap beats 70% power limit by up to 66s in MiniMax-H3.</div>
       </div>
       <div class="wf-card">
         <div class="tag">Video Generation</div>
@@ -389,7 +389,7 @@
           </tr>
           <tr>
             <td><strong>Anti-Cheat &amp; Daily Tuning</strong></td>
-            <td>Tested with Secure Boot ON + Riot Vanguard (via Stickless <code>[I]</code>), automatic <code>GTX 16xx</code> skip, 1-click <code>-lgc</code> Sweetspot clock caps &amp; AC/battery Idle Guard.</td>
+            <td>Tested with Secure Boot ON + Riot Vanguard (via Stickless <code>[I]</code>), automatic <code>GTX 16xx</code> skip, 1-click <code>-lgc</code> Balanced clock caps &amp; AC/battery Idle Guard.</td>
             <td>Manual CLI steps; hybrid notebooks often drop back to stock under Windows <code>RTD3</code> / Root-Port <code>D3cold</code>.</td>
           </tr>
         </tbody>
@@ -428,7 +428,7 @@
       </div>
       <div class="frame-card">
         <img src="images/dashboard.png" alt="Universal GPU Unlock Dashboard with live benchmark, S3 Armed badge, Power Limit slider, and clock lock buttons" />
-        <div class="frame-cap">Windows Dashboard (<code>Launch-Dashboard.bat</code>): quick TFLOPS check, Sweetspot presets &amp; Idle Guard.</div>
+        <div class="frame-cap">Windows Dashboard (<code>Launch-Dashboard.bat</code>): quick TFLOPS check, Balanced presets &amp; Idle Guard.</div>
       </div>
     </div>
   </section>
@@ -551,7 +551,7 @@
         steps.push("<strong>Windows Sleep Persistence:</strong> Stickless <code>[I]</code> (and USB <code>[P]</code>) arms Tier-2 ACPI <code>ShadowFACS</code> automatically across single and multi-GPU RTX 30/40 setups (requires classic <strong>ACPI S3</strong> in BIOS; on <strong>Modern Standby S0ix</strong> boards, use <strong>S4 Hibernate</strong> via <code>tools\\Setup-FastResume.bat</code>).");
       }
 
-      steps.push("<strong>Verify &amp; Tune:</strong> Open <code>Launch-Dashboard.bat</code> (or <code>Check-GPU-Unlock.bat</code>) in Windows to verify unlocked TFLOPS and pick <strong>Sweetspot</strong> or <strong>Max Eff</strong> clock caps.");
+      steps.push("<strong>Verify &amp; Tune:</strong> Open <code>Launch-Dashboard.bat</code> (or <code>Check-GPU-Unlock.bat</code>) in Windows to verify unlocked TFLOPS and pick <strong>Balanced</strong> or <strong>Economical</strong> clock caps.");
 
       var alerts = "";
       if (state.mode === "laptop") {

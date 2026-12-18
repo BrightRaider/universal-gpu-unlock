@@ -43,7 +43,7 @@ its pre-boot PCI bus will remain the same across firmware configuration changes.
   observations** were consistent. It is **never actuation eligibility**.
   The EFI output always says `CAN_DETACH=0 CAN_UNLOCK=0 CAN_FLR=0`.
 
-No vendor unlock sources, `app.c`, `dxe_main.c`, `msi_release.c`, DMA, BAR0
+No vendor unlock sources, `app.c`, `dxe_main.c`, `unlock_release.c`, DMA, BAR0
 MMIO or firmware transactions are linked. The default image only outputs
 verbose Unicode text through `ConOut` and does not write a disk or NVRAM.
 **Optional** `-SaveLog` intentionally creates a *new* `GPU-TOPOLOGY-DIAGNOSTIC.TXT`
@@ -97,7 +97,8 @@ proof that `DisconnectController()` is safe.
 
 - Pure topology host checks are implemented. EFI source and isolated build
   recipe are provided; physical execution remains **not tested**.
-- No changes are made to the legacy active entrypoint's strict multi-GPU
-  refusal. No dual-GPU write-enabled path is introduced.
+- This diagnostic binary itself stays strictly read-only and never detaches
+  drivers, mutates BAR0, or runs any unlock transaction (the main `BOOTX64.EFI`
+  and `AdaUnlockDxe.efi` handle multi-GPU unlocking separately).
 - Revalidate all build and host results against a specific commit and hardware
   capture before treating any output as an implementation qualification.

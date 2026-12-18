@@ -129,7 +129,7 @@
 | **VRAM 显存拷贝带宽** | 733.4 GB/s | **707.2 GB/s** | **原厂持平** |
 
 - **为什么 AI 明显提速（而游戏性能不变）：** NVIDIA 仅在固件中限制了现代 AI 训练与图像/视频生成常用的混合精度矩阵累加（`FP16/BF16 -> FP32`），传统游戏使用的 `FP32` 着色器与显存带宽保持原厂不变。*（开启 `torch.backends.cudnn.benchmark = True` 或 ComfyUI 自动调优通常还能额外带来 **+15% 至 +35%** 提速。）*
-- **更省电也更快的能效甜点（锁频 + 降压优于砍功耗墙）：** 相比单纯拉低功耗上限，在 **`Launch-Dashboard.bat`** 中点击 **平衡** 或 **最省电**（RTX 4090 为 `2445` / `2295 MHz`）限制最高加速频率，并配合温和的 **降压（Undervolt，约 `975 mV`）**，能明显提高每瓦效率。实测在 RTX 4090 长时视频渲染中，**平衡** 比 `70%` 功耗墙快 **66 秒**，而 **最省电** 仍快 **34.6 秒** 且总耗电量更低；玩游戏前点击 **游戏 / 默认** 即可恢复。*（完整技术记录见 [DOCUMENTATION.md](../DOCUMENTATION.md#1353-ada-rtx-4090-efficiency-sweetspot--clock-capping-vs-power-limiting)。）*
+- **更省电也更快的能效甜点（锁频 + 降压优于砍功耗墙）：** 相比单纯拉低功耗上限，在 **`Launch-Dashboard.bat`** 中点击 **平衡** 或 **最省电**（目标 `2450` / `2300 MHz`，按 15 MHz 步进对齐到 RTX 4090 的 `2445` / `2295 MHz` 等档位）限制最高加速频率，并配合温和的 **降压（Undervolt，约 `975 mV`）**，能明显提高每瓦效率。实测在 RTX 4090 长时视频渲染中，**平衡** 比 `70%` 功耗墙快 **66 秒**，而 **最省电** 仍快 **34.6 秒** 且总耗电量更低；玩游戏前点击 **游戏 / 默认** 即可恢复。*（完整技术记录见 [DOCUMENTATION.md](../DOCUMENTATION.md#1353-ada-rtx-4090-efficiency-sweetspot--clock-capping-vs-power-limiting)。）*
 
 <details>
 <summary><b>RTX 4090 能效实测对比表：锁 SM 频率 vs. 砍功耗墙（MiniMax-H3，约 <code>975 mV</code> 降压 + <code>+600 MHz</code> 显存）</b></summary>
