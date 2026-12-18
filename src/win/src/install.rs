@@ -881,19 +881,18 @@ pub fn validate_usb_install_preflight(
 
 fn compute_net_required_bytes(target_root: &Path, manifest: &[ManifestEntry]) -> u64 {
     let mut delta = 0u64;
-    let mut max_file = 0u64;
+    let mut peak = 0u64;
     for entry in manifest {
         let dest = target_root.join(&entry.destination);
         let existing_len = fs::metadata(dest).map(|m| m.len()).unwrap_or(0);
+        // Peak while staging `<dest>.gu-new` alongside the existing file before replacement.
+        peak = peak.max(delta.saturating_add(entry.size_bytes));
         if entry.size_bytes > existing_len {
             delta = delta.saturating_add(entry.size_bytes - existing_len);
         }
-        if entry.size_bytes > max_file {
-            max_file = entry.size_bytes;
-        }
+        peak = peak.max(delta);
     }
-    // Account for staging `<dest>.gu-new` alongside the existing file before replacement.
-    delta.saturating_add(max_file)
+    peak
 }
 
 pub fn deploy_manifest_transactional(

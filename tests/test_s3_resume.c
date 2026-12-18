@@ -683,6 +683,16 @@ static void TestGuAcpiFacsDiscoveryAndPatching(void) {
   s = GuAcpiInstallShadowFacs(&mock_st, &ctx, mock_nvs, mock_nvs_phys, mock_low_tramp, mock_low_tramp_phys, &info);
   CHECK(s == EFI_SUCCESS, "Second GuAcpiInstallShadowFacs must return EFI_SUCCESS");
   CHECK(strstr(g_log_history, "S3 Prior Wake Telemetry: none found") != NULL, "Re-run must log 'none found'");
+
+  /* Verify repeated GuAcpiRefreshShadowChain() while ShadowRSDP is live preserves real orig_rsdp. */
+  UINT32 patched_cnt = GuAcpiApplyShadowConfigTable();
+  CHECK(patched_cnt > 0, "GuAcpiApplyShadowConfigTable must patch ACPI table entries");
+  GU_ACPI_SHADOW_REFRESH_INFO reentry_ref_info;
+  CHECK(GuAcpiRefreshShadowChain(&reentry_ref_info) == EFI_SUCCESS, "GuAcpiRefreshShadowChain must succeed after Apply");
+  UINT32 restored_cnt = GuAcpiRestoreConfigTable();
+  CHECK(restored_cnt > 0, "GuAcpiRestoreConfigTable must restore ACPI entries");
+  CHECK(mock_st.ConfigurationTable[0].VendorTable == &mock_rsdp,
+        "Restore after double Refresh must point back to RealRSDP, not ShadowRSDP");
   CHECK(s == EFI_SUCCESS, "GuAcpiInstallShadowFacs must return EFI_SUCCESS");
 
   EFI_PHYSICAL_ADDRESS expected_high_acpi_phys = (EFI_PHYSICAL_ADDRESS)(uintptr_t)g_mock_high_acpi;

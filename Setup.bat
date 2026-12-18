@@ -65,9 +65,17 @@ if not exist "%~dp0bin\gpu-unlock.exe" (
     pause
     exit /b 1
 )
-set "EXTRA_ARGS="
-if not "%~2"=="" set "EXTRA_ARGS="%~2""
-if not "%~3"=="" set "EXTRA_ARGS=%EXTRA_ARGS% "%~3""
-"%~dp0bin\gpu-unlock.exe" uninstall --include-esp %EXTRA_ARGS%
-if errorlevel 1 pause
-exit /b %ERRORLEVEL%
+setlocal EnableDelayedExpansion
+set "U_A2=%~2"
+set "U_A3=%~3"
+if defined U_A2 if defined U_A3 (
+    "%~dp0bin\gpu-unlock.exe" uninstall --include-esp "!U_A2!" "!U_A3!"
+) else if defined U_A2 (
+    "%~dp0bin\gpu-unlock.exe" uninstall --include-esp "!U_A2!"
+) else (
+    "%~dp0bin\gpu-unlock.exe" uninstall --include-esp
+)
+set "U_RC=!ERRORLEVEL!"
+endlocal & set "U_RC=%U_RC%"
+if not "%U_RC%"=="0" pause
+exit /b %U_RC%

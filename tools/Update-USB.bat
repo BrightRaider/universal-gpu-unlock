@@ -22,7 +22,7 @@ set "TARGET_DRIVE=%~1"
 set "DL_CHAR=%TARGET_DRIVE:~0,1%"
 echo(!DL_CHAR!| findstr /R /I "^[A-Z]$" >nul
 if errorlevel 1 (
-    echo [ERROR] Invalid target drive: %TARGET_DRIVE%
+    echo [ERROR] Invalid target drive: !TARGET_DRIVE!
     if /i not "%~2"=="--no-pause" pause
     exit /b 1
 )

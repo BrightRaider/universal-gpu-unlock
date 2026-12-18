@@ -1718,8 +1718,7 @@ pub fn run_command_with_timeout(
                 if Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
-                    let _ = out_thread.join();
-                    let _ = err_thread.join();
+                    // Detach reader threads so inherited descendant pipe handles cannot hang past timeout.
                     return Err(format!("Process timed out after {} ms.", timeout_ms));
                 }
                 thread::sleep(Duration::from_millis(50));
@@ -1727,8 +1726,6 @@ pub fn run_command_with_timeout(
             Err(e) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                let _ = out_thread.join();
-                let _ = err_thread.join();
                 return Err(format!("Failed waiting for process: {e}"));
             }
         }

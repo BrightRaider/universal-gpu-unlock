@@ -150,6 +150,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           python -m unittest tests.test_clock_cap -v
+          if ($LASTEXITCODE -ne 0) { throw "test_clock_cap failed ($LASTEXITCODE)" }
           python .\tests\check_device_id_sync.py
           if ($LASTEXITCODE -ne 0) { throw "check_device_id_sync.py failed ($LASTEXITCODE)" }
       - name: Run mocked Windows setup and diagnostic tests

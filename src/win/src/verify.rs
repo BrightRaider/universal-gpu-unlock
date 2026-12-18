@@ -205,7 +205,7 @@ pub fn run_verify(
 
     let turing_adapters: Vec<&win32::DisplayAdapterInfo> = display_adapters
         .iter()
-        .filter(|a| a.arch_family.as_deref() == Some("Turing"))
+        .filter(|a| a.arch_family.as_deref() == Some("Turing") && !is_gtx16_no_tensor(&a.driver_desc))
         .collect();
     let turing_gsp_enabled = if turing_adapters.is_empty() {
         None
@@ -372,7 +372,14 @@ fn run_python_benchmark(selector: Option<&str>, repo_opt: Option<&Path>) -> Benc
         let out = match win32::run_command_with_timeout(&mut cmd, 180_000) {
             Ok(o) => o,
             Err(e) => {
+                let timed_out = e.contains("timed out");
+                if timed_out {
+                    any_real_python = true;
+                }
                 last_err = Some(format!("Failed invoking {}: {e}", py.display()));
+                if timed_out {
+                    break;
+                }
                 continue;
             }
         };

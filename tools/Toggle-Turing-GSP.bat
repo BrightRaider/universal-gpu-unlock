@@ -9,8 +9,10 @@ if %errorlevel% neq 0 (
     echo ====================================================================
     echo   Requesting Administrator privileges...
     echo ====================================================================
+    setlocal DisableDelayedExpansion
     set "SELF=%~f0"
     powershell.exe -NoProfile -Command "Start-Process -FilePath $env:SELF -Verb RunAs"
+    endlocal
     exit /b
 )
 

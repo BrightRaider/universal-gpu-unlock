@@ -267,14 +267,89 @@ EFI_STATUS GuAcpiInstallEbsHook(IN EFI_SYSTEM_TABLE *SystemTable) {
   return EFI_SUCCESS;
 }
 
+static BOOLEAN GuAcpiIsShadowRsdpPtr(const VOID *vt) {
+  if (!vt) return FALSE;
+  if (mShadowState.shadow_rsdp && vt == mShadowState.shadow_rsdp) return TRUE;
+  if (mShadowState.shadow_xsdt_phys != 0 && (UINTN)vt >= 4096U) {
+    const EFI_ACPI_2_0_ROOT_SYSTEM_DESCRIPTION_POINTER *r =
+        (const EFI_ACPI_2_0_ROOT_SYSTEM_DESCRIPTION_POINTER *)vt;
+    if (r->Signature == 0x2052545020445352ULL && r->Revision >= 2 &&
+        r->XsdtAddress == (UINT64)mShadowState.shadow_xsdt_phys) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
+static VOID GuAcpiRecordOrigRsdpSlots(EFI_SYSTEM_TABLE *st, const GU_ACPI_FACS_INFO *info) {
+  if (!st || !info) return;
+  if (info->config_table_acpi10_idx >= 0 &&
+      (UINTN)info->config_table_acpi10_idx < st->NumberOfTableEntries) {
+    VOID *vt = st->ConfigurationTable[info->config_table_acpi10_idx].VendorTable;
+    if (vt && !GuAcpiIsShadowRsdpPtr(vt)) {
+      mShadowState.orig_rsdp_acpi10 = vt;
+    }
+  }
+  if (info->config_table_acpi20_idx >= 0 &&
+      (UINTN)info->config_table_acpi20_idx < st->NumberOfTableEntries) {
+    VOID *vt = st->ConfigurationTable[info->config_table_acpi20_idx].VendorTable;
+    if (vt && !GuAcpiIsShadowRsdpPtr(vt)) {
+      mShadowState.orig_rsdp_acpi20 = vt;
+    }
+  }
+}
+
+static BOOLEAN GuAcpiIsTelemetryPageMappedSafe(
+    IN EFI_BOOT_SERVICES *bs,
+    IN EFI_PHYSICAL_ADDRESS addr
+) {
+#ifdef GU_S3_HOST_TEST
+  (void)bs;
+  return addr != 0;
+#else
+  if (!bs || !bs->GetMemoryMap || !bs->AllocatePool || !bs->FreePool || addr == 0) {
+    return FALSE;
+  }
+  UINTN map_sz = 0, map_key = 0, desc_sz = 0;
+  UINT32 desc_ver = 0;
+  EFI_STATUS ms = bs->GetMemoryMap(&map_sz, NULL, &map_key, &desc_sz, &desc_ver);
+  if (ms != EFI_BUFFER_TOO_SMALL || desc_sz < sizeof(EFI_MEMORY_DESCRIPTOR) || map_sz == 0) {
+    return FALSE;
+  }
+  map_sz += desc_sz * 8U;
+  UINT8 *map_buf = NULL;
+  if (EFI_ERROR(bs->AllocatePool(EfiBootServicesData, map_sz, (VOID **)&map_buf)) || !map_buf) {
+    return FALSE;
+  }
+  BOOLEAN safe = FALSE;
+  if (!EFI_ERROR(bs->GetMemoryMap(&map_sz, (EFI_MEMORY_DESCRIPTOR *)map_buf, &map_key, &desc_sz, &desc_ver))) {
+    for (UINTN off = 0; off + desc_sz <= map_sz; off += desc_sz) {
+      const EFI_MEMORY_DESCRIPTOR *d = (const EFI_MEMORY_DESCRIPTOR *)(map_buf + off);
+      if (d->Type != EfiRuntimeServicesData) continue;
+      if (d->NumberOfPages == 0 || d->PhysicalStart > 0xFFFFFFFFFFFFFFFFULL - (d->NumberOfPages * 4096ULL)) {
+        continue;
+      }
+      UINT64 start = d->PhysicalStart;
+      UINT64 end = start + (d->NumberOfPages * 4096ULL);
+      if (addr >= start && addr + 4096ULL <= end) {
+        safe = TRUE;
+        break;
+      }
+    }
+  }
+  (VOID)bs->FreePool(map_buf);
+  return safe;
+#endif
+}
+
 EFI_STATUS GuAcpiUninstallEbsHook(IN EFI_SYSTEM_TABLE *SystemTable) {
   if (mShadowState.s3_save_hook_active && mShadowState.acpi_s3_save_protocol != NULL) {
     if (mShadowState.acpi_s3_save_protocol->S3Save == GuHookedS3Save) {
       mShadowState.acpi_s3_save_protocol->S3Save = mShadowState.orig_s3_save;
+      mShadowState.s3_save_hook_active = FALSE;
     } else {
       GuLog("S3 Plan C: AcpiS3Save->S3Save was chained by another driver; leaving intact\n");
     }
-    mShadowState.s3_save_hook_active = FALSE;
   }
 
   if (mShadowState.hook_active && SystemTable && SystemTable->BootServices) {
@@ -289,13 +364,15 @@ EFI_STATUS GuAcpiUninstallEbsHook(IN EFI_SYSTEM_TABLE *SystemTable) {
               &SystemTable->BootServices->Hdr.CRC32
           );
         }
+        mShadowState.orig_exit_boot_services = NULL;
+        mShadowState.hook_active = FALSE;
+        GuLog("S3 Plan C: ExitBootServices Sandwich Hook uninstalled\n");
       } else {
         GuLog("S3 Plan C: ExitBootServices was chained by another driver; leaving intact\n");
       }
-      mShadowState.orig_exit_boot_services = NULL;
+    } else {
+      mShadowState.hook_active = FALSE;
     }
-    mShadowState.hook_active = FALSE;
-    GuLog("S3 Plan C: ExitBootServices Sandwich Hook uninstalled\n");
   }
 
   GuAcpiRestoreConfigTable();
@@ -2488,16 +2565,7 @@ EFI_STATUS GuAcpiRefreshShadowChain(
 
   BOOLEAN rearmed = GuAcpiEnsureRealFacsVector(info.real_facs, mShadowState.trampoline_phys);
   mShadowState.orig_rsdp = (VOID *)(UINTN)info.rsdp;
-  if (info.config_table_acpi10_idx >= 0 &&
-      (UINTN)info.config_table_acpi10_idx < mShadowState.system_table->NumberOfTableEntries) {
-    mShadowState.orig_rsdp_acpi10 =
-        mShadowState.system_table->ConfigurationTable[info.config_table_acpi10_idx].VendorTable;
-  }
-  if (info.config_table_acpi20_idx >= 0 &&
-      (UINTN)info.config_table_acpi20_idx < mShadowState.system_table->NumberOfTableEntries) {
-    mShadowState.orig_rsdp_acpi20 =
-        mShadowState.system_table->ConfigurationTable[info.config_table_acpi20_idx].VendorTable;
-  }
+  GuAcpiRecordOrigRsdpSlots(mShadowState.system_table, &info);
   mShadowState.shadow_rsdp = (VOID *)(UINTN)info.shadow_rsdp_phys;
 
   if (RefreshInfo) {
@@ -2543,9 +2611,12 @@ EFI_STATUS GuAcpiInstallShadowFacs(
     EFI_PHYSICAL_ADDRESS vval = 0;
     EFI_STATUS vs = SystemTable->RuntimeServices->GetVariable(
         L"GuS3TelemetryPage", (EFI_GUID *)&mGuTelemVarGuid, &vattrs, &vlen, &vval);
-    if (!EFI_ERROR(vs) && vlen == sizeof(vval) &&
+    if (!EFI_ERROR(vs) &&
+        vattrs == (EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS) &&
+        vlen == sizeof(vval) &&
         vval >= 0x00100000ULL && vval < 0x100000000ULL && (vval & 0xFFFULL) == 0ULL &&
-        (vval < 0xDADDA000ULL || vval >= 0xDC8DA000ULL)) {
+        (vval < 0xDADDA000ULL || vval >= 0xDC8DA000ULL) &&
+        GuAcpiIsTelemetryPageMappedSafe(SystemTable->BootServices, vval)) {
       saved_telem_phys = vval;
     }
   }
@@ -2981,18 +3052,7 @@ EFI_STATUS GuAcpiInstallShadowFacs(
   mShadowState.installed = TRUE;
   mShadowState.applied = FALSE;
   mShadowState.orig_rsdp = (VOID *)(UINTN)Info->rsdp;
-  mShadowState.orig_rsdp_acpi10 = NULL;
-  mShadowState.orig_rsdp_acpi20 = NULL;
-  if (Info->config_table_acpi10_idx >= 0 &&
-      (UINTN)Info->config_table_acpi10_idx < SystemTable->NumberOfTableEntries) {
-    mShadowState.orig_rsdp_acpi10 =
-        SystemTable->ConfigurationTable[Info->config_table_acpi10_idx].VendorTable;
-  }
-  if (Info->config_table_acpi20_idx >= 0 &&
-      (UINTN)Info->config_table_acpi20_idx < SystemTable->NumberOfTableEntries) {
-    mShadowState.orig_rsdp_acpi20 =
-        SystemTable->ConfigurationTable[Info->config_table_acpi20_idx].VendorTable;
-  }
+  GuAcpiRecordOrigRsdpSlots(SystemTable, Info);
   mShadowState.shadow_rsdp = (VOID *)(UINTN)Info->shadow_rsdp_phys;
   mShadowState.high_acpi_page = (VOID *)high_acpi_base;
   mShadowState.high_acpi_phys = high_acpi_phys;

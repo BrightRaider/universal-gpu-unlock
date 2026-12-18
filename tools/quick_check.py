@@ -581,6 +581,8 @@ def main():
     gpu_uuid = cuda_gpu_uuid(torch.cuda.get_device_properties(0)) if dev_count else None
     if gpu_uuid:
         pl_info, clk_info = get_tuning_info(gpu_uuid)
+    elif dev_count == 0:
+        pl_info, clk_info = get_tuning_info(None)
 
     _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time)
     print(f"  * NVIDIA CUDA GPUs   : {dev_count} device(s) detected")

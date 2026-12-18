@@ -9,8 +9,10 @@ if %errorlevel% neq 0 (
     echo ====================================================================
     echo   Requesting Administrator privileges...
     echo ====================================================================
+    setlocal DisableDelayedExpansion
     set "SELF=%~f0"
     powershell.exe -NoProfile -Command "Start-Process -FilePath $env:SELF -Verb RunAs"
+    endlocal
     exit /b
 )
 
@@ -70,9 +72,6 @@ goto :restart_explorer
 
 :restart_explorer
 echo.
-set "RESTART_EXP="
-set /p "RESTART_EXP=Restart Windows Explorer now to apply immediately? [Y/N] (Default: Y): "
-if /i "%RESTART_EXP%"=="n" goto :done
 echo Please restart Windows Explorer from Task Manager (or sign out and back in) to apply immediately.
 
 :done

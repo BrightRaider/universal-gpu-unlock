@@ -778,7 +778,8 @@ static EFI_STATUS ClaimRestore(VOID) {
   EFI_STATUS s=ReadConfig(c);if(s==EFI_SUCCESS&&!DecodeMask(c,&mask))s=EFI_NOT_READY;
   GuLog("Decode restore intent: status=%#llx IO_MEM_mask=%#llx\n",(unsigned long long)s,(unsigned long long)mask);
   UINT32 fail_reason = 0U;
-  UINT64 log_attrs = 0, log_exp = 0, log_sup = 0, log_mask = 0;
+  UINT64 log_attrs = 0, log_exp = 0, log_sup = 0, log_mask = 0, log_enable_mask = 0;
+  BOOLEAN have_log_attrs = FALSE;
   EFI_STATUS log_err = EFI_SUCCESS;
   BOOLEAN need_diff_pre = FALSE, need_diff_post = FALSE;
   EFI_TPL old=b->RaiseTPL(TPL_NOTIFY);
@@ -798,11 +799,15 @@ static EFI_STATUS ClaimRestore(VOID) {
   if(s==EFI_SUCCESS){Plan.claimed=TRUE;Gu.owned=TRUE;if(io!=Gu.pci){fail_reason = 4U;s=EFI_COMPROMISED_DATA;}}
   if(s==EFI_SUCCESS)s=io->Attributes(io,EfiPciIoAttributeOperationGet,0,&attrs);
   if(s==EFI_SUCCESS) {
+    UINT64 allowed_pre = Plan.attributes | Plan.sync_attrs;
     UINT64 exp_pre = Plan.attributes & ~mask;
     UINT64 chk_pre = attrs & (EFI_PCI_IO_ATTRIBUTE_IO|EFI_PCI_IO_ATTRIBUTE_MEMORY|EFI_PCI_IO_ATTRIBUTE_BUS_MASTER);
-    log_attrs = attrs; log_exp = exp_pre; log_mask = mask;
-    if((!(Plan.attributes & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER) && (attrs & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER)) ||
-       (chk_pre != exp_pre && chk_pre != Plan.attributes && chk_pre != 0 && chk_pre != EFI_PCI_IO_ATTRIBUTE_IO && chk_pre != (Plan.attributes & (EFI_PCI_IO_ATTRIBUTE_IO|EFI_PCI_IO_ATTRIBUTE_MEMORY)))) {
+    log_attrs = attrs; log_exp = exp_pre; log_mask = mask; have_log_attrs = TRUE;
+    if((!(allowed_pre & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER) && (attrs & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER)) ||
+       (chk_pre != exp_pre && chk_pre != Plan.attributes && chk_pre != allowed_pre &&
+        chk_pre != (Plan.attributes | (Plan.sync_attrs & ~mask)) &&
+        chk_pre != 0 && chk_pre != EFI_PCI_IO_ATTRIBUTE_IO &&
+        chk_pre != (Plan.attributes & (EFI_PCI_IO_ATTRIBUTE_IO|EFI_PCI_IO_ATTRIBUTE_MEMORY)))) {
       fail_reason = 5U;
       s=EFI_NOT_READY;
     }
@@ -810,7 +815,7 @@ static EFI_STATUS ClaimRestore(VOID) {
   UINT64 enable_mask = mask | (Plan.sync_attrs & ~attrs);
   if(s==EFI_SUCCESS)s=io->Attributes(io,EfiPciIoAttributeOperationSupported,0,&supported);
   if(s==EFI_SUCCESS&&(supported&enable_mask)!=enable_mask) {
-    fail_reason = 6U; log_sup = supported; log_mask = enable_mask;
+    fail_reason = 6U; log_sup = supported; log_enable_mask = enable_mask;
     s=EFI_UNSUPPORTED;
   }
   if(s==EFI_SUCCESS)s=Snapshot(&Current);
@@ -824,16 +829,17 @@ static EFI_STATUS ClaimRestore(VOID) {
     if(s!=EFI_SUCCESS){ fail_reason = 8U; log_err = s; }
   }
   b->RestoreTPL(old);
-  if(log_attrs || fail_reason == 5U) {
-    GuLog("ClaimRestore: pre-enable attrs=%#llx (plan=%#llx mask=%#llx exp=%#llx)\n",
-      (unsigned long long)log_attrs, (unsigned long long)Plan.attributes, (unsigned long long)log_mask, (unsigned long long)log_exp);
+  if(have_log_attrs || fail_reason == 5U) {
+    GuLog("ClaimRestore: pre-enable attrs=%#llx (plan=%#llx sync=%#llx mask=%#llx exp=%#llx)\n",
+      (unsigned long long)log_attrs, (unsigned long long)Plan.attributes, (unsigned long long)Plan.sync_attrs,
+      (unsigned long long)log_mask, (unsigned long long)log_exp);
   }
   if(fail_reason == 1U) GuLog("ClaimRestore failed at DecodeMask 2\n");
   else if(fail_reason == 2U) GuLog("ClaimRestore failed at Expected(3, FALSE)\n");
   else if(fail_reason == 3U) GuLog("ClaimRestore failed at OpenProtocol: %#llx\n", (unsigned long long)log_err);
   else if(fail_reason == 4U) GuLog("ClaimRestore failed: io != Gu.pci\n");
   else if(fail_reason == 5U) GuLog("ClaimRestore failed at pre-enable attrs: attrs=%#llx exp=%#llx\n", (unsigned long long)log_attrs, (unsigned long long)log_exp);
-  else if(fail_reason == 6U) GuLog("ClaimRestore failed at supported: supported=%#llx missing mask=%#llx\n", (unsigned long long)log_sup, (unsigned long long)log_mask);
+  else if(fail_reason == 6U) GuLog("ClaimRestore failed at supported: supported=%#llx missing mask=%#llx\n", (unsigned long long)log_sup, (unsigned long long)log_enable_mask);
   else if(fail_reason == 7U) GuLog("ClaimRestore failed at Expected(3, TRUE)\n");
   else if(fail_reason == 8U) GuLog("ClaimRestore failed at Attributes Enable: %#llx\n", (unsigned long long)log_err);
   if(need_diff_pre) GraphDiff(3, FALSE);
@@ -967,7 +973,7 @@ BOOLEAN GuUnlockMutated(VOID){return Plan.mutated;}
 BOOLEAN GuUnlockClaimed(VOID){return Plan.claimed;}
 static BOOLEAN GuHardwareVerified = FALSE;
 BOOLEAN GuUnlockPrepareNextGpu(VOID) {
-  BOOLEAN finished = Plan.ready && Plan.mutated && Plan.stage == 3 && !Plan.claimed &&
+  BOOLEAN finished = Plan.ready && (Plan.mutated || (Plan.headless && !Plan.nv_agent)) && Plan.stage == 3 && !Plan.claimed &&
                      !Gu.owned && !Gu.fault && !Gu.retained && Gu.quiesced && GuExpectedFlrStateOk() &&
                      GuSafeToReturn() && GuHardwareVerified;
   BOOLEAN untouched = !Plan.mutated && !Plan.claimed && !Gu.started && !Gu.owned && !Gu.retained;

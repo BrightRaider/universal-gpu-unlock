@@ -5,7 +5,12 @@ SPDX-License-Identifier: GPL-2.0-only
 import ctypes
 import os
 import subprocess
+import tempfile
+import threading
 from ctypes import wintypes
+
+_LANG_SYNC_LOCK = threading.Lock()
+_LANG_SYNC_SEQ = 0
 
 import gu_cli
 
@@ -104,6 +109,7 @@ def _list_log_search_roots():
 
 def sync_boot_lang_cfg(lang):
     """Best-effort sync of EFI\\BOOT\\lang.cfg ('en'/'zh'/'de') across USB & hidden FAT32 boot volumes."""
+    global _LANG_SYNC_SEQ
     raw = str(lang or "en").strip().lower()
     if raw.startswith("zh"):
         code = "zh"
@@ -111,24 +117,43 @@ def sync_boot_lang_cfg(lang):
         code = "de"
     else:
         code = "en"
+    with _LANG_SYNC_LOCK:
+        _LANG_SYNC_SEQ += 1
+        my_seq = _LANG_SYNC_SEQ
     updated = []
     seen = set()
     for root, _label, _hidden in _list_log_search_roots():
+        with _LANG_SYNC_LOCK:
+            if my_seq != _LANG_SYNC_SEQ:
+                return updated
         norm_root = os.path.normcase(os.path.normpath(root))
         if norm_root in seen:
             continue
         seen.add(norm_root)
         boot_dir = os.path.join(root, "EFI", "BOOT")
         boot_efi = os.path.join(boot_dir, "BOOTX64.EFI")
+        tmp_path = None
         try:
             if not os.path.isfile(boot_efi):
                 continue
             cfg_path = os.path.join(boot_dir, "lang.cfg")
-            with open(cfg_path, "w", encoding="ascii", newline="\n") as f:
-                f.write(code + "\n")
+            with _LANG_SYNC_LOCK:
+                if my_seq != _LANG_SYNC_SEQ:
+                    return updated
+                with tempfile.NamedTemporaryFile(
+                    mode="w", encoding="ascii", newline="\n", dir=boot_dir, delete=False
+                ) as f:
+                    tmp_path = f.name
+                    f.write(code + "\n")
+                os.replace(tmp_path, cfg_path)
+                tmp_path = None
             updated.append(cfg_path)
         except Exception:
-            pass
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
     return updated
 
 

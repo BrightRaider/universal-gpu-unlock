@@ -425,7 +425,7 @@ fn idle_guard_enable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Resu
                 .iter()
                 .any(|v| ops.read_dword(&v.key_path, v.value_name) != Some(v.target));
         let msg = if ctx.guards_root_ports() {
-            "Dry-run: would set AC PCIe ASPM off (SUB_PCIEXPRESS/ASPM=0), RMDisableRtd3=1, and parent PCIe Root Port D3cold guard (D3ColdSupported/Enabled=0, PnPCapabilities=24)."
+            "Dry-run: would set AC PCIe ASPM off (SUB_PCIEXPRESS/ASPM=0), RMDisableRtd3=1, and parent PCIe Root Port D3cold guard (D3ColdSupported/Enabled=0, PnPCapabilities=cur|0x18)."
         } else {
             "Dry-run: would set AC PCIe ASPM off (SUB_PCIEXPRESS/ASPM=0) and RMDisableRtd3=1 on NVIDIA adapters."
         };
@@ -490,8 +490,9 @@ fn merge_idle_guard_backup(
             });
         }
     }
+    // Keep the prior ac_aspm as-is while already active so re-running enable never records the live 0.
     let ac_aspm = if existing.active {
-        existing.ac_aspm.or(current_ac_aspm)
+        existing.ac_aspm
     } else {
         current_ac_aspm
     };
@@ -931,8 +932,16 @@ pub fn tweak_wake_task(
                     .create_new(true)
                     .open(&xml_path)
                     .map_err(|e| format!("Failed creating temp task XML: {e}"))?;
-                f.write_all(xml.as_bytes())
-                    .map_err(|e| format!("Failed writing task XML: {e}"))?;
+                let mut utf16_bytes = Vec::with_capacity(2 + xml.len() * 2);
+                utf16_bytes.extend_from_slice(&[0xFF, 0xFE]);
+                for unit in xml.encode_utf16() {
+                    utf16_bytes.extend_from_slice(&unit.to_le_bytes());
+                }
+                if let Err(e) = f.write_all(&utf16_bytes) {
+                    drop(f);
+                    let _ = fs::remove_file(&xml_path);
+                    return Err(format!("Failed writing task XML: {e}"));
+                }
             }
             let create_res = run_checked(
                 &schtasks,
@@ -1007,7 +1016,7 @@ pub fn build_wake_task_xml(nvidia_smi_path: &str, commands: &[Vec<String>]) -> S
         ));
     }
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+        "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n\
          <Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n\
          <Triggers><EventTrigger><Enabled>true</Enabled>\n\
          <Subscription>&lt;QueryList&gt;&lt;Query Id=\"0\" Path=\"System\"&gt;&lt;Select Path=\"System\"&gt;*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and (EventID=1)]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription>\n\
@@ -1035,6 +1044,7 @@ fn build_pcie_aspm_ac_args(value: u32) -> [&'static str; 5] {
     ["/setacvalueindex", "scheme_current", SUB_PCIEXPRESS_GUID, PCI_ASPM_GUID, idx]
 }
 
+#[cfg(test)]
 fn parse_powercfg_ac_index(output: &str) -> Option<u32> {
     for line in output.lines() {
         let low = line.trim().to_ascii_lowercase();
@@ -1054,17 +1064,66 @@ fn parse_powercfg_ac_index(output: &str) -> Option<u32> {
 }
 
 fn query_pcie_aspm_ac() -> Option<u32> {
-    use std::os::windows::process::CommandExt;
-    let powercfg = win32::trusted_windows_exe("powercfg.exe")?;
-    let out = Command::new(&powercfg)
-        .args(["/q", "scheme_current", SUB_PCIEXPRESS_GUID, PCI_ASPM_GUID])
-        .creation_flags(win32::CREATE_NO_WINDOW)
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
+    // Query active scheme's AC PCIe ASPM index via powrprof.dll (locale-independent, works on CP936/non-EN).
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Guid {
+        data1: u32,
+        data2: u16,
+        data3: u16,
+        data4: [u8; 8],
     }
-    parse_powercfg_ac_index(&String::from_utf8_lossy(&out.stdout))
+    type PowerGetActiveSchemeFn =
+        unsafe extern "system" fn(*const std::ffi::c_void, *mut *mut Guid) -> u32;
+    type PowerReadAcValueIndexFn = unsafe extern "system" fn(
+        *const std::ffi::c_void,
+        *const Guid,
+        *const Guid,
+        *const Guid,
+        *mut u32,
+    ) -> u32;
+    extern "system" {
+        fn LocalFree(hmem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+    }
+    const SUB_PCIEXPRESS: Guid = Guid {
+        data1: 0x501a_4d13,
+        data2: 0x42af,
+        data3: 0x4429,
+        data4: [0x9f, 0xd1, 0xa8, 0x21, 0x8c, 0x26, 0x8e, 0x20],
+    };
+    const PCI_ASPM: Guid = Guid {
+        data1: 0xee12_f906,
+        data2: 0xd277,
+        data3: 0x404b,
+        data4: [0xb6, 0xda, 0xe5, 0xfa, 0x1a, 0x57, 0x6d, 0xf5],
+    };
+
+    let dll = win32::trusted_windows_exe("powrprof.dll")?;
+    let lib = unsafe { libloading::Library::new(&dll).ok()? };
+    unsafe {
+        let get_scheme: libloading::Symbol<PowerGetActiveSchemeFn> =
+            lib.get(b"PowerGetActiveScheme\0").ok()?;
+        let read_ac: libloading::Symbol<PowerReadAcValueIndexFn> =
+            lib.get(b"PowerReadACValueIndex\0").ok()?;
+        let mut scheme_ptr: *mut Guid = std::ptr::null_mut();
+        if get_scheme(std::ptr::null(), &mut scheme_ptr) != 0 || scheme_ptr.is_null() {
+            return None;
+        }
+        let mut val: u32 = 0;
+        let rc = read_ac(
+            std::ptr::null(),
+            scheme_ptr,
+            &SUB_PCIEXPRESS,
+            &PCI_ASPM,
+            &mut val,
+        );
+        let _ = LocalFree(scheme_ptr.cast());
+        if rc == 0 {
+            Some(val)
+        } else {
+            None
+        }
+    }
 }
 
 fn set_pcie_aspm_ac(value: u32) -> Result<(), String> {
@@ -1369,7 +1428,12 @@ mod tests {
         let _ = tweak_idle_guard_with("disable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
         assert_eq!(ops.read_dword(&rp_cls, PNP_CAPABILITIES_VALUE), Some(0x21));
         let xml = build_wake_task_xml(r"C:\Windows\System32\nvidia-smi.exe", &[vec!["-pl".into(), "350".into()]]);
-        assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
+        assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-16\"?>"));
+
+        // Re-enabling while already active must never poison ac_aspm=None with live 0.
+        let existing = IdleGuardBackupConfig { active: true, entries: Vec::new(), ac_aspm: None };
+        let merged = merge_idle_guard_backup(&existing, &[], Some(0));
+        assert_eq!(merged.ac_aspm, None);
         let _ = fs::remove_dir_all(&cfg_dir);
     }
 

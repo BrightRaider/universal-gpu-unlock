@@ -316,10 +316,14 @@ static EFI_STATUS OpenRotatedRunLog(EFI_FILE_PROTOCOL *dir,
           continue;
         }
         {
+          UINTN max_chars = (sizeof(u.raw) - offsetof(EFI_FILE_INFO, FileName)) / sizeof(CHAR16);
           UINTN name_chars = (sz - offsetof(EFI_FILE_INFO, FileName)) / sizeof(CHAR16);
           if (name_chars == 0U)
             continue;
-          u.info.FileName[name_chars - 1U] = 0;
+          if (name_chars >= max_chars)
+            u.info.FileName[max_chars - 1U] = 0;
+          else if (u.info.FileName[name_chars - 1U] != 0)
+            u.info.FileName[name_chars] = 0;
         }
         dir_read_ok = TRUE;
         if (u.info.Attribute & EFI_FILE_DIRECTORY)
@@ -362,10 +366,14 @@ static EFI_STATUS OpenRotatedRunLog(EFI_FILE_PROTOCOL *dir,
           if (sz < offsetof(EFI_FILE_INFO, FileName) + sizeof(CHAR16) || sz > sizeof(u.raw))
             continue;
           {
+            UINTN max_chars = (sizeof(u.raw) - offsetof(EFI_FILE_INFO, FileName)) / sizeof(CHAR16);
             UINTN name_chars = (sz - offsetof(EFI_FILE_INFO, FileName)) / sizeof(CHAR16);
             if (name_chars == 0U)
               continue;
-            u.info.FileName[name_chars - 1U] = 0;
+            if (name_chars >= max_chars)
+              u.info.FileName[max_chars - 1U] = 0;
+            else if (u.info.FileName[name_chars - 1U] != 0)
+              u.info.FileName[name_chars] = 0;
           }
           if (u.info.Attribute & EFI_FILE_DIRECTORY)
             continue;

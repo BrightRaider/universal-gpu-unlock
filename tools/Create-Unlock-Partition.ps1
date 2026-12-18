@@ -162,8 +162,10 @@ if (-not $Hidden -and -not $NonInteractive) {
     $hiddenSelected = (Read-Host "  $(Get-GuText 'p_hide')") -notmatch '^[nN]'
 }
 
+$created = $null
 $newPart = $null
 $shrunk = $null
+$shrinkVerified = $false
 $existingGuids = @()
 $formatSuccess = $false
 $hiddenApplied = $false
@@ -188,6 +190,7 @@ try {
         (Get-Disk -Number $diskNum -ErrorAction Stop).UniqueId -ne $selectedCandidate.DiskId) {
         throw 'The shrink result could not be verified.'
     }
+    $shrinkVerified = $true
 
     $offset = $shrunk.Offset + $shrunk.Size
     $created = New-Partition -InputObject $disk -Offset $offset -Size $shrinkBytes -ErrorAction Stop
@@ -216,11 +219,17 @@ try {
         $newPart = Get-Partition -DiskNumber $diskNum -PartitionNumber $newPart.PartitionNumber -ErrorAction Stop
     }
 } catch {
-    if ($newPart -and -not $newPart.IsBoot -and -not $newPart.IsSystem -and $newPart.Guid -and ($newPart.Guid -notin $existingGuids) -and -not $formatSuccess) {
-        try { Remove-Partition -InputObject $newPart -Confirm:$false -ErrorAction Stop } catch {}
-    }
-    if ($shrunk -and -not $formatSuccess) {
-        try { Resize-Partition -InputObject $shrunk -Size $selectedCandidate.CurrentPartSize -ErrorAction Stop } catch {}
+    if (-not $formatSuccess) {
+        $rmTarget = $newPart
+        if (-not $rmTarget -and $created -and $created.Guid -and ($created.Guid -notin $existingGuids)) {
+            try { $rmTarget = Get-Partition -DiskNumber $diskNum -ErrorAction Stop | Where-Object { $_.Guid -eq $created.Guid } | Select-Object -First 1 } catch {}
+        }
+        if ($rmTarget -and -not $rmTarget.IsBoot -and -not $rmTarget.IsSystem -and $rmTarget.Guid -and ($rmTarget.Guid -notin $existingGuids)) {
+            try { Remove-Partition -InputObject $rmTarget -Confirm:$false -ErrorAction Stop } catch {}
+        }
+        if ($shrinkVerified -and $shrunk) {
+            try { Resize-Partition -InputObject $shrunk -Size $selectedCandidate.CurrentPartSize -ErrorAction Stop } catch {}
+        }
     }
     Write-Host "  $(Get-GuText 'failed' $_.Exception.Message)" -ForegroundColor Red
     Write-Host "  $(Get-GuText 'p_look')" -ForegroundColor Yellow
