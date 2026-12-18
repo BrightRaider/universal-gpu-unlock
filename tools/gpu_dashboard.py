@@ -975,15 +975,17 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_log.config(text=self._t("clk_applying", mhz=snapped), fg=self.c_yellow)
         idx = self.gpu_info["smi_id"]
         repo_dir = self.get_repo_dir()
+        want_wake = bool(self.wake_reapply_var.get())
+        fallback_clk = self.clk_info
 
         def worker():
             ok = False
-            readback = self.clk_info
+            readback = fallback_clk
             msg = ""
             wake_msg = None
             try:
                 ok, readback, msg = set_sm_clock_cap(idx, snapped, allow_uac=True)
-                if ok and self.wake_reapply_var.get():
+                if ok and want_wake:
                     _, wake_msg = configure_wake_reapply_task(
                         True, repo_dir, idx,
                         clock_min_mhz=readback.get("locked_min_mhz"),
@@ -992,7 +994,10 @@ class GpuUnlockApp(tk.Tk):
                     )
             except Exception as e:
                 msg = str(e)
-            self.after(0, lambda: self._finish_apply_clock_cap(ok, readback, msg, wake_msg))
+            try:
+                self.after(0, lambda: self._finish_apply_clock_cap(ok, readback, msg, wake_msg))
+            except Exception:
+                pass
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1058,23 +1063,27 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_log.config(text=self._t("pl_applying", w=int(target_w)), fg=self.c_yellow)
         idx = self.gpu_info["smi_id"]
         repo_dir = self.get_repo_dir()
+        want_wake = enable_wake_after if enable_wake_after is not None else bool(self.wake_reapply_var.get())
+        fallback_pl = self.pl_info
 
         def worker():
             ok = False
-            readback = self.pl_info
+            readback = fallback_pl
             msg = ""
             wake_msg = None
             try:
                 ok, readback, msg = set_power_limit(idx, target_w, allow_uac=True)
                 if ok:
-                    want_wake = enable_wake_after if enable_wake_after is not None else self.wake_reapply_var.get()
                     if want_wake:
                         _, wake_msg = configure_wake_reapply_task(True, repo_dir, idx, target_w)
                     elif enable_wake_after is False:
                         _, wake_msg = configure_wake_reapply_task(False, repo_dir, idx, target_w)
             except Exception as e:
                 msg = str(e)
-            self.after(0, lambda: self._finish_apply_power_limit(ok, readback, msg, wake_msg))
+            try:
+                self.after(0, lambda: self._finish_apply_power_limit(ok, readback, msg, wake_msg))
+            except Exception:
+                pass
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1263,7 +1272,10 @@ class GpuUnlockApp(tk.Tk):
         if not os.path.exists(script):
             self.lbl_log.config(text=self._t("log_not_found", rel_path=rel_path), fg=self.c_red)
             return
-        subprocess.Popen(f'start "" cmd /c "{script}"', shell=True)
+        if os.name == "nt":
+            subprocess.Popen(["cmd.exe", "/c", script], creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+        else:
+            subprocess.Popen([script])
 
     def export_boot_log_clicked(self):
         if getattr(self, "_export_busy", False):
@@ -1519,7 +1531,8 @@ class GpuUnlockApp(tk.Tk):
         fmla_ratio = verdict.get("fmla_ratio")
         gpu_util = verdict.get("gpu_util")
 
-        self.lbl_tflops_big.config(text=f"{fp16:.2f} TFLOPS")
+        headline_val = f"{bf16:.2f} TFLOPS (BF16)" if (verdict.get("unlocked_via") == "bf16" and bf16 > 0) else f"{fp16:.2f} TFLOPS"
+        self.lbl_tflops_big.config(text=headline_val)
         fmla_sub = self._t("bench_fmla_sub", fmla=fmla_ratio) if fmla_ratio is not None else ""
         load_sub = self._t("bench_pre_load", util=gpu_util) if gpu_util is not None else ""
         self.lbl_tflops_subtitle.config(

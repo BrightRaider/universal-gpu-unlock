@@ -100,15 +100,28 @@ static VOID GuSlotRevive(EFI_BOOT_SERVICES *bs, EFI_HANDLE handle,
         EFI_PCI_IO_PROTOCOL *bridge_io = NULL;
         if (EFI_ERROR(bs->HandleProtocol(bridge_handles[b_idx], &PciGuid, (VOID **)&bridge_io)) || !bridge_io)
           continue;
+        UINTN br_seg = 0, br_bus = 0, br_dev = 0, br_fun = 0;
+        if (bridge_io->GetLocation &&
+            !EFI_ERROR(bridge_io->GetLocation(bridge_io, &br_seg, &br_bus, &br_dev, &br_fun)) &&
+            br_seg != seg) {
+          continue;
+        }
         UINT8 hdr_type = 0, sec_bus = 0;
-        (VOID)bridge_io->Pci.Read(bridge_io, EfiPciIoWidthUint8, 0x0e, 1, &hdr_type);
+        if (EFI_ERROR(bridge_io->Pci.Read(bridge_io, EfiPciIoWidthUint8, 0x0e, 1, &hdr_type)))
+          continue;
         if ((hdr_type & 0x7fU) == 0x01) { /* PCI-to-PCI Bridge */
-          (VOID)bridge_io->Pci.Read(bridge_io, EfiPciIoWidthUint8, 0x19, 1, &sec_bus);
+          if (EFI_ERROR(bridge_io->Pci.Read(bridge_io, EfiPciIoWidthUint8, 0x19, 1, &sec_bus)))
+            continue;
           if (sec_bus == bus) {
             UINT16 bctrl = 0;
-            (VOID)bridge_io->Pci.Read(bridge_io, EfiPciIoWidthUint16, 0x3e, 1, &bctrl);
-            GuLog("SLOT-REVIVE: Upstream bridge on bus %u found; asserting SBR (BridgeCtrl: 0x%04x)\n",
-                  (unsigned)sec_bus, (unsigned)bctrl);
+            if (EFI_ERROR(bridge_io->Pci.Read(bridge_io, EfiPciIoWidthUint16, 0x3e, 1, &bctrl)) ||
+                bctrl == 0xffffU) {
+              GuLog("SLOT-REVIVE: Upstream bridge on seg=%u bus=%u BridgeCtrl read failed; skipping SBR\n",
+                    (unsigned)seg, (unsigned)sec_bus);
+              break;
+            }
+            GuLog("SLOT-REVIVE: Upstream bridge on seg=%u bus=%u found; asserting SBR (BridgeCtrl: 0x%04x)\n",
+                  (unsigned)seg, (unsigned)sec_bus, (unsigned)bctrl);
             UINT16 sbr_set = (UINT16)(bctrl | 0x0040U);
             (VOID)bridge_io->Pci.Write(bridge_io, EfiPciIoWidthUint16, 0x3e, 1, &sbr_set);
             if (bs->Stall) bs->Stall(2000); /* 2ms reset assertion per PCI spec */
@@ -138,8 +151,10 @@ static VOID GuSlotRevive(EFI_BOOT_SERVICES *bs, EFI_HANDLE handle,
       }
     }
   }
-  UINT16 restore_cmd = (UINT16)((config[1] & 0xffffU) | 0x0006U);
-  (VOID)io->Pci.Write(io, EfiPciIoWidthUint16, 0x04, 1, &restore_cmd);
+  if (config[1] != 0xffffffffU) {
+    UINT16 restore_cmd = (UINT16)((config[1] & 0xffffU) | 0x0006U);
+    (VOID)io->Pci.Write(io, EfiPciIoWidthUint16, 0x04, 1, &restore_cmd);
+  }
   if (bs->Stall) bs->Stall(5000);
 
   /* Step 5: Refresh config space */

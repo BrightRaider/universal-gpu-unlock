@@ -134,15 +134,13 @@ function Show-GuCsmAndRebarPreFlight {
     }
     if (-not $nvSmi) {
         _Emit "  [i] Resizable BAR: nvidia-smi not found (optional check skipped — does not stop unlock)." "DarkGray"
-        return
-    }
-
-    try {
-        $gpuLines = & $nvSmi --query-gpu=index,name --format=csv,noheader 2>$null
-        foreach ($gl in $gpuLines) {
-            if ($gl -notmatch '^\s*(\d+)\s*,\s*(.+?)\s*$') { continue }
-            $idx = $matches[1]
-            $gName = $matches[2].Trim()
+    } else {
+        try {
+            $gpuLines = & $nvSmi --query-gpu=index,name --format=csv,noheader 2>$null
+            foreach ($gl in $gpuLines) {
+                if ($gl -notmatch '^\s*(\d+)\s*,\s*(.+?)\s*$') { continue }
+                $idx = $matches[1]
+                $gName = $matches[2].Trim()
             $isGtx16 = ($gName -match '(?i)\bgtx\s*16\d{2}\b|\b16(?:30|50|60)\b')
             $memOut = (& $nvSmi -i $idx -q -d MEMORY 2>$null) -join "`n"
             $bar1 = if ($memOut -match 'BAR1 Memory Usage[\s\S]*?Total\s*:\s*(\d+)\s*MiB') { [int]$matches[1] } else { $null }
@@ -163,8 +161,9 @@ function Show-GuCsmAndRebarPreFlight {
                 _Emit "      Tip: Enable 'Above 4G Decoding' + 'Re-Size BAR Support' in BIOS for extra AI & gaming speed." "DarkCyan"
             }
         }
-    } catch {
-        _Emit "  [i] Resizable BAR: Check skipped ($($_.Exception.Message)) — does not stop unlock." "DarkGray"
+        } catch {
+            _Emit "  [i] Resizable BAR: Check skipped ($($_.Exception.Message)) — does not stop unlock." "DarkGray"
+        }
     }
 
     # 3. Stickless [I] Upgrade Preflight via gpu-unlock.exe (best-effort)

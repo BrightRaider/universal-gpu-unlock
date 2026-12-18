@@ -8,7 +8,7 @@ use libloading::Library;
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::env;
-use std::ffi::{c_char, c_int, c_uint, c_ulong, c_ulonglong, c_void, CStr};
+use std::ffi::{c_char, c_int, c_uint, c_ulong, c_ulonglong, c_void};
 use std::path::PathBuf;
 
 const NVML_SUCCESS: c_int = 0;
@@ -433,6 +433,9 @@ impl NvmlSession {
         }
         let min_w = gpu.power_min_w.unwrap_or(0.0).ceil() as u32;
         let max_w = gpu.power_max_w.unwrap_or(0.0).floor() as u32;
+        if min_w > max_w || max_w == 0 {
+            return Err(format!("Invalid power limit range ({min_w}..{max_w} W) for {}", gpu.name));
+        }
         let target = watts.clamp(min_w, max_w);
         if dry_run {
             return Ok(PowerActionResult {
@@ -873,7 +876,8 @@ impl NvmlSession {
                     grc = gfx_fn(dev, mem_mhz, &mut gfx_count, gfx_buf.as_mut_ptr());
                 }
                 if grc == NVML_SUCCESS {
-                    for &clk in &gfx_buf[..gfx_count as usize] {
+                    let valid_count = (gfx_count as usize).min(gfx_buf.len());
+                    for &clk in &gfx_buf[..valid_count] {
                         if clk > 0 {
                             all.insert(clk);
                         }
@@ -957,7 +961,6 @@ fn nvml_candidate_paths() -> Vec<PathBuf> {
             );
         }
     }
-    out.push(PathBuf::from("nvml.dll"));
     out
 }
 
@@ -966,8 +969,10 @@ fn matches_gpu_selector(gpu: &GpuTelemetry, selector: &str) -> bool {
     if let Ok(idx) = s.parse::<u32>() {
         return gpu.index == idx;
     }
+    let bare_uuid = gpu.uuid.strip_prefix("GPU-").unwrap_or(&gpu.uuid);
     gpu.uuid.eq_ignore_ascii_case(s)
-        || format!("GPU-{}", gpu.uuid).eq_ignore_ascii_case(s)
+        || bare_uuid.eq_ignore_ascii_case(s)
+        || format!("GPU-{bare_uuid}").eq_ignore_ascii_case(s)
         || gpu.pci_bus_id.eq_ignore_ascii_case(s)
 }
 
@@ -992,17 +997,84 @@ fn c_buf_to_string(buf: &[u8]) -> Option<String> {
 }
 
 fn c_signed_buf_to_string(buf: &[c_char]) -> Option<String> {
-    unsafe {
-        if buf.is_empty() || buf[0] == 0 {
-            return None;
+    let bytes: &[u8] =
+        unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const u8, buf.len()) };
+    c_buf_to_string(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn c_signed_buf_handles_unterminated_and_empty_buffers() {
+        assert_eq!(c_signed_buf_to_string(&[]), None);
+        assert_eq!(c_signed_buf_to_string(&[0, 65]), None);
+        let unterminated: Vec<c_char> = b"GPU-1234".iter().map(|&b| b as c_char).collect();
+        assert_eq!(c_signed_buf_to_string(&unterminated).as_deref(), Some("GPU-1234"));
+    }
+
+    #[test]
+    fn nvml_candidates_never_include_bare_dll_name() {
+        for cand in nvml_candidate_paths() {
+            assert!(cand.is_absolute(), "expected absolute path, got {cand:?}");
         }
-        let cstr = CStr::from_ptr(buf.as_ptr());
-        let s = cstr.to_string_lossy().trim().to_string();
-        if s.is_empty() {
-            None
-        } else {
-            Some(s)
-        }
+    }
+
+    #[test]
+    fn gpu_selector_matches_index_bare_uuid_prefixed_uuid_and_bdf() {
+        let gpu = GpuTelemetry {
+            index: 1,
+            uuid: "GPU-aaaa-bbbb".into(),
+            name: "Test GPU".into(),
+            pci_bus_id: "0000:01:00.0".into(),
+            pci_vendor_id: 0x10de,
+            pci_device_id: 0x2684,
+            arch_family: None,
+            known_label: None,
+            supported_for_unlock: true,
+            is_gtx16_no_tensor: false,
+            driver_version: None,
+            vbios_version: None,
+            fb_total_mib: None,
+            fb_used_mib: None,
+            bar1_total_mib: None,
+            rebar_active: None,
+            utilization_gpu_pct: None,
+            utilization_mem_pct: None,
+            temp_c: None,
+            pcie_gen: None,
+            pcie_width: None,
+            pcie_max_gen: None,
+            pcie_max_width: None,
+            power_draw_w: None,
+            power_limit_w: None,
+            power_default_w: None,
+            power_min_w: None,
+            power_max_w: None,
+            eco_w: None,
+            stock_w: None,
+            power_adjustable: false,
+            sm_clock_mhz: None,
+            graphics_clock_mhz: None,
+            mem_clock_mhz: None,
+            max_sm_clock_mhz: None,
+            min_sm_clock_mhz: None,
+            supported_graphics_clocks_mhz: Vec::new(),
+            clock_adjustable: false,
+            efficiency_mhz: None,
+            sweetspot_mhz: None,
+            is_ada: true,
+            sw_power_cap: Some(false),
+            lock_enabled: false,
+            locked_min_mhz: None,
+            locked_max_mhz: None,
+        };
+        assert!(matches_gpu_selector(&gpu, "1"));
+        assert!(matches_gpu_selector(&gpu, "GPU-aaaa-bbbb"));
+        assert!(matches_gpu_selector(&gpu, "aaaa-bbbb"));
+        assert!(matches_gpu_selector(&gpu, "0000:01:00.0"));
+        assert!(!matches_gpu_selector(&gpu, "0"));
     }
 }
 

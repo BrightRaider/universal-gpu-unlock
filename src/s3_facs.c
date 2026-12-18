@@ -545,7 +545,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
     OUT UINT32 *OutWakeDispOff OPTIONAL
 ) {
   if (OutWakeDispOff) *OutWakeDispOff = 0U;
-  if (!Buffer || BufferSize < 1024) return 0;
+  if (!Buffer || BufferSize < (GU_TRAMP_BRIDGE_TBL_OFF + (GU_S3_MAX_BRIDGES + 1U) * GU_TRAMP_BRIDGE_ENTRY_SIZE)) return 0;
   /* Derive High ACPI base and target addresses */
   EFI_PHYSICAL_ADDRESS high_acpi_phys = (ShadowFacsPhys >= GU_HIGH_SHADOW_FACS_OFF) ?
       (ShadowFacsPhys - GU_HIGH_SHADOW_FACS_OFF) : ShadowFacsPhys;
@@ -2342,17 +2342,18 @@ static EFI_STATUS GuAcpiPopulateShadowChainTables(
   EFI_PHYSICAL_ADDRESS shadow_fadt_phys = high_acpi_phys + GU_HIGH_SHADOW_FADT_OFF;
   EFI_ACPI_2_0_FIXED_ACPI_DESCRIPTION_TABLE *shadow_fadt =
       (EFI_ACPI_2_0_FIXED_ACPI_DESCRIPTION_TABLE *)(high_acpi_base + GU_HIGH_SHADOW_FADT_OFF);
+  UINT32 max_fadt_len = GU_HIGH_SHADOW_FACS_OFF - GU_HIGH_SHADOW_FADT_OFF;
   UINT32 fadt_len = Info->fadt->Header.Length;
-  if (fadt_len > (4096 - GU_HIGH_SHADOW_FADT_OFF)) {
-    fadt_len = 4096 - GU_HIGH_SHADOW_FADT_OFF;
+  if (fadt_len < sizeof(EFI_ACPI_DESCRIPTION_HEADER) || fadt_len > max_fadt_len) {
+    return EFI_BAD_BUFFER_SIZE;
   }
   memcpy(shadow_fadt, Info->fadt, fadt_len);
   shadow_fadt->FirmwareCtrl = (UINT32)shadow_facs_phys;
-  if (shadow_fadt->Header.Length >= 140) {
+  if (fadt_len >= 140) {
     shadow_fadt->XFirmwareCtrl = 0;
   }
   shadow_fadt->Header.Checksum = 0;
-  shadow_fadt->Header.Checksum = GuAcpiCalcChecksum8(shadow_fadt, shadow_fadt->Header.Length);
+  shadow_fadt->Header.Checksum = GuAcpiCalcChecksum8(shadow_fadt, fadt_len);
 
   /* Shadow XSDT at HighAcpiPage + 0x080 (or cached NVS page if > 384 bytes) */
   EFI_ACPI_DESCRIPTION_HEADER *shadow_xsdt = NULL;
@@ -2396,15 +2397,24 @@ static EFI_STATUS GuAcpiPopulateShadowChainTables(
   EFI_ACPI_2_0_ROOT_SYSTEM_DESCRIPTION_POINTER *shadow_rsdp =
       (EFI_ACPI_2_0_ROOT_SYSTEM_DESCRIPTION_POINTER *)(high_acpi_base + GU_HIGH_SHADOW_RSDP_OFF);
   EFI_PHYSICAL_ADDRESS shadow_rsdp_phys = high_acpi_phys + GU_HIGH_SHADOW_RSDP_OFF;
-  UINT32 rsdp_len = (Info->rsdp->Revision >= 2 && Info->rsdp->Length >= 36) ? Info->rsdp->Length : 36;
+  UINT32 max_rsdp_len = GU_HIGH_SHADOW_XSDT_OFF - GU_HIGH_SHADOW_RSDP_OFF;
+  BOOLEAN is_acpi2 = (Info->rsdp->Revision >= 2 && Info->rsdp->Length >= 36);
+  UINT32 rsdp_len = is_acpi2 ? Info->rsdp->Length : 20U;
+  if (rsdp_len > max_rsdp_len) {
+    return EFI_BAD_BUFFER_SIZE;
+  }
   memcpy(shadow_rsdp, Info->rsdp, rsdp_len);
-  shadow_rsdp->XsdtAddress = (UINT64)shadow_xsdt_phys;
+  if (is_acpi2) {
+    shadow_rsdp->XsdtAddress = (UINT64)shadow_xsdt_phys;
+  }
   shadow_rsdp->RsdtAddress = Info->rsdp->RsdtAddress;
 
   shadow_rsdp->Checksum = 0;
   shadow_rsdp->Checksum = GuAcpiCalcChecksum8(shadow_rsdp, 20);
-  shadow_rsdp->ExtendedChecksum = 0;
-  shadow_rsdp->ExtendedChecksum = GuAcpiCalcChecksum8(shadow_rsdp, shadow_rsdp->Length);
+  if (is_acpi2) {
+    shadow_rsdp->ExtendedChecksum = 0;
+    shadow_rsdp->ExtendedChecksum = GuAcpiCalcChecksum8(shadow_rsdp, rsdp_len);
+  }
 
   Info->shadow_fadt = shadow_fadt;
   Info->shadow_fadt_phys = shadow_fadt_phys;

@@ -8,6 +8,11 @@ on:
       - 'tools/**'
       - '*.bat'
       - 'assets/**'
+      - 'docs/**'
+      - 'README.md'
+      - 'DOCUMENTATION.md'
+      - 'CHANGELOG.md'
+      - 'bin/**'
       - '.github/workflows/gpu-topology-diagnostic.yml'
   pull_request:
     paths:
@@ -16,6 +21,11 @@ on:
       - 'tools/**'
       - '*.bat'
       - 'assets/**'
+      - 'docs/**'
+      - 'README.md'
+      - 'DOCUMENTATION.md'
+      - 'CHANGELOG.md'
+      - 'bin/**'
       - '.github/workflows/gpu-topology-diagnostic.yml'
   workflow_dispatch:
 permissions:
@@ -132,7 +142,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & .\src\Build-Gpu-Unlock-Cli.ps1
           if (-not (Test-Path .\bin\gpu-unlock.exe)) { throw 'gpu-unlock.exe missing' }
-      - name: Run MSVC host tests (driver_nvram, boot selection)
+      - name: Run MSVC host tests (all 15 suites)
         shell: pwsh
         run: '& .\tests\Run-MsvcHostTests.ps1 -OutDir "$env:RUNNER_TEMP\msvc-host-tests"'
       - name: Run Python cockpit clock-cap unit tests

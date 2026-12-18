@@ -54,6 +54,10 @@ pub struct PartitionCandidate {
     pub total_gb: f64,
     pub free_gb: f64,
     pub is_system_drive: bool,
+    #[serde(default)]
+    pub disk_unique_id: String,
+    #[serde(default)]
+    pub partition_guid: String,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
@@ -1028,7 +1032,9 @@ foreach ($v in $vols) {
             partition_number = [uint32]$part.PartitionNumber
             total_gb = [math]::Round($v.Size / 1GB, 1)
             free_gb = [math]::Round($v.SizeRemaining / 1GB, 1)
-            is_system_drive = ($v.DriveLetter -eq 'C')
+            is_system_drive = ($v.DriveLetter -eq $env:SystemDrive.TrimEnd(':'))
+            disk_unique_id = [string]$disk.UniqueId
+            partition_guid = [string]$part.Guid
         }
     }
 }
@@ -1040,15 +1046,21 @@ $sorted = @($candidates | Sort-Object @{ Expression = 'is_system_drive' }, @{ Ex
 /// result of every step and grows the volume back if no new partition was created.
 fn create_partition_script(selected: &PartitionCandidate, hidden: bool) -> String {
     let hidden_flag = if hidden { "$true" } else { "$false" };
+    let expected_disk_id = selected.disk_unique_id.replace('\'', "''");
+    let expected_part_guid = selected.partition_guid.replace('\'', "''");
     format!(
         "$ErrorActionPreference = 'Stop'\n\
          $diskNum = {}\n\
          $partNum = {}\n\
+         $expectedDiskId = '{expected_disk_id}'\n\
+         $expectedGuid = '{expected_part_guid}'\n\
          $shrinkBytes = 512MB\n\
          $disk = Get-Disk -Number $diskNum -ErrorAction Stop\n\
          $source = Get-Partition -DiskNumber $diskNum -PartitionNumber $partNum -ErrorAction Stop\n\
          $origDiskId = $disk.UniqueId\n\
          $origGuid = $source.Guid\n\
+         if ($expectedDiskId -and $origDiskId -ne $expectedDiskId) {{ throw 'Target disk changed since preflight (UniqueId mismatch).' }}\n\
+         if ($expectedGuid -and $origGuid -ne $expectedGuid) {{ throw 'Target partition changed since preflight (GUID mismatch).' }}\n\
          $origSize = $source.Size\n\
          $targetSize = $origSize - $shrinkBytes\n\
          $supported = Get-PartitionSupportedSize -InputObject $source -ErrorAction Stop\n\
@@ -1077,6 +1089,9 @@ fn create_partition_script(selected: &PartitionCandidate, hidden: bool) -> Strin
          }} catch {{\n\
              $errMsg = $_.Exception.Message\n\
              $rolled = $false\n\
+             if ($newPart) {{\n\
+                 try {{ Remove-Partition -InputObject $newPart -Confirm:$false -ErrorAction Stop; $newPart = $null }} catch {{ }}\n\
+             }}\n\
              if ($shrunkDone -and -not $newPart) {{\n\
                  try {{ Resize-Partition -DiskNumber $diskNum -PartitionNumber $partNum -Size $origSize -ErrorAction Stop; $rolled = $true }} catch {{ }}\n\
              }}\n\
@@ -1180,7 +1195,19 @@ pub fn install_partition(
                 },
             })
         }
-        Err(err) => Err(format!("Partition creation failed: {err}")),
+        Err(err) => {
+            let rolled = err.contains("|ROLLED=True") || err.contains("|ROLLED=true");
+            let clean = err
+                .split("|ROLLED=")
+                .next()
+                .unwrap_or(&err)
+                .trim();
+            if rolled {
+                Err(format!("Partition creation failed (rolled back): {clean}"))
+            } else {
+                Err(format!("Partition creation failed: {clean}"))
+            }
+        }
     }
 }
 
@@ -1272,22 +1299,24 @@ fn remove_driver_slots(
     captured: &[(String, Vec<u8>, u32)],
 ) -> Result<(), String> {
     let mut prev_order: Option<(Vec<u8>, u32)> = None;
-    if let Ok(Some((order_bytes, order_attrs))) =
-        win32::read_efi_variable(priv_guard, EFI_GLOBAL_VARIABLE_GUID, "DriverOrder")
-    {
-        prev_order = Some((order_bytes.clone(), order_attrs));
-        let new_order = filter_driver_order(&order_bytes, own_slots);
-        if new_order != order_bytes {
-            if let Err(e) = win32::write_efi_variable(
-                priv_guard,
-                EFI_GLOBAL_VARIABLE_GUID,
-                "DriverOrder",
-                order_attrs,
-                &new_order,
-            ) {
-                return Err(format!("Failed updating UEFI DriverOrder: {e}"));
+    match win32::read_efi_variable(priv_guard, EFI_GLOBAL_VARIABLE_GUID, "DriverOrder") {
+        Ok(Some((order_bytes, order_attrs))) => {
+            prev_order = Some((order_bytes.clone(), order_attrs));
+            let new_order = filter_driver_order(&order_bytes, own_slots);
+            if new_order != order_bytes {
+                if let Err(e) = win32::write_efi_variable(
+                    priv_guard,
+                    EFI_GLOBAL_VARIABLE_GUID,
+                    "DriverOrder",
+                    order_attrs,
+                    &new_order,
+                ) {
+                    return Err(format!("Failed updating UEFI DriverOrder: {e}"));
+                }
             }
         }
+        Ok(None) => {}
+        Err(e) => return Err(format!("Failed reading UEFI DriverOrder: {e}")),
     }
 
     let mut deleted_so_far: Vec<(String, Vec<u8>, u32)> = Vec::new();
@@ -1305,25 +1334,40 @@ fn remove_driver_slots(
         deleted_so_far.push((name.clone(), data.clone(), *attrs));
     }
     if let Some(e) = nv_err {
+        let mut rollback_ok = true;
         for (name, data, attrs) in deleted_so_far.into_iter().rev() {
-            let _ = win32::write_efi_variable(
+            if win32::write_efi_variable(
                 priv_guard,
                 EFI_GLOBAL_VARIABLE_GUID,
                 &name,
                 attrs,
                 &data,
-            );
+            )
+            .is_err()
+            {
+                rollback_ok = false;
+            }
         }
         if let Some((po, pa)) = prev_order {
-            let _ = win32::write_efi_variable(
+            if win32::write_efi_variable(
                 priv_guard,
                 EFI_GLOBAL_VARIABLE_GUID,
                 "DriverOrder",
                 pa,
                 &po,
-            );
+            )
+            .is_err()
+            {
+                rollback_ok = false;
+            }
         }
-        return Err(format!("UEFI NVRAM uninstall failed (rolled back): {e}"));
+        if rollback_ok {
+            return Err(format!("UEFI NVRAM uninstall failed (rolled back): {e}"));
+        } else {
+            return Err(format!(
+                "UEFI NVRAM uninstall failed (INCOMPLETE ROLLBACK — verify DriverOrder/Driver####): {e}"
+            ));
+        }
     }
     Ok(())
 }

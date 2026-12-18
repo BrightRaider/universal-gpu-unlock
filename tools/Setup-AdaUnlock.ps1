@@ -40,6 +40,7 @@ $GuSetupTexts = @{
         gsp_ok = 'Done.'
         gsp_bad = 'That did not work. Please run tools\Toggle-Turing-GSP.bat later.'
         cli_missing = 'bin\gpu-unlock.exe is missing. Your antivirus may have removed it. Please extract the ZIP again.'
+        cli_failed = 'bin\gpu-unlock.exe failed to report this PC state. Please try running it again or extract the ZIP again.'
         plug = 'No USB stick found. Plug one in and press Enter (or type Q to stop)'
         pick = 'More than one stick found. Which one? Enter the number (or Q to stop)'
         use = 'Stick: {0}'
@@ -127,6 +128,7 @@ $GuSetupTexts = @{
         gsp_ok = 'Erledigt.'
         gsp_bad = 'Das hat nicht geklappt. Starte später bitte tools\Toggle-Turing-GSP.bat.'
         cli_missing = 'bin\gpu-unlock.exe fehlt. Vielleicht hat dein Virenscanner sie entfernt. Bitte entpacke das ZIP noch einmal.'
+        cli_failed = 'bin\gpu-unlock.exe konnte den PC-Status nicht auslesen. Bitte noch einmal versuchen oder das ZIP neu entpacken.'
         plug = 'Kein USB-Stick gefunden. Stecke einen ein und drücke Enter (oder tippe Q zum Beenden)'
         pick = 'Mehrere Sticks gefunden. Welcher soll es sein? Gib die Nummer ein (oder Q zum Beenden)'
         use = 'Stick: {0}'
@@ -214,6 +216,7 @@ $GuSetupTexts = @{
         gsp_ok = '完成。'
         gsp_bad = '设置失败。请稍后运行 tools\Toggle-Turing-GSP.bat。'
         cli_missing = '缺少 bin\gpu-unlock.exe，可能被杀毒软件删除。请重新解压 ZIP。'
+        cli_failed = 'bin\gpu-unlock.exe 无法读取当前电脑状态，请重试或重新解压 ZIP。'
         plug = '未找到 U 盘。请插入后按 Enter（输入 Q 退出）'
         pick = '找到多个 U 盘。请输入编号（输入 Q 退出）'
         use = 'U 盘：{0}'
@@ -444,7 +447,7 @@ if (-not $Update) {
     Write-Host (Get-GuText 's1') -ForegroundColor Cyan
     $preflight = $null
     try { $preflight = ((& $cli preflight --json) -join "`n") | ConvertFrom-Json } catch { Write-Verbose "$($_.Exception.Message)" }
-    if (-not $preflight) { Stop-GuSetup (Get-GuText 'cli_missing') }
+    if (-not $preflight) { Stop-GuSetup (Get-GuText 'cli_failed') }
     foreach ($finding in @(Get-GuSetupFindings $preflight (Get-GuSupportedGpuIds $repoRoot))) {
         $text = if ($finding.Value) { Get-GuText $finding.Key $finding.Value } else { Get-GuText $finding.Key }
         if ($finding.Level -eq 'ok') { Write-Host "  [OK] $text" -ForegroundColor Green } else { Write-Host "  [!]  $text" -ForegroundColor Yellow }

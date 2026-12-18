@@ -69,10 +69,12 @@ static BOOLEAN GopOnTarget(EFI_HANDLE gop) {
      Interface(Plan.pci,&PathGuid,(VOID **)&p)!=EFI_SUCCESS)return FALSE;
   UINTN at=0;
   for(UINTN nodes=0;nodes<32;nodes++) {
+    if(at>4096-4)return FALSE;
     UINTN n=p[at+2]+((UINTN)p[at+3]<<8);
-    if(n<4||n>4096-at)return FALSE;
+    UINTN gn=g[at+2]+((UINTN)g[at+3]<<8);
+    if(n<4||n>4096-at||gn<4||gn>4096-at)return FALSE;
     if(p[at]==END_DEVICE_PATH_TYPE)return n==4&&p[at+1]==END_ENTIRE_DEVICE_PATH_SUBTYPE;
-    if(!Equal(g+at,p+at,n))return FALSE;
+    if(gn!=n||!Equal(g+at,p+at,n))return FALSE;
     at+=n;
   }
   return FALSE;
@@ -612,11 +614,7 @@ static EFI_STATUS Consumers(VOID) {
         idle++;
       }
       else if((Guid(&e->protocol,&PathGuid)||Guid(&e->protocol,&PciGuid))&&e->attributes==8){
-        for(UINTN k=0;k<8;k++) {
-          if(!Plan.idle[k]){Plan.idle[k]=e->controller;break;}
-          if(Plan.idle[k]==e->controller)break;
-        }
-        child++;
+        return EFI_ACCESS_DENIED;
       }
     } else if(Plan.gop && e->handle==Plan.gop) {
       if(Guid(&e->protocol,&TextGuid)&&(e->attributes&EFI_OPEN_PROTOCOL_BY_DRIVER)&&e->controller==Plan.gop){

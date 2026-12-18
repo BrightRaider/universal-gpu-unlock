@@ -23,7 +23,7 @@ if not defined PYTHON_EXE goto :NoPython
 
 "%PYTHON_EXE%" "%QUICK_CHECK%"
 set "RC=%ERRORLEVEL%"
-if "%RC%"=="0" (color 0A) else (color 0C)
+if "%RC%"=="0" (color 0A) else if "%RC%"=="2" (color 0E) else (color 0C)
 goto :Done
 
 :NoPython

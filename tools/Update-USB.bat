@@ -19,12 +19,19 @@ echo ====================================================================
 echo.
 
 set "TARGET_DRIVE=%~1"
-set "CLEAN_DRIVE=%TARGET_DRIVE:~0,1%:"
+set "DL_CHAR=%TARGET_DRIVE:~0,1%"
+echo(!DL_CHAR!| findstr /R /I "^[A-Z]$" >nul
+if errorlevel 1 (
+    echo [ERROR] Invalid target drive: %TARGET_DRIVE%
+    if /i not "%~2"=="--no-pause" pause
+    exit /b 1
+)
+set "CLEAN_DRIVE=!DL_CHAR!:"
 
 set "REPO_ROOT=%~dp0.."
 set "CLI_EXE=%~dp0..\bin\gpu-unlock.exe"
 if not exist "%CLI_EXE%" (
-    set "REPO_ROOT=%~dp0"
+    set "REPO_ROOT=%~dp0."
     set "CLI_EXE=%~dp0bin\gpu-unlock.exe"
 )
 
@@ -38,6 +45,11 @@ if exist "%CLI_EXE%" (
     if /i "%~d0"=="!CLEAN_DRIVE!" (
         set "TMP_CLI=%TEMP%\gpu-unlock-updater-%RANDOM%.exe"
         copy /y "%CLI_EXE%" "!TMP_CLI!" >nul
+        if errorlevel 1 (
+            echo [ERROR] Failed to stage updater binary to !TMP_CLI!.
+            if /i not "%~2"=="--no-pause" pause
+            exit /b 1
+        )
         set "RUN_CLI=!TMP_CLI!"
     ) else (
         set "RUN_CLI=%CLI_EXE%"

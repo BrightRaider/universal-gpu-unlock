@@ -544,7 +544,11 @@ def main():
         print(f"  RESULT: {build_result_sentence([], boot, lang)}")
         print(f"  {t(lang, 'result_torch')}")
         print("=" * 72)
-        sys.exit(1 if boot["code"] in ("SKIPPED_ONCE", "NOT_UNLOCKED") else 0)
+        if boot["code"] in ("SKIPPED_ONCE", "NOT_UNLOCKED"):
+            sys.exit(1)
+        if boot["code"] == "UNKNOWN":
+            sys.exit(2)
+        sys.exit(0)
 
     if not torch.cuda.is_available():
         guide = get_torch_install_guidance(force_reinstall=True)

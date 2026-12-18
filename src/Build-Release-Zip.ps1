@@ -49,6 +49,12 @@ try {
         if ($h1 -ne $h2) { throw "Co-located copy out of sync: $($pair[0]) != $($pair[1])" }
     }
 
+    $plainVer = $ver.TrimStart('v')
+    $cargoVer = if ((Get-Content -LiteralPath 'src\win\Cargo.toml' -Raw) -match '(?m)^version\s*=\s*"([^"]+)"') { $matches[1] } else { '' }
+    if ($cargoVer -ne $plainVer) { throw "src\win\Cargo.toml version '$cargoVer' does not match src\version.h '$plainVer'" }
+    $pagesVer = if ((Get-Content -LiteralPath 'docs\index.html' -Raw) -match 'var VERSION="([^"]+)"') { $matches[1] } else { '' }
+    if ($pagesVer -ne $plainVer) { throw "docs\index.html VERSION '$pagesVer' does not match src\version.h '$plainVer'" }
+
     if ($DryRun) {
         Write-Output "DRY_RUN=OK VERSION=$ver TARGET=$OutPath"
         return
@@ -77,7 +83,7 @@ try {
     }
 
     $forbidden = @($entries | Where-Object {
-        $_ -match '(^|/)(REDDIT_POST\.md|\.gitignore|\.gitattributes|scratch/|\.github/|.*\.obj$|.*\.o$|.*\.tmp$)'
+        $_ -match '(^|/)(REDDIT_POST\.md|HANDOFF\.md|\.gitignore|\.gitattributes|scratch/|Boot-Logs/|__pycache__/|src/win/target/|\.github/|.*\.obj$|.*\.o$|.*\.tmp$|.*\.pyc$|.*\.zip$)'
     })
     if ($forbidden.Count -gt 0) {
         Remove-Item -LiteralPath $OutPath -Force -ErrorAction SilentlyContinue

@@ -410,13 +410,16 @@ EFI_STATUS GuEnableMaster(VOID) {
     }
   }
   Status = Gu.pci->Attributes(Gu.pci, EfiPciIoAttributeOperationGet, 0, &After);
+  if (EFI_ERROR(Status)) goto fail;
   Status = RawRead(EfiPciIoWidthUint16, 4, &Now);
-  if (EFI_ERROR(Status) || !(Now & 4)) {
+  if (EFI_ERROR(Status) || Now == 0xffff)
+    goto fail;
+  if (!(Now & 4)) {
     /* Ensure hardware has bit 2 asserted */
     UINT16 Cmd = (UINT16)(Now | 4);
     (VOID) Gu.pci->Pci.Write(Gu.pci, EfiPciIoWidthUint16, 4, 1, &Cmd);
     Status = RawRead(EfiPciIoWidthUint16, 4, &Now);
-    if (EFI_ERROR(Status) || !(Now & 4))
+    if (EFI_ERROR(Status) || Now == 0xffff || !(Now & 4))
       goto fail;
   }
   GuLog("Bus Master enabled: command=%#x attributes=%#llx matched=1\n", Now,

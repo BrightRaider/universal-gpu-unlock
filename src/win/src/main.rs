@@ -58,7 +58,9 @@ fn main() -> ExitCode {
         print_help();
         return ExitCode::SUCCESS;
     }
-    if raw_args.len() == 1 && (raw_args[0] == "-V" || raw_args[0] == "--version") {
+    let version_only = raw_args.iter().all(|a| a == "-V" || a == "--version" || a == "--json")
+        && raw_args.iter().any(|a| a == "-V" || a == "--version");
+    if version_only {
         if json_flag {
             println!(
                 "{{\"version\":\"{VERSION_STRING}\",\"tag\":\"{VERSION_TAG}\"}}"

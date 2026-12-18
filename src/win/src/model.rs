@@ -102,10 +102,17 @@ pub fn get_config_dir() -> PathBuf {
 
 pub fn load_user_config_from(dir: &Path) -> UserConfig {
     let path = dir.join("config.json");
-    let Ok(raw) = fs::read_to_string(path) else {
+    let Ok(raw) = fs::read_to_string(&path) else {
         return UserConfig::default();
     };
-    serde_json::from_str::<UserConfig>(&raw).unwrap_or_default()
+    match serde_json::from_str::<UserConfig>(&raw) {
+        Ok(cfg) => cfg,
+        Err(_) => {
+            let quarantine = dir.join(format!("config.corrupt.{}.json", std::process::id()));
+            let _ = fs::rename(&path, &quarantine);
+            UserConfig::default()
+        }
+    }
 }
 
 pub fn load_user_config() -> UserConfig {

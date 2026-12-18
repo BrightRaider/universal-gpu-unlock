@@ -470,7 +470,7 @@ fn last_wake_event_xml() -> Option<String> {
     unsafe {
         let ch = to_wide_null("System");
         let q = to_wide_null(
-            "*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter']]]",
+            "*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and (EventID=1)]]",
         );
         let query_handle = EvtQuery(
             0,
@@ -2081,7 +2081,9 @@ fn query_storage_bus_type(handle: HANDLE) -> Option<i32> {
     let mut query: STORAGE_PROPERTY_QUERY = unsafe { std::mem::zeroed() };
     query.PropertyId = StorageDeviceProperty;
     query.QueryType = PropertyStandardQuery;
-    let mut out_buf = [0u8; 1024];
+    #[repr(C, align(8))]
+    struct AlignedBuf([u8; 1024]);
+    let mut out_buf = AlignedBuf([0u8; 1024]);
     let mut returned = 0u32;
     let ok = unsafe {
         DeviceIoControl(
@@ -2089,8 +2091,8 @@ fn query_storage_bus_type(handle: HANDLE) -> Option<i32> {
             IOCTL_STORAGE_QUERY_PROPERTY,
             &query as *const _ as *const c_void,
             std::mem::size_of::<STORAGE_PROPERTY_QUERY>() as u32,
-            out_buf.as_mut_ptr() as *mut c_void,
-            out_buf.len() as u32,
+            out_buf.0.as_mut_ptr() as *mut c_void,
+            out_buf.0.len() as u32,
             &mut returned,
             null_mut(),
         )
@@ -2098,7 +2100,7 @@ fn query_storage_bus_type(handle: HANDLE) -> Option<i32> {
     if ok == 0 || (returned as usize) < std::mem::size_of::<STORAGE_DEVICE_DESCRIPTOR>() {
         return None;
     }
-    let desc = unsafe { &*(out_buf.as_ptr() as *const STORAGE_DEVICE_DESCRIPTOR) };
+    let desc = unsafe { std::ptr::read_unaligned(out_buf.0.as_ptr() as *const STORAGE_DEVICE_DESCRIPTOR) };
     Some(desc.BusType)
 }
 
@@ -2454,14 +2456,14 @@ impl Drop for MountedEspGuard {
 }
 
 pub fn find_unused_drive_letter() -> Option<String> {
-    let used: HashSet<String> = enumerate_drive_roots()
-        .into_iter()
-        .filter_map(|r| r.chars().next().map(|c| c.to_ascii_uppercase().to_string()))
-        .collect();
-    for ch in ('M'..='Z').rev() {
-        let s = ch.to_string();
-        if !used.contains(&s) {
-            return Some(format!("{s}:"));
+    let mask = unsafe { GetLogicalDrives() };
+    if mask == 0 {
+        return None;
+    }
+    for ch in (b'M'..=b'Z').rev() {
+        let bit = 1u32 << (ch - b'A');
+        if (mask & bit) == 0 {
+            return Some(format!("{}:", ch as char));
         }
     }
     None

@@ -13,8 +13,8 @@ local/
 src/build_diagnostic/
 scratch/
 build_diagnostic/
-scratch/
 REDDIT_POST.md
+HANDOFF.md
 *.zip
 
 __pycache__/

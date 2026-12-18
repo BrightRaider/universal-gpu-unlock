@@ -33,12 +33,15 @@ function Find-VcVars {
     throw "Visual Studio x64 Build Tools not found. Please install Visual Studio 2022 C++ tools or pass -VcVars explicitly."
 }
 
-function Publish-SignedEfi([string]$Build, [string]$Name) {
+function Publish-SignedEfi([string]$Build, [string]$Name, [switch]$RequireSigning) {
     $bin = Join-Path (Split-Path -Parent $PSScriptRoot) 'bin'
     if (-not (Test-Path -LiteralPath $bin -PathType Container)) { return }
     $thumbprint = '9A473CC6F043EA7E826D9FEBE8748AC5522A075A'
     $certificate = Get-Item -LiteralPath "Cert:\CurrentUser\My\$thumbprint" -ErrorAction SilentlyContinue
     if (-not $certificate -or -not $certificate.HasPrivateKey) {
+        if ($RequireSigning) {
+            throw "Release signing key unavailable ($thumbprint) for $Name."
+        }
         Write-Warning "Release signing key unavailable. The unsigned build remains at $Build."
         return
     }

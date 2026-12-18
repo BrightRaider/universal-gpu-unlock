@@ -28,10 +28,12 @@ echo  [1/2] Enabling Windows Hibernation ^& Desktop Shortcut...
 net session >nul 2>&1
 if %ERRORLEVEL% equ 0 (
     "%CLI_EXE%" tweak hibernate enable --shortcut
+    set "RC1=%ERRORLEVEL%"
 ) else (
-    powershell.exe -NoProfile -Command "Start-Process -FilePath '%CLI_EXE%' -ArgumentList 'tweak','hibernate','enable','--shortcut' -Verb RunAs -Wait"
+    powershell.exe -NoProfile -Command "$p = Start-Process -FilePath $env:CLI_EXE -ArgumentList 'tweak','hibernate','enable','--shortcut' -Verb RunAs -PassThru -Wait; if ($null -eq $p) { exit 1 } else { exit $p.ExitCode }"
+    set "RC1=%ERRORLEVEL%"
 )
-if errorlevel 1 echo   [!] Hibernation or shortcut update returned an error.
+if not "%RC1%"=="0" echo   [!] Hibernation or shortcut update returned an error (code %RC1%).
 
 echo.
 echo --------------------------------------------------------------------
@@ -59,9 +61,12 @@ if /i "%APPLY_GUARD%"=="Y" (
     net session >nul 2>&1
     if !ERRORLEVEL! equ 0 (
         "%CLI_EXE%" tweak idle-guard enable
+        set "RC2=!ERRORLEVEL!"
     ) else (
-        powershell.exe -NoProfile -Command "Start-Process -FilePath '%CLI_EXE%' -ArgumentList 'tweak','idle-guard','enable' -Verb RunAs -Wait"
+        powershell.exe -NoProfile -Command "$p = Start-Process -FilePath $env:CLI_EXE -ArgumentList 'tweak','idle-guard','enable' -Verb RunAs -PassThru -Wait; if ($null -eq $p) { exit 1 } else { exit $p.ExitCode }"
+        set "RC2=!ERRORLEVEL!"
     )
+    if not "!RC2!"=="0" echo   [!] Idle Relock Guard returned an error (code !RC2!).
 ) else (
     echo   - Idle Relock Guard: Skipped (default Windows power management preserved).
 )
@@ -77,15 +82,19 @@ exit /b 0
 
 :RevertSettings
 echo ====================================================================
-echo   REVERTING FAST-RESUME AND IDLE RELOCK SETTINGS
+echo   REVERTING IDLE RELOCK GUARD (PCIe ASPM, RTD3 ^& D3cold)
 echo ====================================================================
+echo  Note: Windows Hibernation and the desktop shortcut are kept.
 echo.
 net session >nul 2>&1
 if %ERRORLEVEL% equ 0 (
     "%CLI_EXE%" tweak idle-guard disable
+    set "RCR=%ERRORLEVEL%"
 ) else (
-    powershell.exe -NoProfile -Command "Start-Process -FilePath '%CLI_EXE%' -ArgumentList 'tweak','idle-guard','disable' -Verb RunAs -Wait"
+    powershell.exe -NoProfile -Command "$p = Start-Process -FilePath $env:CLI_EXE -ArgumentList 'tweak','idle-guard','disable' -Verb RunAs -PassThru -Wait; if ($null -eq $p) { exit 1 } else { exit $p.ExitCode }"
+    set "RCR=%ERRORLEVEL%"
 )
+if not "%RCR%"=="0" echo   [!] Idle Relock Guard revert returned an error (code %RCR%).
 echo.
 if /i not "%~2"=="--no-pause" pause
-exit /b 0
+exit /b %RCR%

@@ -263,7 +263,12 @@ fn root_port_d3cold_protected(ops: &dyn IdleGuardOps, rp: &ParentRootPortTarget)
         .root_port_class_key
         .as_deref()
         .and_then(|k| ops.read_dword(k, PNP_CAPABILITIES_VALUE));
-    d3_sup == Some(0) && d3_en == Some(0) && (rp.root_port_class_key.is_none() || pnp == Some(PNP_DISABLE_D3COLD_POWER_DOWN))
+    d3_sup == Some(0)
+        && d3_en == Some(0)
+        && (rp.root_port_class_key.is_none()
+            || pnp
+                .map(|v| (v & PNP_DISABLE_D3COLD_POWER_DOWN) == PNP_DISABLE_D3COLD_POWER_DOWN)
+                .unwrap_or(false))
 }
 
 /// Everything an idle-guard action needs to know about this PC.
@@ -632,10 +637,11 @@ pub fn tweak_sleep_button(
                 return Err("Administrator privileges required to modify ShowSleepOption.".into());
             }
             win32::reg_write_hklm_dword(SLEEP_FLYOUT_KEY, "ShowSleepOption", 0)?;
-            if restart_explorer {
-                let _ = Command::new("taskkill").args(["/f", "/im", "explorer.exe"]).output();
-                let _ = Command::new("explorer.exe").spawn();
-            }
+            let note = if restart_explorer {
+                " (skipped elevated Explorer restart — restart Explorer or sign out/in to refresh the Start Menu)"
+            } else {
+                ""
+            };
             Ok(TweakReport {
                 ok: true,
                 dry_run: false,
@@ -644,7 +650,7 @@ pub fn tweak_sleep_button(
                 active: Some(true),
                 changed: true,
                 affected: vec![format!("HKLM\\{SLEEP_FLYOUT_KEY}\\ShowSleepOption=0")],
-                message: "Start Menu Sleep button HIDDEN (ShowSleepOption=0).".into(),
+                message: format!("Start Menu Sleep button HIDDEN (ShowSleepOption=0){note}."),
             })
         }
         "show" | "enable" | "on" => {
@@ -664,10 +670,11 @@ pub fn tweak_sleep_button(
                 return Err("Administrator privileges required to modify ShowSleepOption.".into());
             }
             win32::reg_delete_hklm_value(SLEEP_FLYOUT_KEY, "ShowSleepOption")?;
-            if restart_explorer {
-                let _ = Command::new("taskkill").args(["/f", "/im", "explorer.exe"]).output();
-                let _ = Command::new("explorer.exe").spawn();
-            }
+            let note = if restart_explorer {
+                " (skipped elevated Explorer restart — restart Explorer or sign out/in to refresh the Start Menu)"
+            } else {
+                ""
+            };
             Ok(TweakReport {
                 ok: true,
                 dry_run: false,
@@ -676,7 +683,7 @@ pub fn tweak_sleep_button(
                 active: Some(false),
                 changed: true,
                 affected: vec![format!("HKLM\\{SLEEP_FLYOUT_KEY}\\ShowSleepOption")],
-                message: "Start Menu Sleep button RESTORED.".into(),
+                message: format!("Start Menu Sleep button RESTORED{note}."),
             })
         }
         other => Err(format!(
