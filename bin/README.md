@@ -125,7 +125,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 | **VRAM Copy Bandwidth** | 733.4 GB/s | **707.2 GB/s** | **Stock parity** |
 
 - **Why AI Speeds Up (and Gaming Stays Untouched):** NVIDIA only throttles the mixed-precision math (`FP16/BF16 -> FP32`) that image and video generators and AI training use. Gaming shaders (`FP32`) and VRAM run at factory speed, before and after.
-- **Better Efficiency (Clock Cap beats Power Limit):** Click **Balanced** in the Dashboard. In my MiniMax-H3 renders on the RTX 4090, that was up to **66s faster** than a `70%` power limit and used less total energy. Click **For Games / Normal** before you play.
+- **Better Efficiency (Clock Cap + Undervolt beats Power Limit):** For AI, click **Balanced** or **Economical** in the Dashboard (`2445` / `2295 MHz` on RTX 4090) and pair it with a mild **undervolt** (`~975 mV`). Compared to a `70%` power limit, `Balanced` finished **66s faster** and `Economical` still ran **34.6s faster** while using less total energy ([power & clock table](docs/DETAILS.md#performance-benchmarks-rtx-4090)). Click **For Games / Normal** before you play.
 
 More in the [technical details](docs/DETAILS.md).
 

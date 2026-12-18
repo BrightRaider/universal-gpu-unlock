@@ -137,7 +137,23 @@ Full ID definitions live in [src/gpu_device_ids.h](../src/gpu_device_ids.h):
 | **VRAM Copy Bandwidth** | 733.4 GB/s | **707.2 GB/s** | **Stock parity** |
 
 - **Why AI Speeds Up (and Gaming Stays Untouched):** NVIDIA specifically throttles mixed-precision AI math (`FP16/BF16 -> FP32`) used by image/video generators and training, while regular gaming shaders (`FP32`) and VRAM speed stay at factory stock. *(Enabling `torch.backends.cudnn.benchmark = True` or ComfyUI autotuning often adds another **+15% to +35%**.)*
-- **Better Efficiency (Clock Cap beats Power Limit):** Instead of just lowering the Watt limit, clicking **Sweetspot** or **Max Eff** in **`Launch-Dashboard.bat`** caps the GPU's top boost clock. In RTX 4090 MiniMax-H3 renders, that finishes up to **66s faster** while drawing less total energy than a `70%` power limit — just click **Gaming / Stock** before playing games. *(Full sweep data in [DOCUMENTATION.md](../DOCUMENTATION.md#1353-ada-rtx-4090-efficiency-sweetspot--clock-capping-vs-power-limiting).)*
+- **Better Efficiency (Clock Cap + Undervolt beats Power Limit):** Instead of just lowering the Watt limit, clicking **Balanced** or **Economical** in **`Launch-Dashboard.bat`** (`2445` / `2295 MHz` on RTX 4090) caps the GPU's top boost clock — and pairing it with a mild **undervolt** (`~975 mV`) improves efficiency even further. In RTX 4090 MiniMax-H3 renders, **Balanced** finished **66s faster** than a `70%` power limit while **Economical** still ran **34.6s faster** and used less total energy — just click **For Games / Normal** before playing games. *(Full notes in [DOCUMENTATION.md](../DOCUMENTATION.md#1353-ada-rtx-4090-efficiency-sweetspot--clock-capping-vs-power-limiting).)*
+
+<details>
+<summary><b>RTX 4090 Efficiency Table: SM Clock Cap vs. Power Limit (MiniMax-H3, <code>~975 mV</code> UV + <code>+600 MHz</code> VRAM)</b></summary>
+<br>
+
+| Profile (`10.1s` / `242` Frames) | CLI / Dashboard Preset | Render Time | Avg Power | Energy / Video | vs. `450 W` Stock |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Stock Power Limit (`100%`)** | `450 W` (`-pl 450`) | `6m 24s` (`384.38 s`) | `411.4 W` | `43.93 Wh` | Baseline |
+| **Balanced (`2450 MHz` cap)** | `-lgc 210,2450` (*Balanced / `--sweetspot`*) | **`6m 36s`** (`396.35 s`) | `370.8 W` | **`40.89 Wh`** | **`+3.1%` time, `-6.9%` energy** (**`66s` faster** than `70%` PL) |
+| **Economical (`2300 MHz` cap)** | `-lgc 210,2300` (*Economical / `--efficiency`*) | **`7m 08s`** (`427.89 s`) | `325.6 W` | **`38.74 Wh`** | **`+11.3%` time, `-11.8%` energy** (**`34.6s` faster & fewer Wh** than `70%` PL) |
+| **`70%` Power Limit** | `315 W` (`-pl 315`) | `7m 42s` (`462.48 s`) | `307.0 W` | `39.44 Wh` | `+20.3%` time, `-10.2%` energy (clock oscillates under `SW Power Cap`) |
+
+> [!TIP]
+> Controlled `1184x896` MiniMax-H3 renders using a general **`~975 mV` V/F undervolt curve** and **`+600 MHz` VRAM offset** (`+600–700 MHz` improved sampling by `~3.5–4.5%`, whereas `>= +800 MHz` slowed runs down due to GDDR6X ECC). Reset with **For Games / Normal** (`nvidia-smi -rgc`) before gaming.
+
+</details>
 
 <details>
 <summary><b>Technical Architecture &amp; Workload Scaling Notes</b></summary>

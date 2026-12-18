@@ -137,7 +137,23 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 | **VRAM-Kopierbandbreite** | 733.4 GB/s | **707.2 GB/s** | **Werkszustand** |
 
 - **Warum KI schneller wird (Spiele aber gleich bleiben):** NVIDIA drosselt ab Werk speziell 32-Bit-Matrixberechnungen für KI (`FP16/BF16 -> FP32`), die Bild-/Video-Generatoren und KI-Training nutzen — normale Spiel-Shader (`FP32`) und VRAM bleiben unverändert auf Werksniveau. *(Mit `torch.backends.cudnn.benchmark = True` oder ComfyUI-Autotuning kommen oft noch **+15 % bis +35 %** oben drauf.)*
-- **Mehr Leistung pro Watt (Taktgrenze statt Watt-Limit):** Statt einfach nur das Watt-Limit zu drosseln, begrenzt **`Launch-Dashboard.bat`** über **Sweetspot** oder **Max Eff** den maximalen GPU-Boost-Takt. Im Langzeit-Render auf einer RTX 4090 rechnet das bis zu **66 s schneller** und verbraucht insgesamt weniger Strom als ein `70 %`-Power-Limit — vor dem Spielen kurz **Gaming / Stock** drücken, damit der Takt wieder frei ist. *(Messwerte in [DOCUMENTATION.md](../DOCUMENTATION.md#1353-ada-rtx-4090-efficiency-sweetspot--clock-capping-vs-power-limiting).)*
+- **Mehr Leistung pro Watt (Taktgrenze + Undervolt statt Watt-Limit):** Statt einfach nur das Watt-Limit zu drosseln, begrenzt **`Launch-Dashboard.bat`** über **Ausgewogen** oder **Sparsam** (`2445` / `2295 MHz` auf der RTX 4090) den maximalen GPU-Boost-Takt — in Kombination mit einem leichten **Undervolt** (`~975 mV`) wird die Karte noch effizienter. Im Langzeit-Render auf einer RTX 4090 rechnet **Ausgewogen** **66 s schneller** als ein `70 %`-Power-Limit, und **Sparsam** bleibt immer noch **34,6 s schneller** bei gleichzeitig geringerem Gesamtverbrauch — vor dem Spielen kurz **Für Spiele / Normal** drücken, damit der Takt wieder frei ist. *(Details in [DOCUMENTATION.md](../DOCUMENTATION.md#1353-ada-rtx-4090-efficiency-sweetspot--clock-capping-vs-power-limiting).)*
+
+<details>
+<summary><b>RTX-4090-Effizienztabelle: Taktgrenze vs. Power-Limit (MiniMax-H3, <code>~975 mV</code> UV + <code>+600 MHz</code> VRAM)</b></summary>
+<br>
+
+| Profil (`10,1s` / `242` Frames) | CLI / Dashboard-Preset | Renderzeit | Ø Leistung | Energie / Video | vs. `450 W` Stock |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Stock-Power-Limit (`100 %`)** | `450 W` (`-pl 450`) | `6m 24s` (`384,38 s`) | `411,4 W` | `43,93 Wh` | Referenz |
+| **Ausgewogen (`2450 MHz`-Cap)** | `-lgc 210,2450` (*Ausgewogen / `--sweetspot`*) | **`6m 36s`** (`396,35 s`) | `370,8 W` | **`40,89 Wh`** | **`+3,1 %` Zeit, `-6,9 %` Energie** (**`66 s` schneller** als `70 %` PL) |
+| **Sparsam (`2300 MHz`-Cap)** | `-lgc 210,2300` (*Sparsam / `--efficiency`*) | **`7m 08s`** (`427,89 s`) | `325,6 W` | **`38,74 Wh`** | **`+11,3 %` Zeit, `-11,8 %` Energie** (**`34,6 s` schneller & weniger Wh** als `70 %` PL) |
+| **`70 %` Power-Limit** | `315 W` (`-pl 315`) | `7m 42s` (`462,48 s`) | `307,0 W` | `39,44 Wh` | `+20,3 %` Zeit, `-10,2 %` Energie (Takt pendelt unter `SW Power Cap`) |
+
+> [!TIP]
+> Kontrollierte `1184x896`-MiniMax-H3-Läufe mit allgemeiner **`~975 mV`-Undervolt-Kurve** und **`+600 MHz` VRAM** (`+600–700 MHz` beschleunigte das Sampling um `~3,5–4,5 %`, ab `+800 MHz` bremst GDDR6X-ECC). Vor dem Spielen per **Für Spiele / Normal** (`nvidia-smi -rgc`) zurücksetzen.
+
+</details>
 
 <details>
 <summary><b>Technische Architektur &amp; Workload-Skalierung</b></summary>

@@ -125,7 +125,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **VRAM-Kopierbandbreite** | 733.4 GB/s | **707.2 GB/s** | **Werkszustand** |
 
 - **Warum KI schneller wird (und Spiele gleich bleiben):** NVIDIA drosselt nur die gemischte Rechnung (`FP16/BF16 -> FP32`), die Bild- und Videogeneratoren und KI-Training nutzen. Spiele-Shader (`FP32`) und VRAM laufen vorher wie nachher mit Werksleistung.
-- **Mehr Leistung pro Watt (Taktgrenze schlägt Power-Limit):** Klicke im Dashboard auf **Ausgewogen**. In meinen MiniMax-H3-Renderings auf der RTX 4090 war das bis zu **66 s schneller** als ein `70 %`-Power-Limit und hat insgesamt weniger Strom verbraucht. Vor dem Spielen klickst du auf **Für Spiele / Normal**.
+- **Mehr Leistung pro Watt (Taktgrenze + Undervolt schlägt Power-Limit):** Klicke für KI im Dashboard auf **Ausgewogen** oder **Sparsam** (`2445` / `2295 MHz` auf der RTX 4090), idealerweise zusammen mit einem leichten **Undervolt** (`~975 mV`). Gegenüber einem `70 %`-Power-Limit war **Ausgewogen** **66 s schneller**, und **Sparsam** rechnete immer noch **34,6 s schneller** bei gleichzeitig weniger Gesamtenergie ([Takt- & Power-Tabelle](DETAILS.de.md#performance-benchmarks-rtx-4090)). Vor dem Spielen auf **Für Spiele / Normal** klicken.
 
 Mehr in den [technischen Details](DETAILS.de.md).
 
