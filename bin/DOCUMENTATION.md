@@ -14,6 +14,7 @@
   - `\GPU-UNLOCK\DXE_PEND.CNT` auto-disables `Driver####` after 3 consecutive early-BDS DXE boots that never reach `ReadyToBoot` or OS-loader `StartImage`.
 - **No silent USB fallback (`src/driver_nvram.c`, `src/uefi_lang.h`, `refs #45`):**
   - When an internal ESP/volume exists and lacks space or fails staging, `[I]` now refuses to silently register `Driver####` on the USB stick and points to `Setup.bat [3]` in EN/ZH/DE.
+- **Community Benchmarks (`README*.md`, `docs/DETAILS*.md`, `docs/technical.html`, `refs discussion #44`, `refs discussion #46`):** Added `@CrossssoveR`'s `RTX 4090 24GB` (`MSI MAG X870 TOMAHAWK WIFI`, `9800X3D`, `v2.5.0`, `274.8 TFLOPS`, Pure UEFI, `ReBAR 32768 MiB`, Secure Boot ON, `#45` USB fallback tracked) and `@khladky`'s `RTX 4060 8GB` (`v2.3.2`, `+30%+` in ComfyUI & Topaz).
 - **Usability & maintainability:** SHA-256 skip for unchanged files during USB updates (`src/win/src/install.rs`), self-update in `Setup.bat [2]` (`tools/Setup-AdaUnlock.ps1`), collapsible *Advanced* tuning sliders in `tools/gpu_dashboard.py`, read-only `load_user_config_from` vs. write-path `load_user_config_for_write` (`src/win/src/model.rs`), `docs/index.html` `CARDS` check in `tests/check_device_id_sync.py`, and unified `_gpu_selector_matches`.
 
 ### v2.5.0 operations & fixes

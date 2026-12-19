@@ -449,9 +449,11 @@
     "use strict";
 
     var BENCHMARKS = [
+      { gpu: "RTX 4090 24GB (10DE:2684)", arch: "ada", laptop: false, platform: "MSI MAG X870 TOMAHAWK WIFI (MS-7E51, BIOS 1.A24, Ryzen 7 9800X3D, v2.5.0, Pure UEFI, ReBAR 32768 MiB, PCIe Gen4 x16, Secure Boot ON)", stock: null, unlock: 274.8, metric: "FP16 TFLOPS", gain: "Highest Reported", extra: "No stock baseline reported · USB [I] fallback loop tracked in #45", ref: "Discussion #44", url: "https://github.com/BrightRaider/universal-gpu-unlock/discussions/44" },
       { gpu: "RTX 4090 24GB (10DE:2684)", arch: "ada", laptop: false, platform: "MSI X670E / Z690 UD / FLUX & Video DiT", stock: 165.0, unlock: 255.0, metric: "FP16 TFLOPS", gain: "+54.5% / +59.4%", extra: "FLUX.1 +64.2% · MiniMax-H3 +36.3% · ComfyUI +15–25%", ref: "Issues #8, #14, #25, #444", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/25" },
       { gpu: "ASUS ROG RTX 4090 24GB (10DE:2684)", arch: "ada", laptop: false, platform: "ASRock Phantom Gaming X870E Nova WiFi (Ryzen 9 9950X3D, v2.4.1, Pure UEFI, ReBAR 32768 MiB, PCIe Gen4 x16, 600 W)", stock: 140.57, unlock: 253.06, metric: "FP16 TFLOPS", gain: "+80.02% peak", extra: "Unlocked runs: 237.64 / 239.90 / 253.06 TFLOPS · Benchmark conditions & FP32 varied between runs · S3 untested", ref: "Discussion #43", url: "https://github.com/BrightRaider/universal-gpu-unlock/discussions/43" },
       { gpu: "RTX 4080 Trinity OC", arch: "ada", laptop: false, platform: "GIGABYTE X870 AORUS ELITE WIFI7 (9800X3D)", stock: null, unlock: 174.29, metric: "FP16 TFLOPS", gain: "Verified Unlocked", extra: "Full AD103 Tensor unlock verified", ref: "Issue #9", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/9" },
+      { gpu: "RTX 4060 8GB", arch: "ada", laptop: false, platform: "Desktop (v2.3.2)", stock: null, unlock: null, metric: "App Speedup", gain: "+30%+ ComfyUI & Topaz", extra: "Real-world AI gain reported · 8 GB VRAM bottleneck, no OOMs", ref: "Discussion #46", url: "https://github.com/BrightRaider/universal-gpu-unlock/discussions/46" },
       { gpu: "RTX 4060 Laptop 8GB (10DE:28E0)", arch: "ada", laptop: true, platform: "ASUS ROG Zephyrus G16 GU605MV (MSHybrid, ReBAR 8GB)", stock: 32.27, unlock: 53.79, metric: "FP16 TFLOPS", gain: "+66.7% FP16 / +68.8% BF16", extra: "54.38 BF16 (vs. 32.21) · Advanced Optimus compatible", ref: "Issue #39", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/39" },
       { gpu: "RTX 4060 Laptop 8GB (10DE:28A0)", arch: "ada", laptop: true, platform: "Monster Tulpar T5 v23.1.2 (InsydeH2O, ReBAR 8GB, 115 W)", stock: 28.5, unlock: 53.93, metric: "FP16 TFLOPS", gain: "+89.2%", extra: "51.0 BF16 · 6.56x CUDA · D3cold Protected", ref: "Issue #36", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/36" },
       { gpu: "RTX 3090 Ti 24GB", arch: "ampere", laptop: false, platform: "ASUS PRIME Z490-P (i7-10700)", stock: 67.5, unlock: 136.6, metric: "BF16 TFLOPS", gain: "+102%", extra: "132.4 TFLOPS FP16 / 136.6 TFLOPS BF16", ref: "Issue #495", url: "https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728" },
@@ -472,7 +474,7 @@
       turing: ["0x1e02","0x1e04","0x1e07","0x1e09","0x1e30","0x1e35","0x1e81","0x1e82","0x1e84","0x1e87","0x1e89","0x1e91","0x1eb0","0x1eb1","0x1f02","0x1f03","0x1f06","0x1f07","0x1f08","0x1f0b","0x1f11","0x1f12","0x1f15","0x1f36","0x1f47"]
     };
 
-    var maxTflops = 255.0;
+    var maxTflops = 274.8;
     var activeFilter = "all";
     var benchList = document.getElementById("bench-list");
     var benchSearch = document.getElementById("bench-search");
@@ -489,16 +491,22 @@
         return true;
       });
       benchList.innerHTML = rows.map(function (b) {
-        var uW = Math.max(6, Math.min(100, (b.unlock / maxTflops) * 100)).toFixed(1);
-        var sHtml = "";
-        if (b.stock !== null) {
-          var sW = Math.max(4, Math.min(100, (b.stock / maxTflops) * 100)).toFixed(1);
-          sHtml = '<div class="bar-line"><span style="color:var(--muted)">Stock</span><div class="track"><div class="fill-stock" style="width:' + sW + '%"></div></div><span>' + b.stock + ' TF</span></div>';
+        var barsHtml = "";
+        if (b.unlock !== null) {
+          var uW = Math.max(6, Math.min(100, (b.unlock / maxTflops) * 100)).toFixed(1);
+          var sHtml = "";
+          if (b.stock !== null) {
+            var sW = Math.max(4, Math.min(100, (b.stock / maxTflops) * 100)).toFixed(1);
+            sHtml = '<div class="bar-line"><span style="color:var(--muted)">Stock</span><div class="track"><div class="fill-stock" style="width:' + sW + '%"></div></div><span>' + b.stock + ' TF</span></div>';
+          }
+          barsHtml = sHtml + '<div class="bar-line"><span style="color:#fff;font-weight:600">Unlocked</span><div class="track"><div class="fill-unlock" style="width:' + uW + '%"></div></div><span style="font-weight:700">' + b.unlock + ' TF</span></div><div style="font-size:0.75rem;color:var(--muted)">Metric: ' + b.metric + '</div>';
+        } else {
+          barsHtml = '<div style="font-size:0.85rem;color:#fff;font-weight:600">' + b.gain + '</div><div style="font-size:0.75rem;color:var(--muted)">Metric: ' + b.metric + '</div>';
         }
         return (
           '<div class="bench-row">' +
             '<div><div class="gpu-title">' + b.gpu + '</div><div class="gpu-meta">' + b.platform + '</div><div class="gpu-meta">' + b.extra + '</div></div>' +
-            '<div class="bars">' + sHtml + '<div class="bar-line"><span style="color:#fff;font-weight:600">Unlocked</span><div class="track"><div class="fill-unlock" style="width:' + uW + '%"></div></div><span style="font-weight:700">' + b.unlock + ' TF</span></div><div style="font-size:0.75rem;color:var(--muted)">Metric: ' + b.metric + '</div></div>' +
+            '<div class="bars">' + barsHtml + '</div>' +
             '<div class="gain-box"><div class="gain-pct">' + b.gain + '</div><a class="ref-link" href="' + b.url + '" target="_blank" rel="noopener">' + b.ref + '</a></div>' +
           '</div>'
         );
