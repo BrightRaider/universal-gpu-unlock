@@ -28,6 +28,11 @@ static UINTN crc_calls = 0;
 static UINTN append_log_calls = 0;
 static UINTN clear_safeguard_calls = 0;
 static BOOLEAN mock_safeguard_present = FALSE;
+static BOOLEAN mock_disable_present = FALSE;
+static BOOLEAN mock_esc_pressed = FALSE;
+static UINT32 mock_pending_count = 0;
+static UINTN inc_pending_calls = 0;
+static UINTN clear_pending_calls = 0;
 static EFI_STATUS mock_safeguard_write = EFI_SUCCESS;
 static EFI_STATUS mock_boot_open = EFI_SUCCESS;
 static UINTN phase_calls;
@@ -78,6 +83,19 @@ EFI_STATUS GuSetSafeguardFlag(VOID) { return mock_safeguard_write; }
 EFI_STATUS GuClearSafeguardFlag(VOID) {
   mock_safeguard_present = FALSE;
   clear_safeguard_calls++;
+  return EFI_SUCCESS;
+}
+BOOLEAN GuCheckDisableFlag(VOID) { return mock_disable_present; }
+BOOLEAN GuCheckEscPressed(EFI_SYSTEM_TABLE *t) { (void)t; return mock_esc_pressed; }
+UINT32 GuPeekDxePendingCount(VOID) { return mock_pending_count; }
+EFI_STATUS GuIncrementDxePendingCount(VOID) {
+  mock_pending_count++;
+  inc_pending_calls++;
+  return EFI_SUCCESS;
+}
+EFI_STATUS GuClearDxePendingCount(VOID) {
+  mock_pending_count = 0;
+  clear_pending_calls++;
   return EFI_SUCCESS;
 }
 EFI_STATUS GuBootLoadAssets(VOID) { return EFI_SUCCESS; }
@@ -304,6 +322,11 @@ static VOID ResetTestState(BOOLEAN use_create_ex) {
   append_log_calls = 0;
   clear_safeguard_calls = 0;
   mock_safeguard_present = FALSE;
+  mock_disable_present = FALSE;
+  mock_esc_pressed = FALSE;
+  mock_pending_count = 0;
+  inc_pending_calls = 0;
+  clear_pending_calls = 0;
   mock_safeguard_write = EFI_SUCCESS;
   mock_boot_open = EFI_SUCCESS;
   phase_calls = 0;
@@ -452,6 +475,45 @@ int main(void) {
   CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
   CHECK(phase_calls == 2 && last_phase == 2 && last_phase_status == EFI_NOT_READY);
   CHECK(mReadyToBootEvent != NULL && unlock_calls == 0);
+
+  /* 7. DXE safety escape hatches (refs #45):
+   *    a) DISABLE.FLG skips unlock immediately. */
+  ResetTestState(TRUE);
+  mock_disable_present = TRUE;
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(mSafeguardBlocked == TRUE && !mReadyToBootEvent && unlock_calls == 0);
+  CHECK(disable_driver_calls == 0);
+
+  /*    b) ESC buffered at DXE entry skips unlock once. */
+  ResetTestState(TRUE);
+  mock_esc_pressed = TRUE;
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(mSafeguardBlocked == TRUE && !mReadyToBootEvent && unlock_calls == 0);
+  CHECK(disable_driver_calls == 0);
+
+  /*    c) Early-BDS S3 boot increments DXE_PEND.CNT; ReadyToBoot clears it. */
+  ResetTestState(TRUE);
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(inc_pending_calls == 1 && mock_pending_count == 1 && clear_pending_calls == 0);
+  last_callback(mPlanCReadyToBootEvent, last_context);
+  CHECK(clear_pending_calls == 1 && mock_pending_count == 0);
+
+  /*    d) StartImage(EfiLoaderCode) also clears DXE_PEND.CNT even if ReadyToBoot never fired. */
+  ResetTestState(TRUE);
+  mock_create_ex_status = EFI_UNSUPPORTED;
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(inc_pending_calls == 1 && mock_pending_count == 1);
+  CHECK(MockSt.BootServices->StartImage(LOADER_IMG, NULL, NULL) == EFI_SUCCESS);
+  CHECK(clear_pending_calls == 1 && mock_pending_count == 0);
+
+  /*    e) 3 consecutive uncompleted DXE runs auto-disable Driver#### and clear DXE_PEND.CNT. */
+  ResetTestState(TRUE);
+  mock_pending_count = 3;
+  mock_safeguard_present = TRUE;
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(mSafeguardBlocked == TRUE && !mReadyToBootEvent && unlock_calls == 0);
+  CHECK(disable_driver_calls == 1 && clear_pending_calls == 1 && mock_pending_count == 0);
+  CHECK(clear_safeguard_calls == 1 && !mock_safeguard_present);
 
   if (failures) {
     printf("test_dxe_main: FAILED (%d failures)\n", failures);

@@ -1,5 +1,5 @@
 use crate::model::{
-    get_config_dir, load_user_config_from, normalize_gpu_uuid, save_user_config_to,
+    get_config_dir, load_user_config_for_write, normalize_gpu_uuid, save_user_config_to,
     IdleGuardBackupConfig, RegDwordBackupEntry,
 };
 use crate::nvml::NvmlSession;
@@ -438,7 +438,7 @@ fn idle_guard_enable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Resu
     // 1. Record the current values and save the backup BEFORE touching the registry.
     //    If the config cannot be written, nothing is changed; the original values
     //    can therefore never be lost.
-    let original_cfg = load_user_config_from(ctx.config_dir);
+    let original_cfg = load_user_config_for_write(ctx.config_dir);
     let saved: Vec<SavedValue> = values
         .iter()
         .map(|v| {
@@ -558,7 +558,7 @@ fn idle_guard_revert_plan(
 }
 
 fn idle_guard_disable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Result<TweakReport, String> {
-    let mut cfg = load_user_config_from(ctx.config_dir);
+    let mut cfg = load_user_config_for_write(ctx.config_dir);
     let (plan, skipped) = idle_guard_revert_plan(ctx, &cfg.idle_guard_backup, &*ops);
     let mut affected: Vec<String> = plan
         .iter()
@@ -854,7 +854,7 @@ pub fn tweak_wake_task(
                 run_checked(&schtasks, &["/Delete", "/TN", WAKE_TASK_NAME, "/F"])?;
             }
             let cfg_dir = get_config_dir();
-            let mut cfg = load_user_config_from(&cfg_dir);
+            let mut cfg = load_user_config_for_write(&cfg_dir);
             cfg.power_limit.reapply_on_wake = false;
             cfg.clock_lock.reapply_on_wake = false;
             let _ = save_user_config_to(&cfg_dir, &cfg);
@@ -958,7 +958,7 @@ pub fn tweak_wake_task(
             create_res?;
 
             let cfg_dir = get_config_dir();
-            let mut cfg = load_user_config_from(&cfg_dir);
+            let mut cfg = load_user_config_for_write(&cfg_dir);
             if let Some(w) = watts {
                 cfg.power_limit.gpu_index = Some(serde_json::Value::String(uuid.clone()));
                 cfg.power_limit.reapply_on_wake = true;
@@ -1574,7 +1574,7 @@ mod tests {
         let dis = tweak_idle_guard_with("disable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
         assert!(dis.affected.iter().any(|a| a.contains("skipped (key no longer present)")));
         assert_eq!(ops.read_dword(rp_cls, PNP_CAPABILITIES_VALUE), Some(16));
-        let cfg = load_user_config_from(&cfg_dir);
+        let cfg = crate::model::load_user_config_from(&cfg_dir);
         assert!(cfg.idle_guard_backup.is_empty(), "backup must be cleared after a successful revert");
 
         let _ = fs::remove_dir_all(&cfg_dir);

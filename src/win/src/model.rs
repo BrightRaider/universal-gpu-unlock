@@ -107,6 +107,16 @@ pub fn load_user_config_from(dir: &Path) -> UserConfig {
     let Ok(raw) = fs::read_to_string(&path) else {
         return UserConfig::default();
     };
+    serde_json::from_str::<UserConfig>(&raw).unwrap_or_default()
+}
+
+/// Loads `config.json` for a write path, quarantining corrupt JSON so the next
+/// save starts cleanly without losing the unreadable file for diagnostics.
+pub fn load_user_config_for_write(dir: &Path) -> UserConfig {
+    let path = dir.join("config.json");
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return UserConfig::default();
+    };
     match serde_json::from_str::<UserConfig>(&raw) {
         Ok(cfg) => cfg,
         Err(_) => {
@@ -433,5 +443,24 @@ mod tests {
             normalize_gpu_uuid("12345678-2222-3333-4444-123456789ABC").as_deref(),
             Some("GPU-12345678-2222-3333-4444-123456789abc")
         );
+    }
+
+    #[test]
+    fn read_only_load_keeps_corrupt_config_while_write_load_quarantines() {
+        let dir = env::temp_dir().join(format!("gu_cfg_ro_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+        fs::write(&path, "{not-valid-json").unwrap();
+
+        let _ = load_user_config_from(&dir);
+        assert!(path.is_file(), "read-only load must not quarantine corrupt config.json");
+
+        let _ = load_user_config_for_write(&dir);
+        assert!(!path.exists(), "write load must quarantine corrupt config.json");
+        let quarantine = dir.join(format!("config.corrupt.{}.json", std::process::id()));
+        assert!(quarantine.is_file());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

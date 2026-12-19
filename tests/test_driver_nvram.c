@@ -553,21 +553,20 @@ int main(void) {
   CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
   CHECK(Esp.deleted == 0 && Esp.total_writes == 0 && entry_on(L"Driver0000", &Esp));
 
-  /* A short write counts as a failed copy and falls back to the USB drive. */
+  /* A short write counts as a failed copy and refuses silent USB fallback (refs #45). */
   reset(); esp_present = 1; Esp.short_write = 1;
-  CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
-  CHECK(entry_on(L"Driver0000", &Usb));
+  CHECK(GuInstallDriverOption(image, &St) == EFI_DEVICE_ERROR);
+  CHECK(find(L"Driver0000") == NULL && !GuDriverInstalledOnEsp());
 
   /* An unreadable DriverOrder stops the install before anything is copied. */
   reset(); esp_present = 1; order_err = EFI_DEVICE_ERROR;
   CHECK(GuInstallDriverOption(image, &St) == EFI_DEVICE_ERROR);
   CHECK(Esp.written == 0 && writes == 0);
 
-  /* A failed ESP copy falls back to an entry on the USB drive. */
+  /* A failed ESP copy refuses silent USB fallback when an internal ESP exists (refs #45). */
   reset(); esp_present = 1; Esp.fail_write = 1;
-  CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
-  CHECK(entry_on(L"Driver0000", &Usb));
-  CHECK(!GuDriverInstalledOnEsp());
+  CHECK(GuInstallDriverOption(image, &St) == EFI_DEVICE_ERROR);
+  CHECK(find(L"Driver0000") == NULL && !GuDriverInstalledOnEsp());
 
   /* Without an ESP copy the entry needs \EFI\Drivers\AdaUnlockDxe.efi on the stick;
    * a copy only under \EFI\BOOT must not produce a dangling entry. */
@@ -647,15 +646,16 @@ int main(void) {
   CHECK(GuDriverInstalledOnEsp());
   CHECK(SmallFatVol.total_writes == 2 && entry_on(L"Driver0000", &SmallFatVol));
 
-  /* Giant unrelated FAT32 data volume (>2GiB, unlabeled) must NOT be chosen automatically. */
+  /* Giant unrelated FAT32 data volume (>2GiB, unlabeled) must NOT be chosen automatically,
+   * and silent USB fallback is refused when an internal ESP exists (refs #45). */
   reset();
   esp_present = 1; data_fat_present = 1;
   MockArchAssets = &mock_ada;
   Usb.files[1] = L"\\AD102-ASSETS\\gsp_ga10x.bin";
   Esp.has_fs_info = 1; Esp.vol_size = 100ULL * 1024 * 1024; Esp.free_space = 60ULL * 1024 * 1024;
-  CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
+  CHECK(GuInstallDriverOption(image, &St) == EFI_VOLUME_FULL);
   CHECK(!GuDriverInstalledOnEsp());
-  CHECK(DataFatVol.total_writes == 0 && entry_on(L"Driver0000", &Usb));
+  CHECK(DataFatVol.total_writes == 0 && find(L"Driver0000") == NULL);
 
   /* Empty GPU_UNLOCK (no pre-existing \EFI folder, trailing spaces in FAT label)
    * + >1 MiB streaming chunked copy across multiple 1 MiB chunks. */

@@ -42,6 +42,7 @@ from gu_system_info import (  # noqa: E402
     get_total_sleep_ms,
 )
 from gu_tuning import (  # noqa: E402
+    _gpu_selector_matches,
     apply_efficiency_profile,
     configure_wake_reapply_task,
     get_clock_cap_info,
@@ -168,6 +169,7 @@ class GpuUnlockApp(tk.Tk):
         self.benchmark_running = False
         self._slider_syncing = False
         self._clk_slider_syncing = False
+        self._tuning_advanced_open = False
         self.lang_buttons = {}
 
         self.build_ui()
@@ -253,8 +255,7 @@ class GpuUnlockApp(tk.Tk):
         container.pack(fill="both", expand=True)
         self._build_status_cards(container)
         self._build_benchmark_box(container)
-        self._build_power_limit_card(container)
-        self._build_clock_cap_card(container)
+        self._build_tuning_controls(container)
         self._build_action_row(container)
         self._build_tools_row(container)
 
@@ -415,10 +416,82 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_m_tf32, self.lbl_m_title_tf32 = self.create_metric_col(metrics_frame, 2, self._t("metric_tf32"), "--")
         self.lbl_m_fp32, self.lbl_m_title_fp32 = self.create_metric_col(metrics_frame, 3, self._t("metric_fp32"), "--")
 
+    def _build_tuning_controls(self, container):
+        """Compact 1-click preset row with collapsible Advanced sliders."""
+        tuning_box = tk.Frame(container, bg=self.c_card, highlightbackground=self.c_card_border, highlightthickness=1, padx=14, pady=9)
+        tuning_box.pack(fill="x", pady=6)
+
+        row = tk.Frame(tuning_box, bg=self.c_card)
+        row.pack(fill="x")
+
+        self.lbl_tuning_title = tk.Label(
+            row, text=self._t("tuning_title"), font=self._font(10, "bold"),
+            fg=self.c_text_bright, bg=self.c_card,
+        )
+        self.lbl_tuning_title.pack(side="left", padx=(0, 12))
+
+        self.btn_prof_ai = tk.Button(
+            row, text=self._t("btn_ai_eff"), font=self._font(9, "bold"),
+            bg="#00695C", fg="#FFFFFF", activebackground="#00897B", relief="flat", padx=12, pady=4,
+            cursor="hand2", command=lambda: self.apply_quick_profile("ai"),
+        )
+        self.btn_prof_ai.pack(side="left", padx=(0, 6))
+
+        self.btn_prof_gaming = tk.Button(
+            row, text=self._t("btn_gaming_stock"), font=self._font(9, "bold"),
+            bg="#2E2E2E", fg="#FFFFFF", activebackground="#424242", relief="flat", padx=12, pady=4,
+            cursor="hand2", command=lambda: self.apply_quick_profile("gaming"),
+        )
+        self.btn_prof_gaming.pack(side="left", padx=(0, 12))
+
+        self.wake_reapply_var = tk.BooleanVar(value=self.wake_reapply_active())
+        self.chk_wake_reapply = tk.Checkbutton(
+            row,
+            text=self._t("chk_wake_reapply"),
+            variable=self.wake_reapply_var,
+            command=self.on_wake_reapply_toggled,
+            bg=self.c_card,
+            fg=self.c_text_bright,
+            selectcolor="#121212",
+            activebackground=self.c_card,
+            activeforeground=self.c_text_bright,
+            font=self._font(8),
+        )
+        self.chk_wake_reapply.pack(side="left")
+
+        self.btn_tuning_advanced = tk.Button(
+            row,
+            text=self._t("btn_tuning_advanced_show"),
+            font=self._font(8, "bold"),
+            bg="#263238",
+            fg="#B0BEC5",
+            activebackground="#37474F",
+            activeforeground="#FFFFFF",
+            relief="flat",
+            padx=10,
+            pady=4,
+            cursor="hand2",
+            command=self.toggle_tuning_advanced,
+        )
+        self.btn_tuning_advanced.pack(side="right")
+
+        self.tuning_advanced_frame = tk.Frame(container, bg=self.c_bg)
+        self._build_power_limit_card(self.tuning_advanced_frame)
+        self._build_clock_cap_card(self.tuning_advanced_frame)
+
+    def toggle_tuning_advanced(self):
+        self._tuning_advanced_open = not self._tuning_advanced_open
+        if self._tuning_advanced_open:
+            self.tuning_advanced_frame.pack(fill="x", before=self._action_row_frame if hasattr(self, "_action_row_frame") else None)
+            self.btn_tuning_advanced.config(text=self._t("btn_tuning_advanced_hide"))
+        else:
+            self.tuning_advanced_frame.pack_forget()
+            self.btn_tuning_advanced.config(text=self._t("btn_tuning_advanced_show"))
+
     def _build_power_limit_card(self, container):
-        """Stepless slider, Eco/Stock/Max markers, wake re-apply and the two quick profiles."""
+        """Stepless slider and Eco/Stock/Max markers (inside Advanced panel)."""
         pl_box = tk.Frame(container, bg=self.c_card, highlightbackground=self.c_card_border, highlightthickness=1, padx=14, pady=10)
-        pl_box.pack(fill="x", pady=6)
+        pl_box.pack(fill="x", pady=(0, 6))
 
         pl_top = tk.Frame(pl_box, bg=self.c_card)
         pl_top.pack(fill="x")
@@ -493,35 +566,6 @@ class GpuUnlockApp(tk.Tk):
             cursor="hand2", command=lambda: self.snap_power_marker("max"),
         )
         self.btn_pl_max.pack(side="left", padx=4)
-
-        self.wake_reapply_var = tk.BooleanVar(value=self.wake_reapply_active())
-        self.chk_wake_reapply = tk.Checkbutton(
-            pl_markers_row,
-            text=self._t("chk_wake_reapply"),
-            variable=self.wake_reapply_var,
-            command=self.on_wake_reapply_toggled,
-            bg=self.c_card,
-            fg=self.c_text_bright,
-            selectcolor="#121212",
-            activebackground=self.c_card,
-            activeforeground=self.c_text_bright,
-            font=self._font(8),
-        )
-        self.chk_wake_reapply.pack(side="left", padx=12)
-
-        self.btn_prof_ai = tk.Button(
-            pl_markers_row, text=self._t("btn_ai_eff"), font=self._font(8, "bold"),
-            bg="#00695C", fg="#FFFFFF", activebackground="#00897B", relief="flat", padx=8, pady=3,
-            cursor="hand2", command=lambda: self.apply_quick_profile("ai"),
-        )
-        self.btn_prof_ai.pack(side="right", padx=(4, 0))
-
-        self.btn_prof_gaming = tk.Button(
-            pl_markers_row, text=self._t("btn_gaming_stock"), font=self._font(8, "bold"),
-            bg="#2E2E2E", fg="#FFFFFF", activebackground="#424242", relief="flat", padx=8, pady=3,
-            cursor="hand2", command=lambda: self.apply_quick_profile("gaming"),
-        )
-        self.btn_prof_gaming.pack(side="right", padx=4)
 
     def _build_clock_cap_card(self, container):
         """SM clock cap (-lgc): beats -pl power throttling in render speed and Wh."""
@@ -619,6 +663,7 @@ class GpuUnlockApp(tk.Tk):
             wraplength=920, justify="left",
         )
         self.lbl_log.pack(anchor="w", pady=(2, 4))
+        self._action_row_frame = self.lbl_log
 
         # Action Buttons Frame (Row 1: Primary Controls)
         btn_frame1 = tk.Frame(container, bg=self.c_bg)
@@ -788,6 +833,9 @@ class GpuUnlockApp(tk.Tk):
             self.lbl_baseline_delta.config(text=self.baseline_summary_text())
 
         # PL & Clock Cards
+        self.lbl_tuning_title.config(text=self._t("tuning_title"), font=self._font(10, "bold"))
+        adv_key = "btn_tuning_advanced_hide" if self._tuning_advanced_open else "btn_tuning_advanced_show"
+        self.btn_tuning_advanced.config(text=self._t(adv_key), font=self._font(8, "bold"))
         self.lbl_pl_title.config(text=self._t("pl_title"), font=self._font(10, "bold"))
         self.lbl_pl_live.config(font=self._font(9))
         self.lbl_pl_preview.config(font=self._font(10, "bold"))
@@ -796,8 +844,8 @@ class GpuUnlockApp(tk.Tk):
         self.btn_pl_stock.config(font=self._font(8, "bold"))
         self.btn_pl_max.config(font=self._font(8, "bold"))
         self.chk_wake_reapply.config(text=self._t("chk_wake_reapply"), font=self._font(8))
-        self.btn_prof_ai.config(text=self._t("btn_ai_eff"), font=self._font(8, "bold"))
-        self.btn_prof_gaming.config(text=self._t("btn_gaming_stock"), font=self._font(8, "bold"))
+        self.btn_prof_ai.config(text=self._t("btn_ai_eff"), font=self._font(9, "bold"))
+        self.btn_prof_gaming.config(text=self._t("btn_gaming_stock"), font=self._font(9, "bold"))
 
         self.lbl_clk_title.config(text=self._t("clk_title"), font=self._font(10, "bold"))
         self.lbl_clk_live.config(font=self._font(9))
@@ -1227,7 +1275,7 @@ class GpuUnlockApp(tk.Tk):
         config = load_user_config()
         selector = self.gpu_info["smi_id"]
         return bool(selector and any(
-            profile.get("gpu_index") == selector and profile.get("reapply_on_wake")
+            _gpu_selector_matches(profile.get("gpu_index"), selector) and profile.get("reapply_on_wake")
             for profile in (config.get("power_limit", {}), config.get("clock_lock", {}))
         ))
 

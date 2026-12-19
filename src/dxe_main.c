@@ -189,6 +189,7 @@ static EFI_STATUS EFIAPI AdaUnlockHookedStartImage(EFI_HANDLE ImageHandle,
           (unsigned)patched, (unsigned long long)ebs_s);
     }
 
+    (VOID)GuClearDxePendingCount();
     EFI_STATUS s = mOrigStartImage(ImageHandle, ExitDataSize, ExitData);
 
     mStartImageDepth--;
@@ -212,6 +213,7 @@ static VOID EFIAPI AdaUnlockOnPlanCReadyToBoot(EFI_EVENT event, VOID *context) {
 
   if (!mDriverExecuted || mReadyToBootFired) return;
   mReadyToBootFired = TRUE;
+  (VOID)GuClearDxePendingCount();
 
   VOID *pre_acpi = AdaUnlockGetAcpiTablePtr(mDxeTable);
   AdaUnlockActivatePlanC(FALSE);
@@ -237,6 +239,42 @@ static VOID EFIAPI AdaUnlockOnReadyToBoot(EFI_EVENT event, VOID *context) {
   if (s != EFI_SUCCESS && s != EFI_ALREADY_STARTED) return;
 
   GuLog("=== Universal Multi-Gen GPU Unlock %s (AdaUnlockDxe.efi) ===\n", GU_VERSION_TAG);
+
+  /* Safety escape hatches (refs #45):
+   * 1) Persistent kill-switch \GPU-UNLOCK\DISABLE.FLG
+   * 2) One-shot ESC key bypass buffered before DXE entry
+   * 3) Auto-disable Driver#### after 3 consecutive uncompleted early-BDS runs */
+  if (GuCheckDisableFlag()) {
+    mSafeguardBlocked = TRUE;
+    ReportDxePhase(mDxeTable, 4, EFI_ABORTED);
+    GuLog("DXE-DRIVER: [DISABLED] DISABLE.FLG detected! Skipping unlock.\n");
+    (VOID)GuBootSyncLog();
+    (VOID)GuBootClose();
+    return;
+  }
+  if (GuCheckEscPressed(mDxeTable)) {
+    mSafeguardBlocked = TRUE;
+    ReportDxePhase(mDxeTable, 4, EFI_ABORTED);
+    GuLog("DXE-DRIVER: [ESC BYPASS] ESC key detected at DXE entry! Skipping unlock once.\n");
+    (VOID)GuBootSyncLog();
+    (VOID)GuBootClose();
+    return;
+  }
+  {
+    UINT32 pending = GuPeekDxePendingCount();
+    if (pending >= 3U) {
+      mSafeguardBlocked = TRUE;
+      ReportDxePhase(mDxeTable, 4, EFI_ABORTED);
+      EFI_STATUS disabled = GuDisableDriverOption(mDxeTable);
+      (VOID)GuClearDxePendingCount();
+      (VOID)GuClearSafeguardFlag();
+      GuLog("DXE-DRIVER: [AUTO-DISABLE] %u consecutive incomplete DXE boot(s); disabled Driver#### (status=%#llx).\n",
+            (unsigned)pending, (unsigned long long)disabled);
+      (VOID)GuBootSyncLog();
+      (VOID)GuBootClose();
+      return;
+    }
+  }
 
   /* MindAllik v1.3.3 / v1.3.4 Safeguard check: If previous attempt did not complete,
    * bypass unlock immediately to prevent system boot loops. */
@@ -343,6 +381,8 @@ finish:
     if (event != NULL) {
       mReadyToBootFired = TRUE;
       AdaUnlockActivatePlanC(TRUE);
+    } else if (Gu.s3_registered && !mPlanCActivated) {
+      (VOID)GuIncrementDxePendingCount();
     }
 
     (VOID)GuBootSyncLog();

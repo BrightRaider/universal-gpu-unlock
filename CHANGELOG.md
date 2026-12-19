@@ -7,6 +7,27 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.5.1] - 2026-12-19 (Issue #45 Safety Test Build — Unreleased)
+
+Targeted test build for Issue `#45` plus low-risk usability and maintainability improvements.
+
+### Key Changes
+- **DXE Safety Escape Hatches & No Silent USB Fallback (`src/driver_nvram.c`, `src/boot_io.h`, `src/boot_io.c`, `src/dxe_main.c`, `src/uefi_lang.h`, `refs #45`):**
+  - `[I]` no longer silently falls back to registering `Driver####` on the USB stick when an internal ESP/volume exists (`cand_count > 0`) and lacks space or fails staging; instead it returns `EFI_VOLUME_FULL` (or the staging error) and directs the user to `Setup.bat [3]` in EN/ZH/DE.
+  - Added persistent kill-switch file `\GPU-UNLOCK\DISABLE.FLG` (fallback `\AD102-UNLOCK\DISABLE.FLG`) to skip DXE unlock without removing `Driver####`.
+  - Added one-shot `SCAN_ESC` (`0x17`) key bypass buffered at DXE entry.
+  - Added 3-strike incomplete-boot guard (`\GPU-UNLOCK\DXE_PEND.CNT`, 1-byte ASCII `'1'..'9'`): incremented after early-BDS unlock when deferred Plan C hooks are armed, cleared in `ReadyToBoot` and right before launching an OS loader in `StartImage`; at `>= 3` consecutive incomplete boots, `AdaUnlockDxe.efi` disables `Driver####` automatically and clears `DXE_PEND.CNT` and `ATTEMPT.FLG`.
+- **Usability Improvements (`src/win/src/install.rs`, `tools/Setup-AdaUnlock.ps1`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`):**
+  - Skipped staging and space reservations for files already present on the destination volume with matching size and SHA-256 (avoids rewriting unchanged ~80 MiB `gsp_ga10x.bin` on USB updates).
+  - Enabled in-place USB self-update from `Setup.bat [2]` (`Setup-AdaUnlock.ps1 -Update`) by staging `gpu-unlock.exe` to `%TEMP%` and deleting it on exit.
+  - Simplified Dashboard tuning UI to keep *For AI* and *For Games / Normal* presets and the wake checkbox visible by default, with detailed Power Limit and Clock Cap sliders tucked under an *Advanced* toggle.
+- **Maintainability (`tests/check_device_id_sync.py`, `src/win/src/model.rs`, `src/win/src/nvml.rs`, `src/win/src/tweak.rs`, `src/win/src/logs.rs`, `tools/gu_tuning.py`, `tools/gpu_dashboard.py`):**
+  - Extended `tests/check_device_id_sync.py` to verify all `91` IDs inside `docs/index.html` (`CARDS`).
+  - Split `load_user_config_from` (strictly read-only) from `load_user_config_for_write` (quarantines corrupt `config.json`) so read-only checks never mutate disk.
+  - Unified remaining raw `gpu_index` comparisons in `tools/gu_tuning.py` and `tools/gpu_dashboard.py` onto `_gpu_selector_matches`.
+
+---
+
 ## [v2.5.0] - 2026-12-18
 
 Major hardening and cleanup release skipping an intermediate `v2.4.2`, bringing full trilingual setup/check output, hardware PCI/S3 safety fixes, `RTX 4070 AD103` (`10DE:2709`), read-only `CM_POWER_DATA` diagnostics, and a complete code-review hardening pass across UEFI C, Rust, Python, PowerShell, and batch scripts.

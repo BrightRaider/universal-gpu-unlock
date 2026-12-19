@@ -582,9 +582,9 @@ def configure_wake_reapply_task(enable, repo_root, gpu_index=0, watts=None, cloc
     if enable:
         if not selector:
             return False, "Wake tuning needs a verified GPU UUID."
-        if str(pl_cfg.get("gpu_index")) == selector and watts is None:
+        if _gpu_selector_matches(pl_cfg.get("gpu_index"), selector) and watts is None:
             watts = pl_cfg.get("target_watts")
-        if str(clk_cfg.get("gpu_index")) == selector and clock_enabled is None:
+        if _gpu_selector_matches(clk_cfg.get("gpu_index"), selector) and clock_enabled is None:
             clock_enabled = clk_cfg.get("enabled")
             clock_min_mhz = clk_cfg.get("min_mhz")
             clock_max_mhz = clk_cfg.get("max_mhz")
@@ -615,7 +615,7 @@ def configure_wake_reapply_task(enable, repo_root, gpu_index=0, watts=None, cloc
     if enable:
         pl_cfg.clear()
         pl_cfg.update(gpu_index=selector, reapply_on_wake=watts is not None, target_watts=watts)
-        if str(clk_cfg.get("gpu_index")) != selector:
+        if not _gpu_selector_matches(clk_cfg.get("gpu_index"), selector):
             clk_cfg.clear()
         clk_cfg.update(gpu_index=selector, enabled=bool(clock_enabled),
                        reapply_on_wake=bool(clock_enabled and clock_min_mhz is not None and clock_max_mhz is not None),

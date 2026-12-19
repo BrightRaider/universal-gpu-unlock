@@ -1,4 +1,7 @@
-use crate::model::{decode_plm_mask, get_config_dir, load_user_config_from, save_user_config_to};
+use crate::model::{
+    decode_plm_mask, get_config_dir, load_user_config_for_write, load_user_config_from,
+    save_user_config_to,
+};
 use crate::win32::{self, S3Capabilities};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -354,6 +357,7 @@ pub fn evaluate_s3_status(
     let mut known_real_facs = cfg.acpi.real_facs;
     if let Some(rf) = log.and_then(|l| l.real_facs) {
         if known_real_facs != Some(rf) {
+            cfg = load_user_config_for_write(&cfg_dir);
             cfg.acpi.real_facs = Some(rf);
             let _ = save_user_config_to(&cfg_dir, &cfg);
             known_real_facs = Some(rf);

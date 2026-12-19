@@ -1,11 +1,23 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.4.1<br>
+> **Version:** v2.5.1 (local test build for `#45`)<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
+
+### v2.5.1 operations & safety updates (Issue #45 test build)
+- **DXE safety escape hatches (`src/dxe_main.c`, `src/boot_io.c`, `src/boot_io.h`, `refs #45`):**
+  - Create `\GPU-UNLOCK\DISABLE.FLG` (or `\AD102-UNLOCK\DISABLE.FLG`) on the boot volume to persistently bypass `AdaUnlockDxe.efi` without deleting `Driver####`.
+  - Tap `ESC` early during POST (`SCAN_ESC` buffered before DXE entry) for a one-boot skip.
+  - `\GPU-UNLOCK\DXE_PEND.CNT` auto-disables `Driver####` after 3 consecutive early-BDS DXE boots that never reach `ReadyToBoot` or OS-loader `StartImage`.
+- **No silent USB fallback (`src/driver_nvram.c`, `src/uefi_lang.h`, `refs #45`):**
+  - When an internal ESP/volume exists and lacks space or fails staging, `[I]` now refuses to silently register `Driver####` on the USB stick and points to `Setup.bat [3]` in EN/ZH/DE.
+- **Usability & maintainability:** SHA-256 skip for unchanged files during USB updates (`src/win/src/install.rs`), self-update in `Setup.bat [2]` (`tools/Setup-AdaUnlock.ps1`), collapsible *Advanced* tuning sliders in `tools/gpu_dashboard.py`, read-only `load_user_config_from` vs. write-path `load_user_config_for_write` (`src/win/src/model.rs`), `docs/index.html` `CARDS` check in `tests/check_device_id_sync.py`, and unified `_gpu_selector_matches`.
+
+### v2.5.0 operations & fixes
+- Trilingual setup/check output (`Setup.bat`, `Check-GPU-Unlock.bat`, `gpu-unlock.exe`), `RTX 4070 AD103` (`10DE:2709`), read-only `CM_POWER_DATA` diagnostics, Discussion `#43` RTX 4090 benchmark, and comprehensive UEFI C / Rust / Python / PowerShell / Batch hardening. See `CHANGELOG.md` for full details.
 
 ### v2.4.1 operations & fixes
 - **Check without Python, one clear answer & plain words:** `Check-GPU-Unlock.bat` works without Python again, every check ends with a `RESULT` line, and boot menu, setup and Dashboard use simple texts. Details: sections 13.67 and 13.68. The unlock and S3 code is unchanged from `v2.3.5`.

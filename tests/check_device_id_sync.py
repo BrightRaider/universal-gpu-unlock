@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify src/gpu_device_ids.h stays synchronized across docs/DETAILS*.md and docs/technical.html.
+"""Verify src/gpu_device_ids.h stays synchronized across docs/DETAILS*.md, docs/technical.html, and docs/index.html.
 
 SPDX-License-Identifier: GPL-2.0-only
 """
@@ -56,6 +56,22 @@ def main():
         missing = sorted(did for did in all_ids if did not in content)
         if missing:
             errors.append(f"{rel} is missing {len(missing)} device ID(s): {', '.join(missing)}")
+
+    index_path = os.path.join(repo_root, "docs", "index.html")
+    with open(index_path, "r", encoding="utf-8") as f:
+        index_text = f.read()
+    m_cards = re.search(r"var\s+CARDS\s*=\s*\[(.*?)\];", index_text, re.DOTALL)
+    if not m_cards:
+        errors.append("docs\\index.html is missing `var CARDS = [...]`")
+    else:
+        index_ids = set()
+        for entry in re.findall(r'\["[^"]+"\s*,\s*"[^"]+"\s*,\s*\d+\s*,\s*"([^"]*)"', m_cards.group(1)):
+            for tok in entry.split():
+                if re.fullmatch(r"[0-9a-fA-F]{4}", tok):
+                    index_ids.add(f"0x{tok.lower()}")
+        missing_idx = sorted(all_ids - index_ids)
+        if missing_idx:
+            errors.append(f"docs\\index.html CARDS is missing {len(missing_idx)} device ID(s): {', '.join(missing_idx)}")
 
     if errors:
         for err in errors:

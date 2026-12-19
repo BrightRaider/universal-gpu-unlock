@@ -618,6 +618,137 @@ EFI_STATUS GuClearSafeguardFlag(VOID) {
   return EFI_SUCCESS;
 }
 
+/* DXE safety escape hatches (refs #45):
+ * - DISABLE.FLG: persistent kill-switch on the boot volume.
+ * - ESC bypass: single-boot skip when SCAN_ESC (0x17) is buffered at DXE entry.
+ * - DXE_PEND.CNT: tracks consecutive early-BDS DXE runs that never reached
+ *   ReadyToBoot or StartImage(os_loader); auto-disables Driver#### at >= 3. */
+BOOLEAN GuCheckDisableFlag(VOID) {
+  if (!Root)
+    return FALSE;
+
+  EFI_FILE_PROTOCOL *f = NULL;
+  EFI_STATUS s = Root->Open(Root, &f, L"\\GPU-UNLOCK\\DISABLE.FLG", EFI_FILE_MODE_READ, 0);
+  if (s != EFI_SUCCESS || !f) {
+    s = Root->Open(Root, &f, L"\\AD102-UNLOCK\\DISABLE.FLG", EFI_FILE_MODE_READ, 0);
+  }
+
+  if (s == EFI_SUCCESS && f) {
+    (VOID)f->Close(f);
+    return TRUE;
+  }
+  return FALSE;
+}
+
+BOOLEAN GuCheckEscPressed(EFI_SYSTEM_TABLE *t) {
+  if (!t || !t->ConIn || !t->ConIn->ReadKeyStroke)
+    return FALSE;
+
+  BOOLEAN esc = FALSE;
+  for (UINTN i = 0; i < 16U; i++) {
+    EFI_INPUT_KEY key;
+    memset(&key, 0, sizeof(key));
+    EFI_STATUS s = t->ConIn->ReadKeyStroke(t->ConIn, &key);
+    if (s != EFI_SUCCESS)
+      break;
+    if (key.ScanCode == SCAN_ESC || key.UnicodeChar == 27)
+      esc = TRUE;
+  }
+  return esc;
+}
+
+UINT32 GuPeekDxePendingCount(VOID) {
+  if (!Root)
+    return 0;
+
+  EFI_FILE_PROTOCOL *f = NULL;
+  EFI_STATUS s = Root->Open(Root, &f, L"\\GPU-UNLOCK\\DXE_PEND.CNT", EFI_FILE_MODE_READ, 0);
+  if (s != EFI_SUCCESS || !f) {
+    s = Root->Open(Root, &f, L"\\AD102-UNLOCK\\DXE_PEND.CNT", EFI_FILE_MODE_READ, 0);
+  }
+  if (s != EFI_SUCCESS || !f)
+    return 0;
+
+  CHAR8 ch = 0;
+  UINTN len = 1;
+  s = f->Read(f, &len, &ch);
+  (VOID)f->Close(f);
+  if (s == EFI_SUCCESS && len == 1 && ch >= '1' && ch <= '9')
+    return (UINT32)(ch - '0');
+  return 0;
+}
+
+EFI_STATUS GuIncrementDxePendingCount(VOID) {
+  if (!Root)
+    return EFI_DEVICE_ERROR;
+
+  UINT32 cur = GuPeekDxePendingCount();
+  UINT32 next = cur < 9U ? cur + 1U : 9U;
+  CHAR8 ch = (CHAR8)('0' + next);
+
+  EFI_FILE_PROTOCOL *f = NULL;
+  EFI_STATUS s = Root->Open(Root, &f, L"\\GPU-UNLOCK\\DXE_PEND.CNT",
+                            EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, 0);
+  if (s != EFI_SUCCESS || !f) {
+    s = Root->Open(Root, &f, L"\\AD102-UNLOCK\\DXE_PEND.CNT",
+                   EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, 0);
+  }
+  if (s != EFI_SUCCESS || !f) {
+    GuLog("Safeguard: Warning: unable to write DXE_PEND.CNT (s=%#llx)\n", (unsigned long long)s);
+    return s == EFI_SUCCESS ? EFI_DEVICE_ERROR : s;
+  }
+
+  UINTN len = 1;
+  if (f->SetPosition) (VOID)f->SetPosition(f, 0);
+  s = f->Write(f, &len, &ch);
+  if (s == EFI_SUCCESS && len != 1) s = EFI_DEVICE_ERROR;
+  if (s == EFI_SUCCESS && f->Flush) s = f->Flush(f);
+  EFI_STATUS closed = f->Close(f);
+  if (s == EFI_SUCCESS) s = closed;
+  if (s == EFI_SUCCESS)
+    GuLog("Safeguard: DXE_PEND.CNT incremented to %u\n", (unsigned)next);
+  return s;
+}
+
+static EFI_STATUS DeletePendingCountOnRoot(EFI_FILE_PROTOCOL *root) {
+  EFI_STATUS res = EFI_SUCCESS;
+  static const CHAR16 *const paths[2] = {
+      L"\\GPU-UNLOCK\\DXE_PEND.CNT",
+      L"\\AD102-UNLOCK\\DXE_PEND.CNT",
+  };
+  for (UINTN i = 0; i < 2U; i++) {
+    EFI_FILE_PROTOCOL *f = NULL;
+    EFI_STATUS s = root->Open(root, &f, (CHAR16 *)paths[i],
+                              EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE, 0);
+    if (s == EFI_SUCCESS && f) {
+      EFI_STATUS ds = f->Delete(f);
+      if (ds != EFI_SUCCESS && res == EFI_SUCCESS)
+        res = ds;
+    }
+  }
+  return res;
+}
+
+EFI_STATUS GuClearDxePendingCount(VOID) {
+  if (Root) {
+    return DeletePendingCountOnRoot(Root);
+  }
+  if (!Table || !Table->BootServices || !OwnVolume)
+    return EFI_DEVICE_ERROR;
+
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *fs = NULL;
+  EFI_FILE_PROTOCOL *temp_root = NULL;
+  EFI_STATUS s = Table->BootServices->HandleProtocol(OwnVolume, &FsGuid, (VOID **)&fs);
+  if (EFI_ERROR(s) || !fs)
+    return s;
+  s = fs->OpenVolume(fs, &temp_root);
+  if (EFI_ERROR(s) || !temp_root)
+    return s;
+  EFI_STATUS res = DeletePendingCountOnRoot(temp_root);
+  (VOID)temp_root->Close(temp_root);
+  return res;
+}
+
 static EFI_STATUS ReadFileData(EFI_FILE_PROTOCOL *root, const CHAR16 *name,
                                UINTN min_size, UINTN max_size, UINTN *file_size,
                                VOID **data) {

@@ -879,11 +879,25 @@ pub fn validate_usb_install_preflight(
     Ok(())
 }
 
+fn dest_matches_entry(dest: &Path, expected_size: u64, expected_sha256: &str) -> bool {
+    match fs::metadata(dest) {
+        Ok(m) if m.is_file() && m.len() == expected_size => {}
+        _ => return false,
+    }
+    match sha256_file(dest) {
+        Ok((actual, size)) => size == expected_size && actual == expected_sha256,
+        Err(_) => false,
+    }
+}
+
 fn compute_net_required_bytes(target_root: &Path, manifest: &[ManifestEntry]) -> u64 {
     let mut delta = 0u64;
     let mut peak = 0u64;
     for entry in manifest {
         let dest = target_root.join(&entry.destination);
+        if dest_matches_entry(&dest, entry.size_bytes, &entry.sha256) {
+            continue;
+        }
         let existing_len = fs::metadata(dest).map(|m| m.len()).unwrap_or(0);
         // Peak while staging `<dest>.gu-new` alongside the existing file before replacement.
         peak = peak.max(delta.saturating_add(entry.size_bytes));
@@ -933,7 +947,9 @@ pub fn deploy_manifest_transactional(
                 }
             }
             let dest = safe_join_relative(target_root, &item.destination)?;
-            tx.stage_verified_copy(&item.source_path, &item.sha256, &dest)?;
+            if !dest_matches_entry(&dest, item.size_bytes, &item.sha256) {
+                tx.stage_verified_copy(&item.source_path, &item.sha256, &dest)?;
+            }
         }
 
         let hide_cfg = safe_join_relative(target_root, "EFI\\BOOT\\hide_s3.cfg")?;
@@ -2651,6 +2667,49 @@ mod tests {
             &[],
         );
         assert_eq!(by_slot.status, "in_place_ok", "fallback picks the highest slot (stale file)");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn unchanged_file_skips_staging_and_requires_zero_bytes() {
+        let base = env::temp_dir().join(format!(
+            "gu_skip_unchanged_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let src_dir = base.join("src");
+        let dst_dir = base.join("dst");
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::create_dir_all(&dst_dir).unwrap();
+
+        let src_file = src_dir.join("gsp_ga10x.bin");
+        let payload = vec![0xA5u8; 4096];
+        fs::write(&src_file, &payload).unwrap();
+        let (sha, size) = sha256_file(&src_file).unwrap();
+
+        let entry = ManifestEntry {
+            destination: "AD102-ASSETS\\gsp_ga10x.bin".to_string(),
+            source_path: src_file.clone(),
+            sha256: sha.clone(),
+            size_bytes: size,
+        };
+        let dst_file = dst_dir.join("AD102-ASSETS").join("gsp_ga10x.bin");
+        fs::create_dir_all(dst_file.parent().unwrap()).unwrap();
+        fs::write(&dst_file, &payload).unwrap();
+
+        // Identical destination needs 0 staging bytes and stays untouched.
+        assert_eq!(compute_net_required_bytes(&dst_dir, std::slice::from_ref(&entry)), 0);
+        deploy_manifest_transactional(&dst_dir, std::slice::from_ref(&entry), false, "en", None, None).unwrap();
+        assert_eq!(fs::read(&dst_file).unwrap(), payload);
+
+        // Changed destination content (same size, different SHA-256) must re-stage and update.
+        let mut stale = payload.clone();
+        stale[0] = 0x5A;
+        fs::write(&dst_file, &stale).unwrap();
+        assert_eq!(compute_net_required_bytes(&dst_dir, std::slice::from_ref(&entry)), size);
+        deploy_manifest_transactional(&dst_dir, std::slice::from_ref(&entry), false, "en", None, None).unwrap();
+        assert_eq!(fs::read(&dst_file).unwrap(), payload);
 
         let _ = fs::remove_dir_all(&base);
     }

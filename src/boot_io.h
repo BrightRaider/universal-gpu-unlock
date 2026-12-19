@@ -23,6 +23,12 @@ const CHAR16 *GuBootGetLogPath(VOID);
 BOOLEAN GuCheckSafeguardFlag(VOID);
 EFI_STATUS GuSetSafeguardFlag(VOID);
 EFI_STATUS GuClearSafeguardFlag(VOID);
+/* DXE safety escape hatches (refs #45): DISABLE.FLG, ESC bypass, 3-strike DXE_PEND.CNT */
+BOOLEAN GuCheckDisableFlag(VOID);
+BOOLEAN GuCheckEscPressed(EFI_SYSTEM_TABLE *t);
+UINT32 GuPeekDxePendingCount(VOID);
+EFI_STATUS GuIncrementDxePendingCount(VOID);
+EFI_STATUS GuClearDxePendingCount(VOID);
 VOID GuBootSetCsmStatus(UINT32 status);
 VOID GuBootSetRebarStatus(UINT32 status);
 VOID GuBootSetS3Available(BOOLEAN available);

@@ -485,8 +485,13 @@ if ($sticks.Count -gt 1) {
 }
 $drive = $stick.Root.TrimEnd('\')
 Write-Host "  $(Get-GuText 'use' (Get-GuStickName $stick))"
-switch (Get-GuStickAction $stick $repoRoot) {
-    'same' { Stop-GuSetup (Get-GuText 'same') }
+$stickAction = Get-GuStickAction $stick $repoRoot
+$selfUpdateStick = ($Update -and $stickAction -eq 'same')
+switch ($stickAction) {
+    'same' {
+        if (-not $selfUpdateStick) { Stop-GuSetup (Get-GuText 'same') }
+        Write-Host "  $(Get-GuText 'keep')" -ForegroundColor Green
+    }
     'big' { Stop-GuSetup (Get-GuText 'big') }
     'copy' { Write-Host "  $(Get-GuText 'keep')" -ForegroundColor Green }
     'format' {
@@ -504,8 +509,24 @@ switch (Get-GuStickAction $stick $repoRoot) {
 # --- Step 3: copy ------------------------------------------------------------
 Write-Host ''
 Write-Host $(if ($Update) { "  $(Get-GuText 'upd_copy')" } else { Get-GuText 's3' }) -ForegroundColor Cyan
-$output = @(& $cli install usb --drive $drive --repo $repoRoot 2>&1 | ForEach-Object { "$_" })
-if ($LASTEXITCODE -ne 0) { Stop-GuSetup (Get-GuText 'failed' (($output | Where-Object { $_ } | Select-Object -Last 3) -join ' ')) }
+$runCli = $cli
+$tempCli = $null
+try {
+    if ($selfUpdateStick) {
+        $tempCli = Join-Path $env:TEMP ("gpu-unlock-updater-" + [Guid]::NewGuid().ToString('N') + '.exe')
+        Copy-Item -LiteralPath $cli -Destination $tempCli -Force -ErrorAction Stop
+        $runCli = $tempCli
+    }
+    $output = @(& $runCli install usb --drive $drive --repo $repoRoot 2>&1 | ForEach-Object { "$_" })
+    $cliExit = $LASTEXITCODE
+} catch {
+    Stop-GuSetup (Get-GuText 'failed' $_.Exception.Message)
+} finally {
+    if ($tempCli -and (Test-Path -LiteralPath $tempCli)) {
+        Remove-Item -LiteralPath $tempCli -Force -ErrorAction SilentlyContinue
+    }
+}
+if ($cliExit -ne 0) { Stop-GuSetup (Get-GuText 'failed' (($output | Where-Object { $_ } | Select-Object -Last 3) -join ' ')) }
 
 Write-Host ''
 if ($Update) {

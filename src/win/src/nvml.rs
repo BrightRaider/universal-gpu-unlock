@@ -1,6 +1,6 @@
 use crate::model::{
     config_gpu_matches_selector, get_config_dir, is_gtx16_no_tensor, load_user_config,
-    load_user_config_from, lookup_gpu_device, resolve_clock_cap_presets, save_user_config_to,
+    load_user_config_for_write, lookup_gpu_device, resolve_clock_cap_presets, save_user_config_to,
     snap_clock_mhz, ClockCapTarget, ClockPresets,
 };
 use crate::win32;
@@ -929,7 +929,7 @@ fn sync_clock_lock_config(
     max_mhz: Option<u32>,
 ) {
     let dir = get_config_dir();
-    let mut cfg = load_user_config_from(&dir);
+    let mut cfg = load_user_config_for_write(&dir);
     cfg.clock_lock.gpu_index = Some(serde_json::Value::String(gpu_uuid.to_string()));
     cfg.clock_lock.enabled = enabled;
     if enabled {

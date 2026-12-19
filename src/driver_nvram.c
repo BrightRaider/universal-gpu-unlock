@@ -828,6 +828,7 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
       bs, loaded->DeviceHandle, needed_bytes, previous_option, previous_size,
       &matched_previous_volume, candidates, GU_MAX_FS_HANDLES);
 
+  EFI_STATUS last_internal_err = EFI_VOLUME_FULL;
   for (UINTN ci = 0; ci < cand_count; ci++) {
     DriverBasePath(install_path);
     EFI_HANDLE cand = candidates[ci];
@@ -871,6 +872,7 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     }
     GuLog("GuInstallDriverOption: staging failed on volume #%u (s=%#llx)\n",
           (unsigned)ci, (unsigned long long)s);
+    last_internal_err = s;
     if (s == EFI_INCOMPATIBLE_VERSION) {
       GuLog("GuInstallDriverOption: existing assets differ or no matching or free DXE filename is available; run [R] then [I]\n");
       return s;
@@ -881,7 +883,9 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     }
   }
   if (!is_internal && cand_count > 0) {
-    GuLog("GuInstallDriverOption: Falling back to USB medium.\n");
+    GuLog("GuInstallDriverOption: Refusing silent USB fallback because an internal volume exists (status=%#llx). Run Setup.bat [3] in Windows to prepare a GPU_UNLOCK partition.\n",
+          (unsigned long long)last_internal_err);
+    return last_internal_err;
   }
   if (!is_internal) DriverBasePath(install_path);
 

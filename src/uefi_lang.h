@@ -722,13 +722,16 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
   /* INST_VOLUME_FULL */
   {
      L"\r\n"
-     L"[!] Not enough free space on the boot partition.\r\n"
-     L"The installed version was kept.\r\n",
+     L"[!] Not enough free space on the internal boot partition.\r\n"
+     L"Run Setup.bat [3] in Windows to prepare a GPU_UNLOCK partition.\r\n"
+     L"Any existing installation was kept.\r\n",
      L"\r\n"
-     L"[!] " L"\x5206" L"\x533A" L"\x7A7A" L"\x95F4" L"\x4E0D" L"\x8DB3" L"\xFF0C" L"\x65E0" L"\x6CD5" L"\x5B89" L"\x88C5" L"\x3002" L"\x539F" L"\x6587" L"\x4EF6" L"\x5DF2" L"\x4FDD" L"\x7559" L"\x3002" L"\r\n",
+     L"[!] " L"\x5206" L"\x533A" L"\x7A7A" L"\x95F4" L"\x4E0D" L"\x8DB3" L"\xFF0C" L"\x65E0" L"\x6CD5" L"\x5B89" L"\x88C5" L"\x3002" L"\x539F" L"\x6587" L"\x4EF6" L"\x5DF2" L"\x4FDD" L"\x7559" L"\x3002" L"\r\n"
+     L"\x8BF7" L"\x5728" L" Windows " L"\x4E2D" L"\x7528" L" Setup.bat [3] " L"\x51C6" L"\x5907" L" GPU_UNLOCK " L"\x5206" L"\x533A" L"\x3002" L"\r\n",
      L"\r\n"
-     L"[!] Auf der Startpartition ist zu wenig Platz.\r\n"
-     L"Die installierte Version bleibt erhalten.\r\n",
+     L"[!] Auf der internen Startpartition ist zu wenig Platz.\r\n"
+     L"Starte in Windows Setup.bat [3] f" L"\x00FC" L"r eine GPU_UNLOCK-Partition.\r\n"
+     L"Eine vorhandene Installation bleibt erhalten.\r\n",
   },
   /* REM_OK */
   {
