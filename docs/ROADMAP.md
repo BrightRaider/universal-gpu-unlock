@@ -13,17 +13,10 @@ Tracked notes for changes I deliberately held back until active issues settle or
 
 ## Trigger: `v2.7.0` (only after `#41` and `#45` are closed)
 
-### Simplicity-First Wishlist ("Zero-Knowledge UX")
-1. **Detect running `Setup.bat` straight from inside a `.zip`:** Warn immediately (`Right-click -> Extract All`) when started from a Windows Explorer temp ZIP preview folder.
-2. **Uninstall auto-unlock directly from Windows:** Add a clear Dashboard button backed by `gpu-unlock.exe uninstall --include-esp` so users never have to hunt down their USB stick just to turn `[I]` off.
-3. **Auto-detect motherboard boot-menu key:** Read `Win32_BaseBoard` (`ASUS` -> `F8`, `MSI`/`ASRock` -> `F11`, `Gigabyte`/`Lenovo` -> `F12`, `HP` -> `F9`) and display only the one key needed for this PC.
-4. **Prefilled phone link / QR code before reboot:** Offer `brightraider.github.io/universal-gpu-unlock/?lang=<code>&board=<vendor>` so the user sees their exact boot key and boot-menu photo on their phone during restart.
-5. **Merge `[1]` and `[2]` into one smart USB button:** Auto-detect whether a stick is empty (set up) or already prepared (update), shrinking the menu from 5 options to 4.
-6. **One-click support bundle (`Setup.bat [5]`):** Pack logs + short system summary into one file and copy a ready-to-paste GitHub issue snippet to the clipboard.
-7. **Traffic-light readiness summary (green / yellow / red):** Show 3 plain-language status lines at the top of `Setup.bat` and Dashboard (GPU match, Secure Boot/CSM, space for `[I]`).
-8. **Make `> 32 GB` USB sticks work out of the box:** Offer to create a 1 GB FAT32 boot partition automatically (with confirmation) instead of telling users to buy a smaller stick.
-9. **Friendly Windows Security / Defender guidance:** Replace generic missing-file errors (`gpu-unlock.exe` / `.efi`) with a calm 2-line Protection History guide.
-10. **Gentle efficiency tip after first `UNLOCKED`:** One-line hint pointing high-wattage cards (e.g. RTX 4090) to the *For AI* preset for cooler, quieter, lower-power runs.
+### Simplicity-First Wishlist (remaining for `v2.7.0`)
+*(Already moved into `v2.6.0`: ZIP-preview warning, Dashboard Remove Auto-Unlock button, motherboard boot-key auto-detection, prefilled phone URL, smart `[1]` update detection while keeping `[1..5]`, support bundle ZIP + clipboard in `[5]`, traffic-light readiness tags, Windows Security / Protection History hints, gentle efficiency tip after `UNLOCKED`, and BrightRaider logo / `og-preview.png` / sibling links.)*
+1. **Make `> 32 GB` USB sticks work out of the box:** Offer to create a 1 GB FAT32 boot partition automatically (with confirmation) — deferred until tested with a real `> 32 GB` USB drive.
+2. **Optional full `[1]` + `[2]` menu merge:** Only consider if menu numbers across docs, `uefi_lang.h`, and issue templates are updated together.
 
 ### Maintainability & Engineering
 - **Modular split of `src/s3_facs.c` (~3,200 lines):** Separate ACPI table scanning, shadow chain construction, trampoline emission, and telemetry diagnostics into smaller files once active S3 debugging finishes.

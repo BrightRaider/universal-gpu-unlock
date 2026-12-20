@@ -38,11 +38,17 @@ $GuSetupTexts = @{
         esp_small = 'Your built-in boot partition only has {0} MB free. Run Setup.bat [3] before you use automatic unlock [I].'
         dxe_disabled = 'Auto-unlock is currently paused (DISABLE.FLG). Run tools\Toggle-DXE-Bypass.bat to turn it back on.'
         upd_avail = 'New version {0} is available at github.com/BrightRaider/universal-gpu-unlock/releases/latest'
+        bootkey_detected = 'For your {0} board, restart and tap {1} repeatedly to pick the USB stick.'
+        phone_board = 'Open on your phone for your board guide: {0}'
+        stick_upd_auto = 'This stick already has Universal GPU Unlock — updating it in place.'
+        log_zip = 'Support bundle saved: {0}'
+        log_clip = 'A short issue summary was copied to your clipboard (just press Ctrl+V on GitHub).'
+        by_line = 'by BrightRaider  |  github.com/BrightRaider'
         gsp = 'RTX 20 cards need one extra Windows setting.'
         gsp_ask = 'Set it now? (Y/n)'
         gsp_ok = 'Done.'
         gsp_bad = 'That did not work. Please run tools\Toggle-Turing-GSP.bat later.'
-        cli_missing = 'bin\gpu-unlock.exe is missing. Your antivirus may have removed it. Please extract the ZIP again.'
+        cli_missing = 'bin\gpu-unlock.exe is missing. Open Windows Security -> Protection history to check if antivirus moved it, or extract the ZIP again.'
         cli_failed = 'bin\gpu-unlock.exe failed to report this PC state. Please try running it again or extract the ZIP again.'
         plug = 'No USB stick found. Plug one in and press Enter (or type Q to stop)'
         pick = 'More than one stick found. Which one? Enter the number (or Q to stop)'
@@ -129,11 +135,17 @@ $GuSetupTexts = @{
         esp_small = 'Deine interne Startpartition hat nur {0} MB frei. Starte erst Setup.bat [3], bevor du [I] nutzt.'
         dxe_disabled = 'Die automatische Entsperrung ist pausiert (DISABLE.FLG). Mit tools\Toggle-DXE-Bypass.bat schaltest du sie wieder ein.'
         upd_avail = 'Neue Version {0} verfügbar: github.com/BrightRaider/universal-gpu-unlock/releases/latest'
+        bootkey_detected = 'Für dein {0}-Board: neu starten und immer wieder {1} drücken, um den Stick zu wählen.'
+        phone_board = 'Für dein Handy (passend vorausgefüllt): {0}'
+        stick_upd_auto = 'Auf diesem Stick ist Universal GPU Unlock schon drauf — ich aktualisiere ihn direkt.'
+        log_zip = 'Support-Paket gespeichert: {0}'
+        log_clip = 'Ein kurzer Problem-Text liegt in der Zwischenablage (auf GitHub einfach Strg+V drücken).'
+        by_line = 'von BrightRaider  |  github.com/BrightRaider'
         gsp = 'RTX-20-Karten brauchen eine zusätzliche Windows-Einstellung.'
         gsp_ask = 'Jetzt einstellen? (J/n)'
         gsp_ok = 'Erledigt.'
         gsp_bad = 'Das hat nicht geklappt. Starte später bitte tools\Toggle-Turing-GSP.bat.'
-        cli_missing = 'bin\gpu-unlock.exe fehlt. Vielleicht hat dein Virenscanner sie entfernt. Bitte entpacke das ZIP noch einmal.'
+        cli_missing = 'bin\gpu-unlock.exe fehlt. Öffne Windows-Sicherheit -> Schutzverlauf, falls ein Virenscanner sie verschoben hat, oder entpacke das ZIP neu.'
         cli_failed = 'bin\gpu-unlock.exe konnte den PC-Status nicht auslesen. Bitte noch einmal versuchen oder das ZIP neu entpacken.'
         plug = 'Kein USB-Stick gefunden. Stecke einen ein und drücke Enter (oder tippe Q zum Beenden)'
         pick = 'Mehrere Sticks gefunden. Welcher soll es sein? Gib die Nummer ein (oder Q zum Beenden)'
@@ -220,11 +232,17 @@ $GuSetupTexts = @{
         esp_small = '内置启动分区仅剩 {0} MB。使用自动解锁 [I] 前请先运行 Setup.bat [3]。'
         dxe_disabled = '自动解锁当前已暂停 (DISABLE.FLG)。请运行 tools\Toggle-DXE-Bypass.bat 重新开启。'
         upd_avail = '有新版本 {0} 可用：github.com/BrightRaider/universal-gpu-unlock/releases/latest'
+        bootkey_detected = '你的主板（{0}）：重启后连按 {1} 选择 U 盘。'
+        phone_board = '手机扫码或打开（已按主板预填）：{0}'
+        stick_upd_auto = '此 U 盘已安装 Universal GPU Unlock，将直接更新。'
+        log_zip = '排查压缩包已保存：{0}'
+        log_clip = '简短信息已复制到剪贴板（在 GitHub 直接按 Ctrl+V 粘贴）。'
+        by_line = 'by BrightRaider  |  github.com/BrightRaider'
         gsp = 'RTX 20 显卡需要额外设置一项 Windows 选项。'
         gsp_ask = '现在设置吗？(Y/n)'
         gsp_ok = '完成。'
         gsp_bad = '设置失败。请稍后运行 tools\Toggle-Turing-GSP.bat。'
-        cli_missing = '缺少 bin\gpu-unlock.exe，可能被杀毒软件删除。请重新解压 ZIP。'
+        cli_missing = '缺少 bin\gpu-unlock.exe。请打开“Windows 安全中心 -> 保护历史记录”检查是否被误删，或重新解压 ZIP。'
         cli_failed = 'bin\gpu-unlock.exe 无法读取当前电脑状态，请重试或重新解压 ZIP。'
         plug = '未找到 U 盘。请插入后按 Enter（输入 Q 退出）'
         pick = '找到多个 U 盘。请输入编号（输入 Q 退出）'
@@ -349,6 +367,21 @@ function Test-GuNewerVersion([string]$Current, [string]$Latest) {
     } catch { return $false }
 }
 
+function Get-GuBoardBootHint {
+    try {
+        $mfg = [string](Get-CimInstance -ClassName Win32_BaseBoard -ErrorAction Stop | Select-Object -First 1 -ExpandProperty Manufacturer)
+        $m = $mfg.ToUpperInvariant()
+        if ($m -match 'ASUS|ASUSTEK') { return @{ Name = 'ASUS'; Key = 'F8'; Slug = 'asus' } }
+        if ($m -match 'MICRO-STAR|\bMSI\b') { return @{ Name = 'MSI'; Key = 'F11'; Slug = 'msi' } }
+        if ($m -match 'ASROCK') { return @{ Name = 'ASRock'; Key = 'F11'; Slug = 'asrock' } }
+        if ($m -match 'GIGABYTE') { return @{ Name = 'Gigabyte'; Key = 'F12'; Slug = 'gigabyte' } }
+        if ($m -match 'LENOVO') { return @{ Name = 'Lenovo'; Key = 'F12'; Slug = 'lenovo' } }
+        if ($m -match 'HEWLETT|\bHP\b') { return @{ Name = 'HP'; Key = 'F9'; Slug = 'hp' } }
+        if ($m -match 'DELL') { return @{ Name = 'Dell'; Key = 'F12'; Slug = 'dell' } }
+    } catch { Write-Verbose "$($_.Exception.Message)" }
+    return $null
+}
+
 function Get-GuLatestReleaseTag([int]$TimeoutSec = 2) {
     try {
         $req = [Net.WebRequest]::Create('https://api.github.com/repos/BrightRaider/universal-gpu-unlock/releases/latest')
@@ -439,6 +472,8 @@ if ($Menu) {
         foreach ($n in 1..5) { Write-Host "  [$n] $(Get-GuText "m$n")" }
         Write-Host "  [Q] $(Get-GuText 'mq')"
         Write-Host ''
+        Write-Host "  $(Get-GuText 'by_line')" -ForegroundColor DarkGray
+        Write-Host ''
         $answer = Read-Host "  $(Get-GuText 'menu_ask')"
         if ($null -eq $answer -or $answer -match '^\s*[qQ]') { exit 10 }
         if ($answer -match '^\s*([1-5])\s*$') { exit (10 + [int]$Matches[1]) }
@@ -471,6 +506,24 @@ if ($SaveLog) {
     $path = if ($name) { Join-Path $folder $name } else { $folder }
     Write-Host "  $(Get-GuText 'log_ok')" -ForegroundColor Green
     Write-Host "  $path"
+    try {
+        $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+        $bundlePath = Join-Path $folder "Support_Bundle_$stamp.zip"
+        $filesToZip = @(Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Extension -in '.TXT', '.txt' } | Select-Object -ExpandProperty FullName)
+        if ($filesToZip.Count) {
+            Compress-Archive -LiteralPath $filesToZip -DestinationPath $bundlePath -CompressionLevel Optimal -Force -ErrorAction Stop
+            Write-Host "  $(Get-GuText 'log_zip' $bundlePath)" -ForegroundColor Green
+            $path = $bundlePath
+        }
+        $ver = Get-GuVersion $repoRoot
+        $clipLines = @(
+            "Universal GPU Unlock $ver"
+            "Latest log: $name"
+            "Log bundle: $(Split-Path -Leaf $path)"
+        ) -join "`r`n"
+        Set-Clipboard -Value $clipLines -ErrorAction Stop
+        Write-Host "  $(Get-GuText 'log_clip')" -ForegroundColor Cyan
+    } catch { Write-Verbose "$($_.Exception.Message)" }
     Write-Host ''
     Write-Host "  $(Get-GuText 'log_next')" -ForegroundColor Cyan
     if (-not $isAdmin) {
@@ -497,7 +550,9 @@ if (-not $Update) {
     if (-not $preflight) { Stop-GuSetup (Get-GuText 'cli_failed') }
     foreach ($finding in @(Get-GuSetupFindings $preflight (Get-GuSupportedGpuIds $repoRoot))) {
         $text = if ($finding.Value) { Get-GuText $finding.Key $finding.Value } else { Get-GuText $finding.Key }
-        if ($finding.Level -eq 'ok') { Write-Host "  [OK] $text" -ForegroundColor Green } else { Write-Host "  [!]  $text" -ForegroundColor Yellow }
+        if ($finding.Level -eq 'ok') { Write-Host "  [OK] $text" -ForegroundColor Green }
+        elseif ($finding.Key -eq 'csm_on') { Write-Host "  [X]  $text" -ForegroundColor Red }
+        else { Write-Host "  [!]  $text" -ForegroundColor Yellow }
         if ($finding.Key -eq 'gsp' -and (Read-Host "       $(Get-GuText 'gsp_ask')") -notmatch '^\s*[nN]') {
             $null = & $cli tweak gsp enable
             if ($LASTEXITCODE -eq 0) { Write-Host "       $(Get-GuText 'gsp_ok')" -ForegroundColor Green }
@@ -532,6 +587,10 @@ $drive = $stick.Root.TrimEnd('\')
 Write-Host "  $(Get-GuText 'use' (Get-GuStickName $stick))"
 $stickAction = Get-GuStickAction $stick $repoRoot
 $selfUpdateStick = ($Update -and $stickAction -eq 'same')
+$autoSmartUpdate = ((-not $Update) -and $stickAction -eq 'copy' -and (Test-GuPreparedStick $stick))
+if ($autoSmartUpdate) {
+    Write-Host "  $(Get-GuText 'stick_upd_auto')" -ForegroundColor Cyan
+}
 switch ($stickAction) {
     'same' {
         if (-not $selfUpdateStick) { Stop-GuSetup (Get-GuText 'same') }
@@ -586,10 +645,19 @@ Write-Host "  $(Get-GuText 'done')" -ForegroundColor Green
 Write-Host ''
 foreach ($key in 'n1', 'n2', 'n3') { Write-Host "  $(Get-GuText $key)" }
 Write-Host ''
-Write-Host "  $(Get-GuText 'phone')" -ForegroundColor Cyan
-Write-Host ''
-Write-Host "  $(Get-GuText 'blue')"
-Write-Host "  $(Get-GuText 'bootkey')" -ForegroundColor DarkGray
+$boardHint = Get-GuBoardBootHint
+if ($boardHint) {
+    $phoneUrl = "https://brightraider.github.io/universal-gpu-unlock/?lang=$script:GuLang&board=$($boardHint.Slug)"
+    Write-Host "  $(Get-GuText 'phone_board' $phoneUrl)" -ForegroundColor Cyan
+    Write-Host ''
+    Write-Host "  $(Get-GuText 'blue')"
+    Write-Host "  $(Get-GuText 'bootkey_detected' @($boardHint.Name, $boardHint.Key))" -ForegroundColor Yellow
+} else {
+    Write-Host "  $(Get-GuText 'phone')" -ForegroundColor Cyan
+    Write-Host ''
+    Write-Host "  $(Get-GuText 'blue')"
+    Write-Host "  $(Get-GuText 'bootkey')" -ForegroundColor DarkGray
+}
 if ((Read-Host "  $(Get-GuText 'restart_ask')") -match '^\s*[yYjJ]') {
     # /o opens the Windows start menu that can boot from a USB device.
     & "$env:SystemRoot\System32\shutdown.exe" /r /o /t 3

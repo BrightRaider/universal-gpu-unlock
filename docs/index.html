@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Universal GPU Unlock: faster AI on GeForce RTX 20, 30 and 40</title>
 <meta name="description" content="NVIDIA slows down AI calculations on GeForce cards. This free tool removes the limit. Check your card and follow five simple steps.">
+<link rel="icon" type="image/png" href="images/brightraider-logo.png">
+<meta property="og:title" content="Universal GPU Unlock — by BrightRaider">
+<meta property="og:description" content="Unlock full AI speed on GeForce RTX 40, 30 and 20 under Windows. RAM-only, no VBIOS flash, S3 sleep support.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://brightraider.github.io/universal-gpu-unlock/">
+<meta property="og:image" content="https://brightraider.github.io/universal-gpu-unlock/images/og-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://brightraider.github.io/universal-gpu-unlock/images/og-preview.png">
 <style>
 :root{
   --bg:#f5f7f4; --card:#ffffff; --ink:#14201a; --muted:#536158; --line:#d9e0d9;
@@ -29,7 +37,8 @@ h3{font-size:1.2rem}
 p{margin:0}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
 header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:16px;padding-bottom:16px}
-.brand{font-weight:700}
+.brand{font-weight:700;display:inline-flex;align-items:center;gap:8px;color:inherit;text-decoration:none}
+.brand img{width:26px;height:26px;border-radius:50%;display:block}
 .langs{display:flex;gap:4px}
 .langs button{font:inherit;font-size:.95rem;min-height:40px;padding:4px 12px;border:1px solid transparent;border-radius:8px;background:none;color:var(--muted);cursor:pointer;white-space:nowrap}
 .langs button[aria-pressed=true]{background:var(--card);border-color:var(--line);color:var(--ink);font-weight:600}
@@ -119,7 +128,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
 <body>
 
 <header><div class="wrap">
-  <span class="brand">Universal GPU Unlock</span>
+  <a class="brand" href="https://github.com/BrightRaider"><img src="images/brightraider-logo.png" width="26" height="26" alt="BrightRaider logo">Universal GPU Unlock</a>
   <div class="langs" role="group" aria-label="Language">
     <button type="button" data-lang="en">English</button>
     <button type="button" data-lang="de">Deutsch</button>
@@ -262,6 +271,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
     <a href="https://ko-fi.com/brightraider" data-t="kofi">Support the project</a>
   </nav>
   <p class="small" data-t="foot">Free and open source (GPL-2.0). Not affiliated with NVIDIA.</p>
+  <p class="small" style="margin-top:6px">Built by <a href="https://github.com/BrightRaider">BrightRaider</a> · <a href="https://github.com/BrightRaider/BrightRaider">BrightRaider (Display/FPS)</a> · <a href="https://github.com/BrightRaider/PboStudio">PboStudio (Ryzen OC)</a></p>
 </div></footer>
 
 <script>
@@ -522,6 +532,8 @@ document.querySelectorAll(".lotse button").forEach(function(b){b.addEventListene
 document.querySelectorAll("a.dl").forEach(function(a){a.href=zip()});
 var q=(location.search.match(/[?&]lang=(en|de|zh)/)||[])[1];
 setLang(q||store("gu-lang")||(navigator.language||"en").slice(0,2).toLowerCase());
+var qb=(location.search.match(/[?&]board=(asus|msi|asrock|gigabyte|hp|lenovo|dell)/i)||[])[1];
+if(qb){var bm={asus:"F8",msi:"F11",asrock:"F11",gigabyte:"F12",hp:"F9",lenovo:"F12",dell:"F12"};$("board").value=bm[qb.toLowerCase()]||"";renderKeys()}
 detected=detect();
 if(detected!==null){$("gpu").value=detected;renderAnswer()}
 })();

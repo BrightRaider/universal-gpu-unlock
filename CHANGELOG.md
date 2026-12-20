@@ -32,6 +32,8 @@ Feature and safety release rolling together the Issue `#45` DXE escape hatches (
 - **Diagnostics, Status & Trilingual Helpers (`src/win/src/`, `tools/`, `docs/index.html`, `docs/ROADMAP.md`):**
   - Added read-only internal ESP free-space pre-warning (`< 85 MiB` without `GPU_UNLOCK`) in `preflight` / `Setup.bat [1]`, `DISABLE.FLG` / `DXE_PEND.CNT` / `[AUTO-DISABLE]` reporting in `logs.rs` / `verify.rs`, and new `gpu-unlock.exe status [--json]` checklist.
   - Added silent release update check in `Setup.bat` and `gpu_dashboard.py`, clickable 4-card problem helper in `docs/index.html`, trilingual EN/DE/ZH UI for `Toggle-DXE-Bypass`, `Toggle-Turing-GSP`, and `Toggle-Sleep-Button`, and `docs/ROADMAP.md`.
+- **Simplicity-First UX & BrightRaider Branding (`Setup.bat`, `Check-GPU-Unlock.bat`, `tools/`, `docs/index.html`, `docs/images/`, `README*.md`):**
+  - Added ZIP-preview detection in `Setup.bat`, auto-detected motherboard boot-menu key + prefilled phone guide URL, Windows Security / Protection History hints, smart prepared-stick update notice in `[1]`, support bundle ZIP + clipboard summary in `[5]`, Dashboard **Remove Auto-Unlock** (`uninstall --include-esp`), **Copy Result**, gentle high-wattage efficiency tip, resized BrightRaider logo + `og-preview.png` OpenGraph card, and subtle links to `BrightRaider` and `PboStudio`.
 
 ---
 

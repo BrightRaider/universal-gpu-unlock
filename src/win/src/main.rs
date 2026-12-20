@@ -529,6 +529,8 @@ fn cmd_status(json_mode: bool) -> ExitCode {
         "Latest Log    : {}",
         status.latest_log.as_deref().unwrap_or("(none found)")
     );
+    println!("--");
+    println!("Universal GPU Unlock by BrightRaider - github.com/BrightRaider");
     ExitCode::SUCCESS
 }
 

@@ -1,7 +1,19 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Universal GPU Unlock - Setup
+title Universal GPU Unlock by BrightRaider - Setup
+
+:: Warn if started directly inside a Windows Explorer ZIP preview folder.
+echo(%~dp0| findstr /I "\\Temp\\Temp.*\.zip\\" >nul
+if not errorlevel 1 (
+    echo ====================================================================
+    echo   Please extract the ZIP file first!
+    echo   Right-click the downloaded ZIP -^> "Extract All", then run Setup.bat
+    echo   from the extracted folder.
+    echo ====================================================================
+    pause
+    exit /b 1
+)
 
 :: The menu and all texts are in Setup-AdaUnlock.ps1 (English, German, Chinese).
 set "SETUP_PS1=%~dp0tools\Setup-AdaUnlock.ps1"

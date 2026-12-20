@@ -42,6 +42,8 @@ set "RC=1"
 
 :Done
 echo.
+echo   Universal GPU Unlock by BrightRaider - github.com/BrightRaider
+echo.
 if not "%~1"=="--no-pause" pause
 exit /b %RC%
 

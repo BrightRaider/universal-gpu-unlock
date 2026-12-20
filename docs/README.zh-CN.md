@@ -159,6 +159,14 @@
 
 ---
 
+## BrightRaider 的更多免费工具
+
+<a href="https://github.com/BrightRaider"><img src="images/brightraider-logo.png" width="22" height="22" align="absmiddle" alt="BrightRaider 徽标"></a> **由 [BrightRaider](https://github.com/BrightRaider) 开发** — 也欢迎看看我的其他免费开源 PC 工具：
+- **[BrightRaider](https://github.com/BrightRaider/BrightRaider)** — 单文件、免安装的 PC 游戏显示/数字振动/伽马/帧率限制工具（VibranceGUI 继任者）。
+- **[PboStudio](https://github.com/BrightRaider/PboStudio)** — AMD Ryzen 分核 Curve Optimizer 调校与稳定性测试图形工具（适合 Ryzen X3D 平台）。
+
+---
+
 ## 支持项目
 
 如果 Universal GPU Unlock 帮你节省了渲染时间或加速了本地 AI 工作流，欢迎请我喝杯咖啡支持持续更新与硬件测试：

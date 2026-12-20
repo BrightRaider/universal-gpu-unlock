@@ -86,7 +86,8 @@ function Get-GuUsbToolFiles {
         'Toggle-Sleep-Button.ps1',
         'Toggle-DXE-Bypass.bat',
         'Toggle-DXE-Bypass.ps1',
-        'compare_run_logs.py'
+        'compare_run_logs.py',
+        'brightraider-logo-24.png'
     )
 }
 

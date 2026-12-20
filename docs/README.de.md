@@ -159,6 +159,14 @@ Mehr in den [technischen Details](DETAILS.de.md).
 
 ---
 
+## Weitere kostenlose Tools von BrightRaider
+
+<a href="https://github.com/BrightRaider"><img src="images/brightraider-logo.png" width="22" height="22" align="absmiddle" alt="BrightRaider Logo"></a> **Von [BrightRaider](https://github.com/BrightRaider)** — schau dir gern auch meine anderen kostenlosen Open-Source-PC-Tools an:
+- **[BrightRaider](https://github.com/BrightRaider/BrightRaider)** — Display-, Digital-Vibrance-, Gamma- & FPS-Tool für PC-Gaming (1 EXE ohne Installation, VibranceGUI-Nachfolger).
+- **[PboStudio](https://github.com/BrightRaider/PboStudio)** — Per-Core-GUI für AMD-Ryzen-Curve-Optimizer-Tuning & Stabilitätstests (ideal für Ryzen-X3D-Systeme).
+
+---
+
 ## Unterstützung
 
 Wenn dir Universal GPU Unlock Renderzeit gespart oder deine KI-Workflows beschleunigt hat, freue ich mich über einen Kaffee zur Unterstützung weiterer Tests und Updates:

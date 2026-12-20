@@ -7,7 +7,8 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
-from tkinter import ttk
+import webbrowser
+from tkinter import messagebox, ttk
 
 # Shared helpers (gu_*.py, dashboard_i18n.py) live next to this script.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -25,7 +26,7 @@ from dashboard_i18n import (  # noqa: E402
 )
 from gu_benchmark import get_torch_install_guidance, run_tensor_benchmark  # noqa: E402
 from gu_boot_logs import export_latest_boot_logs, get_s3_armed_status, sync_boot_lang_cfg  # noqa: E402
-from gu_cli import cli_available  # noqa: E402
+from gu_cli import cli_available, find_gpu_unlock_cli, is_windows_admin, run_elevated_exe  # noqa: E402
 from gu_config import load_benchmark_baseline, load_user_config, save_benchmark_baseline  # noqa: E402
 from gu_gpu import cuda_gpu_uuid, get_nvml_gpu_list, get_rebar_info  # noqa: E402
 from gu_idle_guard import (  # noqa: E402
@@ -278,6 +279,7 @@ class GpuUnlockApp(tk.Tk):
         self._build_tuning_controls(container)
         self._build_action_row(container)
         self._build_tools_row(container)
+        self._build_footer(container)
 
     def _build_header(self):
         header = tk.Frame(self, bg=self.c_bg, padx=20, pady=12)
@@ -712,6 +714,14 @@ class GpuUnlockApp(tk.Tk):
         )
         self.btn_save_baseline.pack(side="left", padx=4)
 
+        self.btn_copy_result = tk.Button(
+            btn_frame1, text=self._t("btn_copy_result"), font=self._font(9),
+            bg="#2A2A2A", fg=self.c_text_bright, activebackground="#3A3A3A", activeforeground="#FFFFFF",
+            relief="flat", padx=10, pady=8, cursor="hand2", command=self.copy_result_clicked,
+            state="disabled",
+        )
+        self.btn_copy_result.pack(side="left", padx=4)
+
         self.btn_refresh = tk.Button(
             btn_frame1, text=self._t("btn_refresh"), font=self._font(10),
             bg="#2A2A2A", fg=self.c_text_bright, activebackground="#3A3A3A", activeforeground="#FFFFFF",
@@ -783,6 +793,108 @@ class GpuUnlockApp(tk.Tk):
             command=lambda: self.launch_script("Setup.bat"),
         )
         self.btn_usb_setup.pack(side="right", padx=3)
+
+        self.btn_remove_auto = tk.Button(
+            self.tools_box, text=self._t("btn_remove_auto"), font=self._font(9),
+            bg="#4E2626", fg="#FFCDD2", activebackground="#6D3333", activeforeground="#FFFFFF",
+            relief="flat", padx=6, pady=5, cursor="hand2", command=self.remove_auto_unlock_clicked,
+        )
+        self.btn_remove_auto.pack(side="right", padx=3)
+
+    def _build_footer(self, container):
+        footer = tk.Frame(container, bg=self.c_bg, pady=4)
+        footer.pack(fill="x", side="bottom")
+        self._br_logo_img = None
+        logo_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brightraider-logo-24.png")
+        if os.path.isfile(logo_path):
+            try:
+                self._br_logo_img = tk.PhotoImage(file=logo_path)
+                lbl_logo = tk.Label(footer, image=self._br_logo_img, bg=self.c_bg, cursor="hand2")
+                lbl_logo.pack(side="left", padx=(0, 6))
+                lbl_logo.bind("<Button-1>", lambda _e: webbrowser.open("https://github.com/BrightRaider"))
+            except Exception:
+                self._br_logo_img = None
+        self.lbl_footer_brand = tk.Label(
+            footer, text=self._t("footer_brand"), font=self._font(8),
+            fg=self.c_text_dim, bg=self.c_bg, cursor="hand2",
+        )
+        self.lbl_footer_brand.pack(side="left")
+        self.lbl_footer_brand.bind("<Button-1>", lambda _e: webbrowser.open("https://github.com/BrightRaider/universal-gpu-unlock"))
+
+        self.lbl_footer_pbo = tk.Label(
+            footer, text=self._t("footer_pbostudio"), font=self._font(8),
+            fg="#82B1FF", bg=self.c_bg, cursor="hand2",
+        )
+        self.lbl_footer_pbo.pack(side="right", padx=(10, 0))
+        self.lbl_footer_pbo.bind("<Button-1>", lambda _e: webbrowser.open("https://github.com/BrightRaider/PboStudio"))
+
+        self.lbl_footer_br = tk.Label(
+            footer, text=self._t("footer_brightraider"), font=self._font(8),
+            fg="#80DEEA", bg=self.c_bg, cursor="hand2",
+        )
+        self.lbl_footer_br.pack(side="right")
+        self.lbl_footer_br.bind("<Button-1>", lambda _e: webbrowser.open("https://github.com/BrightRaider/BrightRaider"))
+
+    def copy_result_clicked(self):
+        if not self.last_metrics:
+            return
+        name = self._gpu_display_name()
+        fp16 = self.last_metrics.get("fp16", 0.0)
+        bf16 = self.last_metrics.get("bf16", 0.0)
+        base = load_benchmark_baseline(self.gpu_info.get("smi_id"))
+        if base and base.get("fp16"):
+            pct = ((fp16 - base["fp16"]) / base["fp16"]) * 100.0
+            perf = f"{base['fp16']:.1f} -> {fp16:.2f} TFLOPS FP16 ({pct:+.1f}%)"
+        elif bf16 > 0 and self.last_benchmark_args and self.last_benchmark_args[8].get("unlocked_via") == "bf16":
+            perf = f"{bf16:.2f} TFLOPS BF16"
+        else:
+            perf = f"{fp16:.2f} TFLOPS FP16"
+        snippet = (
+            f"{name}: {perf} | Universal GPU Unlock by BrightRaider\n"
+            f"https://brightraider.github.io/universal-gpu-unlock/"
+        )
+        self.clipboard_clear()
+        self.clipboard_append(snippet)
+        self.lbl_log.config(text=self._t("log_result_copied"), fg=self.c_green)
+
+    def remove_auto_unlock_clicked(self):
+        cli = find_gpu_unlock_cli()
+        if not cli:
+            self.lbl_log.config(text=self._t("log_cli_missing"), fg=self.c_red)
+            return
+        if not messagebox.askyesno(
+            self._t("confirm_remove_auto_title"),
+            self._t("confirm_remove_auto_body"),
+            parent=self,
+        ):
+            return
+        def _run():
+            try:
+                if is_windows_admin():
+                    res = subprocess.run(
+                        [cli, "uninstall", "--include-esp"],
+                        capture_output=True, text=True, timeout=60,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
+                    ok = res.returncode == 0
+                    err = (res.stderr or res.stdout or f"exit {res.returncode}").strip()
+                else:
+                    launched, rc, _, err_txt = run_elevated_exe(cli, "uninstall --include-esp", timeout_ms=60000)
+                    ok = launched and rc == 0
+                    err = err_txt or f"exit {rc}"
+            except Exception as exc:
+                ok, err = False, str(exc)
+            def _done():
+                if ok:
+                    self.lbl_log.config(text=self._t("log_remove_auto_ok"), fg=self.c_green)
+                    self.refresh_all(log_key=None)
+                else:
+                    self.lbl_log.config(text=self._t("log_remove_auto_err", err=err[:120]), fg=self.c_red)
+            try:
+                self.after(0, _done)
+            except Exception:
+                pass
+        threading.Thread(target=_run, daemon=True).start()
 
     def _update_lang_buttons(self):
         for code, btn in self.lang_buttons.items():
@@ -896,6 +1008,7 @@ class GpuUnlockApp(tk.Tk):
         run_key = "btn_running_bench" if self.benchmark_running else "btn_run_bench"
         self.btn_run.config(text=self._t(run_key), font=self._font(11, "bold"))
         self.btn_save_baseline.config(text=self._t("btn_save_baseline"), font=self._font(9, "bold"))
+        self.btn_copy_result.config(text=self._t("btn_copy_result"), font=self._font(9))
         self.btn_refresh.config(text=self._t("btn_refresh"), font=self._font(10))
         self.btn_guard.config(
             text=self._guard_ui()[0],
@@ -912,6 +1025,10 @@ class GpuUnlockApp(tk.Tk):
         export_key = "btn_exporting_log" if getattr(self, "_export_busy", False) else "btn_export_log"
         self.btn_export_log.config(text=self._t(export_key), font=self._font(9))
         self.btn_usb_setup.config(text=self._t("btn_usb_setup"), font=self._font(9, "bold"))
+        self.btn_remove_auto.config(text=self._t("btn_remove_auto"), font=self._font(9))
+        self.lbl_footer_brand.config(text=self._t("footer_brand"), font=self._font(8))
+        self.lbl_footer_br.config(text=self._t("footer_brightraider"), font=self._font(8))
+        self.lbl_footer_pbo.config(text=self._t("footer_pbostudio"), font=self._font(8))
 
         self.lbl_log.config(font=self._font(9, "italic"))
         if initial:
@@ -1632,6 +1749,7 @@ class GpuUnlockApp(tk.Tk):
         self.last_metrics = {"fp16": fp16, "bf16": bf16, "tf32": tf32, "fp32": fp32}
         self.last_benchmark_args = (fp16, ms16, bf16, msbf, tf32, mstf, fp32, ms32, verdict, ratio, profile)
         self.btn_save_baseline.config(state="normal")
+        self.btn_copy_result.config(state="normal")
 
         code = verdict["code"]
         fmla_ratio = verdict.get("fmla_ratio")
@@ -1656,6 +1774,9 @@ class GpuUnlockApp(tk.Tk):
             log_text = self._t("bench_verdict_unlocked", ratio=ratio)
             if verdict.get("under_load") and gpu_util is not None:
                 log_text += self._t("bench_verdict_unlocked_ext", util=gpu_util)
+            default_w = (self.pl_info or {}).get("default_w") or 0
+            if default_w >= 300:
+                log_text += self._t("eff_tip_unlocked")
             self.lbl_log.config(text=log_text, fg=self.c_green)
         elif code == "UNLOCKED_UNDER_LOAD":
             self.lbl_tflops_big.config(fg=self.c_green)
