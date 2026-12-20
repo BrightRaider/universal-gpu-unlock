@@ -199,7 +199,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
       <h3 data-t="s2_h">Start the PC from the stick</h3>
       <p data-t="s2">At the end, Setup can restart the PC for you. In the blue menu, choose "Use a device" and then your stick. Is the stick not listed? Then restart and press this key again and again, right from the start:</p>
       <div class="keypick">
-        <select id="board" aria-label="Mainboard"><option value="" data-t="board0">Which mainboard?</option><option value="F8">ASUS</option><option value="F11">MSI</option><option value="F11">ASRock</option><option value="F12">Gigabyte</option><option value="" data-t="other">Other or unknown</option></select>
+        <select id="board" aria-label="Mainboard"><option value="" data-t="board0">Which mainboard?</option><option value="asus" data-key="F8">ASUS</option><option value="msi" data-key="F11">MSI</option><option value="asrock" data-key="F11">ASRock</option><option value="gigabyte" data-key="F12">Gigabyte</option><option value="hp" data-key="F9">HP</option><option value="lenovo" data-key="F12">Lenovo</option><option value="dell" data-key="F12">Dell</option><option value="" data-t="other">Other or unknown</option></select>
         <span id="keys"></span>
       </div>
     </div></li>
@@ -482,7 +482,7 @@ function renderAnswer(){
 }
 function zip(){return REPO+"/releases/download/v"+VERSION+"/Universal_GPU_Unlock_v"+VERSION+".zip"}
 function renderKeys(){
-  var k=$("board").value;
+  var s=$("board"), opt=s.options[s.selectedIndex], k=opt?opt.getAttribute("data-key"):"";
   $("keys").innerHTML=k?t("press",{k:'<kbd class="big">'+k+"</kbd>"}):t("often",{k:"<kbd>F8</kbd> <kbd>F11</kbd> <kbd>F12</kbd> <kbd>Esc</kbd>"});
 }
 function renderCases(){
@@ -533,7 +533,7 @@ document.querySelectorAll("a.dl").forEach(function(a){a.href=zip()});
 var q=(location.search.match(/[?&]lang=(en|de|zh)/)||[])[1];
 setLang(q||store("gu-lang")||(navigator.language||"en").slice(0,2).toLowerCase());
 var qb=(location.search.match(/[?&]board=(asus|msi|asrock|gigabyte|hp|lenovo|dell)/i)||[])[1];
-if(qb){var bm={asus:"F8",msi:"F11",asrock:"F11",gigabyte:"F12",hp:"F9",lenovo:"F12",dell:"F12"};$("board").value=bm[qb.toLowerCase()]||"";renderKeys()}
+if(qb){$("board").value=qb.toLowerCase();renderKeys()}
 detected=detect();
 if(detected!==null){$("gpu").value=detected;renderAnswer()}
 })();
