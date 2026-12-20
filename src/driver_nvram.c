@@ -380,10 +380,29 @@ static EFI_STATUS CopyFileBetweenVolumes(EFI_BOOT_SERVICES *bs,
   return s;
 }
 
+static UINT32 InstallArchMask = 0;
+
+VOID GuSetInstallArchMask(UINT32 mask) { InstallArchMask = mask; }
+
+/* Returns the asset set for install slot idx (0..2), or NULL when that slot is not
+ * selected. With no mask set, only slot 0 is used: the bound GPU's architecture. */
+static const GU_ARCH_ASSETS *InstallArchAt(UINTN idx) {
+  if (!InstallArchMask) return idx == 0 ? GuGetArchAssets() : NULL;
+  switch (idx) {
+    case 0: return (InstallArchMask & GU_ARCH_BIT_ADA)    ? GuGetArchAssetsFor(FALSE, FALSE) : NULL;
+    case 1: return (InstallArchMask & GU_ARCH_BIT_AMPERE) ? GuGetArchAssetsFor(TRUE, FALSE)  : NULL;
+    case 2: return (InstallArchMask & GU_ARCH_BIT_TURING) ? GuGetArchAssetsFor(FALSE, TRUE)  : NULL;
+    default: return NULL;
+  }
+}
+#define GU_INSTALL_ARCH_SLOTS 3U
+
 static EFI_STATUS StageArchAssetsToVolume(EFI_BOOT_SERVICES *bs, EFI_HANDLE src_vol, EFI_HANDLE dst_vol,
                                           BOOLEAN allow_replace) {
-  const GU_ARCH_ASSETS *arch = GuGetArchAssets();
-  if (!arch || !src_vol || !dst_vol || src_vol == dst_vol) return EFI_SUCCESS;
+  if (!src_vol || !dst_vol || src_vol == dst_vol) return EFI_SUCCESS;
+  for (UINTN a = 0; a < GU_INSTALL_ARCH_SLOTS; a++) {
+  const GU_ARCH_ASSETS *arch = InstallArchAt(a);
+  if (!arch) continue;
 
   for (UINTN i = 0; i < GU_ASSET_COUNT; i++) {
     const CHAR16 *path = arch->entries[i].path;
@@ -408,6 +427,7 @@ static EFI_STATUS StageArchAssetsToVolume(EFI_BOOT_SERVICES *bs, EFI_HANDLE src_
         }
       }
     }
+  }
   }
   return EFI_SUCCESS;
 }
@@ -503,23 +523,25 @@ static UINT64 CalcRequiredInternalBytes(EFI_BOOT_SERVICES *bs, EFI_HANDLE src_vo
   if (driver_sz == 0) driver_sz = GU_FALLBACK_DRIVER_BYTES;
 
   UINT64 assets_sz = 0;
-  const GU_ARCH_ASSETS *arch = GuGetArchAssets();
-  if (arch) {
+  for (UINTN a = 0; a < GU_INSTALL_ARCH_SLOTS; a++) {
+    const GU_ARCH_ASSETS *arch = InstallArchAt(a);
+    if (!arch) continue;
     for (UINTN i = 0; i < GU_ASSET_COUNT; i++) {
       if (arch->entries[i].path && arch->entries[i].bytes > 0) {
         assets_sz += (UINT64)arch->entries[i].bytes;
       }
     }
-    if (assets_sz > 0) assets_sz += 1048576ULL; /* 1 MiB FAT32 cluster overhead */
   }
+  if (assets_sz > 0) assets_sz += 1048576ULL; /* 1 MiB FAT32 cluster overhead */
   return driver_sz + assets_sz;
 }
 
 static UINT64 CalcNetAdditionalBytes(EFI_BOOT_SERVICES *bs, EFI_HANDLE cand,
                                      UINT64 total_needed_bytes) {
   UINT64 reclaimable = GetFileByteSize(bs, cand, DriverFile);
-  const GU_ARCH_ASSETS *arch = GuGetArchAssets();
-  if (arch) {
+  for (UINTN a = 0; a < GU_INSTALL_ARCH_SLOTS; a++) {
+    const GU_ARCH_ASSETS *arch = InstallArchAt(a);
+    if (!arch) continue;
     for (UINTN i = 0; i < GU_ASSET_COUNT; i++) {
       if (arch->entries[i].path) {
         reclaimable += GetFileByteSize(bs, cand, arch->entries[i].path);

@@ -51,9 +51,13 @@ static const GU_ARCH_ASSETS GuAssetsTuring = {
   }
 };
 
+const GU_ARCH_ASSETS *GuGetArchAssetsFor(BOOLEAN is_ampere, BOOLEAN is_turing) {
+  if (is_turing) return &GuAssetsTuring;
+  return is_ampere ? &GuAssetsAmpere : &GuAssetsAda;
+}
+
 const GU_ARCH_ASSETS *GuGetArchAssets(VOID) {
-  if (Gu.is_turing) return &GuAssetsTuring;
-  return Gu.is_ampere ? &GuAssetsAmpere : &GuAssetsAda;
+  return GuGetArchAssetsFor(Gu.is_ampere, Gu.is_turing);
 }
 
 BOOLEAN GuAssetsValid(VOID) {

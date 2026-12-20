@@ -157,8 +157,12 @@ static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
 
   (VOID) GuBootSyncLog();
 
-  if (gpu[device_count - 1].handle) {
-    (VOID) GuReconnectDisplayAfterUnlock(t, image, gpu[device_count - 1].handle, TRUE);
+  /* Reconnect every GPU (see dxe_main.c): the primary display is not necessarily
+   * the first discovered GPU. The fallback GOP is only offered on the last call. */
+  for (UINTN g = 0; g < device_count; g++) {
+    if (gpu[g].handle) {
+      (VOID) GuReconnectDisplayAfterUnlock(t, image, gpu[g].handle, g + 1 == device_count);
+    }
   }
 
   (VOID) GuClearSafeguardFlag();
@@ -283,13 +287,17 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   }
 
   if (install) {
-    for (UINTN i = 1; i < device_count; i++) {
-      if (devices[i].is_ampere != gpu->is_ampere || devices[i].is_turing != gpu->is_turing) {
-        GuLog("DXE installation refused: mixed GPU architectures require separate asset sets\n");
-        GuBootSay(GuBootUiStr(GU_STR_INST_ERR));
-        return RunStock();
-      }
+    /* Mixed architectures are supported: GuUnlockAllGpus() reloads assets per
+     * architecture, so stage every detected architecture's asset set with the driver. */
+    UINT32 arch_mask = 0;
+    for (UINTN i = 0; i < device_count; i++) {
+      arch_mask |= devices[i].is_turing ? GU_ARCH_BIT_TURING
+                 : devices[i].is_ampere ? GU_ARCH_BIT_AMPERE : GU_ARCH_BIT_ADA;
     }
+    if (arch_mask & (arch_mask - 1U))
+      GuLog("DXE installation: mixed GPU architectures (mask=%#x); staging all asset sets\n",
+            (unsigned)arch_mask);
+    GuSetInstallArchMask(arch_mask);
     return RunInstall(image, t);
   }
   return RunUnlock(t, image, devices, device_count, choice == L'P');

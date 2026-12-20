@@ -347,8 +347,14 @@ finish:
 
     (VOID)GuBootSyncLog();
 
-    if (devices[device_count - 1].handle) {
-      (VOID)GuReconnectDisplayAfterUnlock(mDxeTable, mDxeImage, devices[device_count - 1].handle, TRUE);
+    /* Reconnect every unlocked GPU, not only the one assumed to drive the display:
+     * discovery order (PCI bus) need not match the firmware's primary display, and a
+     * GPU left disconnected after its FLR loses its GOP, moving the boot console. */
+    for (UINTN g = 0; g < device_count; g++) {
+      if (devices[g].handle) {
+        (VOID)GuReconnectDisplayAfterUnlock(mDxeTable, mDxeImage, devices[g].handle,
+                                            g + 1 == device_count);
+      }
     }
   }
   (VOID)GuBootClose();
