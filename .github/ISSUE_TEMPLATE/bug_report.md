@@ -6,37 +6,44 @@ labels: ["bug"]
 assignees: []
 ---
 
-## ⚠️ Before submitting: include your `RUNxxxx.TXT` log
+## ⚠️ Before submitting: save your log with `Setup.bat` **`[5]`**
 
-**For every bug report, attach the `RUNxxxx.TXT` from the affected run or paste its full contents in the Diagnostic Log section below.** For a USB boot, look in the root of the USB drive.
+**Attach the newest `RUNxxxx.TXT` from the affected boot (or paste its full contents below).**
+- Easiest way: open **`Setup.bat`** and pick **`[5]`** (*Save log for help*). It finds the latest log from your USB stick or built-in partition automatically.
+- If the affected run created no log, write **“No log generated”** and describe which boot option you pressed and what appeared on screen.
 
-If the affected run created no log, write **“No log generated”** and say which boot option you used and what happened. If a separate setup or installation run produced a log, attach it and label it accordingly.
-
-### 🖥️ Hardware & Platform Information
-- **GPU Model:** (e.g. RTX 4090, RTX 3080 10GB, RTX 2080 Ti)
-- **Motherboard / Chipset:** (e.g. ASUS ROG X670E, MSI Z790, Gigabyte B550)
-- **Release Version:** (e.g. v2.0.0)
-- **Storage Configuration:** (e.g. 1x NVMe M.2, 2x SSDs, etc.)
-- **Display Setup:** (e.g. 1x DP on target GPU, multi-monitor, etc.)
+### 🖥️ Hardware & Setup Info
+- **GPU Model (and PCI ID if known):** (e.g. RTX 4090, RTX 3080 10GB, RTX 2060)
+- **Motherboard / Laptop Model & BIOS Version:** (e.g. MSI X870 Tomahawk, BIOS 1.A24)
+- **CPU & Windows Version:** (e.g. Ryzen 7 9800X3D, Windows 11)
+- **Universal GPU Unlock Version:** (e.g. v2.5.0)
+- **Firmware Settings:** Secure Boot `ON/OFF`, CSM `OFF/ON`, Resizable BAR `ON/OFF`
+- **How did you start it?**
+  - Mode: `[U]` USB once / `[P]` USB + Sleep / `[I]` Automatic (no USB)
+  - Boot selection: BIOS boot menu (`F8`/`F11`/`F12`) / Automatic (`BootOrder`) / UEFI Shell
 
 ---
 
-### 📝 Problem Description
-A clear and concise description of what happened (e.g. halted at pre-flight, screen behavior, boot loop, etc.).
+### 📝 What happened?
+A short, simple description of what you saw (e.g. stuck on a message, restart loop, black screen after waking from sleep).
+
+- **If the screen stays black after waking from sleep (S3):**
+  1. Wait 5 seconds and press **`Win+Ctrl+Shift+B`** (restarts the Windows display driver).
+  2. If it stays black, tap the **Power button** once briefly to check if Windows responds.
+  3. Mention whether sleep/wake works normally **without** the unlock.
 
 ---
 
 ### 📄 Diagnostic Log (`RUNxxxx.TXT`)
 
-Attach the file here or replace the placeholder with the full log. If no log was generated, describe the affected boot as noted above.
+Attach the file here or replace the placeholder with the full log.
 
 ```text
-PASTE THE FULL RUNxxxx.TXT HERE, OR REPLACE THIS BLOCK WITH THE ATTACHMENT OR “NO LOG GENERATED” DETAILS.
+PASTE THE FULL RUNxxxx.TXT HERE, OR ATTACH THE FILE (FROM Setup.bat [5]).
 ```
 
 ---
 
-### 🚀 Community Benchmarks (Once Resolved / "Little Thank-You")
+### 🚀 Optional: Result Once Fixed
 > [!TIP]
-> **Once your issue is resolved and your unlock is running:**  
-> As a small thank-you to the project and community, feel free to run **`Check-GPU-Unlock.bat`** (or your favorite PyTorch / ComfyUI / FLUX benchmark) and post a quick screenshot or your TFLOPS numbers here! It helps everyone see real-world performance gains across different hardware setups.
+> Once everything works, feel free to share your **`Check-GPU-Unlock.bat`** result (or a ComfyUI / FLUX / LLM speedup) — it helps others with the same hardware!

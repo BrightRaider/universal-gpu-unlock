@@ -81,7 +81,10 @@ function Get-GuUsbToolFiles {
         'Setup-FastResume.bat',
         'Export-Boot-Log.ps1',
         'Toggle-Turing-GSP.bat',
-        'Toggle-Sleep-Button.bat'
+        'Toggle-Sleep-Button.bat',
+        'Toggle-DXE-Bypass.bat',
+        'Toggle-DXE-Bypass.ps1',
+        'compare_run_logs.py'
     )
 }
 

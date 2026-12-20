@@ -145,12 +145,15 @@ jobs:
       - name: Run MSVC host tests (all 15 suites)
         shell: pwsh
         run: '& .\tests\Run-MsvcHostTests.ps1 -OutDir "$env:RUNNER_TEMP\msvc-host-tests"'
-      - name: Run Python cockpit clock-cap unit tests and device ID sync check
+      - name: Run Python unit tests, syntax check, and device ID sync check
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          python -m unittest tests.test_clock_cap -v
-          if ($LASTEXITCODE -ne 0) { throw "test_clock_cap failed ($LASTEXITCODE)" }
+          python -m unittest discover -s tests -p "test_*.py" -v
+          if ($LASTEXITCODE -ne 0) { throw "Python unit tests failed ($LASTEXITCODE)" }
+          $pyFiles = (Get-ChildItem -LiteralPath .\tools -Filter '*.py').FullName
+          python -m py_compile @pyFiles
+          if ($LASTEXITCODE -ne 0) { throw "py_compile failed ($LASTEXITCODE)" }
           python .\tests\check_device_id_sync.py
           if ($LASTEXITCODE -ne 0) { throw "check_device_id_sync.py failed ($LASTEXITCODE)" }
       - name: Run mocked Windows setup and diagnostic tests

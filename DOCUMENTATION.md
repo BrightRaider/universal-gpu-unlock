@@ -14,6 +14,10 @@
   - `\GPU-UNLOCK\DXE_PEND.CNT` auto-disables `Driver####` after 3 consecutive early-BDS DXE boots that never reach `ReadyToBoot` or OS-loader `StartImage`.
 - **No silent USB fallback (`src/driver_nvram.c`, `src/uefi_lang.h`, `refs #45`):**
   - When an internal ESP/volume exists and lacks space or fails staging, `[I]` now refuses to silently register `Driver####` on the USB stick and points to `Setup.bat [3]` in EN/ZH/DE.
+- **Support & Tooling Helpers (`tools/compare_run_logs.py`, `tools/Toggle-DXE-Bypass.bat`, `tools/Toggle-DXE-Bypass.ps1`, `.github/ISSUE_TEMPLATE/bug_report.md`, `.github/workflows/gpu-topology-diagnostic.yml`):**
+  - Added offline `RUN*.TXT` side-by-side comparison helper `tools/compare_run_logs.py` (`--only-diff`, `--json`) and `tools/Toggle-DXE-Bypass.bat` (`DISABLE.FLG` / `DXE_PEND.CNT` toggle, temporary ESP mount/unmount when needed).
+  - Updated `bug_report.md` to guide users to `Setup.bat [5]`, `F11`/BIOS `BootOrder` info, and `Win+Ctrl+Shift+B` / Power-button checks for S3 black screens.
+  - Expanded CI Python step in `.github/workflows/gpu-topology-diagnostic.yml` to run all `tests/test_*.py` suites and `py_compile` across `tools/*.py`.
 - **Community Benchmarks (`README*.md`, `docs/DETAILS*.md`, `docs/technical.html`, `refs discussion #44`, `refs discussion #46`):** Added `@CrossssoveR`'s `RTX 4090 24GB` (`MSI MAG X870 TOMAHAWK WIFI`, `9800X3D`, `v2.5.0`, `274.8 TFLOPS`, Pure UEFI, `ReBAR 32768 MiB`, Secure Boot ON, `#45` USB fallback tracked) and `@khladky`'s `RTX 4060 8GB` (`v2.3.2`, `+30%+` in ComfyUI & Topaz).
 - **Usability & maintainability:** SHA-256 skip for unchanged files during USB updates (`src/win/src/install.rs`), self-update in `Setup.bat [2]` (`tools/Setup-AdaUnlock.ps1`), collapsible *Advanced* tuning sliders in `tools/gpu_dashboard.py`, read-only `load_user_config_from` vs. write-path `load_user_config_for_write` (`src/win/src/model.rs`), `docs/index.html` `CARDS` check in `tests/check_device_id_sync.py`, and unified `_gpu_selector_matches`.
 

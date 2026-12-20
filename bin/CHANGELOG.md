@@ -25,6 +25,10 @@ Targeted test build for Issue `#45` plus low-risk usability and maintainability 
   - Extended `tests/check_device_id_sync.py` to verify all `91` IDs inside `docs/index.html` (`CARDS`).
   - Split `load_user_config_from` (strictly read-only) from `load_user_config_for_write` (quarantines corrupt `config.json`) so read-only checks never mutate disk.
   - Unified remaining raw `gpu_index` comparisons in `tools/gu_tuning.py` and `tools/gpu_dashboard.py` onto `_gpu_selector_matches`.
+- **Support & Repo Hygiene (`tools/compare_run_logs.py`, `tools/Toggle-DXE-Bypass.bat`, `tools/Toggle-DXE-Bypass.ps1`, `.github/ISSUE_TEMPLATE/bug_report.md`, `.github/workflows/gpu-topology-diagnostic.yml`):**
+  - Added offline `RUN*.TXT` comparator (`--only-diff`, `--json`) and `Toggle-DXE-Bypass.bat` helper for `DISABLE.FLG` / `DXE_PEND.CNT`.
+  - Updated `bug_report.md` (`Setup.bat [5]`, `F11` vs `BootOrder`, S3 `Win+Ctrl+Shift+B` check) and expanded CI Python tests to run all `tests/test_*.py` plus `py_compile`.
+  - Added community benchmarks from Discussions `#44` (`RTX 4090`, `274.8 TFLOPS`) and `#46` (`RTX 4060 8GB`, `+30%+` ComfyUI & Topaz).
 
 ---
 
