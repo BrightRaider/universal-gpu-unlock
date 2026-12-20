@@ -12,6 +12,21 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **30-second demo GIF / short walkthrough video:** Capture a real reboot (`Setup.bat` -> `[U]`/`[I]` -> `Check-GPU-Unlock.bat` `RESULT: UNLOCKED` + simplified Dashboard with the *Advanced* toggle) and embed it in `README.md` and `docs/index.html`.
 
 ## Trigger: `v2.7.0` (only after `#41` and `#45` are closed)
+
+### Simplicity-First Wishlist ("Zero-Knowledge UX")
+1. **Detect running `Setup.bat` straight from inside a `.zip`:** Warn immediately (`Right-click -> Extract All`) when started from a Windows Explorer temp ZIP preview folder.
+2. **Uninstall auto-unlock directly from Windows:** Add a clear Dashboard button backed by `gpu-unlock.exe uninstall --include-esp` so users never have to hunt down their USB stick just to turn `[I]` off.
+3. **Auto-detect motherboard boot-menu key:** Read `Win32_BaseBoard` (`ASUS` -> `F8`, `MSI`/`ASRock` -> `F11`, `Gigabyte`/`Lenovo` -> `F12`, `HP` -> `F9`) and display only the one key needed for this PC.
+4. **Prefilled phone link / QR code before reboot:** Offer `brightraider.github.io/universal-gpu-unlock/?lang=<code>&board=<vendor>` so the user sees their exact boot key and boot-menu photo on their phone during restart.
+5. **Merge `[1]` and `[2]` into one smart USB button:** Auto-detect whether a stick is empty (set up) or already prepared (update), shrinking the menu from 5 options to 4.
+6. **One-click support bundle (`Setup.bat [5]`):** Pack logs + short system summary into one file and copy a ready-to-paste GitHub issue snippet to the clipboard.
+7. **Traffic-light readiness summary (green / yellow / red):** Show 3 plain-language status lines at the top of `Setup.bat` and Dashboard (GPU match, Secure Boot/CSM, space for `[I]`).
+8. **Make `> 32 GB` USB sticks work out of the box:** Offer to create a 1 GB FAT32 boot partition automatically (with confirmation) instead of telling users to buy a smaller stick.
+9. **Friendly Windows Security / Defender guidance:** Replace generic missing-file errors (`gpu-unlock.exe` / `.efi`) with a calm 2-line Protection History guide.
+10. **One-time "It worked!" confirmation after first `[I]` reboot:** Optional non-nagging first-boot check so beginners know immediately the unlock succeeded.
+11. **Gentle efficiency tip after first `UNLOCKED`:** One-line hint pointing high-wattage cards (e.g. RTX 4090) to the *For AI* preset for cooler, quieter, lower-power runs.
+
+### Maintainability & Engineering
 - **Modular split of `src/s3_facs.c` (~3,200 lines):** Separate ACPI table scanning, shadow chain construction, trampoline emission, and telemetry diagnostics into smaller files once active S3 debugging finishes.
 
 ### Optional `v2.7.0` Candidates (only as real need arises)
