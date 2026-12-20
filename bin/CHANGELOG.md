@@ -7,9 +7,9 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
-## [v2.5.1] - 2026-12-19 (Issue #45 Safety Test Build — Unreleased)
+## [v2.6.0] - 2026-12-20 (Unreleased — includes Issue #45 Safety Test Build v2.5.1)
 
-Targeted test build for Issue `#45` plus low-risk usability and maintainability improvements.
+Feature and safety release rolling together the Issue `#45` DXE escape hatches (tested first as `Issue45_DXE_Safety_Test_v2.5.1.zip`) with new diagnostics, a read-only `status` checklist, trilingual helper UIs, silent update checks, an interactive troubleshooting helper, and usability polish.
 
 ### Key Changes
 - **DXE Safety Escape Hatches & No Silent USB Fallback (`src/driver_nvram.c`, `src/boot_io.h`, `src/boot_io.c`, `src/dxe_main.c`, `src/uefi_lang.h`, `refs #45`):**

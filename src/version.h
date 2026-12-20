@@ -2,9 +2,9 @@
 #ifndef GU_VERSION_H
 #define GU_VERSION_H
 
-#define GU_VERSION_STRING   "2.5.1"
-#define GU_VERSION_TAG      "v2.5.1"
-#define GU_VERSION_WIDE     L"2.5.1"
-#define GU_VERSION_TAG_WIDE L"v2.5.1"
+#define GU_VERSION_STRING   "2.6.0"
+#define GU_VERSION_TAG      "v2.6.0"
+#define GU_VERSION_WIDE     L"2.6.0"
+#define GU_VERSION_TAG_WIDE L"v2.6.0"
 
 #endif /* GU_VERSION_H */

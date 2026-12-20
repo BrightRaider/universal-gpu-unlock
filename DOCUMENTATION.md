@@ -1,13 +1,13 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v2.5.1 (local test build for `#45`)<br>
+> **Version:** v2.6.0 (local branch pending `#45`)<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
 
-### v2.5.1 operations & safety updates (Issue #45 test build)
+### v2.6.0 operations & safety updates (includes Issue #45 test build v2.5.1)
 - **DXE safety escape hatches (`src/dxe_main.c`, `src/boot_io.c`, `src/boot_io.h`, `refs #45`):**
   - Create `\GPU-UNLOCK\DISABLE.FLG` (or `\AD102-UNLOCK\DISABLE.FLG`) on the boot volume to persistently bypass `AdaUnlockDxe.efi` without deleting `Driver####`.
   - Tap `ESC` early during POST (`SCAN_ESC` buffered before DXE entry) for a one-boot skip.
