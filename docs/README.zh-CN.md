@@ -142,7 +142,7 @@
 
 ## 文档与帮助
 
-- **文档：** [技术细节](DETAILS.zh-CN.md) · [睡眠与自动启动](OPERATIONS_AND_PERSISTENCE.md) · [完整手册](../DOCUMENTATION.md) · [更新日志](../CHANGELOG.md) · [自行编译](DETAILS.zh-CN.md#编译测试与文档)
+- **文档：** [技术细节](DETAILS.zh-CN.md) · [睡眠与自动启动](OPERATIONS_AND_PERSISTENCE.md) · [Linux / 双系统](LINUX.md) · [完整手册](../DOCUMENTATION.md) · [更新日志](../CHANGELOG.md) · [自行编译](DETAILS.zh-CN.md#编译测试与文档)
 - **快速帮助：** [黑屏、U 盘、睡眠](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#help)
 - **有问题？** 运行 `Setup.bat` ➔ `[5]`，把日志附到 [Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose)，我会查看。
 - **须知：** 这是我的个人项目，使用风险由你自己承担。

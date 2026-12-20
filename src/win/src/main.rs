@@ -437,6 +437,34 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct StatusGpuEntry {
+    index: u32,
+    name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pci_device_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pci_bus_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    arch_family: Option<String>,
+    supported_for_unlock: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fb_total_mib: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rebar_active: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bar1_total_mib: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    power_state: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    root_port_s3: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wake_from_d3: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    turing_gsp_enabled: Option<bool>,
+    idle_guard_active: bool,
+}
+
 #[derive(Serialize)]
 struct StatusChecklist {
     version: String,
@@ -451,6 +479,167 @@ struct StatusChecklist {
     turing_gsp_enabled: Option<bool>,
     wake_reapply_configured: bool,
     latest_log: Option<String>,
+    gpus: Vec<StatusGpuEntry>,
+}
+
+fn build_status_gpus(
+    nvml_gpus: &[nvml::GpuTelemetry],
+    display_adapters: &[win32::DisplayAdapterInfo],
+    device_power: &[win32::GpuDevicePowerSummary],
+    idle_guard_active: bool,
+) -> Vec<StatusGpuEntry> {
+    let mut used_adapters = vec![false; display_adapters.len()];
+    let mut used_power = vec![false; device_power.len()];
+    let mut out = Vec::new();
+
+    if !nvml_gpus.is_empty() {
+        for g in nvml_gpus {
+            let adapter_idx = display_adapters.iter().enumerate().position(|(i, a)| {
+                !used_adapters[i] && a.pci_device_id == Some(g.pci_device_id)
+            });
+            let adapter = adapter_idx.map(|i| {
+                used_adapters[i] = true;
+                &display_adapters[i]
+            });
+            let power_idx = device_power.iter().enumerate().position(|(i, p)| {
+                !used_power[i] && p.pci_device_id == Some(g.pci_device_id)
+            });
+            let power = power_idx.map(|i| {
+                used_power[i] = true;
+                &device_power[i]
+            });
+            let arch = g
+                .arch_family
+                .clone()
+                .or_else(|| adapter.and_then(|a| a.arch_family.clone()));
+            let turing_gsp_enabled = if arch.as_deref() == Some("Turing") {
+                adapter.map(|a| a.enable_gpu_firmware == Some(1))
+            } else {
+                None
+            };
+            out.push(StatusGpuEntry {
+                index: g.index,
+                name: g.name.clone(),
+                pci_device_id: Some(format!("0x{:04x}", g.pci_device_id)),
+                pci_bus_id: Some(g.pci_bus_id.clone()),
+                arch_family: arch,
+                supported_for_unlock: g.supported_for_unlock,
+                fb_total_mib: g.fb_total_mib,
+                rebar_active: g.rebar_active,
+                bar1_total_mib: g.bar1_total_mib,
+                power_state: power
+                    .and_then(|p| p.gpu_power.as_ref().map(|d| d.current_state.clone())),
+                root_port_s3: power.and_then(|p| {
+                    p.root_port_power
+                        .as_ref()
+                        .map(|d| format!("S3->{}", d.mapping.s3))
+                }),
+                wake_from_d3: power.and_then(|p| p.gpu_power.as_ref().map(|d| d.wake_from_d3)),
+                turing_gsp_enabled,
+                idle_guard_active,
+            });
+        }
+        return out;
+    }
+
+    for (idx, a) in display_adapters.iter().enumerate() {
+        let power_idx = device_power.iter().enumerate().position(|(i, p)| {
+            !used_power[i]
+                && (p.gpu_driver_subkey == a.subkey
+                    || (a.pci_device_id.is_some() && p.pci_device_id == a.pci_device_id))
+        });
+        let power = power_idx.map(|i| {
+            used_power[i] = true;
+            &device_power[i]
+        });
+        let turing_gsp_enabled = if a.arch_family.as_deref() == Some("Turing") {
+            Some(a.enable_gpu_firmware == Some(1))
+        } else {
+            None
+        };
+        let supported = matches!(
+            a.arch_family.as_deref(),
+            Some("Ada") | Some("Ampere") | Some("Turing")
+        );
+        out.push(StatusGpuEntry {
+            index: idx as u32,
+            name: a
+                .known_label
+                .clone()
+                .unwrap_or_else(|| a.driver_desc.clone()),
+            pci_device_id: a.pci_device_id.map(|id| format!("0x{id:04x}")),
+            pci_bus_id: None,
+            arch_family: a.arch_family.clone(),
+            supported_for_unlock: supported,
+            fb_total_mib: None,
+            rebar_active: None,
+            bar1_total_mib: None,
+            power_state: power
+                .and_then(|p| p.gpu_power.as_ref().map(|d| d.current_state.clone())),
+            root_port_s3: power.and_then(|p| {
+                p.root_port_power
+                    .as_ref()
+                    .map(|d| format!("S3->{}", d.mapping.s3))
+            }),
+            wake_from_d3: power.and_then(|p| p.gpu_power.as_ref().map(|d| d.wake_from_d3)),
+            turing_gsp_enabled,
+            idle_guard_active,
+        });
+    }
+    out
+}
+
+fn format_status_gpu_line(g: &StatusGpuEntry) -> String {
+    let mut meta = Vec::new();
+    if let Some(arch) = &g.arch_family {
+        meta.push(arch.clone());
+    }
+    if let Some(id) = &g.pci_device_id {
+        meta.push(id.clone());
+    }
+    if let Some(fb) = g.fb_total_mib {
+        meta.push(format!("{fb} MiB"));
+    }
+    let head = if meta.is_empty() {
+        g.name.clone()
+    } else {
+        format!("{} ({})", g.name, meta.join(", "))
+    };
+    let rebar = match (g.rebar_active, g.bar1_total_mib) {
+        (Some(true), Some(bar)) => format!("ON ({bar} MiB)"),
+        (Some(true), None) => "ON".to_string(),
+        (Some(false), Some(bar)) => format!("OFF ({bar} MiB)"),
+        (Some(false), None) => "OFF".to_string(),
+        (None, Some(bar)) => format!("unknown ({bar} MiB)"),
+        (None, None) => "unknown".to_string(),
+    };
+    let mut pwr = Vec::new();
+    if let Some(ps) = &g.power_state {
+        pwr.push(ps.clone());
+    }
+    if let Some(wk) = g.wake_from_d3 {
+        pwr.push(format!("WakeD3: {}", if wk { "YES" } else { "NO" }));
+    }
+    if let Some(rs3) = &g.root_port_s3 {
+        pwr.push(format!("Root {rs3}"));
+    }
+    let pwr_txt = if pwr.is_empty() {
+        "n/a".to_string()
+    } else {
+        pwr.join(", ")
+    };
+    let mut line = format!(
+        "  GPU {:<8}: {} | ReBAR: {} | Power: {} | Idle Guard: {}",
+        g.index,
+        head,
+        rebar,
+        pwr_txt,
+        if g.idle_guard_active { "ON" } else { "OFF" }
+    );
+    if let Some(gsp) = g.turing_gsp_enabled {
+        line.push_str(&format!(" | GSP: {}", if gsp { "ON" } else { "OFF" }));
+    }
+    line
 }
 
 fn cmd_status(json_mode: bool) -> ExitCode {
@@ -468,6 +657,12 @@ fn cmd_status(json_mode: bool) -> ExitCode {
         None
     };
     let wake_reapply = cfg.power_limit.reapply_on_wake || cfg.clock_lock.reapply_on_wake;
+    let gpus = build_status_gpus(
+        &r.nvml.gpus,
+        &r.display_adapters,
+        &r.device_power,
+        r.idle_guard_active,
+    );
     let status = StatusChecklist {
         version: r.version,
         version_tag: r.version_tag,
@@ -481,6 +676,7 @@ fn cmd_status(json_mode: bool) -> ExitCode {
         turing_gsp_enabled,
         wake_reapply_configured: wake_reapply,
         latest_log: r.latest_boot_log.as_ref().map(|l| l.name.clone()),
+        gpus,
     };
     if json_mode {
         print_json(&status);
@@ -529,6 +725,10 @@ fn cmd_status(json_mode: bool) -> ExitCode {
         "Latest Log    : {}",
         status.latest_log.as_deref().unwrap_or("(none found)")
     );
+    println!("GPUs          : {} detected", status.gpus.len());
+    for g in &status.gpus {
+        println!("{}", format_status_gpu_line(g));
+    }
     println!("--");
     println!("Universal GPU Unlock by BrightRaider - github.com/BrightRaider");
     ExitCode::SUCCESS
@@ -1171,5 +1371,141 @@ mod tests {
         );
         assert!(resolve_clock_cap_cli_target(&["--sweetspot".into(), "--max".into(), "2100".into()]).is_err());
         assert!(resolve_clock_cap_cli_target(&["power".into(), "set-clocks".into()]).is_err());
+    }
+
+    #[test]
+    fn status_gpu_breakdown_handles_multi_gpu_and_adapter_fallback() {
+        let make_power = |subkey: &str, id: u16, dstate: &str, s3: &str, wake: bool| {
+            win32::GpuDevicePowerSummary {
+                gpu_driver_subkey: subkey.into(),
+                gpu_label: format!("GPU-{id:04x}"),
+                pci_device_id: Some(id),
+                gpu_instance_id: format!("PCI\\{subkey}"),
+                gpu_power: Some(win32::DevicePowerData {
+                    current_state: dstate.into(),
+                    capabilities_raw: 0,
+                    supported_d_states: vec!["D0".into(), "D3".into()],
+                    wake_from_d3: wake,
+                    wake_states: vec![],
+                    deepest_system_wake: "S3".into(),
+                    mapping: win32::DevicePowerMapping {
+                        s0: "D0".into(),
+                        s1: "Unspecified".into(),
+                        s3: "D3".into(),
+                        s4: "D3".into(),
+                        s5: "D3".into(),
+                    },
+                    summary: String::new(),
+                }),
+                root_port_instance_id: Some("PCI\\RP0".into()),
+                root_port_desc: Some("Root Port".into()),
+                root_port_power: Some(win32::DevicePowerData {
+                    current_state: "D0".into(),
+                    capabilities_raw: 0,
+                    supported_d_states: vec!["D0".into(), "D3".into()],
+                    wake_from_d3: true,
+                    wake_states: vec![],
+                    deepest_system_wake: "S3".into(),
+                    mapping: win32::DevicePowerMapping {
+                        s0: "D0".into(),
+                        s1: "Unspecified".into(),
+                        s3: s3.into(),
+                        s4: "D3".into(),
+                        s5: "D3".into(),
+                    },
+                    summary: String::new(),
+                }),
+            }
+        };
+        let make_adapter = |subkey: &str, id: u16, arch: &str, gsp: Option<u32>| {
+            win32::DisplayAdapterInfo {
+                subkey: subkey.into(),
+                driver_desc: format!("Desc {id:04x}"),
+                matching_device_id: None,
+                pci_device_id: Some(id),
+                arch_family: Some(arch.into()),
+                known_label: Some(format!("Label {id:04x}")),
+                enable_gpu_firmware: gsp,
+                rm_disable_rtd3: None,
+            }
+        };
+        let make_nvml = |index: u32, id: u16, arch: &str, name: &str| nvml::GpuTelemetry {
+            index,
+            uuid: format!("GPU-{index}"),
+            name: name.into(),
+            pci_bus_id: format!("0000:0{}:00.0", index + 1),
+            pci_vendor_id: 0x10de,
+            pci_device_id: id,
+            arch_family: Some(arch.into()),
+            known_label: None,
+            supported_for_unlock: true,
+            is_gtx16_no_tensor: false,
+            driver_version: None,
+            vbios_version: None,
+            fb_total_mib: Some(24564),
+            fb_used_mib: None,
+            bar1_total_mib: Some(32768),
+            rebar_active: Some(true),
+            utilization_gpu_pct: None,
+            utilization_mem_pct: None,
+            temp_c: None,
+            pcie_gen: None,
+            pcie_width: None,
+            pcie_max_gen: None,
+            pcie_max_width: None,
+            power_draw_w: None,
+            power_limit_w: None,
+            power_default_w: None,
+            power_min_w: None,
+            power_max_w: None,
+            eco_w: None,
+            stock_w: None,
+            power_adjustable: false,
+            sm_clock_mhz: None,
+            graphics_clock_mhz: None,
+            mem_clock_mhz: None,
+            max_sm_clock_mhz: None,
+            min_sm_clock_mhz: None,
+            supported_graphics_clocks_mhz: vec![],
+            clock_adjustable: false,
+            efficiency_mhz: None,
+            sweetspot_mhz: None,
+            is_ada: arch == "Ada",
+            sw_power_cap: None,
+            lock_enabled: false,
+            locked_min_mhz: None,
+            locked_max_mhz: None,
+        };
+
+        let nvml_gpus = vec![
+            make_nvml(0, 0x2684, "Ada", "RTX 4090"),
+            make_nvml(1, 0x2684, "Ada", "RTX 4090"),
+            make_nvml(2, 0x1e07, "Turing", "RTX 2080 Ti"),
+        ];
+        let adapters = vec![
+            make_adapter("0000", 0x2684, "Ada", None),
+            make_adapter("0001", 0x2684, "Ada", None),
+            make_adapter("0002", 0x1e07, "Turing", Some(1)),
+        ];
+        let powers = vec![
+            make_power("0000", 0x2684, "D0", "D3", true),
+            make_power("0001", 0x2684, "D3", "D2", false),
+            make_power("0002", 0x1e07, "D0", "D3", true),
+        ];
+
+        let entries = build_status_gpus(&nvml_gpus, &adapters, &powers, false);
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].power_state.as_deref(), Some("D0"));
+        assert_eq!(entries[1].power_state.as_deref(), Some("D3"));
+        assert_eq!(entries[1].root_port_s3.as_deref(), Some("S3->D2"));
+        assert_eq!(entries[2].turing_gsp_enabled, Some(true));
+        let line = format_status_gpu_line(&entries[2]);
+        assert!(line.contains("GPU 2") && line.contains("GSP: ON") && line.contains("Root S3->D3"));
+
+        let fallback = build_status_gpus(&[], &adapters[2..], &powers[2..], true);
+        assert_eq!(fallback.len(), 1);
+        assert_eq!(fallback[0].name, "Label 1e07");
+        assert!(fallback[0].idle_guard_active);
+        assert_eq!(fallback[0].turing_gsp_enabled, Some(true));
     }
 }

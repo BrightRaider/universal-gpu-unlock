@@ -142,7 +142,7 @@ More in the [technical details](docs/DETAILS.md).
 
 ## Documentation & Help
 
-- **Docs:** [Technical details](docs/DETAILS.md) · [Sleep & auto-boot](docs/OPERATIONS_AND_PERSISTENCE.md) · [Full manual](DOCUMENTATION.md) · [Changelog](CHANGELOG.md) · [Build it yourself](docs/DETAILS.md#build-tests--documentation)
+- **Docs:** [Technical details](docs/DETAILS.md) · [Sleep & auto-boot](docs/OPERATIONS_AND_PERSISTENCE.md) · [Linux / Multi-Boot](docs/LINUX.md) · [Full manual](DOCUMENTATION.md) · [Changelog](CHANGELOG.md) · [Build it yourself](docs/DETAILS.md#build-tests--documentation)
 - **Quick help:** [Black screen, stick, sleep mode](https://brightraider.github.io/universal-gpu-unlock/#help)
 - **Questions?** Run `Setup.bat` ➔ `[5]` and attach the log to an [issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose). I will take a look.
 - **Good to know:** This is my private project. You use it at your own risk.

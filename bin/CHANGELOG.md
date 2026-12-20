@@ -7,6 +7,17 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v2.7.0] - Unreleased (`feat/v2.7.0` development branch)
+
+Early `v2.7.0` improvements built on a separate branch while `v2.6.0` awaits final `#45` verification (version string stays `v2.6.0` until `v2.6.0` ships).
+
+### Key Changes
+- **Per-GPU Breakdown in `gpu-unlock.exe status [--json]` (`src/win/src/main.rs`):** Adds an additive `gpus` array and per-GPU text summary showing model, architecture, PCI ID, VRAM, `ReBAR`/BAR1, `D0..D3` power state, `WakeFromD3`, parent Root Port `S3` mapping, Turing GSP, and `Idle Guard` (with `display_adapters` fallback when NVML is unavailable).
+- **`> 32 GB` USB Support + Trilingual Restore Helper (`tools/Deploy-UsbCommon.ps1`, `tools/Setup-AdaUnlock.ps1`, `tools/Restore-USB-Stick.bat/.ps1`):** Adds pure safety/layout planners (`Test-GuSafeRemovableDisk`, `Get-GuUsbSplitPlan`, `Get-GuUsbRestorePlan`) with clear erase warnings, typed confirmation (`DELETE`/`LÖSCHEN`), `1 GB` FAT32 (`GPU_UNLOCK`) + exFAT (`USB_DATA`) split, and a standalone trilingual **`Restore-USB-Stick.bat`** undo helper (`-DryRun`, `same`-drive protection, unit-tested; live disk-write test pending a real `> 32 GB` stick).
+- **Linux & Multi-Boot Guide (`docs/LINUX.md`, `README*.md`):** Added a standalone OS-agnostic UEFI guide covering manual FAT32 preparation, Secure Boot/MOK, GRUB/systemd-boot/rEFInd multi-booting, PyTorch verification, `DISABLE.FLG`, and removal.
+
+---
+
 ## [v2.6.0] - 2026-12-20 (Unreleased — includes Issue #45 Safety Test Build v2.5.1)
 
 Feature and safety release rolling together the Issue `#45` DXE escape hatches (tested first as `Issue45_DXE_Safety_Test_v2.5.1.zip`) with new diagnostics, a read-only `status` checklist, trilingual helper UIs, silent update checks, an interactive troubleshooting helper, and usability polish.

@@ -142,7 +142,7 @@ Mehr in den [technischen Details](DETAILS.de.md).
 
 ## Dokumentation & Hilfe
 
-- **Doku:** [Technische Details](DETAILS.de.md) · [Standby & Auto-Boot](OPERATIONS_AND_PERSISTENCE.md) · [Handbuch](../DOCUMENTATION.md) · [Changelog](../CHANGELOG.md) · [Selbst bauen](DETAILS.de.md#build-tests--dokumentation)
+- **Doku:** [Technische Details](DETAILS.de.md) · [Standby & Auto-Boot](OPERATIONS_AND_PERSISTENCE.md) · [Linux / Multi-Boot](LINUX.md) · [Handbuch](../DOCUMENTATION.md) · [Changelog](../CHANGELOG.md) · [Selbst bauen](DETAILS.de.md#build-tests--dokumentation)
 - **Schnelle Hilfe:** [Schwarzer Bildschirm, Stick, Standby](https://brightraider.github.io/universal-gpu-unlock/?lang=de#help)
 - **Fragen?** `Setup.bat` ➔ `[5]` starten und das Log an ein [Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose) hängen. Ich schaue es mir an.
 - **Gut zu wissen:** Das ist mein privates Projekt. Du nutzt es auf eigenes Risiko.

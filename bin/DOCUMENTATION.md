@@ -7,6 +7,17 @@
 
 ---
 
+### `v2.7.0` development branch (`feat/v2.7.0`, unreleased)
+- **Per-GPU breakdown in `gpu-unlock.exe status [--json]` (`src/win/src/main.rs`):**
+  - Added additive `gpus` array (`StatusGpuEntry`) to `StatusChecklist` JSON output and compact per-GPU lines in text mode showing model, architecture, PCI ID, VRAM, `ReBAR` state/BAR1 size, `CM_POWER_DATA` current state (`D0..D3`), `WakeFromD3`, parent Root Port `S3` mapping, Turing GSP state, and `Idle Guard`. Falls back to `display_adapters` when NVML is unavailable.
+- **`> 32 GB` USB stick support with warning & restore tool (`tools/Deploy-UsbCommon.ps1`, `tools/Setup-AdaUnlock.ps1`, `tools/Restore-USB-Stick.bat/.ps1`):**
+  - Added pure disk safety & layout helpers (`Test-GuSafeRemovableDisk`, `Get-GuUsbSplitPlan`, `Get-GuUsbRestorePlan`) rejecting non-USB, boot, system, read-only, offline, clustered, and missing-ID disks.
+  - When a `> 32 GB` non-FAT32 USB stick is selected in `Setup.bat [1]`, it explains clearly that all data will be erased, offers a `1 GB` FAT32 (`GPU_UNLOCK`) + remaining exFAT (`USB_DATA`) GPT split after typed confirmation (`DELETE` / `LÖSCHEN`), and points to the trilingual **`tools\Restore-USB-Stick.bat`** undo helper (restores one full-size exFAT partition; supports `-DryRun` and `same`-drive protection). *Live disk-write path awaits end-to-end validation with a real `> 32 GB` USB stick.*
+- **Standalone Linux & Multi-Boot guide (`docs/LINUX.md`):**
+  - Documented OS-agnostic UEFI boot, manual USB layout, Secure Boot / MOK notes, multi-boot `Driver####` behavior with GRUB/systemd-boot/rEFInd, PyTorch verification, `DISABLE.FLG` pause, and removal (linked from `README*.md`).
+
+---
+
 ### v2.6.0 operations & safety updates (includes Issue #45 test build v2.5.1)
 - **DXE safety escape hatches (`src/dxe_main.c`, `src/boot_io.c`, `src/boot_io.h`, `refs #45`):**
   - Create `\GPU-UNLOCK\DISABLE.FLG` (or `\AD102-UNLOCK\DISABLE.FLG`) on the boot volume to persistently bypass `AdaUnlockDxe.efi` without deleting `Driver####`.

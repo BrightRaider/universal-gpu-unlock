@@ -55,7 +55,13 @@ $GuSetupTexts = @{
         use = 'Stick: {0}'
         keep = 'Your files on it will be kept.'
         same = 'Setup is running from this stick. Please copy the folder to your PC and start Setup.bat there.'
-        big = 'Windows cannot format a stick larger than 32 GB for this. Please use a smaller stick.'
+        big = 'Windows cannot format a stick larger than 32 GB as one FAT32 drive.'
+        big_plan = 'I can erase ALL data on {0} and split it into: 1 GB FAT32 (GPU_UNLOCK, for booting) + {1} GB exFAT (USB_DATA, for normal files).'
+        big_undo = 'You can undo this anytime with tools\Restore-USB-Stick.bat (puts the stick back to one full-size exFAT drive).'
+        big_ask = 'Type DELETE to split this stick, or press Enter to cancel'
+        big_run = 'Creating 1 GB boot partition and exFAT data partition...'
+        big_done_tip = 'Tip: To return this stick to one full-size drive later, run tools\Restore-USB-Stick.bat.'
+        big_no_disk = 'Could not read the physical USB disk for splitting.'
         fmt = 'This stick must be formatted first. EVERYTHING ON {0} WILL BE DELETED.'
         fmt_ask = 'Type DELETE and press Enter to continue. Anything else stops'
         fmt_word = 'DELETE'
@@ -152,7 +158,13 @@ $GuSetupTexts = @{
         use = 'Stick: {0}'
         keep = 'Deine Dateien darauf bleiben erhalten.'
         same = 'Das Setup läuft gerade von diesem Stick. Kopiere den Ordner bitte auf deinen PC und starte Setup.bat dort.'
-        big = 'Windows kann Sticks über 32 GB dafür nicht formatieren. Nimm bitte einen kleineren Stick.'
+        big = 'Windows kann Sticks über 32 GB nicht als ein einziges FAT32-Laufwerk formatieren.'
+        big_plan = 'Ich kann ALLE Daten auf {0} löschen und ihn aufteilen in: 1 GB FAT32 (GPU_UNLOCK, zum Booten) + {1} GB exFAT (USB_DATA, für normale Dateien).'
+        big_undo = 'Du kannst das jederzeit wieder rückgängig machen: starte dazu tools\Restore-USB-Stick.bat (macht daraus wieder eine einzige volle exFAT-Partition).'
+        big_ask = 'Tippe LÖSCHEN zum Aufteilen oder drücke Enter zum Abbrechen'
+        big_run = 'Erstelle 1-GB-Boot-Partition und exFAT-Datenpartition...'
+        big_done_tip = 'Tipp: Um den Stick später wieder auf volle Größe zurückzustellen, starte tools\Restore-USB-Stick.bat.'
+        big_no_disk = 'Der physische USB-Stick konnte zum Aufteilen nicht gelesen werden.'
         fmt = 'Dieser Stick muss zuerst formatiert werden. ALLES AUF {0} WIRD GELÖSCHT.'
         fmt_ask = 'Tippe LÖSCHEN und drücke Enter, um weiterzumachen. Alles andere bricht ab'
         fmt_word = 'LÖSCHEN'
@@ -249,7 +261,13 @@ $GuSetupTexts = @{
         use = 'U 盘：{0}'
         keep = '里面的文件会保留。'
         same = '安装程序正在从这个 U 盘运行。请把文件夹复制到电脑上，再运行 Setup.bat。'
-        big = 'Windows 无法为此格式化大于 32 GB 的 U 盘。请使用较小的 U 盘。'
+        big = 'Windows 无法将大于 32 GB 的 U 盘格式化为单个 FAT32 分区。'
+        big_plan = '我可以清空 {0} 上的全部数据并拆分为：1 GB FAT32（GPU_UNLOCK，用于启动）+ {1} GB exFAT（USB_DATA，用于日常文件）。'
+        big_undo = '随时可以恢复原状：运行 tools\Restore-USB-Stick.bat 即可还原为单个完整容量的 exFAT 分区。'
+        big_ask = '输入 DELETE 开始拆分，或直接按 Enter 取消'
+        big_run = '正在创建 1 GB 启动分区和 exFAT 数据分区...'
+        big_done_tip = '提示：以后如需将 U 盘恢复为完整单个分区，请运行 tools\Restore-USB-Stick.bat。'
+        big_no_disk = '无法读取该 U 盘的物理磁盘信息。'
         fmt = '需要先格式化这个 U 盘。{0} 上的所有内容都会被删除。'
         fmt_ask = '输入 DELETE 并按 Enter 继续，输入其他内容则取消'
         fmt_word = 'DELETE'
@@ -596,7 +614,43 @@ switch ($stickAction) {
         if (-not $selfUpdateStick) { Stop-GuSetup (Get-GuText 'same') }
         Write-Host "  $(Get-GuText 'keep')" -ForegroundColor Green
     }
-    'big' { Stop-GuSetup (Get-GuText 'big') }
+    'big' {
+        if (-not $isAdmin) { Start-GuElevated '' }
+        $disk = $null
+        try {
+            $disk = Get-Disk -Number $stick.Partition.DiskNumber -ErrorAction Stop
+            $plan = Get-GuUsbSplitPlan -Disk $disk -BootSizeMB 1024
+        } catch {
+            Stop-GuSetup (Get-GuText 'big_no_disk')
+        }
+        Write-Host "  $(Get-GuText 'big')" -ForegroundColor Yellow
+        Write-Host "  $(Get-GuText 'big_plan' @((Get-GuStickName $stick), $plan.ApproxDataGB))" -ForegroundColor Red
+        Write-Host "  $(Get-GuText 'big_undo')" -ForegroundColor Cyan
+        Write-Host ''
+        if ((Read-Host "  $(Get-GuText 'big_ask')").Trim() -ne (Get-GuText 'fmt_word')) { Stop-GuSetup (Get-GuText 'stopped') 0 }
+        Write-Host "  $(Get-GuText 'big_run')"
+        try {
+            $freshDisk = Get-Disk -Number $plan.DiskNumber -ErrorAction Stop
+            $freshId = if ($freshDisk.UniqueId) { [string]$freshDisk.UniqueId } else { [string]$freshDisk.Path }
+            if ($freshId -ne $plan.DiskIdentity -or -not (Test-GuSafeRemovableDisk $freshDisk)) {
+                throw 'The USB stick changed.'
+            }
+            Clear-Disk -Number $plan.DiskNumber -RemoveData -RemoveOEM -Confirm:$false -ErrorAction Stop
+            Initialize-Disk -Number $plan.DiskNumber -PartitionStyle $plan.PartitionStyle -ErrorAction Stop
+            $bootPart = New-Partition -DiskNumber $plan.DiskNumber -Size ($plan.BootSizeMB * 1MB) -AssignDriveLetter -GptType '{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}' -ErrorAction Stop
+            $null = Format-Volume -Partition $bootPart -FileSystem $plan.BootFileSystem -NewFileSystemLabel $plan.BootLabel -Confirm:$false -ErrorAction Stop
+            $dataPart = New-Partition -DiskNumber $plan.DiskNumber -UseMaximumSize -AssignDriveLetter -GptType '{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}' -ErrorAction Stop
+            $null = Format-Volume -Partition $dataPart -FileSystem $plan.DataFileSystem -NewFileSystemLabel $plan.DataLabel -Confirm:$false -ErrorAction Stop
+            $bootLetter = $bootPart.DriveLetter
+            if (-not $bootLetter) {
+                $bootPart = Get-Partition -DiskNumber $plan.DiskNumber | Where-Object { $_.PartitionNumber -eq $bootPart.PartitionNumber } | Select-Object -First 1
+                $bootLetter = $bootPart.DriveLetter
+            }
+            if (-not $bootLetter) { throw 'Windows did not assign a drive letter to the new boot partition.' }
+            $drive = "${bootLetter}:"
+            $script:GuSplitCreated = $true
+        } catch { Stop-GuSetup (Get-GuText 'failed' $_.Exception.Message) }
+    }
     'copy' { Write-Host "  $(Get-GuText 'keep')" -ForegroundColor Green }
     'format' {
         Write-Host "  $(Get-GuText 'fmt' (Get-GuStickName $stick))" -ForegroundColor Red
@@ -642,6 +696,9 @@ if ($Update) {
     exit 0
 }
 Write-Host "  $(Get-GuText 'done')" -ForegroundColor Green
+if ($script:GuSplitCreated) {
+    Write-Host "  $(Get-GuText 'big_done_tip')" -ForegroundColor Cyan
+}
 Write-Host ''
 foreach ($key in 'n1', 'n2', 'n3') { Write-Host "  $(Get-GuText $key)" }
 Write-Host ''

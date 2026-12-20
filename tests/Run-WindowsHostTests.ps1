@@ -307,4 +307,49 @@ try {
 } finally {
     Remove-Item -LiteralPath $temp.FullName -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+# Pure unit tests for >32 GB USB split / restore planners and safety guards
+& {
+    . (Join-Path $root 'tools\Deploy-UsbCommon.ps1')
+
+    $badNvme = [pscustomobject]@{ Number = 0; UniqueId = 'NVME-1'; Path = 'p0'; BusType = 'NVMe'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false; IsOffline = $false; IsClustered = $false; Size = 512GB }
+    $badBoot = [pscustomobject]@{ Number = 1; UniqueId = 'USB-BOOT'; Path = 'p1'; BusType = 'USB'; IsBoot = $true; IsSystem = $false; IsReadOnly = $false; IsOffline = $false; IsClustered = $false; Size = 64GB }
+    $badSys  = [pscustomobject]@{ Number = 2; UniqueId = 'USB-SYS'; Path = 'p2'; BusType = 'USB'; IsBoot = $false; IsSystem = $true; IsReadOnly = $false; IsOffline = $false; IsClustered = $false; Size = 64GB }
+    $badRo   = [pscustomobject]@{ Number = 3; UniqueId = 'USB-RO'; Path = 'p3'; BusType = 'USB'; IsBoot = $false; IsSystem = $false; IsReadOnly = $true; IsOffline = $false; IsClustered = $false; Size = 64GB }
+    $badId   = [pscustomobject]@{ Number = 4; UniqueId = ''; Path = ''; BusType = 'USB'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false; IsOffline = $false; IsClustered = $false; Size = 64GB }
+    $smallUsb = [pscustomobject]@{ Number = 5; UniqueId = 'USB-16'; Path = 'p5'; BusType = 'USB'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false; IsOffline = $false; IsClustered = $false; Size = 16GB }
+    $bigUsb   = [pscustomobject]@{ Number = 6; UniqueId = 'USB-64'; Path = 'p6'; BusType = 'USB'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false; IsOffline = $false; IsClustered = $false; Size = 64GB }
+    $hugeUsb  = [pscustomobject]@{ Number = 7; UniqueId = 'USB-3T'; Path = 'p7'; BusType = 'USB'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false; IsOffline = $false; IsClustered = $false; Size = 3TB }
+
+    foreach ($bad in @($badNvme, $badBoot, $badSys, $badRo, $badId)) {
+        Assert (-not (Test-GuSafeRemovableDisk $bad)) "Unsafe disk unexpectedly passed: #$($bad.Number)"
+        $splitFailed = $false
+        try { $null = Get-GuUsbSplitPlan -Disk $bad } catch { $splitFailed = $true }
+        Assert $splitFailed "Split plan should reject unsafe disk #$($bad.Number)"
+        $restoreFailed = $false
+        try { $null = Get-GuUsbRestorePlan -Disk $bad } catch { $restoreFailed = $true }
+        Assert $restoreFailed "Restore plan should reject unsafe disk #$($bad.Number)"
+    }
+
+    $smallSplitFailed = $false
+    try { $null = Get-GuUsbSplitPlan -Disk $smallUsb } catch { $smallSplitFailed = $true }
+    Assert $smallSplitFailed 'Split plan must reject <= 32 GB USB sticks.'
+
+    $splitPlan = Get-GuUsbSplitPlan -Disk $bigUsb -BootSizeMB 1024
+    Assert ($splitPlan.PartitionStyle -eq 'GPT' -and $splitPlan.BootFileSystem -eq 'FAT32' -and $splitPlan.BootLabel -eq 'GPU_UNLOCK' -and $splitPlan.DataFileSystem -eq 'exFAT' -and $splitPlan.DataLabel -eq 'USB_DATA' -and $splitPlan.ApproxDataGB -eq 63.0) '64 GB split plan mismatch.'
+
+    $restore64 = Get-GuUsbRestorePlan -Disk $bigUsb
+    Assert ($restore64.PartitionStyle -eq 'MBR' -and $restore64.FileSystem -eq 'exFAT' -and $restore64.UseMaximumSize -and $restore64.TotalGB -eq 64.0) '64 GB restore plan mismatch.'
+
+    $restore3t = Get-GuUsbRestorePlan -Disk $hugeUsb
+    Assert ($restore3t.PartitionStyle -eq 'GPT' -and $restore3t.FileSystem -eq 'exFAT') '3 TB restore plan must use GPT.'
+
+    # Verify Restore-USB-Stick.ps1 AST parses cleanly and dry-run succeeds without changing disks
+    $restoreFile = Join-Path $root 'tools\Restore-USB-Stick.ps1'
+    $rTok = $null; $rErr = $null
+    $null = [System.Management.Automation.Language.Parser]::ParseFile($restoreFile, [ref]$rTok, [ref]$rErr)
+    Assert ($rErr.Count -eq 0) "Restore-USB-Stick.ps1 parse errors: $($rErr | Out-String)"
+    & $restoreFile -LoadOnly
+}
+
 Write-Output 'WINDOWS_HOST_TESTS=PASS'

@@ -13,12 +13,14 @@ Tracked notes for changes I deliberately held back until active issues settle or
 
 ## Trigger: `v2.7.0` (only after `#41` and `#45` are closed)
 
-### Simplicity-First Wishlist (remaining for `v2.7.0`)
+### Implemented on `feat/v2.7.0` (awaiting real `> 32 GB` stick test / `v2.6.0` ship)
+- **Per-GPU breakdown in `gpu-unlock.exe status [--json]`** (`StatusGpuEntry` + `display_adapters` fallback).
+- **Standalone Linux / Multi-Boot guide** (`docs/LINUX.md`, linked from `README*.md`).
+- **`> 32 GB` USB stick split + trilingual restore tool** (`Setup-AdaUnlock.ps1` `1 GB` FAT32 + exFAT split with clear erase warning & typed confirmation, plus `tools\Restore-USB-Stick.bat/.ps1` with `-DryRun` and `same`-drive guard — live disk-write test still needed on a real `> 32 GB` stick).
+
+### Remaining for `v2.7.0`
 *(Already moved into `v2.6.0`: ZIP-preview warning, Dashboard Remove Auto-Unlock button, motherboard boot-key auto-detection, prefilled phone URL, smart `[1]` update detection while keeping `[1..5]`, support bundle ZIP + clipboard in `[5]`, traffic-light readiness tags, Windows Security / Protection History hints, gentle efficiency tip after `UNLOCKED`, and BrightRaider logo / `og-preview.png` / sibling links.)*
-1. **Make `> 32 GB` USB sticks work out of the box (with clear warning & restore option):**
-   - Show a crystal-clear warning explaining that the **entire USB stick will be erased** and split into a `1 GB` FAT32 boot partition plus the remaining space as a normal exFAT data partition, requiring explicit typed confirmation (`ERASE` / `LÖSCHEN` / `清空`).
-   - Always include a **built-in revert/restore option** (e.g. trilingual `tools\Restore-USB-Stick.bat/.ps1` or Setup option) that restores the USB stick back to **one single full-size exFAT partition** (strictly limited to removable USB drives, showing label + size + letter, typed confirmation required, never touching internal disks).
-   - Deferred until tested end-to-end with a real `> 32 GB` USB drive.
+1. **Live hardware test of `> 32 GB` USB split & `Restore-USB-Stick.bat`** on a real `> 32 GB` USB drive before shipping.
 2. **Optional full `[1]` + `[2]` menu merge:** Only consider if menu numbers across docs, `uefi_lang.h`, and issue templates are updated together.
 
 ### Maintainability & Engineering
@@ -27,8 +29,6 @@ Tracked notes for changes I deliberately held back until active issues settle or
 ### Optional `v2.7.0` Candidates (only as real need arises)
 - **S0ix / Modern Standby exploration:** Revisit only when real laptop testers without classic S3 are available to validate logs end-to-end.
 - **Opportunistic splits for `src/win/src/install.rs` (~2,700 lines) and `tools/gpu_dashboard.py` (~1,700 lines):** Refactor only alongside real feature work, not purely for style.
-- **Per-GPU breakdown in `gpu-unlock.exe status`:** Show individual card state, `ReBAR`, power state, and `Idle Guard` status on multi-GPU systems.
-- **Short Linux / Multi-Boot guide:** Standalone doc page covering OS-agnostic UEFI boot without cluttering the Windows-focused `README.md`.
 - **Optional code signing / package manager distribution** for `gpu-unlock.exe` to reduce Windows SmartScreen prompts (if justified for a free private project).
 
 ## Trigger: Only with real tester hardware & logs

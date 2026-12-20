@@ -59,6 +59,68 @@ function Get-GuSupportedGpuIds([string]$RepoRoot) {
     return $table
 }
 
+function Test-GuSafeRemovableDisk($Disk) {
+    if (-not $Disk) { return $false }
+    $diskId = if ($Disk.UniqueId) { $Disk.UniqueId } else { $Disk.Path }
+    if (-not $diskId) { return $false }
+    if ($Disk.BusType -ne 'USB') { return $false }
+    if ($Disk.IsBoot -or $Disk.IsSystem -or $Disk.IsReadOnly -or $Disk.IsOffline) { return $false }
+    if ($Disk.PSObject.Properties['IsClustered'] -and $Disk.IsClustered) { return $false }
+    return $true
+}
+
+function Get-GuUsbSplitPlan($Disk, [int]$BootSizeMB = 1024) {
+    if (-not (Test-GuSafeRemovableDisk $Disk)) {
+        throw 'Target disk must be a writable, online, removable USB disk separate from Windows startup.'
+    }
+    $sizeBytes = [int64]$Disk.Size
+    if ($sizeBytes -le 32GB) {
+        throw 'Splitting is only needed for USB sticks larger than 32 GB.'
+    }
+    $bootBytes = [int64]$BootSizeMB * 1MB
+    if ($BootSizeMB -lt 256 -or $BootSizeMB -gt 8192) {
+        throw 'Boot partition size must be between 256 MB and 8192 MB.'
+    }
+    if ($sizeBytes -lt ($bootBytes + 512MB)) {
+        throw 'USB stick is too small for a boot partition plus a data partition.'
+    }
+    $diskId = if ($Disk.UniqueId) { [string]$Disk.UniqueId } else { [string]$Disk.Path }
+    [pscustomobject]@{
+        DiskNumber      = [int]$Disk.Number
+        DiskIdentity    = $diskId
+        TotalBytes      = $sizeBytes
+        PartitionStyle  = 'GPT'
+        BootSizeMB      = $BootSizeMB
+        BootFileSystem  = 'FAT32'
+        BootLabel       = 'GPU_UNLOCK'
+        DataFileSystem  = 'exFAT'
+        DataLabel       = 'USB_DATA'
+        ApproxDataGB    = [math]::Round(($sizeBytes - $bootBytes) / 1GB, 1)
+    }
+}
+
+function Get-GuUsbRestorePlan($Disk) {
+    if (-not (Test-GuSafeRemovableDisk $Disk)) {
+        throw 'Target disk must be a writable, online, removable USB disk separate from Windows startup.'
+    }
+    $sizeBytes = [int64]$Disk.Size
+    if ($sizeBytes -lt 64MB) {
+        throw 'USB stick is too small to restore.'
+    }
+    $diskId = if ($Disk.UniqueId) { [string]$Disk.UniqueId } else { [string]$Disk.Path }
+    $style = if ($sizeBytes -gt 2TB) { 'GPT' } else { 'MBR' }
+    [pscustomobject]@{
+        DiskNumber      = [int]$Disk.Number
+        DiskIdentity    = $diskId
+        TotalBytes      = $sizeBytes
+        TotalGB         = [math]::Round($sizeBytes / 1GB, 1)
+        PartitionStyle  = $style
+        FileSystem      = 'exFAT'
+        Label           = 'USB_DRIVE'
+        UseMaximumSize  = $true
+    }
+}
+
 # Everything the Dashboard, Setup, and Benchmark need on the USB drive under tools\.
 function Get-GuUsbToolFiles {
     return @(
@@ -86,6 +148,8 @@ function Get-GuUsbToolFiles {
         'Toggle-Sleep-Button.ps1',
         'Toggle-DXE-Bypass.bat',
         'Toggle-DXE-Bypass.ps1',
+        'Restore-USB-Stick.bat',
+        'Restore-USB-Stick.ps1',
         'compare_run_logs.py',
         'brightraider-logo-24.png'
     )
