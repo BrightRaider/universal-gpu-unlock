@@ -193,12 +193,13 @@
 | :--- | :--- |
 | `src\Build-Experimental-MSVC.ps1` / `src\Build-Dxe-Driver.ps1` | 编译 `BOOTX64.EFI` 与 `AdaUnlockDxe.efi`（有维护者签名密钥时自动更新 `bin\`）。 |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | 编译只读 PCIe 拓扑诊断 EFI。 |
-| `src\Build-Gpu-Unlock-Cli.ps1` | 运行 `src\win` Rust 单元测试并编译更新 `bin\gpu-unlock.exe`（`preflight`、`telemetry`、`power`、`verify`、`logs`、`topology`、`install`、`uninstall`、`tweak`）。 |
+| `src\Build-Gpu-Unlock-Cli.ps1` | 运行 `src\win` Rust 单元测试并编译更新 `bin\gpu-unlock.exe`（`preflight`、`status`、`telemetry`、`power`、`verify`、`logs`、`topology`、`install`、`uninstall`、`tweak`）。 |
 | `tests\Run-MsvcHostTests.ps1` | 运行全部 **15** 套 MSVC 主机单元测试（UEFI NVRAM、DXE、CSM、发现、S3、BAR0 保护、Turing DMACTL/解锁）。 |
 | `tests\Run-WindowsHostTests.ps1` | 运行 PowerShell 部署/分区模拟与原生 `gpu-unlock.exe` CLI 回归测试。 |
-| `python -m unittest tests.test_clock_cap -v` | 运行控制台单元测试（`-lgc` 解析、Ada/Ampere/移动端 `CARD_PROFILES`、唤醒重设、PLM 解码与三语 i18n）。 |
+| `python -m unittest discover -s tests -p "test_*.py" -v` | 运行控制台与日志对比单元测试（`-lgc`、`CARD_PROFILES`、唤醒重设、PLM、三语 i18n、`compare_run_logs.py`）。 |
 
-- **文档与版本：** **[DOCUMENTATION.md](../DOCUMENTATION.md)**（英文完整技术文档）· **[CHANGELOG.md](../CHANGELOG.md)**（[GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)）· CI：`.github/workflows/gpu-topology-diagnostic.yml`。
+- **DXE 安全开关与排查工具（`v2.6.0`）：** `AdaUnlockDxe.efi` 支持持久化开关 `\GPU-UNLOCK\DISABLE.FLG`、开机早期按 `ESC` 单次跳过，以及连续 3 次未完成启动后通过 `\GPU-UNLOCK\DXE_PEND.CNT` 自动停用。可在 Windows 下用 `tools\Toggle-DXE-Bypass.bat` 管理（支持中/英/德三语，与 `Toggle-Turing-GSP.bat`、`Toggle-Sleep-Button.bat` 一致），运行 `bin\gpu-unlock.exe status [--json]` 查看只读状态清单，并用 `tools\compare_run_logs.py` 对比两份 `RUN*.TXT` 日志。
+- **文档与版本：** **[DOCUMENTATION.md](../DOCUMENTATION.md)**（英文完整技术文档）· **[CHANGELOG.md](../CHANGELOG.md)** · **[ROADMAP.md](ROADMAP.md)**（[GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)）· CI：`.github/workflows/gpu-topology-diagnostic.yml`。
 
 <details>
 <summary><b>仓库目录结构</b></summary>

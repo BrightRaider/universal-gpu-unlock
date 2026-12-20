@@ -128,7 +128,7 @@ More in the [technical details](docs/DETAILS.md).
 ## Safety & Anti-Cheat
 
 - **RAM-only (0 VBIOS writes):** Nothing is ever permanently written to your GPU. Shutting down restores 100% factory stock.
-- **Boot protection:** If a start is interrupted, the next one boots plain Windows. Restart once and the unlock is back.
+- **Boot protection:** If a start is interrupted, the next one skips unlock once. For automatic unlock (`[I]`), tap `ESC` at startup to skip once, let 3 incomplete starts auto-disable it, or run `tools\Toggle-DXE-Bypass.bat` in Windows (`DISABLE.FLG`). Run `bin\gpu-unlock.exe status` for a full read-only checklist.
 - **Official NVIDIA Drivers:** Uses unmodified Game Ready / Studio drivers.
 - **Laptop on battery:** Turn **Idle Guard** off in the Dashboard for maximum battery life.
 

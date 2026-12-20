@@ -128,7 +128,7 @@ Mehr in den [technischen Details](DETAILS.de.md).
 ## Sicherheit & Anti-Cheat
 
 - **Nur im RAM (0 VBIOS-Schreibzugriffe):** Auf die Grafikkarte wird nie etwas dauerhaft geschrieben. Nach dem Ausschalten ist sie zu 100 % im Werkszustand.
-- **Boot-Schutz:** Wird ein Start unterbrochen, startet der nächste ganz normales Windows. Einmal neu starten, und der Unlock ist wieder da.
+- **Boot-Schutz:** Wird ein Start unterbrochen, überspringt der nächste den Unlock einmal. Beim automatischen Unlock (`[I]`) überspringt `ESC` beim Start einmalig, 3 abgebrochene Starts schalten ihn selbst ab, und `tools\Toggle-DXE-Bypass.bat` pausiert/reaktiviert ihn unter Windows (`DISABLE.FLG`). Eine Komplett-Übersicht liefert `bin\gpu-unlock.exe status`.
 - **Offizielle NVIDIA-Treiber:** Läuft mit unveränderten Game-Ready- und Studio-Treibern.
 - **Laptop im Akkubetrieb:** Für maximale Laufzeit **Idle Guard** im Dashboard ausschalten.
 

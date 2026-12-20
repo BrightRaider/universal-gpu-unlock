@@ -193,12 +193,13 @@ Benötigt Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps
 | :--- | :--- |
 | `src\Build-Experimental-MSVC.ps1` / `src\Build-Dxe-Driver.ps1` | Baut `BOOTX64.EFI` und `AdaUnlockDxe.efi` (aktualisiert `bin\` bei vorhandenem Signing-Key). |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | Baut die schreibgeschützte PCIe-Topologie-Diagnose-EFI. |
-| `src\Build-Gpu-Unlock-Cli.ps1` | Führt Rust-Tests in `src\win` aus und baut `bin\gpu-unlock.exe` (`preflight`, `telemetry`, `power`, `verify`, `logs`, `topology`, `install`, `uninstall`, `tweak`). |
+| `src\Build-Gpu-Unlock-Cli.ps1` | Führt Rust-Tests in `src\win` aus und baut `bin\gpu-unlock.exe` (`preflight`, `status`, `telemetry`, `power`, `verify`, `logs`, `topology`, `install`, `uninstall`, `tweak`). |
 | `tests\Run-MsvcHostTests.ps1` | Führt alle **15** MSVC-Host-Testsuiten aus (UEFI NVRAM, DXE, CSM, Discovery, S3, BAR0-Guard, Turing DMACTL/Unlock). |
 | `tests\Run-WindowsHostTests.ps1` | Führt PowerShell-Deploy-/Partitions-Mocks und native `gpu-unlock.exe`-CLI-Regressionstests aus. |
-| `python -m unittest tests.test_clock_cap -v` | Testet `-lgc`-Parsing, Ada/Ampere/Mobile-`CARD_PROFILES`, S3-Wake-Re-Apply, PLM-Decoding und dreisprachiges i18n. |
+| `python -m unittest discover -s tests -p "test_*.py" -v` | Testet Cockpit und Log-Vergleich (`-lgc`, `CARD_PROFILES`, S3-Wake-Re-Apply, PLM, dreisprachiges i18n, `compare_run_logs.py`). |
 
-- **Dokumentation & Releases:** **[DOCUMENTATION.md](../DOCUMENTATION.md)** (vollständige englische Technik-Doku) · **[CHANGELOG.md](../CHANGELOG.md)** ([GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)) · CI: `.github/workflows/gpu-topology-diagnostic.yml`.
+- **DXE-Schutz & Support-Helfer (`v2.6.0`):** `AdaUnlockDxe.efi` unterstützt den dauerhaften Bypass `\GPU-UNLOCK\DISABLE.FLG`, einmaliges Überspringen per `ESC` beim DXE-Start sowie 3-Strike-Auto-Disable über `\GPU-UNLOCK\DXE_PEND.CNT`. Unter Windows lassen sich diese Flags über `tools\Toggle-DXE-Bypass.bat` steuern (dreisprachig EN/DE/ZH, wie auch `Toggle-Turing-GSP.bat` und `Toggle-Sleep-Button.bat`); eine Komplett-Übersicht liefert `bin\gpu-unlock.exe status [--json]`, und zwei `RUN*.TXT`-Logs vergleicht `tools\compare_run_logs.py`.
+- **Dokumentation & Releases:** **[DOCUMENTATION.md](../DOCUMENTATION.md)** (vollständige englische Technik-Doku) · **[CHANGELOG.md](../CHANGELOG.md)** · **[ROADMAP.md](ROADMAP.md)** ([GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)) · CI: `.github/workflows/gpu-topology-diagnostic.yml`.
 
 <details>
 <summary><b>Projektstruktur</b></summary>

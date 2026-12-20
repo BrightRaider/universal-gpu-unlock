@@ -1004,6 +1004,13 @@ fn build_usb_readme(hide_s3: bool) -> String {
    - [R] Remove the automatic unlock (type REMOVE and press Enter)
    - [S] Start Windows normally, without unlocking
 4. In Windows, double-click Check-GPU-Unlock.bat to see if it worked.
+   For a full read-only checklist, run: bin\\gpu-unlock.exe status
+
+## Emergency bypass (auto-unlock [I])
+- Tap ESC early during startup to skip auto-unlock once.
+- After 3 incomplete starts, auto-unlock turns itself off automatically.
+- In Windows, run tools\\Toggle-DXE-Bypass.bat to pause/resume auto-unlock
+  (DISABLE.FLG) or reset DXE_PEND.CNT.
 
 Help with pictures: https://brightraider.github.io/universal-gpu-unlock/
 "

@@ -12,5 +12,12 @@ Tracked notes for changes I deliberately held back until active issues settle or
 ## Trigger: `v2.7.0` (only after `#41` and `#45` are closed)
 - **Modular split of `src/s3_facs.c` (~3,200 lines):** Separate ACPI table scanning, shadow chain construction, trampoline emission, and telemetry diagnostics into smaller files once active S3 debugging finishes.
 
+### Optional `v2.7.0` Candidates (only as real need arises)
+- **S0ix / Modern Standby exploration:** Revisit only when real laptop testers without classic S3 are available to validate logs end-to-end.
+- **Opportunistic splits for `src/win/src/install.rs` (~2,700 lines) and `tools/gpu_dashboard.py` (~1,700 lines):** Refactor only alongside real feature work, not purely for style.
+- **Per-GPU breakdown in `gpu-unlock.exe status`:** Show individual card state, `ReBAR`, power state, and `Idle Guard` status on multi-GPU systems.
+- **Short Linux / Multi-Boot guide:** Standalone doc page covering OS-agnostic UEFI boot without cluttering the Windows-focused `README.md`.
+- **Optional code signing / package manager distribution** for `gpu-unlock.exe` to reduce Windows SmartScreen prompts (if justified for a free private project).
+
 ## Trigger: Only with real tester hardware & logs
 - **Additional PCI IDs (`GTX 16` / `TU11x` or unlisted variants):** Never enable untested device IDs blindly; require a confirmed user hardware report and full `RUN*.TXT` capture first.
