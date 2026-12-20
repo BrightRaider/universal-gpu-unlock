@@ -29,6 +29,9 @@ Targeted test build for Issue `#45` plus low-risk usability and maintainability 
   - Added offline `RUN*.TXT` comparator (`--only-diff`, `--json`) and `Toggle-DXE-Bypass.bat` helper for `DISABLE.FLG` / `DXE_PEND.CNT`.
   - Updated `bug_report.md` (`Setup.bat [5]`, `F11` vs `BootOrder`, S3 `Win+Ctrl+Shift+B` check) and expanded CI Python tests to run all `tests/test_*.py` plus `py_compile`.
   - Added community benchmarks from Discussions `#44` (`RTX 4090`, `274.8 TFLOPS`) and `#46` (`RTX 4060 8GB`, `+30%+` ComfyUI & Topaz).
+- **Diagnostics, Status & Trilingual Helpers (`src/win/src/`, `tools/`, `docs/index.html`, `docs/ROADMAP.md`):**
+  - Added read-only internal ESP free-space pre-warning (`< 85 MiB` without `GPU_UNLOCK`) in `preflight` / `Setup.bat [1]`, `DISABLE.FLG` / `DXE_PEND.CNT` / `[AUTO-DISABLE]` reporting in `logs.rs` / `verify.rs`, and new `gpu-unlock.exe status [--json]` checklist.
+  - Added silent release update check in `Setup.bat` and `gpu_dashboard.py`, clickable 4-card problem helper in `docs/index.html`, trilingual EN/DE/ZH UI for `Toggle-DXE-Bypass`, `Toggle-Turing-GSP`, and `Toggle-Sleep-Button`, and `docs/ROADMAP.md`.
 
 ---
 

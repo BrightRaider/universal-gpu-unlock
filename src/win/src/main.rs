@@ -14,6 +14,17 @@ use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+#[derive(Debug, Clone, Default, Serialize)]
+struct InternalEspInfo {
+    has_gpu_unlock_partition: bool,
+    checked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    esp_free_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    esp_free_mib: Option<u64>,
+    esp_too_small: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 struct PreflightReport {
     version: String,
@@ -28,6 +39,10 @@ struct PreflightReport {
     #[serde(flatten)]
     firmware_boot: install::FirmwareBootDiagnostic,
     stickless_status: install::SticklessUpgradeStatus,
+    #[serde(default)]
+    internal_esp: InternalEspInfo,
+    #[serde(default)]
+    dxe_safety: logs::DxeSafetyFlags,
     mobile_platform: bool,
     idle_guard_active: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,7 +104,42 @@ fn main() -> ExitCode {
         "uninstall" => cmd_uninstall(&raw_args, dry_run, include_esp, json_flag),
         "tweak" => cmd_tweak(&raw_args, &positional[1..], dry_run, json_flag),
         "verify" => cmd_verify(&raw_args, json_flag),
+        "status" => cmd_status(json_flag),
         other => emit_err(&format!("Unknown subcommand '{other}'. Run --help."), json_flag, 2),
+    }
+}
+
+fn inspect_internal_esp_space() -> InternalEspInfo {
+    const MIN_ESP_BYTES: u64 = 85 * 1024 * 1024;
+    let has_gpu_unlock_partition = win32::enumerate_log_roots().into_iter().any(|v| {
+        let lbl = v.volume_label.trim().to_ascii_uppercase();
+        (lbl == "GPU_UNLOCK" || lbl == "UNLOCK_ESP")
+            && v.filesystem.eq_ignore_ascii_case("FAT32")
+            && win32::query_volume_bus_type(&v.root_path) != Some(7)
+    });
+    if has_gpu_unlock_partition {
+        return InternalEspInfo {
+            has_gpu_unlock_partition: true,
+            checked: true,
+            esp_free_bytes: None,
+            esp_free_mib: None,
+            esp_too_small: false,
+        };
+    }
+    if !win32::is_elevated() {
+        return InternalEspInfo::default();
+    }
+    let Ok(guard) = win32::mount_windows_esp() else {
+        return InternalEspInfo::default();
+    };
+    let free = win32::query_free_bytes(&guard.root_path());
+    drop(guard);
+    InternalEspInfo {
+        has_gpu_unlock_partition: false,
+        checked: free.is_some(),
+        esp_free_bytes: free,
+        esp_free_mib: free.map(|b| b / (1024 * 1024)),
+        esp_too_small: free.is_some_and(|b| b < MIN_ESP_BYTES),
     }
 }
 
@@ -113,6 +163,8 @@ fn collect_preflight_report() -> PreflightReport {
         },
     };
     let log_scan = logs::scan_run_logs(&acpi_s3);
+    let dxe_safety = logs::inspect_dxe_safety_flags();
+    let internal_esp = inspect_internal_esp_space();
     let firmware_boot =
         install::read_firmware_boot_diagnostic(dxe_boot_phase.present, &log_scan.logs);
     let stickless_status =
@@ -131,6 +183,8 @@ fn collect_preflight_report() -> PreflightReport {
         dxe_boot_phase,
         firmware_boot,
         stickless_status,
+        internal_esp,
+        dxe_safety,
         mobile_platform: guard.mobile_platform,
         idle_guard_active: guard.active,
         root_port_d3cold_protected: guard.root_port_d3cold_protected,
@@ -158,6 +212,24 @@ fn preflight_findings(r: &PreflightReport) -> (Vec<String>, Vec<String>) {
     }
     if let Some(ref rec) = r.stickless_status.recommendation {
         warnings.push(rec.clone());
+    }
+    if r.internal_esp.esp_too_small {
+        let mib = r.internal_esp.esp_free_mib.unwrap_or(0);
+        warnings.push(format!(
+            "Internal EFI partition only has {mib} MiB free (< 85 MiB) and no GPU_UNLOCK partition exists. Run Setup.bat [3] before using stickless [I] auto-unlock."
+        ));
+    }
+    if r.dxe_safety.disable_flag_present {
+        warnings.push(
+            "DXE DISABLE.FLG is active on a boot volume; auto-unlock is skipped. Use tools\\Toggle-DXE-Bypass.bat to re-enable."
+                .to_string(),
+        );
+    }
+    if r.dxe_safety.max_pending_count > 0 {
+        warnings.push(format!(
+            "DXE_PEND.CNT is {} (auto-disables at 3 incomplete boots). Use tools\\Toggle-DXE-Bypass.bat to reset once Windows boots normally.",
+            r.dxe_safety.max_pending_count
+        ));
     }
     warnings.extend(verify::build_mobile_and_rebar_warnings(
         r.mobile_platform,
@@ -363,6 +435,101 @@ fn cmd_preflight(json_mode: bool) -> ExitCode {
     } else {
         ExitCode::from(1)
     }
+}
+
+#[derive(Serialize)]
+struct StatusChecklist {
+    version: String,
+    version_tag: String,
+    boot_result: logs::BootResult,
+    s3_status: logs::S3ArmedReport,
+    stickless_status: install::SticklessUpgradeStatus,
+    driver_order_in_nvram: bool,
+    internal_esp: InternalEspInfo,
+    dxe_safety: logs::DxeSafetyFlags,
+    idle_guard_active: bool,
+    turing_gsp_enabled: Option<bool>,
+    wake_reapply_configured: bool,
+    latest_log: Option<String>,
+}
+
+fn cmd_status(json_mode: bool) -> ExitCode {
+    let r = collect_preflight_report();
+    let cfg = crate::model::load_user_config();
+    let has_turing = r
+        .display_adapters
+        .iter()
+        .any(|a| a.arch_family.as_deref() == Some("Turing"));
+    let turing_gsp_enabled = if has_turing {
+        Some(r.display_adapters.iter().any(|a| {
+            a.arch_family.as_deref() == Some("Turing") && a.enable_gpu_firmware == Some(1)
+        }))
+    } else {
+        None
+    };
+    let wake_reapply = cfg.power_limit.reapply_on_wake || cfg.clock_lock.reapply_on_wake;
+    let status = StatusChecklist {
+        version: r.version,
+        version_tag: r.version_tag,
+        boot_result: r.boot_result,
+        s3_status: r.s3_status,
+        driver_order_in_nvram: r.firmware_boot.driver_order.adaunlock_in_driver_order,
+        stickless_status: r.stickless_status,
+        internal_esp: r.internal_esp,
+        dxe_safety: r.dxe_safety,
+        idle_guard_active: r.idle_guard_active,
+        turing_gsp_enabled,
+        wake_reapply_configured: wake_reapply,
+        latest_log: r.latest_boot_log.as_ref().map(|l| l.name.clone()),
+    };
+    if json_mode {
+        print_json(&status);
+        return ExitCode::SUCCESS;
+    }
+    println!("=== Universal GPU Unlock Status {} ===", status.version_tag);
+    println!("Result        : {}", status.boot_result.text);
+    println!(
+        "S3 Persistence: {} ({})",
+        status.s3_status.label, status.s3_status.detail
+    );
+    println!(
+        "Auto-Unlock   : {} (DriverOrder: {})",
+        status.stickless_status.status,
+        if status.driver_order_in_nvram { "ACTIVE" } else { "OFF / unknown" }
+    );
+    let esp_txt = if status.internal_esp.has_gpu_unlock_partition {
+        "GPU_UNLOCK partition present (OK)".to_string()
+    } else if let Some(mib) = status.internal_esp.esp_free_mib {
+        if status.internal_esp.esp_too_small {
+            format!("{mib} MiB free (< 85 MiB - run Setup.bat [3])")
+        } else {
+            format!("{mib} MiB free (OK)")
+        }
+    } else {
+        "Not checked (run as Admin to inspect hidden EFI partition)".to_string()
+    };
+    println!("ESP / Space   : {esp_txt}");
+    println!(
+        "DISABLE.FLG   : {}",
+        if status.dxe_safety.disable_flag_present { "ON (bypassing DXE unlock)" } else { "OFF" }
+    );
+    println!("DXE_PEND.CNT  : {}", status.dxe_safety.max_pending_count);
+    println!(
+        "Idle Guard    : {}",
+        if status.idle_guard_active { "ON" } else { "OFF" }
+    );
+    if let Some(gsp) = status.turing_gsp_enabled {
+        println!("Turing GSP    : {}", if gsp { "ON (EnableGpuFirmware=1)" } else { "OFF (required for RTX 20)" });
+    }
+    println!(
+        "Wake Re-Apply : {}",
+        if status.wake_reapply_configured { "CONFIGURED" } else { "OFF" }
+    );
+    println!(
+        "Latest Log    : {}",
+        status.latest_log.as_deref().unwrap_or("(none found)")
+    );
+    ExitCode::SUCCESS
 }
 
 fn cmd_telemetry(raw_args: &[String], json_mode: bool) -> ExitCode {
@@ -941,6 +1108,7 @@ USAGE:
 
 SUBCOMMANDS:
   preflight [--json]                       Native UEFI/CSM, Secure Boot, BitLocker, S3/FADT, PCI & NVML check
+  status [--json]                          Read-only checklist of unlock state, DriverOrder, ESP space, flags & tweaks
   telemetry [--gpu <idx|UUID>] [--json]    Fast NVML telemetry, BAR1/ReBAR, power & clock state
   power info [--gpu <sel>] [--json]        Inspect power limits, supported clocks & preset caps
   power set-limit --watts <W> [OPTIONS]    Set power limit (--gpu, --dry-run, --elevate, --json)

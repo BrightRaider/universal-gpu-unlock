@@ -2024,6 +2024,33 @@ pub fn parse_drive_letter(input: &str) -> Result<char, String> {
     Ok(ch.to_ascii_uppercase())
 }
 
+pub fn query_free_bytes(root_path: &str) -> Option<u64> {
+    let mut root = root_path.trim().to_string();
+    if root.is_empty() {
+        return None;
+    }
+    if !root.ends_with('\\') && !root.ends_with('/') {
+        root.push('\\');
+    }
+    let root_w = to_wide_null(&root);
+    let mut free_avail = 0u64;
+    let mut total_bytes = 0u64;
+    let mut total_free = 0u64;
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            root_w.as_ptr(),
+            &mut free_avail,
+            &mut total_bytes,
+            &mut total_free,
+        )
+    };
+    if ok != 0 {
+        Some(free_avail)
+    } else {
+        None
+    }
+}
+
 pub fn query_usb_target(drive: &str) -> Result<UsbTargetInfo, String> {
     let letter_ch = parse_drive_letter(drive)?;
     if Some(letter_ch) == system_drive_letter() {

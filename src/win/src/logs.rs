@@ -34,6 +34,14 @@ pub struct RunLogCandidate {
     pub stock_mode: bool,
     /// The boot-loop safeguard skipped the unlock because the start before was interrupted.
     pub safeguard_skipped: bool,
+    #[serde(default)]
+    pub disable_flag_present: bool,
+    #[serde(default)]
+    pub dxe_pending_count: u8,
+    #[serde(default)]
+    pub dxe_bypassed: bool,
+    #[serde(default)]
+    pub dxe_auto_disabled: bool,
     pub shadow_facs: Option<u64>,
     pub real_facs: Option<u64>,
     pub plm_hex: Option<String>,
@@ -107,6 +115,43 @@ pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
     }
 }
 
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct DxeSafetyFlags {
+    pub disable_flag_present: bool,
+    pub max_pending_count: u8,
+    pub flagged_roots: Vec<String>,
+}
+
+fn read_dxe_pending_count(folder: &Path) -> u8 {
+    let Ok(bytes) = fs::read(folder.join("DXE_PEND.CNT")) else {
+        return 0;
+    };
+    match bytes.first().copied() {
+        Some(b @ b'1'..=b'9') => b - b'0',
+        _ => 0,
+    }
+}
+
+pub fn inspect_dxe_safety_flags() -> DxeSafetyFlags {
+    let mut out = DxeSafetyFlags::default();
+    for vol in win32::enumerate_log_roots() {
+        for sub in LOG_SUBDIRS {
+            let folder = Path::new(&vol.root_path).join(sub);
+            if !folder.is_dir() {
+                continue;
+            }
+            let dis = folder.join("DISABLE.FLG").exists();
+            let pending = read_dxe_pending_count(&folder);
+            if dis || pending > 0 {
+                out.disable_flag_present |= dis;
+                out.max_pending_count = out.max_pending_count.max(pending);
+                out.flagged_roots.push(folder.to_string_lossy().into_owned());
+            }
+        }
+    }
+    out
+}
+
 pub fn classify_boot_result(
     log: Option<&RunLogCandidate>,
     s3_code: &str,
@@ -114,6 +159,10 @@ pub fn classify_boot_result(
 ) -> BootResult {
     let (code, key) = match log.filter(|l| l.from_current_boot) {
         None => ("UNKNOWN", "no_log"),
+        Some(l) if l.dxe_auto_disabled => ("AUTO_DISABLED", "auto_disabled"),
+        Some(l) if !l.unlock_ok && (l.dxe_bypassed || l.disable_flag_present) => {
+            ("DXE_BYPASSED", "dxe_bypassed")
+        }
         Some(l) if l.safeguard_skipped => ("SKIPPED_ONCE", "skipped"),
         Some(l) if l.unlock_ok => {
             // Firmware and Windows clocks can differ a little, and waking takes time after the log.
@@ -143,6 +192,12 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("skipped", "de") => "NOT UNLOCKED. Der letzte Start wurde unterbrochen, deshalb wurde die Entsperrung zur Sicherheit einmal übersprungen. Starte den PC neu.",
         ("skipped", "zh") => "NOT UNLOCKED. 上次启动被中断，为了安全，这次跳过了解锁。请重启电脑。",
         ("skipped", _) => "NOT UNLOCKED. The last start was interrupted, so the unlock was skipped once to be safe. Restart the PC.",
+        ("auto_disabled", "de") => "NOT UNLOCKED. Der automatische Start wurde nach 3 abgebrochenen Starts zur Sicherheit deaktiviert. Prüfe mit Setup.bat [5] das Log oder nutze tools\\Toggle-DXE-Bypass.bat.",
+        ("auto_disabled", "zh") => "NOT UNLOCKED. 连续 3 次未完成启动后，自动解锁已自动停用。请用 Setup.bat [5] 保存日志，或运行 tools\\Toggle-DXE-Bypass.bat。",
+        ("auto_disabled", _) => "NOT UNLOCKED. Auto-unlock disabled itself after 3 incomplete starts to keep your PC safe. Save logs with Setup.bat [5] or check tools\\Toggle-DXE-Bypass.bat.",
+        ("dxe_bypassed", "de") => "NOT UNLOCKED. Der automatische Start wurde per DISABLE.FLG oder ESC übersprungen. Zum erneuten Aktivieren nutze tools\\Toggle-DXE-Bypass.bat.",
+        ("dxe_bypassed", "zh") => "NOT UNLOCKED. 自动解锁已被 DISABLE.FLG 或 ESC 跳过。如需重新开启，请运行 tools\\Toggle-DXE-Bypass.bat。",
+        ("dxe_bypassed", _) => "NOT UNLOCKED. Auto-unlock was bypassed via DISABLE.FLG or ESC. Run tools\\Toggle-DXE-Bypass.bat to turn it back on.",
         ("slept", "de") => "NOT SURE. Deine Karte wurde bei diesem Start entsperrt, aber der PC war seitdem im Standby. Starte den PC zur Sicherheit neu.",
         ("slept", "zh") => "NOT SURE. 这次启动时显卡已解锁，但之后电脑进入过睡眠。为保险起见，请重启电脑。",
         ("slept", _) => "NOT SURE. Your card was unlocked at this start, but the PC was in sleep mode since then. Restart the PC to be safe.",
@@ -170,6 +225,8 @@ pub fn collect_run_log_candidates(boot_ts: Option<f64>) -> Vec<RunLogCandidate> 
                 continue;
             };
             let attempt_flag_present = folder.join("ATTEMPT.FLG").exists();
+            let disable_flag_present = folder.join("DISABLE.FLG").exists();
+            let dxe_pending_count = read_dxe_pending_count(&folder);
             for entry in read_dir.flatten() {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 let upper = name.to_ascii_uppercase();
@@ -210,6 +267,10 @@ pub fn collect_run_log_candidates(boot_ts: Option<f64>) -> Vec<RunLogCandidate> 
                     unlock_ok: parsed.unlock_ok,
                     stock_mode: parsed.stock_mode,
                     safeguard_skipped: parsed.safeguard_skipped,
+                    disable_flag_present,
+                    dxe_pending_count,
+                    dxe_bypassed: parsed.dxe_bypassed,
+                    dxe_auto_disabled: parsed.dxe_auto_disabled,
                     shadow_facs: parsed.shadow_facs,
                     real_facs: parsed.real_facs,
                     plm_hex: parsed.plm_hex,
@@ -236,6 +297,8 @@ struct ParsedLogFields {
     unlock_ok: bool,
     stock_mode: bool,
     safeguard_skipped: bool,
+    dxe_bypassed: bool,
+    dxe_auto_disabled: bool,
     shadow_facs: Option<u64>,
     real_facs: Option<u64>,
     plm_hex: Option<String>,
@@ -255,6 +318,9 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
     let low = txt.to_ascii_lowercase();
     let stock_mode = txt.contains("Stock Windows") || low.contains("skipping unlock");
     let safeguard_skipped = txt.contains("[SAFEGUARD ACTIVE]");
+    let dxe_auto_disabled = txt.contains("[AUTO-DISABLE]");
+    let dxe_bypassed =
+        dxe_auto_disabled || txt.contains("[DISABLED]") || txt.contains("[ESC BYPASS]");
 
     let shadow_facs = find_hex_field(txt, "ShadowFACS=");
     let real_facs = find_hex_field(txt, "RealFACS=");
@@ -273,6 +339,8 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         unlock_ok,
         stock_mode,
         safeguard_skipped,
+        dxe_bypassed,
+        dxe_auto_disabled,
         shadow_facs,
         real_facs,
         plm_hex,
@@ -749,6 +817,10 @@ pub fn export_boot_logs(
                 unlock_ok: false,
                 stock_mode: false,
                 safeguard_skipped: false,
+                disable_flag_present: false,
+                dxe_pending_count: 0,
+                dxe_bypassed: false,
+                dxe_auto_disabled: false,
                 shadow_facs: None,
                 real_facs: None,
                 plm_hex: None,
@@ -932,6 +1004,10 @@ mod tests {
             unlock_ok: p.unlock_ok,
             stock_mode: p.stock_mode,
             safeguard_skipped: p.safeguard_skipped,
+            disable_flag_present: false,
+            dxe_pending_count: 0,
+            dxe_bypassed: p.dxe_bypassed,
+            dxe_auto_disabled: p.dxe_auto_disabled,
             shadow_facs: p.shadow_facs,
             real_facs: p.real_facs,
             plm_hex: p.plm_hex,
@@ -942,7 +1018,17 @@ mod tests {
 
     #[test]
     fn result_text_starts_with_the_same_words_in_every_language() {
-        for key in ["no_log", "skipped", "slept", "unlocked", "stock", "speed_test", "unfinished"] {
+        for key in [
+            "no_log",
+            "skipped",
+            "auto_disabled",
+            "dxe_bypassed",
+            "slept",
+            "unlocked",
+            "stock",
+            "speed_test",
+            "unfinished",
+        ] {
             let en = result_text(key, "en");
             let start = &en[..=en.find('.').unwrap()];
             assert!(matches!(start, "UNLOCKED." | "NOT UNLOCKED." | "NOT SURE."));
@@ -1039,6 +1125,10 @@ TRANSACTION OK PLM=0xffffffff\n";
             unlock_ok: true,
             stock_mode: false,
             safeguard_skipped: false,
+            disable_flag_present: false,
+            dxe_pending_count: 0,
+            dxe_bypassed: false,
+            dxe_auto_disabled: false,
             shadow_facs: Some(0xDC63_7400),
             real_facs: Some(0xDC60_0000),
             plm_hex: Some("0xffffffff".into()),
@@ -1167,5 +1257,13 @@ TRANSACTION OK PLM=0xffffffff\n";
         assert!(info_with_power.contains(
             "RootPortPower[0000]: Intel PCIe Root Port | Unavailable"
         ));
+
+        let auto_dis = boot_log("DXE-DRIVER: [AUTO-DISABLE] 3 consecutive incomplete DXE boot(s)", true);
+        assert!(auto_dis.dxe_auto_disabled && auto_dis.dxe_bypassed);
+        assert_eq!(classify_boot_result(Some(&auto_dis), "NOT_ARMED", None).code, "AUTO_DISABLED");
+
+        let esc_skip = boot_log("DXE-DRIVER: [ESC BYPASS] ESC key detected", true);
+        assert!(esc_skip.dxe_bypassed && !esc_skip.dxe_auto_disabled);
+        assert_eq!(classify_boot_result(Some(&esc_skip), "NOT_ARMED", None).code, "DXE_BYPASSED");
     }
 }

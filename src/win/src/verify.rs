@@ -722,6 +722,23 @@ fn build_recommendations(
         );
     }
     if let Some(ref log) = log_scan.latest {
+        if log.dxe_auto_disabled {
+            rec.push(format!(
+                "Boot log {} reported [AUTO-DISABLE] after 3 incomplete DXE boots; save logs via Setup.bat [5] and inspect tools\\Toggle-DXE-Bypass.bat.",
+                log.name
+            ));
+        } else if log.disable_flag_present || log.dxe_bypassed {
+            rec.push(format!(
+                "Auto-unlock bypass active (DISABLE.FLG / ESC detected around {}); run tools\\Toggle-DXE-Bypass.bat to re-enable.",
+                log.name
+            ));
+        }
+        if log.dxe_pending_count > 0 {
+            rec.push(format!(
+                "DXE_PEND.CNT is currently {} on {}; run tools\\Toggle-DXE-Bypass.bat to reset it after confirming Windows boots normally.",
+                log.dxe_pending_count, log.folder
+            ));
+        }
         if log.relock_detected {
             rec.push(format!(
                 "Boot log {} reported PLM lock ({}); inspect Idle Relock Guard ('gpu-unlock tweak idle-guard enable').",

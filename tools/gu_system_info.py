@@ -122,3 +122,56 @@ def get_system_power_source():
     except Exception:
         pass
     return {"ac_online": None, "battery_percent": None, "battery_saver": None}
+
+
+def parse_version_tuple(tag):
+    import re
+
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)", str(tag or ""))
+    if not m:
+        return None
+    return tuple(int(m.group(i)) for i in (1, 2, 3))
+
+
+def get_local_version():
+    import os
+    import re
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for rel in (os.path.join("src", "version.h"), os.path.join("bin", "version.h")):
+        path = os.path.join(root, rel)
+        try:
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                m = re.search(r'GU_VERSION_STRING\s+"([^"]+)"', f.read())
+                if m:
+                    return m.group(1)
+        except OSError:
+            pass
+    return None
+
+
+def check_latest_release(current_version=None, timeout=2.0):
+    """Best-effort check of GitHub releases/latest; returns tag string if newer, else None."""
+    import json
+    import urllib.request
+
+    cur = parse_version_tuple(current_version or get_local_version())
+    if cur is None:
+        return None
+    req = urllib.request.Request(
+        "https://api.github.com/repos/BrightRaider/universal-gpu-unlock/releases/latest",
+        headers={
+            "User-Agent": "UniversalGpuUnlock",
+            "Accept": "application/vnd.github+json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read(32768).decode("utf-8", errors="ignore"))
+        tag = data.get("tag_name") if isinstance(data, dict) else None
+        latest = parse_version_tuple(tag)
+        if latest is not None and latest > cur:
+            return str(tag)
+    except Exception:
+        return None
+    return None

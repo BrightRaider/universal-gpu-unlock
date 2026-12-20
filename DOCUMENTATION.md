@@ -14,6 +14,10 @@
   - `\GPU-UNLOCK\DXE_PEND.CNT` auto-disables `Driver####` after 3 consecutive early-BDS DXE boots that never reach `ReadyToBoot` or OS-loader `StartImage`.
 - **No silent USB fallback (`src/driver_nvram.c`, `src/uefi_lang.h`, `refs #45`):**
   - When an internal ESP/volume exists and lacks space or fails staging, `[I]` now refuses to silently register `Driver####` on the USB stick and points to `Setup.bat [3]` in EN/ZH/DE.
+- **Pre-Flight ESP Check, Bypass Diagnostics, Status Checklist & Multilingual Helpers (`src/win/src/`, `tools/`, `docs/index.html`, `docs/ROADMAP.md`):**
+  - `gpu-unlock.exe preflight` (and `Setup.bat [1]`) now checks internal EFI free space when elevated and warns before `[I]` if `< 85 MiB` free and no `GPU_UNLOCK` partition exists; `logs.rs` / `verify.rs` surface `DISABLE.FLG`, `DXE_PEND.CNT`, `[ESC BYPASS]`, and `[AUTO-DISABLE]`.
+  - Added read-only `gpu-unlock.exe status [--json]` all-in-one checklist (`Result`, `S3`, `DriverOrder`, `ESP / Space`, `DISABLE.FLG`, `DXE_PEND.CNT`, `Idle Guard`, `Turing GSP`, `Wake Re-Apply`, `Latest Log`).
+  - Added silent 2-second `/releases/latest` update notice in `Setup.bat` and background thread in `gpu_dashboard.py`, clickable 4-card Troubleshooting helper in `docs/index.html` (`#help`), trilingual EN/DE/ZH `.ps1` UIs for `Toggle-DXE-Bypass`, `Toggle-Turing-GSP`, and `Toggle-Sleep-Button`, and deferred backlog notes in `docs/ROADMAP.md`.
 - **Support & Tooling Helpers (`tools/compare_run_logs.py`, `tools/Toggle-DXE-Bypass.bat`, `tools/Toggle-DXE-Bypass.ps1`, `.github/ISSUE_TEMPLATE/bug_report.md`, `.github/workflows/gpu-topology-diagnostic.yml`):**
   - Added offline `RUN*.TXT` side-by-side comparison helper `tools/compare_run_logs.py` (`--only-diff`, `--json`) and `tools/Toggle-DXE-Bypass.bat` (`DISABLE.FLG` / `DXE_PEND.CNT` toggle, temporary ESP mount/unmount when needed).
   - Updated `bug_report.md` to guide users to `Setup.bat [5]`, `F11`/BIOS `BootOrder` info, and `Win+Ctrl+Shift+B` / Power-button checks for S3 black screens.

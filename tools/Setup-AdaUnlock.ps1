@@ -35,6 +35,9 @@ $GuSetupTexts = @{
         reinstall = 'An older automatic unlock is installed. In the boot menu press R first, restart, then press I.'
         disabled = 'The automatic unlock is installed but switched off. Press I in the boot menu to switch it on again.'
         update = 'The automatic unlock on this PC is older than this version. Press I in the boot menu to update it.'
+        esp_small = 'Your built-in boot partition only has {0} MB free. Run Setup.bat [3] before you use automatic unlock [I].'
+        dxe_disabled = 'Auto-unlock is currently paused (DISABLE.FLG). Run tools\Toggle-DXE-Bypass.bat to turn it back on.'
+        upd_avail = 'New version {0} is available at github.com/BrightRaider/universal-gpu-unlock/releases/latest'
         gsp = 'RTX 20 cards need one extra Windows setting.'
         gsp_ask = 'Set it now? (Y/n)'
         gsp_ok = 'Done.'
@@ -123,6 +126,9 @@ $GuSetupTexts = @{
         reinstall = 'Eine ältere automatische Entsperrung ist installiert. Drücke im Boot-Menü erst R, starte neu und drücke dann I.'
         disabled = 'Die automatische Entsperrung ist installiert, aber ausgeschaltet. Mit I im Boot-Menü schaltest du sie wieder ein.'
         update = 'Die automatische Entsperrung auf diesem PC ist älter als diese Version. Mit I im Boot-Menü aktualisierst du sie.'
+        esp_small = 'Deine interne Startpartition hat nur {0} MB frei. Starte erst Setup.bat [3], bevor du [I] nutzt.'
+        dxe_disabled = 'Die automatische Entsperrung ist pausiert (DISABLE.FLG). Mit tools\Toggle-DXE-Bypass.bat schaltest du sie wieder ein.'
+        upd_avail = 'Neue Version {0} verfügbar: github.com/BrightRaider/universal-gpu-unlock/releases/latest'
         gsp = 'RTX-20-Karten brauchen eine zusätzliche Windows-Einstellung.'
         gsp_ask = 'Jetzt einstellen? (J/n)'
         gsp_ok = 'Erledigt.'
@@ -211,6 +217,9 @@ $GuSetupTexts = @{
         reinstall = '已安装旧版自动解锁。请在启动菜单中先按 R，重启后再按 I。'
         disabled = '自动解锁已安装但未启用。在启动菜单中按 I 可重新启用。'
         update = '此电脑上的自动解锁版本较旧。在启动菜单中按 I 可更新。'
+        esp_small = '内置启动分区仅剩 {0} MB。使用自动解锁 [I] 前请先运行 Setup.bat [3]。'
+        dxe_disabled = '自动解锁当前已暂停 (DISABLE.FLG)。请运行 tools\Toggle-DXE-Bypass.bat 重新开启。'
+        upd_avail = '有新版本 {0} 可用：github.com/BrightRaider/universal-gpu-unlock/releases/latest'
         gsp = 'RTX 20 显卡需要额外设置一项 Windows 选项。'
         gsp_ask = '现在设置吗？(Y/n)'
         gsp_ok = '完成。'
@@ -324,8 +333,37 @@ function Get-GuSetupFindings($Preflight, [hashtable]$SupportedIds) {
             'in_place_ok' { 'update' }
         }
         if (@($good | Where-Object { $_.arch_family -eq 'Turing' -and $_.enable_gpu_firmware -ne 1 }).Count) { 'gsp' }
+        if ($Preflight.dxe_safety.disable_flag_present -eq $true) { 'dxe_disabled' }
     )
     foreach ($key in $keys) { [pscustomobject]@{ Level = 'warn'; Key = $key; Value = $null } }
+    if ($Preflight.internal_esp.esp_too_small -eq $true) {
+        [pscustomobject]@{ Level = 'warn'; Key = 'esp_small'; Value = $Preflight.internal_esp.esp_free_mib }
+    }
+}
+
+function Test-GuNewerVersion([string]$Current, [string]$Latest) {
+    try {
+        $c = [version]($Current.Trim().TrimStart('v', 'V'))
+        $l = [version]($Latest.Trim().TrimStart('v', 'V'))
+        return ($l -gt $c)
+    } catch { return $false }
+}
+
+function Get-GuLatestReleaseTag([int]$TimeoutSec = 2) {
+    try {
+        $req = [Net.WebRequest]::Create('https://api.github.com/repos/BrightRaider/universal-gpu-unlock/releases/latest')
+        $req.Timeout = $TimeoutSec * 1000
+        $req.ReadWriteTimeout = $TimeoutSec * 1000
+        $req.UserAgent = 'UniversalGpuUnlock'
+        $req.Accept = 'application/vnd.github+json'
+        $resp = $req.GetResponse()
+        try {
+            $reader = New-Object IO.StreamReader($resp.GetResponseStream())
+            try { $json = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+        } finally { $resp.Dispose() }
+        if ($json -and $json.tag_name) { return [string]$json.tag_name }
+    } catch { Write-Verbose "$($_.Exception.Message)" }
+    return $null
 }
 
 function Get-GuUsbSticks {
@@ -389,8 +427,15 @@ $deployModule = @((Join-Path $toolsDir 'Deploy-UsbCommon.ps1'), (Join-Path $repo
 $cli = Join-Path $repoRoot 'bin\gpu-unlock.exe'
 
 if ($Menu) {
+    $currentVer = Get-GuVersion $repoRoot
+    $latestTag = Get-GuLatestReleaseTag
+    $updateNotice = if ($latestTag -and (Test-GuNewerVersion $currentVer $latestTag)) { Get-GuText 'upd_avail' $latestTag } else { $null }
     while ($true) {
         Write-GuTitle 'menu_title'
+        if ($updateNotice) {
+            Write-Host "  [!] $updateNotice" -ForegroundColor Cyan
+            Write-Host ''
+        }
         foreach ($n in 1..5) { Write-Host "  [$n] $(Get-GuText "m$n")" }
         Write-Host "  [Q] $(Get-GuText 'mq')"
         Write-Host ''

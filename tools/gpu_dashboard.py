@@ -35,6 +35,7 @@ from gu_idle_guard import (  # noqa: E402
     set_idle_guard,
 )
 from gu_system_info import (  # noqa: E402
+    check_latest_release,
     get_firmware_mode,
     get_last_wake_time,
     get_preflight,
@@ -170,6 +171,7 @@ class GpuUnlockApp(tk.Tk):
         self._slider_syncing = False
         self._clk_slider_syncing = False
         self._tuning_advanced_open = False
+        self._latest_release_tag = None
         self.lang_buttons = {}
 
         self.build_ui()
@@ -180,6 +182,24 @@ class GpuUnlockApp(tk.Tk):
             self.lbl_log.config(text=self._t("log_safeguard"), fg=self.c_red)
         self.refresh_all(log_key=None)
         self.after(POLL_INTERVAL_MS, self._poll_power_and_wake)
+        threading.Thread(target=self._check_update_bg, daemon=True).start()
+
+    def _check_update_bg(self):
+        tag = check_latest_release()
+        if tag:
+            self._latest_release_tag = tag
+            try:
+                self.after(0, self._show_update_notice)
+            except Exception:
+                pass
+
+    def _show_update_notice(self):
+        if self._latest_release_tag and hasattr(self, "lbl_update_notice"):
+            self.lbl_update_notice.config(
+                text=self._t("update_available", tag=self._latest_release_tag),
+                font=self._font(8, "bold"),
+            )
+            self.lbl_update_notice.pack(anchor="w", pady=(2, 0))
 
     def _t(self, key, **kwargs):
         return t(self.lang, key, **kwargs)
@@ -283,6 +303,14 @@ class GpuUnlockApp(tk.Tk):
             bg=self.c_bg,
         )
         self.lbl_header_subtitle.pack(anchor="w")
+
+        self.lbl_update_notice = tk.Label(
+            title_frame,
+            text="",
+            font=self._font(8, "bold"),
+            fg="#FFD54F",
+            bg=self.c_bg,
+        )
 
         # Compact Top-Right Language Switcher (EN / 简体中文 / DE)
         lang_frame = tk.Frame(header, bg=self.c_bg)
@@ -788,6 +816,11 @@ class GpuUnlockApp(tk.Tk):
         self.title(self._t("window_title"))
         self.lbl_header_title.config(text=self._t("header_title"), font=self._font(16, "bold"))
         self.lbl_header_subtitle.config(text=self._t("header_subtitle"), font=self._font(10))
+        if self._latest_release_tag:
+            self.lbl_update_notice.config(
+                text=self._t("update_available", tag=self._latest_release_tag),
+                font=self._font(8, "bold"),
+            )
 
         if hasattr(self, "lbl_active_device"):
             self.lbl_active_device.config(text=self._t("active_device"), font=self._font(9, "bold"))
