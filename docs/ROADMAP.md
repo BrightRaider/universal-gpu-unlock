@@ -1,5 +1,7 @@
 # Roadmap & Deferred Ideas
 
+> **Product Principle:** Make Universal GPU Unlock the simplest, most effortless tool available — anyone should be able to set it up, verify it, and recover from issues in plain language with zero prior technical knowledge.
+
 Tracked notes for changes I deliberately held back until active issues settle or real hardware reports arrive.
 
 ## Trigger: After Issue #45 is confirmed
