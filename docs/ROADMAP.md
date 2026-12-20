@@ -15,7 +15,10 @@ Tracked notes for changes I deliberately held back until active issues settle or
 
 ### Simplicity-First Wishlist (remaining for `v2.7.0`)
 *(Already moved into `v2.6.0`: ZIP-preview warning, Dashboard Remove Auto-Unlock button, motherboard boot-key auto-detection, prefilled phone URL, smart `[1]` update detection while keeping `[1..5]`, support bundle ZIP + clipboard in `[5]`, traffic-light readiness tags, Windows Security / Protection History hints, gentle efficiency tip after `UNLOCKED`, and BrightRaider logo / `og-preview.png` / sibling links.)*
-1. **Make `> 32 GB` USB sticks work out of the box:** Offer to create a 1 GB FAT32 boot partition automatically (with confirmation) — deferred until tested with a real `> 32 GB` USB drive.
+1. **Make `> 32 GB` USB sticks work out of the box (with clear warning & restore option):**
+   - Show a crystal-clear warning explaining that the **entire USB stick will be erased** and split into a `1 GB` FAT32 boot partition plus the remaining space as a normal exFAT data partition, requiring explicit typed confirmation (`ERASE` / `LÖSCHEN` / `清空`).
+   - Always include a **built-in revert/restore option** (e.g. trilingual `tools\Restore-USB-Stick.bat/.ps1` or Setup option) that restores the USB stick back to **one single full-size exFAT partition** (strictly limited to removable USB drives, showing label + size + letter, typed confirmation required, never touching internal disks).
+   - Deferred until tested end-to-end with a real `> 32 GB` USB drive.
 2. **Optional full `[1]` + `[2]` menu merge:** Only consider if menu numbers across docs, `uefi_lang.h`, and issue templates are updated together.
 
 ### Maintainability & Engineering
