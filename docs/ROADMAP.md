@@ -26,12 +26,20 @@ Tracked notes for changes I deliberately held back until active issues settle or
    - Replace the default Tkinter feather icon in `tools/gpu_dashboard.py` with the BrightRaider logo (window titlebar & taskbar).
    - Add favicon, OpenGraph meta tags, and header logo to `docs/technical.html`.
    - Embed a multi-size `.ico` icon in `bin/gpu-unlock.exe` via `rc.exe` in `src/win/build.rs` (zero new Cargo crates).
-3. **Optional full `[1]` + `[2]` menu merge:** Only consider if menu numbers across docs, `uefi_lang.h`, and issue templates are updated together.
+3. **Board-specific Secure Boot `db` guide in `Setup.bat [1]`:** Trigger only when the new UEFI `db` check confirms `AdaUnlock_SecureBoot.cer` is missing, showing the exact 3-line BIOS steps for the detected board brand (ASUS, MSI, ASRock, Gigabyte).
+4. **Architecture-aware `[I]` space pre-check (`Setup.bat [1]`):** Calculate the real required space (`~30 MB` Turing, `~85 MB` Ada/Ampere, `~115 MB` Ada/Ampere + Turing) and offer `Setup.bat [3]` directly before reboot when free space is short.
+5. **Targeted BIOS `Fast Boot` hint (`#27`, `#37`):** When `AdaUnlock` is in `DriverOrder` and `AdaUnlock_SecureBoot.cer` is present in `db`, yet no `AdaUnlockBootPhase` exists, point directly to disabling BIOS `Fast Boot` (also consider a concise Windows Fast Startup warning when detected).
+6. **Auto-captured Stock -> Unlocked card & *Copy Result* upgrade:** Remember Stock benchmarks automatically when `boot_result` is `NOT UNLOCKED` and turn *Copy Result* into a clean `Stock -> Unlocked (+XX%)` summary.
+7. **Multi-GPU check loop in `Check-GPU-Unlock.bat`:** Measure and print each supported card individually (parity with `gpu-unlock.exe status` and `#47`).
+8. **Link `Restore-USB-Stick.bat` from `Setup.bat`:** Make the `> 32 GB` undo tool reachable from the menu instead of only inside `tools\`.
+9. **Lightweight doc link & anchor test:** Check local Markdown links/anchors and stale repo names (e.g. `PboStudio` -> `CoreCurve`) alongside `tests/check_device_id_sync.py`.
+10. **Optional full `[1]` + `[2]` menu merge:** Only consider if menu numbers across docs, `uefi_lang.h`, and issue templates are updated together.
 
 ### Maintainability & Engineering
 - **Modular split of `src/s3_facs.c` (~3,200 lines):** Separate ACPI table scanning, shadow chain construction, trampoline emission, and telemetry diagnostics into smaller files once active S3 debugging finishes.
 
 ### Optional `v2.7.0` Candidates (only as real need arises)
+- **Terminal ASCII QR code for the prefilled phone guide** (nice-to-have only if implemented cleanly with zero heavy dependencies).
 - **S0ix / Modern Standby exploration:** Revisit only when real laptop testers without classic S3 are available to validate logs end-to-end.
 - **Opportunistic splits for `src/win/src/install.rs` (~2,700 lines) and `tools/gpu_dashboard.py` (~1,700 lines):** Refactor only alongside real feature work, not purely for style.
 - **Optional code signing / package manager distribution** for `gpu-unlock.exe` to reduce Windows SmartScreen prompts (if justified for a free private project).
