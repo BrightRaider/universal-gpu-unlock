@@ -22,7 +22,11 @@ Tracked notes for changes I deliberately held back until active issues settle or
 ### Remaining for `v2.7.0`
 *(Already moved into `v2.6.0`: ZIP-preview warning, Dashboard Remove Auto-Unlock button, motherboard boot-key auto-detection, prefilled phone URL, smart `[1]` update detection while keeping `[1..5]`, support bundle ZIP + clipboard in `[5]`, traffic-light readiness tags, Windows Security / Protection History hints, gentle efficiency tip after `UNLOCKED`, and BrightRaider logo / `og-preview.png` / sibling links.)*
 1. **Live hardware test of `> 32 GB` USB split & `Restore-USB-Stick.bat`** on a real `> 32 GB` USB drive before shipping.
-2. **Optional full `[1]` + `[2]` menu merge:** Only consider if menu numbers across docs, `uefi_lang.h`, and issue templates are updated together.
+2. **Finish BrightRaider logo/icon integration:**
+   - Replace the default Tkinter feather icon in `tools/gpu_dashboard.py` with the BrightRaider logo (window titlebar & taskbar).
+   - Add favicon, OpenGraph meta tags, and header logo to `docs/technical.html`.
+   - Embed a multi-size `.ico` icon in `bin/gpu-unlock.exe` via `rc.exe` in `src/win/build.rs` (zero new Cargo crates).
+3. **Optional full `[1]` + `[2]` menu merge:** Only consider if menu numbers across docs, `uefi_lang.h`, and issue templates are updated together.
 
 ### Maintainability & Engineering
 - **Modular split of `src/s3_facs.c` (~3,200 lines):** Separate ACPI table scanning, shadow chain construction, trampoline emission, and telemetry diagnostics into smaller files once active S3 debugging finishes.
