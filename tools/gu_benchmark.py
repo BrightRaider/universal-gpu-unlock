@@ -26,7 +26,7 @@ CARD_PROFILES = {
     "4070 ti super": {"min_unlocked": 100.0, "threshold": 88.0, "stock_typical": 70.0},
     "4070 ti": {"min_unlocked": 95.0, "threshold": 82.0, "stock_typical": 64.0},
     "4070 super": {"min_unlocked": 88.0, "threshold": 76.0, "stock_typical": 60.0},
-    "4070": {"min_unlocked": 78.0, "threshold": 68.0, "stock_typical": 52.0},
+    "4070": {"min_unlocked": 78.0, "threshold": 72.0, "stock_typical": 58.0},  # refs #47: stock 64.9 -> 88.6 FP16
     "4060 ti": {"min_unlocked": 55.0, "threshold": 48.0, "stock_typical": 36.0},
     "4060": {"min_unlocked": 40.0, "threshold": 34.0, "stock_typical": 26.0},
     "3080 ti laptop": {"min_unlocked": 86.0, "threshold": 72.0, "stock_typical": 48.0},

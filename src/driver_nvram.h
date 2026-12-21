@@ -2,6 +2,9 @@
 #pragma once
 #include <Uefi.h>
 
+/* Architectures (GU_ARCH_BIT_*) whose asset sets [I] stages next to the driver.
+ * 0 = only the currently bound GPU's architecture (previous behavior). */
+VOID GuSetInstallArchMask(UINT32 mask);
 EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t);
 /* After a successful GuInstallDriverOption: TRUE if the driver went to the internal ESP,
  * FALSE if the entry points to the USB drive. */

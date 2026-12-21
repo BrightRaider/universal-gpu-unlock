@@ -12,7 +12,14 @@ VOID GuLog(const char *format, ...) { (void)format; }
 static EFI_HANDLE TargetEsp;
 EFI_HANDLE GuBootGetTargetEspVolume(VOID) { return TargetEsp; }
 static const GU_ARCH_ASSETS *MockArchAssets = NULL;
+static const GU_ARCH_ASSETS *MockAdaAssets = NULL;
+static const GU_ARCH_ASSETS *MockAmpereAssets = NULL;
+static const GU_ARCH_ASSETS *MockTuringAssets = NULL;
 const GU_ARCH_ASSETS *GuGetArchAssets(VOID) { return MockArchAssets; }
+const GU_ARCH_ASSETS *GuGetArchAssetsFor(BOOLEAN is_ampere, BOOLEAN is_turing) {
+  if (is_turing) return MockTuringAssets;
+  return is_ampere ? MockAmpereAssets : MockAdaAssets;
+}
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); failures++; } } while (0)
@@ -790,6 +797,42 @@ int main(void) {
     find(L"DriverOrder")->used = 0;
     CHECK(GuRemoveDriverOption(&St) == EFI_SUCCESS);
     CHECK(!Esp.tu_dir_present && !Esp.driver_present);
+
+    /* 5. Multi-architecture install mask sizing & shared gsp_ga10x.bin deduplication (refs #47 / PR #48). */
+    static GU_ARCH_ASSETS mock_ada, mock_ampere;
+    memset(&mock_ada, 0, sizeof(mock_ada));
+    mock_ada.arch_name = "Ada";
+    mock_ada.entries[0].path = L"\\AD102-ASSETS\\booter_load_ad102.bin";
+    mock_ada.entries[0].name = "ad102/booter";
+    mock_ada.entries[0].bytes = 1000;
+    mock_ada.entries[2].path = L"\\AD102-ASSETS\\gsp_ga10x.bin";
+    mock_ada.entries[2].name = "ad102/gsp";
+    mock_ada.entries[2].bytes = 84277400;
+    memset(&mock_ampere, 0, sizeof(mock_ampere));
+    mock_ampere.arch_name = "Ampere";
+    mock_ampere.alt_gsp_path = L"\\AD102-ASSETS\\gsp_ga10x.bin";
+    mock_ampere.entries[0].path = L"\\GA102-ASSETS\\booter_load_ga102.bin";
+    mock_ampere.entries[0].name = "ga102/booter";
+    mock_ampere.entries[0].bytes = 2000;
+    mock_ampere.entries[2].path = L"\\GA102-ASSETS\\gsp_ga10x.bin";
+    mock_ampere.entries[2].name = "ga102/gsp";
+    mock_ampere.entries[2].bytes = 84277400;
+    MockAdaAssets = &mock_ada;
+    MockAmpereAssets = &mock_ampere;
+    MockTuringAssets = &mock_turing;
+
+    GuSetInstallArchMask(GU_ARCH_BIT_ADA);
+    UINT64 ada_bytes = CalcRequiredInternalBytes(&Bs, (EFI_HANDLE)&Usb, L"\\EFI\\Drivers\\AdaUnlockDxe.efi");
+    GuSetInstallArchMask(GU_ARCH_BIT_ADA | GU_ARCH_BIT_AMPERE);
+    UINT64 ada_amp_bytes = CalcRequiredInternalBytes(&Bs, (EFI_HANDLE)&Usb, L"\\EFI\\Drivers\\AdaUnlockDxe.efi");
+    CHECK(SkipDuplicateSharedGsp(1, 2) == TRUE);
+    CHECK(SkipDuplicateSharedGsp(0, 2) == FALSE);
+    CHECK(ada_amp_bytes == ada_bytes + 2000ULL);
+    GuSetInstallArchMask(GU_ARCH_BIT_ADA | GU_ARCH_BIT_TURING);
+    UINT64 ada_tur_bytes = CalcRequiredInternalBytes(&Bs, (EFI_HANDLE)&Usb, L"\\EFI\\Drivers\\AdaUnlockDxe.efi");
+    CHECK(ada_tur_bytes == ada_bytes + FILE_BYTES);
+    GuSetInstallArchMask(0);
+    MockAdaAssets = MockAmpereAssets = MockTuringAssets = NULL;
   }
 
   if (failures) printf("test_driver_nvram: %d FAILED\n", failures);

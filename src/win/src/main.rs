@@ -254,10 +254,17 @@ fn preflight_findings(r: &PreflightReport) -> (Vec<String>, Vec<String>) {
         );
     }
     if r.secure_boot_enabled == Some(true) {
-        warnings.push(
-            "Secure Boot is enabled. Enroll AdaUnlock_SecureBoot.cer (db) if BOOTX64.EFI is blocked."
-                .to_string(),
-        );
+        if r.firmware_boot.secure_boot_cert_in_db == Some(false) {
+            warnings.push(
+                "Secure Boot is enabled and AdaUnlock_SecureBoot.cer is NOT enrolled in UEFI db. Enroll it in BIOS Key Management (db -> Append) or disable Secure Boot."
+                    .to_string(),
+            );
+        } else {
+            warnings.push(
+                "Secure Boot is enabled. Enroll AdaUnlock_SecureBoot.cer (db) if BOOTX64.EFI is blocked."
+                    .to_string(),
+            );
+        }
     }
     if r.acpi_s3.s0ix_active {
         warnings.push(

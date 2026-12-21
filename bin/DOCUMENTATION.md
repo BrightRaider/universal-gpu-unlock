@@ -15,6 +15,10 @@
   - When a `> 32 GB` non-FAT32 USB stick is selected in `Setup.bat [1]`, it explains clearly that all data will be erased, offers a `1 GB` FAT32 (`GPU_UNLOCK`) + remaining exFAT (`USB_DATA`) GPT split after typed confirmation (`DELETE` / `LÖSCHEN`), and points to the trilingual **`tools\Restore-USB-Stick.bat`** undo helper (restores one full-size exFAT partition; supports `-DryRun` and `same`-drive protection). *Live disk-write path awaits end-to-end validation with a real `> 32 GB` USB stick.*
 - **Standalone Linux & Multi-Boot guide (`docs/LINUX.md`):**
   - Documented OS-agnostic UEFI boot, manual USB layout, Secure Boot / MOK notes, multi-boot `Driver####` behavior with GRUB/systemd-boot/rEFInd, PyTorch verification, `DISABLE.FLG` pause, and removal (linked from `README*.md`).
+- **Mixed-architecture `[I]` installs, multi-GPU display reconnect & Secure Boot `db` diagnostics (`src/`, `src/win/src/`, `tools/gu_benchmark.py`, `refs #47`, PR `#48`):**
+  - Adopted PR `#48` (`GuSetInstallArchMask`, `GuGetArchAssetsFor`, reconnect loop across every GPU in `app.c` / `dxe_main.c`), plus two review fixes: deduplicated the byte-identical `gsp_ga10x.bin` via `alt_gsp_path` on Ada + Ampere installs (saving ~80 MiB), deferred `GuReleaseStagedVbiosEfiImage()` until `allow_fallback_gop == TRUE`, logged accurate `needed_mb` on `EFI_VOLUME_FULL`, and reset `InstallArchMask` after `RunInstall()`.
+  - Added read-only UEFI `db` check (`win32::check_adaunlock_cert_in_secure_boot_db`, `read_efi_variable` expanded to 256 KiB) so missing `AdaUnlock_SecureBoot.cer` is reported directly in `preflight` / `DriverOrder` diagnostics instead of blaming board `DriverOrder` bugs.
+  - Raised plain RTX 4070 benchmark threshold (`68.0 -> 72.0`, `stock_typical 52.0 -> 58.0`) and documented the `#47` mixed RTX 4070 + RTX 2060 benchmark across `README*.md`, `docs/DETAILS*.md`, and `docs/technical.html`.
 
 ---
 

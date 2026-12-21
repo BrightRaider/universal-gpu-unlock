@@ -81,6 +81,7 @@
 | **ASUS ROG RTX 4090 24GB** | ASRock Phantom Gaming X870E Nova WiFi（`9950X3D`，`v2.4.1`，纯 UEFI，`ReBAR 32768 MiB`，PCIe Gen4 x16，`600 W`，S3 未测） | 140.57 -> **237.64–253.06 TFLOPS** | **+80.02%** 峰值（运行条件与 FP32 有波动） | [@SugarFluff-WildHeart in #43](https://github.com/BrightRaider/universal-gpu-unlock/discussions/43) |
 | **ZOTAC RTX 4080 Trinity OC** | Gigabyte X870 AORUS ELITE WIFI7 (`9800X3D`) | **174.29 TFLOPS** |  | [@joobadooby in #9](https://github.com/BrightRaider/universal-gpu-unlock/issues/9) |
 | **RTX 4060 8GB** | 台式机（`v2.3.2`） | ComfyUI 与 Topaz | **+30%+** | [@khladky in #46](https://github.com/BrightRaider/universal-gpu-unlock/discussions/46) |
+| **RTX 4070 12GB (`10DE:2786`) + RTX 2060 6GB (`10DE:1F08`)** | ASUS ROG Strix B550（`5900X`，`v2.5.0`，混插双卡，`GPU_UNLOCK`，冷/热启动正常） | **88.6** / **37.8 TFLOPS**（`90.7` BF16） | **+36.5%** / **+54–63%** | [@ECR-S in #47](https://github.com/BrightRaider/universal-gpu-unlock/issues/47) |
 | **RTX 4060 Laptop 8GB** | Monster Tulpar T5 (`115 W`) | 28.5 -> **53.93 TFLOPS** | **+89.2%** | [@fadedninna in #36](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
 | **RTX 4060 Laptop 8GB** | ASUS ROG Zephyrus G16 | 32.27 -> **53.79 TFLOPS** | **+66.7%** | [@KunalSoude in #39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
 | **EVGA RTX 3090 Ti 24GB** | ASUS PRIME Z490-P (`i7-10700`) | **136.6 TFLOPS BF16** | **+102%** | [@m4ttfx in #495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |

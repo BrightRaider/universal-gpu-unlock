@@ -1826,7 +1826,9 @@ EFI_STATUS GuReconnectDisplayAfterUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
     if (t && t->ConOut && t->ConOut->Reset) {
       (VOID)t->ConOut->Reset(t->ConOut, FALSE);
     }
-    GuReleaseStagedVbiosEfiImage();
+    if (allow_fallback_gop) {
+      GuReleaseStagedVbiosEfiImage();
+    }
     return EFI_SUCCESS;
   }
 
@@ -1854,7 +1856,9 @@ EFI_STATUS GuReconnectDisplayAfterUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   if (t && t->ConOut && t->ConOut->Reset) {
     (VOID)t->ConOut->Reset(t->ConOut, FALSE);
   }
-  GuReleaseStagedVbiosEfiImage();
+  if (allow_fallback_gop) {
+    GuReleaseStagedVbiosEfiImage();
+  }
   return EFI_SUCCESS;
 }
 

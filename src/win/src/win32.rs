@@ -87,6 +87,9 @@ const FILE_READ_ONLY_VOLUME_FLAG: u32 = 0x0008_0000;
 
 const ADA_UNLOCK_BOOT_PHASE_GUID: &str = "{454a4dea-df8b-4766-8a38-2e12ab24a2d0}";
 pub const EFI_GLOBAL_VARIABLE_GUID: &str = "{8be4df61-93ca-11d2-aa0d-00e098032b8c}";
+pub const EFI_IMAGE_SECURITY_DATABASE_GUID: &str = "{d719b2cb-3d3a-4596-a3bc-dad00e67656f}";
+const ADAUNLOCK_SECURE_BOOT_CERT_DER: &[u8] =
+    include_bytes!("../../../AdaUnlock_SecureBoot.cer");
 pub const NVIDIA_DISPLAY_CLASS_KEY: &str =
     r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 pub const SYSTEM_BRIDGE_CLASS_GUID: &str = "{4d36e97d-e325-11ce-bfc1-08002be10318}";
@@ -2312,7 +2315,7 @@ pub fn read_efi_variable(
     let name_w = to_wide_null(name);
     let guid_w = to_wide_null(guid);
     let mut attrs = 0u32;
-    for cap in [4096usize, 65536usize] {
+    for cap in [4096usize, 65536usize, 262144usize] {
         let mut buf = vec![0u8; cap];
         let read = unsafe {
             GetFirmwareEnvironmentVariableExW(
@@ -2331,7 +2334,7 @@ pub fn read_efi_variable(
         if err == ERROR_ENVVAR_NOT_FOUND {
             return Ok(None);
         }
-        if err == ERROR_INSUFFICIENT_BUFFER && cap < 65536 {
+        if err == ERROR_INSUFFICIENT_BUFFER && cap < 262144 {
             continue;
         }
         return Err(format!(
@@ -2339,6 +2342,26 @@ pub fn read_efi_variable(
         ));
     }
     unreachable!()
+}
+
+pub fn secure_boot_db_contains_cert(db_bytes: &[u8], cert_der: &[u8]) -> bool {
+    if cert_der.is_empty() || db_bytes.len() < cert_der.len() {
+        return false;
+    }
+    db_bytes.windows(cert_der.len()).any(|w| w == cert_der)
+}
+
+/// Checks whether AdaUnlock_SecureBoot.cer (DER) is present in UEFI Secure Boot `db`.
+/// Returns `None` when `db` cannot be read (non-elevated or firmware error).
+pub fn check_adaunlock_cert_in_secure_boot_db(priv_guard: &SystemEnvPrivilege) -> Option<bool> {
+    match read_efi_variable(priv_guard, EFI_IMAGE_SECURITY_DATABASE_GUID, "db") {
+        Ok(Some((bytes, _))) => Some(secure_boot_db_contains_cert(
+            &bytes,
+            ADAUNLOCK_SECURE_BOOT_CERT_DER,
+        )),
+        Ok(None) => Some(false),
+        Err(_) => None,
+    }
 }
 
 pub fn parse_efi_boot_current(data: &[u8]) -> Option<u16> {
@@ -2679,6 +2702,16 @@ mod tests {
         assert!(!valid_nvidia_smi_tuning_args(&["-i", "0;calc", "-pl", "450"]));
         assert!(!valid_nvidia_smi_tuning_args(&["-pl", "450"]));
         assert!(!valid_nvidia_smi_tuning_args(&["-i", "0", "-c", "1"]));
+    }
+
+    #[test]
+    fn secure_boot_db_cert_matcher_detects_embedded_der() {
+        let mut fake_db = vec![0xAAu8; 32];
+        assert!(!secure_boot_db_contains_cert(&fake_db, ADAUNLOCK_SECURE_BOOT_CERT_DER));
+        fake_db.extend_from_slice(ADAUNLOCK_SECURE_BOOT_CERT_DER);
+        fake_db.extend_from_slice(&[0x55u8; 16]);
+        assert!(secure_boot_db_contains_cert(&fake_db, ADAUNLOCK_SECURE_BOOT_CERT_DER));
+        assert!(!secure_boot_db_contains_cert(&fake_db, &[]));
     }
 
     #[test]

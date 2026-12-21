@@ -31,6 +31,13 @@ typedef struct {
 } GU_ARCH_ASSETS;
 
 const GU_ARCH_ASSETS *GuGetArchAssets(VOID);
+/* Asset set for an explicit architecture (independent of the bound GPU). */
+const GU_ARCH_ASSETS *GuGetArchAssetsFor(BOOLEAN is_ampere, BOOLEAN is_turing);
+
+/* Architecture bits for multi-architecture [I] installs. */
+#define GU_ARCH_BIT_ADA    0x1U
+#define GU_ARCH_BIT_AMPERE 0x2U
+#define GU_ARCH_BIT_TURING 0x4U
 
 typedef struct {
   UINTN   rom_offset;

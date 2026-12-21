@@ -380,31 +380,63 @@ static EFI_STATUS CopyFileBetweenVolumes(EFI_BOOT_SERVICES *bs,
   return s;
 }
 
-static EFI_STATUS StageArchAssetsToVolume(EFI_BOOT_SERVICES *bs, EFI_HANDLE src_vol, EFI_HANDLE dst_vol,
-                                          BOOLEAN allow_replace) {
-  const GU_ARCH_ASSETS *arch = GuGetArchAssets();
-  if (!arch || !src_vol || !dst_vol || src_vol == dst_vol) return EFI_SUCCESS;
+static UINT32 InstallArchMask = 0;
 
-  for (UINTN i = 0; i < GU_ASSET_COUNT; i++) {
-    const CHAR16 *path = arch->entries[i].path;
-    if (!path) continue;
-    const CHAR16 *last_slash = NULL;
-    for (const CHAR16 *q = path; *q; q++) {
-      if (*q == L'\\') last_slash = q;
-    }
-    if (last_slash && last_slash[1]) {
-      CHAR16 dir[64];
-      UINTN dir_len = (UINTN)(last_slash - path);
-      if (dir_len < 63) {
-        for (UINTN k = 0; k < dir_len; k++) dir[k] = path[k];
-        dir[dir_len] = 0;
-        const CHAR16 *name = last_slash + 1;
-        EFI_STATUS s = CopyFileBetweenVolumes(bs, src_vol, path, dst_vol, dir, name, FALSE, allow_replace);
-        if (s != EFI_SUCCESS) {
-          GuLog("StageArchAssetsToVolume: failed to stage %s to internal volume (s=%#llx)%s\n",
-                arch->entries[i].name, (unsigned long long)s,
-                s == EFI_VOLUME_FULL ? " [VOLUME FULL: requires ~85MB free for Ada/Ampere, ~30MB for Turing]" : "");
-          return s;
+VOID GuSetInstallArchMask(UINT32 mask) { InstallArchMask = mask; }
+
+#define GU_INSTALL_ARCH_SLOTS 3U
+
+/* Returns the asset set for install slot idx (0..2), or NULL when not selected.
+ * With mask == 0, only slot 0 is used: the currently bound GPU's architecture. */
+static const GU_ARCH_ASSETS *InstallArchAt(UINTN idx) {
+  if (!InstallArchMask) return idx == 0 ? GuGetArchAssets() : NULL;
+  switch (idx) {
+    case 0: return (InstallArchMask & GU_ARCH_BIT_ADA)    ? GuGetArchAssetsFor(FALSE, FALSE) : NULL;
+    case 1: return (InstallArchMask & GU_ARCH_BIT_AMPERE) ? GuGetArchAssetsFor(TRUE, FALSE)  : NULL;
+    case 2: return (InstallArchMask & GU_ARCH_BIT_TURING) ? GuGetArchAssetsFor(FALSE, TRUE)  : NULL;
+    default: return NULL;
+  }
+}
+
+/* Ada and Ampere share the byte-identical gsp_ga10x.bin (84,277,400 bytes), and
+ * boot_io.c resolves alt_gsp_path when loading entry index 2. Skip staging a
+ * second copy under \GA102-ASSETS when \AD102-ASSETS is already staged. */
+static BOOLEAN SkipDuplicateSharedGsp(UINTN slot, UINTN entry_idx) {
+  return slot == 1 && entry_idx == 2 &&
+         (InstallArchMask & GU_ARCH_BIT_ADA) &&
+         (InstallArchMask & GU_ARCH_BIT_AMPERE);
+}
+
+static EFI_STATUS StageArchAssetsToVolume(EFI_BOOT_SERVICES *bs, EFI_HANDLE src_vol, EFI_HANDLE dst_vol,
+                                          BOOLEAN allow_replace, UINT64 needed_bytes) {
+  if (!src_vol || !dst_vol || src_vol == dst_vol) return EFI_SUCCESS;
+  for (UINTN a = 0; a < GU_INSTALL_ARCH_SLOTS; a++) {
+    const GU_ARCH_ASSETS *arch = InstallArchAt(a);
+    if (!arch) continue;
+
+    for (UINTN i = 0; i < GU_ASSET_COUNT; i++) {
+      if (SkipDuplicateSharedGsp(a, i)) continue;
+      const CHAR16 *path = arch->entries[i].path;
+      if (!path) continue;
+      const CHAR16 *last_slash = NULL;
+      for (const CHAR16 *q = path; *q; q++) {
+        if (*q == L'\\') last_slash = q;
+      }
+      if (last_slash && last_slash[1]) {
+        CHAR16 dir[64];
+        UINTN dir_len = (UINTN)(last_slash - path);
+        if (dir_len < 63) {
+          for (UINTN k = 0; k < dir_len; k++) dir[k] = path[k];
+          dir[dir_len] = 0;
+          const CHAR16 *name = last_slash + 1;
+          EFI_STATUS s = CopyFileBetweenVolumes(bs, src_vol, path, dst_vol, dir, name, FALSE, allow_replace);
+          if (s != EFI_SUCCESS) {
+            GuLog("StageArchAssetsToVolume: failed to stage %s to internal volume (s=%#llx)%s (needed ~%llu MB)\n",
+                  arch->entries[i].name, (unsigned long long)s,
+                  s == EFI_VOLUME_FULL ? " [VOLUME FULL]" : "",
+                  (unsigned long long)((needed_bytes + 1048575ULL) >> 20));
+            return s;
+          }
         }
       }
     }
@@ -503,24 +535,28 @@ static UINT64 CalcRequiredInternalBytes(EFI_BOOT_SERVICES *bs, EFI_HANDLE src_vo
   if (driver_sz == 0) driver_sz = GU_FALLBACK_DRIVER_BYTES;
 
   UINT64 assets_sz = 0;
-  const GU_ARCH_ASSETS *arch = GuGetArchAssets();
-  if (arch) {
+  for (UINTN a = 0; a < GU_INSTALL_ARCH_SLOTS; a++) {
+    const GU_ARCH_ASSETS *arch = InstallArchAt(a);
+    if (!arch) continue;
     for (UINTN i = 0; i < GU_ASSET_COUNT; i++) {
+      if (SkipDuplicateSharedGsp(a, i)) continue;
       if (arch->entries[i].path && arch->entries[i].bytes > 0) {
         assets_sz += (UINT64)arch->entries[i].bytes;
       }
     }
-    if (assets_sz > 0) assets_sz += 1048576ULL; /* 1 MiB FAT32 cluster overhead */
   }
+  if (assets_sz > 0) assets_sz += 1048576ULL; /* 1 MiB FAT32 cluster overhead */
   return driver_sz + assets_sz;
 }
 
 static UINT64 CalcNetAdditionalBytes(EFI_BOOT_SERVICES *bs, EFI_HANDLE cand,
                                      UINT64 total_needed_bytes) {
   UINT64 reclaimable = GetFileByteSize(bs, cand, DriverFile);
-  const GU_ARCH_ASSETS *arch = GuGetArchAssets();
-  if (arch) {
+  for (UINTN a = 0; a < GU_INSTALL_ARCH_SLOTS; a++) {
+    const GU_ARCH_ASSETS *arch = InstallArchAt(a);
+    if (!arch) continue;
     for (UINTN i = 0; i < GU_ASSET_COUNT; i++) {
+      if (SkipDuplicateSharedGsp(a, i)) continue;
       if (arch->entries[i].path) {
         reclaimable += GetFileByteSize(bs, cand, arch->entries[i].path);
       }
@@ -847,7 +883,7 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
       continue;
     }
 
-    s = StageArchAssetsToVolume(bs, loaded->DeviceHandle, cand, !reinstall);
+    s = StageArchAssetsToVolume(bs, loaded->DeviceHandle, cand, !reinstall, needed_bytes);
     if (s == EFI_SUCCESS) {
       for (UINTN i = 0; i <= GU_DRIVER_UPDATE_SLOTS; i++) {
         if (i) DriverUpdatePath(install_path, i);

@@ -1603,6 +1603,8 @@ pub struct FirmwareBootDiagnostic {
     pub has_dxe_boot_phase: bool,
     pub driver_order_possibly_ignored: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub secure_boot_cert_in_db: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub diagnostic_hint: Option<String>,
 }
 
@@ -1659,11 +1661,28 @@ pub fn read_driver_order_status_with_priv(priv_guard: &win32::SystemEnvPrivilege
     }
 }
 
+#[cfg(test)]
 pub fn evaluate_firmware_boot_diagnostic(
     boot_current: win32::UefiBootCurrentInfo,
     driver_order: DriverOrderStatus,
     has_dxe_boot_phase: bool,
     run_logs: &[logs::RunLogCandidate],
+) -> FirmwareBootDiagnostic {
+    evaluate_firmware_boot_diagnostic_with_sb(
+        boot_current,
+        driver_order,
+        has_dxe_boot_phase,
+        run_logs,
+        None,
+    )
+}
+
+pub fn evaluate_firmware_boot_diagnostic_with_sb(
+    boot_current: win32::UefiBootCurrentInfo,
+    driver_order: DriverOrderStatus,
+    has_dxe_boot_phase: bool,
+    run_logs: &[logs::RunLogCandidate],
+    secure_boot_cert_in_db: Option<bool>,
 ) -> FirmwareBootDiagnostic {
     let has_current_boot_log_proof = run_logs
         .iter()
@@ -1673,17 +1692,23 @@ pub fn evaluate_firmware_boot_diagnostic(
 
     let diagnostic_hint = if driver_order_possibly_ignored {
         let slots_txt = driver_order.adaunlock_slots_in_order.join(", ");
-        let boot_target = match (
-            boot_current.entry_name.as_deref(),
-            boot_current.description.as_deref().filter(|s| !s.is_empty()),
-        ) {
-            (Some(entry), Some(desc)) => format!("{entry} (\"{desc}\")"),
-            (Some(entry), None) => entry.to_string(),
-            _ => "an unknown Boot#### entry".to_string(),
-        };
-        Some(format!(
-            "AdaUnlock ({slots_txt}) is present in UEFI DriverOrder, but neither a current-boot RUN*.TXT unlock log nor AdaUnlockBootPhase was recorded; firmware booted {boot_target} instead and may have ignored DriverOrder (seen on some MSI/ASRock boards; see docs/OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)."
-        ))
+        if secure_boot_cert_in_db == Some(false) {
+            Some(format!(
+                "AdaUnlock ({slots_txt}) is present in UEFI DriverOrder, but Secure Boot is enabled and AdaUnlock_SecureBoot.cer is NOT enrolled in UEFI db — firmware skipped loading the driver. Enroll AdaUnlock_SecureBoot.cer in BIOS Key Management (db -> Append) or disable Secure Boot."
+            ))
+        } else {
+            let boot_target = match (
+                boot_current.entry_name.as_deref(),
+                boot_current.description.as_deref().filter(|s| !s.is_empty()),
+            ) {
+                (Some(entry), Some(desc)) => format!("{entry} (\"{desc}\")"),
+                (Some(entry), None) => entry.to_string(),
+                _ => "an unknown Boot#### entry".to_string(),
+            };
+            Some(format!(
+                "AdaUnlock ({slots_txt}) is present in UEFI DriverOrder, but neither a current-boot RUN*.TXT unlock log nor AdaUnlockBootPhase was recorded; firmware booted {boot_target} instead and may have ignored DriverOrder (seen on some MSI/ASRock boards; see docs/OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)."
+            ))
+        }
     } else {
         None
     };
@@ -1694,6 +1719,7 @@ pub fn evaluate_firmware_boot_diagnostic(
         has_current_boot_log_proof,
         has_dxe_boot_phase,
         driver_order_possibly_ignored,
+        secure_boot_cert_in_db,
         diagnostic_hint,
     }
 }
@@ -1702,10 +1728,16 @@ pub fn read_firmware_boot_diagnostic(
     has_dxe_boot_phase: bool,
     run_logs: &[logs::RunLogCandidate],
 ) -> FirmwareBootDiagnostic {
-    let (boot_current, driver_order) = match win32::SystemEnvPrivilege::acquire() {
+    let sb_on = win32::get_secure_boot_enabled() == Some(true);
+    let (boot_current, driver_order, sb_cert_in_db) = match win32::SystemEnvPrivilege::acquire() {
         Ok(priv_guard) => (
             win32::read_boot_current_with_priv(&priv_guard),
             read_driver_order_status_with_priv(&priv_guard),
+            if sb_on {
+                win32::check_adaunlock_cert_in_secure_boot_db(&priv_guard)
+            } else {
+                None
+            },
         ),
         Err(err) => (
             win32::UefiBootCurrentInfo {
@@ -1723,9 +1755,16 @@ pub fn read_firmware_boot_diagnostic(
                 driver_order_entries: Vec::new(),
                 error: Some(err),
             },
+            None,
         ),
     };
-    evaluate_firmware_boot_diagnostic(boot_current, driver_order, has_dxe_boot_phase, run_logs)
+    evaluate_firmware_boot_diagnostic_with_sb(
+        boot_current,
+        driver_order,
+        has_dxe_boot_phase,
+        run_logs,
+        sb_cert_in_db,
+    )
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -2525,7 +2564,7 @@ mod tests {
         // Case 3: Current-boot RUN*.TXT unlock_ok log recorded -> NOT ignored
         let current_log = logs::RunLogCandidate {
             from_current_boot: true,
-            ..stale_log
+            ..stale_log.clone()
         };
         let diag_log = evaluate_firmware_boot_diagnostic(
             sample_boot.clone(),
@@ -2544,9 +2583,30 @@ mod tests {
             driver_order_entries: vec!["Driver0002".into()],
             error: None,
         };
-        let diag_none = evaluate_firmware_boot_diagnostic(sample_boot, not_in_order, false, &[]);
+        let diag_none = evaluate_firmware_boot_diagnostic(sample_boot.clone(), not_in_order, false, &[]);
         assert!(!diag_none.driver_order_possibly_ignored);
         assert!(diag_none.diagnostic_hint.is_none());
+
+        // Case 5: Secure Boot ON with AdaUnlock_SecureBoot.cer missing from UEFI db -> exact hint
+        let in_order_sb = DriverOrderStatus {
+            status: "present_in_order".into(),
+            adaunlock_in_driver_order: true,
+            adaunlock_slots_in_order: vec!["Driver0001".into()],
+            driver_order_entries: vec!["Driver0001".into()],
+            error: None,
+        };
+        let diag_sb = evaluate_firmware_boot_diagnostic_with_sb(
+            sample_boot,
+            in_order_sb,
+            false,
+            std::slice::from_ref(&stale_log),
+            Some(false),
+        );
+        assert!(diag_sb.driver_order_possibly_ignored);
+        assert_eq!(diag_sb.secure_boot_cert_in_db, Some(false));
+        let sb_hint = diag_sb.diagnostic_hint.expect("expected SB hint");
+        assert!(sb_hint.contains("AdaUnlock_SecureBoot.cer"));
+        assert!(sb_hint.contains("UEFI db"));
     }
 
     #[test]
