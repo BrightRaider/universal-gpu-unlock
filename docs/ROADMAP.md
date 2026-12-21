@@ -4,19 +4,20 @@
 
 Tracked notes for changes I deliberately held back until active issues settle or real hardware reports arrive.
 
-## Trigger: After Issue #45 is confirmed
-- Merge `feat/v2.5.1-issue-45` into `main`, tag `v2.6.0`, build the public release archive, publish a new GitHub Release (never overwrite an existing release asset), and remove the temporary `origin/test/issue-45` branch. Note in the release notes that `v2.6.0` includes all `#45` fixes tested in `Issue45_DXE_Safety_Test_v2.5.1.zip`.
-- If Issue `#41` supplies the working USB `[P]` `RUN*.TXT` and reveals a clear fix first, fold that fix into `v2.6.0` before tagging.
+## Status: `v2.6.0` released (`2026-12-21`) & `#45` closed
+- `v2.6.0` (`a96e430`) is live on GitHub Releases (includes all `#45` safety fixes). `#45` is closed (`completed`) and `origin/test/issue-45` has been removed.
+- Active open issues: **`#41`** (awaiting `@ArinMn`'s `v2.5.0` ESP log) and **`#47` / PR `#48`** (awaiting `@ECR-S`'s test of the signed `feat/v2.7.0` overlay on `origin/test/issue-47`).
 
 ## Trigger: Right after the public `v2.6.0` release
 - **30-second demo GIF / short walkthrough video:** Capture a real reboot (`Setup.bat` -> `[U]`/`[I]` -> `Check-GPU-Unlock.bat` `RESULT: UNLOCKED` + simplified Dashboard with the *Advanced* toggle) and embed it in `README.md` and `docs/index.html`.
 
-## Trigger: `v2.7.0` (only after `#41` and `#45` are closed)
+## Trigger: `v2.7.0` (after `#41` and `#47` settle)
 
-### Implemented on `feat/v2.7.0` (awaiting real `> 32 GB` stick test / `v2.6.0` ship)
+### Implemented on `feat/v2.7.0` (unreleased)
 - **Per-GPU breakdown in `gpu-unlock.exe status [--json]`** (`StatusGpuEntry` + `display_adapters` fallback).
 - **Standalone Linux / Multi-Boot guide** (`docs/LINUX.md`, linked from `README*.md`).
 - **`> 32 GB` USB stick split + trilingual restore tool** (`Setup-AdaUnlock.ps1` `1 GB` FAT32 + exFAT split with clear erase warning & typed confirmation, plus `tools\Restore-USB-Stick.bat/.ps1` with `-DryRun` and `same`-drive guard — live disk-write test still needed on a real `> 32 GB` stick).
+- **Mixed-architecture `[I]`, multi-GPU display reconnect & Secure Boot `db` check (`#47` / PR `#48`):** PR `#48` integrated with `alt_gsp_path` deduplication (~80 MiB saved on Ada + Ampere), deferred CSM VBIOS GOP release, UEFI `db` certificate check, RTX 4070 threshold adjustment (`68 -> 72`), and `#47` dual-GPU benchmark; signed test build live on `origin/test/issue-47`.
 
 ### Remaining for `v2.7.0`
 *(Already moved into `v2.6.0`: ZIP-preview warning, Dashboard Remove Auto-Unlock button, motherboard boot-key auto-detection, prefilled phone URL, smart `[1]` update detection while keeping `[1..5]`, support bundle ZIP + clipboard in `[5]`, traffic-light readiness tags, Windows Security / Protection History hints, gentle efficiency tip after `UNLOCKED`, and BrightRaider logo / `og-preview.png` / sibling links.)*
