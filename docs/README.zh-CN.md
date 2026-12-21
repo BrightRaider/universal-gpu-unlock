@@ -164,7 +164,7 @@
 
 <a href="https://github.com/BrightRaider"><img src="images/brightraider-logo.png" width="22" height="22" align="absmiddle" alt="BrightRaider 徽标"></a> **由 [BrightRaider](https://github.com/BrightRaider) 开发** — 也欢迎看看我的其他免费开源 PC 工具：
 - **[BrightRaider](https://github.com/BrightRaider/BrightRaider)** — 单文件、免安装的 PC 游戏显示/数字振动/伽马/帧率限制工具（VibranceGUI 继任者）。
-- **[PboStudio](https://github.com/BrightRaider/PboStudio)** — AMD Ryzen 分核 Curve Optimizer 调校与稳定性测试图形工具（适合 Ryzen X3D 平台）。
+- **[CoreCurve](https://github.com/BrightRaider/CoreCurve)** — AMD Ryzen 分核 Curve Optimizer 调校与稳定性测试图形工具（适合 Ryzen X3D 平台）。
 
 ---
 
