@@ -826,7 +826,7 @@ class GpuUnlockApp(tk.Tk):
             fg="#82B1FF", bg=self.c_bg, cursor="hand2",
         )
         self.lbl_footer_pbo.pack(side="right", padx=(10, 0))
-        self.lbl_footer_pbo.bind("<Button-1>", lambda _e: webbrowser.open("https://github.com/BrightRaider/PboStudio"))
+        self.lbl_footer_pbo.bind("<Button-1>", lambda _e: webbrowser.open("https://github.com/BrightRaider/CoreCurve"))
 
         self.lbl_footer_br = tk.Label(
             footer, text=self._t("footer_brightraider"), font=self._font(8),
