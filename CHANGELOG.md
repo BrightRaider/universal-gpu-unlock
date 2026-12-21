@@ -18,7 +18,7 @@ Early `v2.7.0` improvements built on a separate branch while `v2.6.0` awaits fin
 
 ---
 
-## [v2.6.0] - 2026-12-20 (Unreleased — includes Issue #45 Safety Test Build v2.5.1)
+## [v2.6.0] - 2026-12-21 (includes Issue #45 Safety Test Build v2.5.1)
 
 Feature and safety release rolling together the Issue `#45` DXE escape hatches (tested first as `Issue45_DXE_Safety_Test_v2.5.1.zip`) with new diagnostics, a read-only `status` checklist, trilingual helper UIs, silent update checks, an interactive troubleshooting helper, and usability polish.
 
