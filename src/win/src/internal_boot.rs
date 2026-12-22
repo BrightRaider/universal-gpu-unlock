@@ -292,9 +292,16 @@ fn allow_auto_install(root: &Path) -> Result<(), String> {
     write().map_err(|e| format!("Cannot write {}: {e}", path.display()))
 }
 
-/// True if a confirmed setup is still waiting, so the boot menu did not start since then.
-pub fn auto_install_waiting() -> bool {
-    find_unlock_volume(win32::enumerate_log_roots()).is_ok_and(|v| Path::new(&v).join(AUTO_INSTALL_FLAG).is_file())
+/// True if a confirmed setup from before this start is still waiting, so the boot menu did not open.
+pub fn menu_not_started(windows_start_unix: Option<f64>) -> bool {
+    find_unlock_volume(win32::enumerate_log_roots())
+        .is_ok_and(|v| waited_through_start(&Path::new(&v).join(AUTO_INSTALL_FLAG), windows_start_unix))
+}
+
+fn waited_through_start(flag: &Path, windows_start_unix: Option<f64>) -> bool {
+    let written = std::fs::metadata(flag).and_then(|m| m.modified()).ok();
+    let written = written.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs_f64());
+    matches!((written, windows_start_unix), (Some(written), Some(start)) if written < start)
 }
 
 /// The one internal FAT32 volume named GPU_UNLOCK. USB sticks have the same name and never count.
@@ -591,6 +598,12 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         allow_auto_install(&dir).unwrap();
         assert!(dir.join("GPU-UNLOCK").join("AUTOINST.FLG").is_file());
+        // Right after the setup nothing is wrong yet, only after the next start.
+        let flag = dir.join(AUTO_INSTALL_FLAG);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+        assert!(!waited_through_start(&flag, Some(now - 3600.0)));
+        assert!(waited_through_start(&flag, Some(now + 3600.0)));
+        assert!(!waited_through_start(&flag, None) && !waited_through_start(&dir.join("none"), Some(now + 3600.0)));
         let menu = include_str!("../../boot_io.c");
         assert!(menu.contains("L\"\\\\GPU-UNLOCK\\\\AUTOINST.FLG\""));
         std::fs::remove_dir_all(&dir).unwrap();

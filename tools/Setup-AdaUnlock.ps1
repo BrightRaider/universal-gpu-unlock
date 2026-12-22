@@ -185,8 +185,6 @@ $GuSetupTexts = @{
         go_done = 'DONE. The rest happens by itself at the next restart.'
         go_n1 = '1. The PC restarts and shows the unlock menu for 10 seconds. You do not have to press anything.'
         go_n2 = '2. It sets itself up and restarts once more. Keep the PC switched on until Windows is up.'
-        go_n3 = '3. After you sign in, a window tells you whether your card is unlocked.'
-        go_window = 'After the next start a window tells you whether your card is unlocked.'
         bios_title = 'UNIVERSAL GPU UNLOCK {0} - Into the BIOS'
         bios_key1 = '1. In the BIOS, look for: {0}'
         bios_key2 = '2. Set Secure Boot to "Disabled". Some ASUS boards call it "OS Type" and "Other OS".'
@@ -396,8 +394,6 @@ $GuSetupTexts = @{
         go_done = 'FERTIG. Der Rest passiert beim nächsten Neustart von selbst.'
         go_n1 = '1. Der PC startet neu und zeigt 10 Sekunden lang das Unlock-Menü. Du musst nichts drücken.'
         go_n2 = '2. Es richtet sich ein und startet noch einmal neu. Lass den PC an, bis Windows da ist.'
-        go_n3 = '3. Nach dem Anmelden sagt dir ein Fenster, ob deine Karte entsperrt ist.'
-        go_window = 'Nach dem nächsten Start sagt dir ein Fenster, ob deine Karte entsperrt ist.'
         bios_title = 'UNIVERSAL GPU UNLOCK {0} - Ins BIOS'
         bios_key1 = '1. Suche im BIOS nach: {0}'
         bios_key2 = '2. Stelle Secure Boot auf "Disabled". Bei manchen ASUS-Boards heißt es "OS Type" und "Other OS".'
@@ -607,8 +603,6 @@ $GuSetupTexts = @{
         go_done = '完成。其余步骤会在下次重启时自动进行。'
         go_n1 = '1. 电脑重启后会显示解锁菜单 10 秒，你不需要按任何键。'
         go_n2 = '2. 它会自动完成设置并再重启一次。请保持开机直到进入 Windows。'
-        go_n3 = '3. 登录后会有一个窗口告诉你显卡是否已解锁。'
-        go_window = '下次启动后，会有一个窗口告诉你显卡是否已解锁。'
         bios_title = 'UNIVERSAL GPU UNLOCK {0} - 进入 BIOS'
         bios_key1 = '1. 在 BIOS 中找到：{0}'
         bios_key2 = '2. 将 Secure Boot 设为 "Disabled"。部分华硕主板上叫 "OS Type"，请选 "Other OS"。'
@@ -887,6 +881,42 @@ function Get-GuStickAction($Stick, [string]$RepoRoot) {
     return 'format'
 }
 
+function Write-GuPlan($State) {
+    $preflight = $State.Preflight
+    $plan = $State.Plan
+    $names = @($preflight.display_adapters | Where-Object { $_ }).driver_desc -join ', '
+    if ($plan.Text -notin 'gpu_no', 'gpu_none') { Write-Host "  [OK] $(Get-GuText 'gpu_ok' $names)" -ForegroundColor Green }
+    if ($plan.Action -eq 'go') {
+        if ($preflight.bitlocker_c.active -eq $true) { Write-Host "  [!]  $(Get-GuText 'bitlocker')" -ForegroundColor Yellow }
+        if ($preflight.acpi_s3.s0ix_active -eq $true) { Write-Host "  [!]  $(Get-GuText 's0ix')" -ForegroundColor Yellow }
+        if ($preflight.fast_boot_suspected -eq $true) { Write-Host "  [!]  $(Get-GuText 'st_note_fast')" -ForegroundColor Yellow }
+    }
+    Write-Host ''
+    if ($preflight.boot_result.number -eq 'E17') {
+        Write-Host "  $($preflight.boot_result.text -replace '^NOT UNLOCKED\. ', '')" -ForegroundColor Yellow
+        Write-Host "  $(Get-GuText 'help_nr' 'E17')" -ForegroundColor Cyan
+        Write-Host ''
+    }
+    if ($plan.Action -in 'go', 'done') {
+        Write-Host "  $(Get-GuText $plan.Text)" -ForegroundColor Green
+        if ($plan.Drive) {
+            Write-Host "  $(Get-GuText 'st_drive' $plan.Drive)"
+            if ($State.Drives.Count -gt 1) { Write-Host "  $(Get-GuText 'st_drive_other')" -ForegroundColor DarkGray }
+        }
+        # A stick can have unlocked the card before anything is set up on this PC.
+        if ($preflight.has_current_boot_log_proof -eq $true) { Write-Host "  $(Get-GuText 'st_on')" }
+        elseif ($plan.Action -eq 'done') { Write-Host "  $(Get-GuText 'st_check')" }
+    } else {
+        Write-Host "  $(Get-GuText 'st_problem')" -ForegroundColor Yellow
+        Write-Host "  $(Get-GuText $plan.Text $names)"
+        if ($plan.Number) { Write-Host "  $(Get-GuText 'help_nr' $plan.Number)" -ForegroundColor Cyan }
+    }
+    if ($plan.Enter) {
+        Write-Host ''
+        Write-Host "  $(Get-GuText $plan.Enter)" -ForegroundColor Green
+    }
+}
+
 if ($LoadOnly) { return }
 
 if ($Say) {
@@ -1081,37 +1111,6 @@ function Get-GuPcState {
     [pscustomobject]@{ Preflight = $preflight; Plan = $plan; Drives = $drives }
 }
 
-function Write-GuPlan($State) {
-    $preflight = $State.Preflight
-    $plan = $State.Plan
-    $names = @($preflight.display_adapters | Where-Object { $_ }).driver_desc -join ', '
-    if ($plan.Text -notin 'gpu_no', 'gpu_none') { Write-Host "  [OK] $(Get-GuText 'gpu_ok' $names)" -ForegroundColor Green }
-    if ($plan.Action -eq 'go') {
-        if ($preflight.bitlocker_c.active -eq $true) { Write-Host "  [!]  $(Get-GuText 'bitlocker')" -ForegroundColor Yellow }
-        if ($preflight.acpi_s3.s0ix_active -eq $true) { Write-Host "  [!]  $(Get-GuText 's0ix')" -ForegroundColor Yellow }
-        if ($preflight.fast_boot_suspected -eq $true) { Write-Host "  [!]  $(Get-GuText 'st_note_fast')" -ForegroundColor Yellow }
-    }
-    Write-Host ''
-    if ($plan.Action -in 'go', 'done') {
-        Write-Host "  $(Get-GuText $plan.Text)" -ForegroundColor Green
-        if ($plan.Drive) {
-            Write-Host "  $(Get-GuText 'st_drive' $plan.Drive)"
-            if ($State.Drives.Count -gt 1) { Write-Host "  $(Get-GuText 'st_drive_other')" -ForegroundColor DarkGray }
-        }
-        # A stick can have unlocked the card before anything is set up on this PC.
-        if ($preflight.has_current_boot_log_proof -eq $true) { Write-Host "  $(Get-GuText 'st_on')" }
-        elseif ($plan.Action -eq 'done') { Write-Host "  $(Get-GuText 'st_check')" }
-    } else {
-        Write-Host "  $(Get-GuText 'st_problem')" -ForegroundColor Yellow
-        Write-Host "  $(Get-GuText $plan.Text $names)"
-        if ($plan.Number) { Write-Host "  $(Get-GuText 'help_nr' $plan.Number)" -ForegroundColor Cyan }
-    }
-    if ($plan.Enter) {
-        Write-Host ''
-        Write-Host "  $(Get-GuText $plan.Enter)" -ForegroundColor Green
-    }
-}
-
 if ($Menu) {
     Write-GuTitle 'st_title'
     Write-Host "  $(Get-GuText 'st_wait')" -ForegroundColor DarkGray
@@ -1243,12 +1242,6 @@ function Invoke-GuInternalInstall([string]$Mode) {
     $report
 }
 
-# The result window is a help, so the setup still counts as done without it.
-function Enable-GuResultWindow([string]$Way) {
-    $null = & $cli tweak result-window enable $Way 2>&1
-    $LASTEXITCODE -eq 0
-}
-
 if ($Go) {
     if (-not $isAdmin) { Start-GuElevated "-Go$(if ($Drive) { " -Drive $Drive" })" }
     Write-GuTitle 'st_title'
@@ -1296,11 +1289,10 @@ if ($Go) {
             Write-Host "  $(Get-GuText 'go_removed')"
         }
         $report = Invoke-GuInternalInstall '--yes'
-        $window = Enable-GuResultWindow '--auto'
         Write-Host ''
         Write-Host "  $(Get-GuText 'go_done')" -ForegroundColor Green
         Write-Host ''
-        foreach ($key in 'go_n1', $(if ($report.auto_install) { 'go_n2' } else { 'int_n2' }), $(if ($window) { 'go_n3' } else { 'n3' })) {
+        foreach ($key in 'go_n1', $(if ($report.auto_install) { 'go_n2' } else { 'int_n2' }), 'n3') {
             Write-Host "  $(Get-GuText $key)"
         }
         Write-Host ''
@@ -1500,11 +1492,6 @@ if (Test-GuKeyMissing $preflight) {
     Write-Host ''
 }
 foreach ($key in 'n1', 'n2', 'n3') { Write-Host "  $(Get-GuText $key)" }
-$supported = Get-GuSupportedGpuIds $repoRoot
-if (@($preflight.display_adapters | Where-Object { $_ -and $supported.ContainsKey(('{0:x4}' -f [int]$_.pci_device_id)) }).Count -and
-    -not $preflight.stickless_status.installed_on_disk -and (Enable-GuResultWindow '--stick')) {
-    Write-Host "  $(Get-GuText 'go_window')"
-}
 Write-Host ''
 if ($boardHint) {
     Write-Host "  $(Get-GuText 'phone_board' (Get-GuPageUrl))" -ForegroundColor Cyan

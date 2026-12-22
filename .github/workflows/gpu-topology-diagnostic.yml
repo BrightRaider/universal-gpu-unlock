@@ -141,7 +141,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           & .\src\Build-Gpu-Unlock-Cli.ps1
-          foreach ($exe in 'gpu-unlock.exe', 'gpu-unlock-start.exe') { if (-not (Test-Path ".\bin\$exe")) { throw "$exe missing" } }
+          if (-not (Test-Path '.\bin\gpu-unlock.exe')) { throw 'gpu-unlock.exe missing' }
       - name: Run MSVC host tests (all 15 suites)
         shell: pwsh
         run: '& .\tests\Run-MsvcHostTests.ps1 -OutDir "$env:RUNNER_TEMP\msvc-host-tests"'
@@ -169,5 +169,4 @@ jobs:
             src/build/AD102-EXPERIMENTAL.EFI
             src/build_dxe/AdaUnlockDxe.efi
             src/win/target/release/gpu-unlock.exe
-            src/win/target/release/gpu-unlock-start.exe
           if-no-files-found: error

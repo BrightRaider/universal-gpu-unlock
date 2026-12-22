@@ -198,15 +198,15 @@ Requires Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps1
 | :--- | :--- |
 | `src\Build-Experimental-MSVC.ps1` / `src\Build-Dxe-Driver.ps1` | Builds `BOOTX64.EFI` and `AdaUnlockDxe.efi` (updates `bin\` when the signing key is present). |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | Builds the read-only PCIe topology diagnostic EFI. |
-| `src\Build-Gpu-Unlock-Cli.ps1` | Runs Rust tests in `src\win` and builds/stages `bin\gpu-unlock.exe` (`preflight`, `status`, `telemetry`, `power`, `speed`, `verify`, `logs`, `topology`, `install`, `uninstall`, `tweak`, `after-start`, `qr`) and the small `gpu-unlock-start.exe`. |
+| `src\Build-Gpu-Unlock-Cli.ps1` | Runs Rust tests in `src\win` and builds/stages `bin\gpu-unlock.exe` (`preflight`, `status`, `telemetry`, `power`, `speed`, `verify`, `logs`, `topology`, `install`, `uninstall`, `tweak`, `qr`). |
 | `tests\Run-MsvcHostTests.ps1` | Runs all **15** MSVC host test suites (UEFI NVRAM, DXE, CSM, discovery, S3, BAR0 guard, Turing DMACTL/unlock). |
 | `tests\Run-WindowsHostTests.ps1` | Runs PS5 mocks for deployment, setup, partitions, update and undo, and native `gpu-unlock.exe` CLI regressions. |
 | `python -m unittest discover -s tests -p "test_*.py" -v` | Runs cockpit and log-comparison unit tests (`-lgc`, `CARD_PROFILES`, S3 reapply, PLM, trilingual i18n, `compare_run_logs.py`). |
 | `python tests\check_docs.py` | Checks the documents for dead local links, missing headings, and error numbers without an explanation. |
 
 - **DXE Safety & Support Helpers (`v2.6.0`):** `AdaUnlockDxe.efi` supports persistent `\GPU-UNLOCK\DISABLE.FLG` bypass, one-shot `ESC` skip at DXE entry, and 3-strike `\GPU-UNLOCK\DXE_PEND.CNT` auto-disable. Pause and resume the automatic unlock in Windows in `Setup.bat` → `M` → `4` or with `gpu-unlock.exe tweak auto-unlock pause|resume`, inspect everything read-only via `bin\gpu-unlock.exe status [--json]`, and diff two `RUN*.TXT` logs via `tools\compare_run_logs.py`.
-- **Error Numbers (`v3.0.0`):** The boot menu, the check, the setup and the result window show `E01` to `E22` when something needs attention. The **[project page](https://brightraider.github.io/universal-gpu-unlock/#help)** explains each number.
-- **Result Window (`v3.0.0`):** Switch it off on the Startup page of the Task Manager (*Universal GPU Unlock*) or with `bin\gpu-unlock.exe tweak result-window disable`. `bin\gpu-unlock.exe after-start --preview` shows it now. If the automatic unlock is paused, *Yes* switches it on again.
+- **Error Numbers (`v3.0.0`):** The boot menu, the check and the setup show `E01` to `E22` when something needs attention. The **[project page](https://brightraider.github.io/universal-gpu-unlock/#help)** explains each number.
+- **Nothing Runs in the Background (`v3.0.0`):** After the setup, no program and no autostart entry of this tool stays in Windows. Start `Setup.bat` to see whether your card is unlocked. Only the re-apply after sleep adds a scheduled task, and only if you switch it on.
 - **Documentation & Releases:** **[DOCUMENTATION.md](../DOCUMENTATION.md)** (full technical manual) · **[CHANGELOG.md](../CHANGELOG.md)** · **[ROADMAP.md](ROADMAP.md)** ([GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)) · CI workflow: `.github/workflows/gpu-topology-diagnostic.yml`.
 
 <details>

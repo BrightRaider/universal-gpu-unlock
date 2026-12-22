@@ -1,4 +1,3 @@
-use crate::after_start;
 use crate::internal_boot;
 use crate::logs::{self, normalize_lang_code};
 use crate::model::{load_user_config, FIRMWARE_ASSETS, USB_TOOL_FILES, VERSION_TAG};
@@ -519,7 +518,6 @@ pub fn build_usb_manifest(repo_root: &Path) -> Result<Vec<ManifestEntry>, String
         ("EFI\\Drivers\\AdaUnlockDxe.efi".into(), "bin\\AdaUnlockDxe.efi".into()),
         ("EFI\\BOOT\\AdaUnlockDxe.efi".into(), "bin\\AdaUnlockDxe.efi".into()),
         ("bin\\gpu-unlock.exe".into(), "bin\\gpu-unlock.exe".into()),
-        ("bin\\gpu-unlock-start.exe".into(), "bin\\gpu-unlock-start.exe".into()),
         ("Setup.bat".into(), "Setup.bat".into()),
         ("AdaUnlock_SecureBoot.cer".into(), "AdaUnlock_SecureBoot.cer".into()),
         ("src\\version.h".into(), "src\\version.h".into()),
@@ -1304,13 +1302,6 @@ pub fn uninstall(
     }
     uninstall_files(&files, &asset_dirs, dry_run, &mut log)?;
 
-    // Without the unlock there is nothing left to report after a start.
-    match after_start::disable(dry_run) {
-        Ok(true) => log.windows_cleaned.push("result-window".into()),
-        Ok(false) => {}
-        Err(e) => log.warnings.push(e),
-    }
-
     // Step C: Optional Windows tweaks/task cleanup
     if clean_windows {
         uninstall_windows_settings(dry_run, &mut log);
@@ -1781,7 +1772,7 @@ pub fn evaluate_firmware_boot_diagnostic_with_sb(
 /// Will Secure Boot stop my boot files? A missing key alone does not prove it: many MSI boards come with
 /// "Image Execution Policy: Always Execute" and start files with an unknown key as well. If a file with my
 /// key already ran at this start, this PC lets it through too.
-/// If an MSI board does stop them, Windows starts as usual and the result window shows E17.
+/// If an MSI board does stop them, Windows starts as usual and Setup.bat shows E17.
 fn secure_boot_blocks(cert_in_db: Option<bool>, ran_this_start: bool, msi_board: bool) -> bool {
     cert_in_db == Some(false) && !ran_this_start && !msi_board
 }

@@ -2,6 +2,7 @@ use crate::model::{
     decode_plm_mask, get_config_dir, load_user_config_for_write, load_user_config_from,
     save_user_config_to,
 };
+use crate::internal_boot;
 use crate::win32::{self, S3Capabilities};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -82,6 +83,12 @@ pub struct BootResult {
     pub number: &'static str,
 }
 
+impl BootResult {
+    fn new(code: &'static str, key: &str) -> Self {
+        BootResult { code, text: result_text(key, win32::get_os_ui_language()), number: error_number(key) }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct LangSyncReport {
     pub lang: String,
@@ -106,12 +113,15 @@ pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
     let logs = collect_run_log_candidates(boot_ts);
     let latest = logs.first().cloned();
     let s3_status = evaluate_s3_status(s3_caps, latest.as_ref());
-    let boot_result = classify_boot_result(
+    let mut boot_result = classify_boot_result(
         latest.as_ref(),
         &s3_status.code,
         win32::get_last_wake_unix(),
         win32::bios_fast_boot_suspected(boot_ts),
     );
+    if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && internal_boot::menu_not_started(boot_ts) {
+        boot_result = BootResult::new("MENU_NOT_STARTED", "menu_not_started");
+    }
     LogScanReport {
         total_found: logs.len(),
         latest,
@@ -253,11 +263,7 @@ pub fn classify_boot_result(
         Some(l) if l.stock_mode => ("NOT_UNLOCKED", "stock"),
         Some(_) => ("NOT_UNLOCKED", "unfinished"),
     };
-    BootResult {
-        code,
-        text: result_text(key, win32::get_os_ui_language()),
-        number: error_number(key),
-    }
+    BootResult::new(code, key)
 }
 
 /// The project page explains every number: brightraider.github.io/universal-gpu-unlock#E05.

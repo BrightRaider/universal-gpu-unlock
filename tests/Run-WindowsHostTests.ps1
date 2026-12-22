@@ -96,6 +96,13 @@ foreach ($file in $files) {
     $done | Add-Member dxe_safety ([pscustomobject]@{ disable_flag_present = $true })
     Assert-Plan 'go st_paused unpause' (Get-Plan $done) 'A paused unlock'
 
+    # If the boot menu did not open at the restart, only this screen can say so.
+    $waiting = New-Pc 0x2684 'Ada' $null $true $false $false ''
+    $screen = { (Write-GuPlan @{ Preflight = $waiting; Plan = Get-GuStartPlan $waiting $ids $true @(); Drives = @() } 6>&1) -join "`n" }
+    Assert (-not (& $screen).Contains('E17')) 'The start screen shows E17 without a reason.'
+    $waiting | Add-Member boot_result ([pscustomobject]@{ number = 'E17'; text = 'NOT UNLOCKED. The unlock menu did not open.' })
+    Assert ((& $screen) -match '(?m)^  The unlock menu did not open' -and (& $screen).Contains('#E17')) 'The start screen does not say that the boot menu did not open.'
+
     $locked = New-Pc 0x2684 'Ada' $null $true $true $false ''
     Assert-Plan 'go st_ready install' (Get-Plan $locked) 'An unknown key state must not block the setup'
     $locked | Add-Member secure_boot_cert_in_db $false
@@ -272,7 +279,7 @@ exit /b 0
     }
     function Assert-Go([string]$Want, [string]$Have, [string]$What) { Assert ($Have.Trim() -eq $Want) "${What}: expected '$Want', got '$Have'.`n$script:guOut" }
     $script:guFail = ''
-    $install = 'install internal --dry-run --json | install internal --yes --json | tweak result-window enable --auto'
+    $install = 'install internal --dry-run --json | install internal --yes --json'
     Assert-Go "0 $install" (Invoke-Go (New-GoPc 0x2684 'Ada' '') '' $true) 'Setup with the partition'
     Assert-Go "0 partition E | $install" (Invoke-Go (New-GoPc 0x2684 'Ada' '') 'E' $false) 'Setup that creates the partition'
     Assert-Go '1' (Invoke-Go (New-GoPc 0x2684 'Ada' '') 'D' $false) 'A drive that the user has not seen'
@@ -507,9 +514,7 @@ foreach ($tweakCmd in @(
     @('tweak', 'idle-guard', 'status', '--json'),
     @('tweak', 'sleep-button', 'status', '--json'),
     @('tweak', 'hibernate', 'status', '--json'),
-    @('tweak', 'wake-task', 'status', '--json'),
-    @('tweak', 'result-window', 'status', '--json'),
-    @('tweak', 'result-window', '--dry-run', 'enable', '--json')
+    @('tweak', 'wake-task', 'status', '--json')
 )) {
     $tw = (& $cliExe @tweakCmd) -join "`n" | ConvertFrom-Json
     Assert ($LASTEXITCODE -eq 0 -and $tw.ok) "Tweak check failed: $($tweakCmd -join ' ')"

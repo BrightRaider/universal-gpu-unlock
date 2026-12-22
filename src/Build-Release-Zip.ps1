@@ -33,7 +33,7 @@ try {
     }
 
     # Verify bin/ binaries and co-located docs match root before archiving
-    foreach ($binFile in @('bin\BOOTX64.EFI', 'bin\AdaUnlockDxe.efi', 'bin\gpu-unlock.exe', 'bin\gpu-unlock-start.exe')) {
+    foreach ($binFile in @('bin\BOOTX64.EFI', 'bin\AdaUnlockDxe.efi', 'bin\gpu-unlock.exe')) {
         if (-not (Test-Path -LiteralPath $binFile)) { throw "Missing binary: $binFile" }
         $hit = Select-String -Path $binFile -Pattern ([regex]::Escape($ver)) -Quiet
         # The small starter prints nothing, so its version is only in the file properties.

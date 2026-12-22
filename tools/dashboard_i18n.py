@@ -704,6 +704,7 @@ def translate_boot_result(lang, s3_status):
         "NOT_UNLOCKED": ("boot_no", "red"),
         "AUTO_DISABLED": ("boot_no", "red"),
         "DXE_BYPASSED": ("boot_no", "red"),
+        "MENU_NOT_STARTED": ("boot_no", "red"),
         "FAST_BOOT": ("boot_fast_boot", "yellow"),
     }.get(code, ("boot_unknown", "dim"))
     return t(lang, key), color

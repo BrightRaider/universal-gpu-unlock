@@ -9,7 +9,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - Active open issues: **`#41`** (awaiting `@ArinMn`'s `v2.5.0` ESP log) and **`#47` / PR `#48`** (awaiting `@ECR-S`'s test of the signed `feat/v2.7.0` overlay on `origin/test/issue-47`).
 
 ## Trigger: Right after the public `v2.6.0` release
-- **30-second demo GIF / short walkthrough video:** Capture a real reboot (`Setup.bat` -> `[U]`/`[I]` -> the result window or `Setup.bat` → `T` with `RESULT: UNLOCKED` + simplified Dashboard with the *Advanced* toggle) and embed it in `README.md` and `docs/index.html`.
+- **30-second demo GIF / short walkthrough video:** Capture a real reboot (`Setup.bat` -> `[U]`/`[I]` -> `Setup.bat` → `T` with `RESULT: UNLOCKED` + simplified Dashboard with the *Advanced* toggle) and embed it in `README.md` and `docs/index.html`.
 
 ## `v3.0.0` (planned as `v2.7.0`, branch `feat/v2.7.0`)
 
@@ -22,21 +22,21 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Setup without a USB stick** (`gpu-unlock.exe install internal`): boot menu on the internal `GPU_UNLOCK` partition, started once through `BootNext`.
 - **One button:** `Setup.bat` checks the PC and offers one thing to do. Everything else is under *More*.
 - **No `I` and no `INSTALL`** after a confirmed setup: the boot menu installs by itself after 10 seconds, once.
-- **Result window** in Windows after the restart, later only if a start ran without the unlock.
+- **Nothing stays behind in Windows:** no program, no autostart entry and no window that opens by itself. `Setup.bat` shows the result when you start it.
 - **Straight into the BIOS**, with the steps and a QR code for the phone.
 - **Update with one click** from the Dashboard or with `U` in the setup.
 - **Undo everything** (`Setup.bat [7]`), including the partition.
 - **BIOS `Fast Boot` hint (`#27`, `#37`):** new result code `FAST_BOOT` from Kernel-Boot event 30, shown by the check, the Dashboard and the `DriverOrder` diagnostics.
 
 - **Speed test without Python** (`gpu-unlock.exe speed`, `verify --builtin`), one result per card. Checked on my RTX 4090 with and without the unlock (99% and 49%).
-- **Error numbers `E01` to `E22`** in the boot menu, the check, the setup and the result window, explained on the project page.
+- **Error numbers `E01` to `E22`** in the boot menu, the check and the setup, explained on the project page.
 - **Setup help:** Secure Boot steps, offer to make room for the automatic unlock, `Setup.bat [6]` for the restore tool.
 - **Dashboard:** remembers the locked speed by itself, *Copy Result* shows before and after.
 - **Logo and icon** in the Dashboard, `gpu-unlock.exe` and `docs/technical.html`.
 - **Document test** `tests/check_docs.py` for links, headings, old project names and error numbers.
 
 ### Remaining before `v3.0.0`
-1. **Setup without a USB stick on more PCs:** the update, the countdown, the result window and S3 sleep work on my PC (MSI MEG X570 ACE, RTX 4090, 2026-12-22). Still open: a first setup that has to create the partition, and other MSI and ASRock boards, which are known to ignore some UEFI entries. Then update `README*.md` and the project page, which still describe the USB stick only.
+1. **Setup without a USB stick on more PCs:** the update, the countdown and S3 sleep work on my PC (MSI MEG X570 ACE, RTX 4090, 2026-12-22). Still open: a first setup that has to create the partition, and other MSI and ASRock boards, which are known to ignore some UEFI entries. Then update `README*.md` and the project page, which still describe the USB stick only.
 2. **Public beta** as a pre-release. It should also bring speed values with and without PyTorch from other cards, because I could only compare the two on my RTX 4090. I do not own a `> 32 GB` stick, so the split and `Setup.bat [6]` need a volunteer with an empty one.
 
 ### After `v3.0.0`

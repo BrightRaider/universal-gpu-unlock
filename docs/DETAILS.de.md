@@ -198,15 +198,15 @@ Benötigt Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps
 | :--- | :--- |
 | `src\Build-Experimental-MSVC.ps1` / `src\Build-Dxe-Driver.ps1` | Baut `BOOTX64.EFI` und `AdaUnlockDxe.efi` (aktualisiert `bin\` bei vorhandenem Signing-Key). |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | Baut die schreibgeschützte PCIe-Topologie-Diagnose-EFI. |
-| `src\Build-Gpu-Unlock-Cli.ps1` | Führt Rust-Tests in `src\win` aus und baut `bin\gpu-unlock.exe` (`preflight`, `status`, `telemetry`, `power`, `speed`, `verify`, `logs`, `topology`, `install`, `uninstall`, `tweak`, `after-start`, `qr`) und das kleine `gpu-unlock-start.exe`. |
+| `src\Build-Gpu-Unlock-Cli.ps1` | Führt Rust-Tests in `src\win` aus und baut `bin\gpu-unlock.exe` (`preflight`, `status`, `telemetry`, `power`, `speed`, `verify`, `logs`, `topology`, `install`, `uninstall`, `tweak`, `qr`). |
 | `tests\Run-MsvcHostTests.ps1` | Führt alle **15** MSVC-Host-Testsuiten aus (UEFI NVRAM, DXE, CSM, Discovery, S3, BAR0-Guard, Turing DMACTL/Unlock). |
 | `tests\Run-WindowsHostTests.ps1` | Führt PowerShell-Mocks für Deploy, Setup, Partitionen, Update und Rückgängig sowie native `gpu-unlock.exe`-CLI-Regressionstests aus. |
 | `python -m unittest discover -s tests -p "test_*.py" -v` | Testet Cockpit und Log-Vergleich (`-lgc`, `CARD_PROFILES`, S3-Wake-Re-Apply, PLM, dreisprachiges i18n, `compare_run_logs.py`). |
 | `python tests\check_docs.py` | Prüft die Dokumente auf tote lokale Links, fehlende Überschriften und Fehlernummern ohne Erklärung. |
 
 - **DXE-Schutz & Support-Helfer (`v2.6.0`):** `AdaUnlockDxe.efi` unterstützt den dauerhaften Bypass `\GPU-UNLOCK\DISABLE.FLG`, einmaliges Überspringen per `ESC` beim DXE-Start sowie 3-Strike-Auto-Disable über `\GPU-UNLOCK\DXE_PEND.CNT`. Unter Windows pausierst du die automatische Entsperrung in `Setup.bat` → `M` → `4` oder mit `gpu-unlock.exe tweak auto-unlock pause|resume` und schaltest sie dort wieder ein; eine Komplett-Übersicht liefert `bin\gpu-unlock.exe status [--json]`, und zwei `RUN*.TXT`-Logs vergleicht `tools\compare_run_logs.py`.
-- **Fehlernummern (`v3.0.0`):** Bootmenü, Prüfung, Setup und Ergebnisfenster zeigen `E01` bis `E22`, wenn etwas zu tun ist. Die **[Projektseite](https://brightraider.github.io/universal-gpu-unlock/?lang=de#help)** erklärt jede Nummer.
-- **Ergebnisfenster (`v3.0.0`):** Abschalten geht im Task-Manager auf der Seite *Autostart* (*Universal GPU Unlock*) oder mit `bin\gpu-unlock.exe tweak result-window disable`. `bin\gpu-unlock.exe after-start --preview` zeigt es sofort. Macht die automatische Entsperrung Pause, schaltet *Ja* sie wieder ein.
+- **Fehlernummern (`v3.0.0`):** Bootmenü, Prüfung und Setup zeigen `E01` bis `E22`, wenn etwas zu tun ist. Die **[Projektseite](https://brightraider.github.io/universal-gpu-unlock/?lang=de#help)** erklärt jede Nummer.
+- **Nichts läuft im Hintergrund (`v3.0.0`):** Nach der Einrichtung bleibt kein Programm und kein Autostart-Eintrag in Windows. Ob deine Karte entsperrt ist, siehst du in `Setup.bat`. Nur das erneute Anwenden nach dem Standby legt eine geplante Aufgabe an, und nur, wenn du es einschaltest.
 - **Dokumentation & Releases:** **[DOCUMENTATION.md](../DOCUMENTATION.md)** (vollständige englische Technik-Doku) · **[CHANGELOG.md](../CHANGELOG.md)** · **[ROADMAP.md](ROADMAP.md)** ([GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)) · CI: `.github/workflows/gpu-topology-diagnostic.yml`.
 
 <details>

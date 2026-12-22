@@ -198,15 +198,15 @@
 | :--- | :--- |
 | `src\Build-Experimental-MSVC.ps1` / `src\Build-Dxe-Driver.ps1` | 编译 `BOOTX64.EFI` 与 `AdaUnlockDxe.efi`（有维护者签名密钥时自动更新 `bin\`）。 |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | 编译只读 PCIe 拓扑诊断 EFI。 |
-| `src\Build-Gpu-Unlock-Cli.ps1` | 运行 `src\win` Rust 单元测试并编译更新 `bin\gpu-unlock.exe`（`preflight`、`status`、`telemetry`、`power`、`speed`、`verify`、`logs`、`topology`、`install`、`uninstall`、`tweak`、`after-start`、`qr`）以及小程序 `gpu-unlock-start.exe`。 |
+| `src\Build-Gpu-Unlock-Cli.ps1` | 运行 `src\win` Rust 单元测试并编译更新 `bin\gpu-unlock.exe`（`preflight`、`status`、`telemetry`、`power`、`speed`、`verify`、`logs`、`topology`、`install`、`uninstall`、`tweak`、`qr`）。 |
 | `tests\Run-MsvcHostTests.ps1` | 运行全部 **15** 套 MSVC 主机单元测试（UEFI NVRAM、DXE、CSM、发现、S3、BAR0 保护、Turing DMACTL/解锁）。 |
 | `tests\Run-WindowsHostTests.ps1` | 运行部署、设置、分区、更新与撤销的 PowerShell 模拟测试，以及原生 `gpu-unlock.exe` CLI 回归测试。 |
 | `python -m unittest discover -s tests -p "test_*.py" -v` | 运行控制台与日志对比单元测试（`-lgc`、`CARD_PROFILES`、唤醒重设、PLM、三语 i18n、`compare_run_logs.py`）。 |
 | `python tests\check_docs.py` | 检查文档中的失效本地链接、缺失的标题以及没有说明的错误编号。 |
 
 - **DXE 安全开关与排查工具（`v2.6.0`）：** `AdaUnlockDxe.efi` 支持持久化开关 `\GPU-UNLOCK\DISABLE.FLG`、开机早期按 `ESC` 单次跳过，以及连续 3 次未完成启动后通过 `\GPU-UNLOCK\DXE_PEND.CNT` 自动停用。可在 Windows 下通过 `Setup.bat` → `M` → `4` 或 `gpu-unlock.exe tweak auto-unlock pause|resume` 暂停和重新开启自动解锁，运行 `bin\gpu-unlock.exe status [--json]` 查看只读状态清单，并用 `tools\compare_run_logs.py` 对比两份 `RUN*.TXT` 日志。
-- **错误编号（`v3.0.0`）：** 需要处理问题时，启动菜单、检查程序、安装程序和结果窗口会显示 `E01` 到 `E22`。**[项目页面](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#help)** 对每个编号都有说明。
-- **结果窗口（`v3.0.0`）：** 可在任务管理器的“启动”页面（*Universal GPU Unlock*）关闭，或运行 `bin\gpu-unlock.exe tweak result-window disable`。`bin\gpu-unlock.exe after-start --preview` 可立即显示。如果自动解锁已暂停，点击“是”即可重新开启。
+- **错误编号（`v3.0.0`）：** 需要处理问题时，启动菜单、检查程序和安装程序会显示 `E01` 到 `E22`。**[项目页面](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#help)** 对每个编号都有说明。
+- **后台不运行任何程序（`v3.0.0`）：** 设置完成后，Windows 中不会留下本工具的程序或开机启动项。想知道显卡是否已解锁，运行 `Setup.bat` 即可。只有“睡眠后重新应用”会添加一个计划任务，而且仅在你开启时。
 - **文档与版本：** **[DOCUMENTATION.md](../DOCUMENTATION.md)**（英文完整技术文档）· **[CHANGELOG.md](../CHANGELOG.md)** · **[ROADMAP.md](ROADMAP.md)**（[GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)）· CI：`.github/workflows/gpu-topology-diagnostic.yml`。
 
 <details>
