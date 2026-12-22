@@ -2,6 +2,7 @@
 Universal GPU Rate-Limiter Dashboard & Benchmark GUI
 SPDX-License-Identifier: GPL-2.0-only
 """
+import ctypes
 import os
 import subprocess
 import sys
@@ -24,7 +25,7 @@ from dashboard_i18n import (  # noqa: E402
     translate_s3_status,
     ui_font,
 )
-from gu_benchmark import get_torch_install_guidance, run_tensor_benchmark  # noqa: E402
+from gu_benchmark import get_torch_install_guidance, run_builtin_speed_test, run_tensor_benchmark  # noqa: E402
 from gu_boot_logs import export_latest_boot_logs, get_s3_armed_status, sync_boot_lang_cfg  # noqa: E402
 from gu_cli import cli_available, find_gpu_unlock_cli, is_windows_admin, run_elevated_exe  # noqa: E402
 from gu_config import load_benchmark_baseline, load_user_config, save_benchmark_baseline  # noqa: E402
@@ -133,6 +134,7 @@ class GpuUnlockApp(tk.Tk):
         super().__init__()
         self.lang = load_saved_language()
         self.title(self._t("window_title"))
+        self._set_window_icon()
         self.geometry("1020x960")
         self.minsize(940, 880)
         self.configure(bg="#121212")
@@ -168,6 +170,7 @@ class GpuUnlockApp(tk.Tk):
         self._last_sleep_ms = get_total_sleep_ms()
         self.last_metrics = None
         self.last_benchmark_args = None
+        self.last_speed = None
         self.benchmark_running = False
         self._slider_syncing = False
         self._clk_slider_syncing = False
@@ -801,6 +804,16 @@ class GpuUnlockApp(tk.Tk):
         )
         self.btn_remove_auto.pack(side="right", padx=3)
 
+    def _set_window_icon(self):
+        if os.name != "nt":
+            return
+        try:
+            # Otherwise the taskbar shows the icon of Python.
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BrightRaider.UniversalGpuUnlock")
+            self.iconbitmap(default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "brightraider.ico"))
+        except (OSError, AttributeError, tk.TclError):
+            pass  # only decoration
+
     def _build_footer(self, container):
         footer = tk.Frame(container, bg=self.c_bg, pady=4)
         footer.pack(fill="x", side="bottom")
@@ -841,14 +854,18 @@ class GpuUnlockApp(tk.Tk):
         name = self._gpu_display_name()
         fp16 = self.last_metrics.get("fp16", 0.0)
         bf16 = self.last_metrics.get("bf16", 0.0)
-        base = load_benchmark_baseline(self.gpu_info.get("smi_id"))
-        if base and base.get("fp16"):
+        stock_now = self.last_metrics["stock"]
+        base = self._matching_baseline()
+        if base and not stock_now:
             pct = ((fp16 - base["fp16"]) / base["fp16"]) * 100.0
-            perf = f"{base['fp16']:.1f} -> {fp16:.2f} TFLOPS FP16 ({pct:+.1f}%)"
+            before, after = ("Stock ", "Unlocked ") if base.get("stock") else ("", "")
+            perf = f"{before}{base['fp16']:.1f} -> {after}{fp16:.1f} TFLOPS FP16 ({pct:+.0f}%)"
         elif bf16 > 0 and self.last_benchmark_args and self.last_benchmark_args[8].get("unlocked_via") == "bf16":
             perf = f"{bf16:.2f} TFLOPS BF16"
         else:
-            perf = f"{fp16:.2f} TFLOPS FP16"
+            perf = f"{'Stock ' if stock_now else ''}{fp16:.1f} TFLOPS FP16"
+        if self.last_metrics["test"] == "builtin":
+            perf += " (built-in test, not comparable with PyTorch)"
         snippet = (
             f"{name}: {perf} | Universal GPU Unlock by BrightRaider\n"
             f"https://brightraider.github.io/universal-gpu-unlock/"
@@ -971,6 +988,8 @@ class GpuUnlockApp(tk.Tk):
 
         if self.last_benchmark_args is not None:
             self.display_benchmark_results(*self.last_benchmark_args)
+        elif self.last_speed is not None:
+            self.display_builtin_speed(self.last_speed)
         else:
             badge_key = "badge_running" if self.benchmark_running else "badge_ready"
             self.lbl_status_badge.config(text=self._t(badge_key), font=self._font(10, "bold"))
@@ -1430,8 +1449,8 @@ class GpuUnlockApp(tk.Tk):
         ))
 
     def baseline_summary_text(self):
-        base = load_benchmark_baseline(self.gpu_info["smi_id"])
-        if not base or not base.get("fp16"):
+        base = self._matching_baseline()
+        if not base:
             return self._t("baseline_none")
         if self.last_metrics and self.last_metrics.get("fp16", 0) > 0:
             delta_pct = ((self.last_metrics["fp16"] - base["fp16"]) / base["fp16"]) * 100.0
@@ -1457,6 +1476,7 @@ class GpuUnlockApp(tk.Tk):
         self.gpu_info = self.gpus[self.selected_gpu_idx]
         self.last_metrics = None
         self.last_benchmark_args = None
+        self.last_speed = None
         self.btn_save_baseline.config(state="disabled")
         self.wake_reapply_var.set(self.wake_reapply_active())
         self._show_system_state()
@@ -1715,6 +1735,11 @@ class GpuUnlockApp(tk.Tk):
 
     def run_benchmark_worker(self):
         try:
+            # Without a working PyTorch, gpu-unlock.exe measures.
+            if not self.gpu_info.get("torch_ok") and cli_available():
+                speed = run_builtin_speed_test(self.gpu_info.get("pci_bus_id"))
+                self._safe_after(0, lambda: self.display_builtin_speed(speed))
+                return
             import torch
             if not torch.cuda.is_available():
                 self._safe_after(0, lambda: self.finish_benchmark_error(self._t("log_cuda_unavail")))
@@ -1746,12 +1771,10 @@ class GpuUnlockApp(tk.Tk):
             self._safe_after(0, lambda err=str(e): self.finish_benchmark_error(err))
 
     def display_benchmark_results(self, fp16, ms16, bf16, msbf, tf32, mstf, fp32, ms32, verdict, ratio, profile):
-        self.last_metrics = {"fp16": fp16, "bf16": bf16, "tf32": tf32, "fp32": fp32}
-        self.last_benchmark_args = (fp16, ms16, bf16, msbf, tf32, mstf, fp32, ms32, verdict, ratio, profile)
-        self.btn_save_baseline.config(state="normal")
-        self.btn_copy_result.config(state="normal")
-
         code = verdict["code"]
+        self.last_benchmark_args = (fp16, ms16, bf16, msbf, tf32, mstf, fp32, ms32, verdict, ratio, profile)
+        self.last_speed = None
+        self._remember_metrics({"fp16": fp16, "bf16": bf16, "tf32": tf32, "fp32": fp32, "test": "pytorch"}, code == "STOCK")
         fmla_ratio = verdict.get("fmla_ratio")
         gpu_util = verdict.get("gpu_util")
 
@@ -1824,6 +1847,52 @@ class GpuUnlockApp(tk.Tk):
             log_text = self._t("bench_verdict_rate_limited", fp16=fp16, thresh=profile["threshold"])
             self.lbl_log.config(text=log_text, fg=self.c_red)
 
+        self._benchmark_finished()
+
+    def display_builtin_speed(self, speed):
+        """Show the result of the speed test of gpu-unlock.exe."""
+        self.last_speed = speed
+        self.last_benchmark_args = None
+        verdict = speed["verdict"]
+        tensor, shader = speed["tensor_tflops"], speed["shader_fp32_tflops"]
+        percent = min(speed.get("percent_of_peak") or 0.0, 100.0)
+        self._remember_metrics({"fp16": tensor, "fp32": shader, "test": "builtin"}, verdict == "STOCK")
+        badge, badge_bg, badge_fg, text_key, color = {
+            "UNLOCKED": ("badge_status_unlocked", "#00C853", "#FFFFFF", "speed_unlocked", self.c_green),
+            "STOCK": ("badge_status_rate_limited", "#D50000", "#FFFFFF", "speed_stock", self.c_red),
+        }.get(verdict, ("badge_status_bf16_unverified", "#FFAB00", "#121212", "speed_unsure", self.c_yellow))
+        self.lbl_status_badge.config(text=self._t(badge), bg=badge_bg, fg=badge_fg)
+        self.lbl_tflops_big.config(text=f"{tensor:.0f} TFLOPS", fg=color)
+        subtitle = self._t("speed_subtitle", percent=percent) if percent else self._t("bench_tflops_default_sub")
+        self.lbl_tflops_subtitle.config(text=subtitle)
+        self.lbl_m_fp16.config(text=self._t("metric_tflops", val=tensor))
+        self.lbl_m_fp32.config(text=self._t("metric_tflops", val=shader))
+        for label in (self.lbl_m_bf16, self.lbl_m_tf32):
+            label.config(text=self._t("na_value"))
+        self.lbl_baseline_delta.config(text=self.baseline_summary_text(), fg="#82B1FF")
+        self.lbl_log.config(text=self._t(text_key, percent=percent), fg=color)
+        self._benchmark_finished()
+
+    def _remember_metrics(self, metrics, is_stock):
+        """Keep the values for the comparison. A measurement of the locked card is saved by itself."""
+        metrics["stock"] = is_stock
+        self.last_metrics = metrics
+        self.btn_save_baseline.config(state="normal")
+        self.btn_copy_result.config(state="normal")
+        smi_id = self.gpu_info.get("smi_id")
+        if is_stock and smi_id and not self._matching_baseline():
+            save_benchmark_baseline(smi_id, self._gpu_display_name(), metrics)
+
+    def _matching_baseline(self):
+        """The saved value, if it was measured with the same test as the current one."""
+        base = load_benchmark_baseline(self.gpu_info.get("smi_id"))
+        if not base or not base.get("fp16"):
+            return None
+        if self.last_metrics and base.get("test", "pytorch") != self.last_metrics["test"]:
+            return None
+        return base
+
+    def _benchmark_finished(self):
         self.btn_run.config(state="normal", text=self._t("btn_run_bench"), bg="#00C853")
         self.benchmark_running = False
         if hasattr(self, "gpu_combo"):
@@ -1832,10 +1901,7 @@ class GpuUnlockApp(tk.Tk):
     def finish_benchmark_error(self, err_msg):
         self.lbl_status_badge.config(text=self._t("badge_status_error"), bg="#D50000")
         self.lbl_log.config(text=self._t("bench_error_msg", err=err_msg), fg=self.c_red)
-        self.btn_run.config(state="normal", text=self._t("btn_run_bench"), bg="#00C853")
-        self.benchmark_running = False
-        if hasattr(self, "gpu_combo"):
-            self.gpu_combo.config(state="readonly")
+        self._benchmark_finished()
 
 
 if __name__ == "__main__":

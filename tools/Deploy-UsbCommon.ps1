@@ -199,7 +199,8 @@ function Get-GuUsbToolFiles {
         'Restore-USB-Stick.bat',
         'Restore-USB-Stick.ps1',
         'compare_run_logs.py',
-        'brightraider-logo-24.png'
+        'brightraider-logo-24.png',
+        'brightraider.ico'
     )
 }
 

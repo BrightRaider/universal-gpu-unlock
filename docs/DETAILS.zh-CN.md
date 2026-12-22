@@ -34,7 +34,7 @@
    </details>
 
 3. **在 Windows 中验证与调优：** 运行 **`Launch-Dashboard.bat`**（图形控制面板：实时算力测速、睡眠状态、1 W 功耗上限与锁频节能）或 **`Check-GPU-Unlock.bat`**（命令行快速校验）。
-   - *可选 AI 跑分环境准备：* 安装 **64 位 Python（`3.10–3.13`）** + CUDA 版 PyTorch（`pip install torch --index-url https://download.pytorch.org/whl/cu128`，避开旧版 `cu121`）。不装 Python 也可以运行 **`bin\gpu-unlock.exe verify --no-bench`** 检查解锁与睡眠状态。
+   - *可选 AI 跑分环境准备：* `Check-GPU-Unlock.bat` 不需要 Python 也能测速。如需更多数值（BF16、TF32），请安装 **64 位 Python（`3.10–3.13`）** + CUDA 版 PyTorch（`pip install torch --index-url https://download.pytorch.org/whl/cu128`，避开旧版 `cu121`）。
 
 > [!IMPORTANT]
 > **首次启动 BIOS 与 RTX 20（Turing）检查项：**
@@ -213,7 +213,7 @@
 ├── docs/                        <- 多语言 README、白皮书、归档与截图
 ├── Setup.bat                    <- 统一启动器（1: 制作 U 盘, 2: 更新, 3: 隐藏分区, 4: 面板, 5: 导出日志）
 ├── Launch-Dashboard.bat         <- 主图形控制面板（跑分, S3 状态, 功耗 / -lgc 锁频, 日志导出）
-├── Check-GPU-Unlock.bat         <- 命令行跑分与状态检测（无 Python 时自动回退到 gpu-unlock.exe verify --no-bench）
+├── Check-GPU-Unlock.bat         <- 命令行跑分与状态检测（无 PyTorch 时使用 gpu-unlock.exe verify --builtin）
 ├── tools/                       <- PowerShell 与 Python 安装及诊断工具
 ├── AdaUnlock_SecureBoot.cer     <- Secure Boot db 签名导入证书
 ├── DOCUMENTATION.md             <- 英文完整技术文档

@@ -156,6 +156,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "py_compile failed ($LASTEXITCODE)" }
           python .\tests\check_device_id_sync.py
           if ($LASTEXITCODE -ne 0) { throw "check_device_id_sync.py failed ($LASTEXITCODE)" }
+          python .\tests\check_docs.py
+          if ($LASTEXITCODE -ne 0) { throw "check_docs.py failed ($LASTEXITCODE)" }
       - name: Run mocked Windows setup and diagnostic tests
         shell: powershell
         run: .\tests\Run-WindowsHostTests.ps1

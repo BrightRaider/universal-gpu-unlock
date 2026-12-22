@@ -8,6 +8,7 @@ import sys
 from contextlib import nullcontext
 
 import gu_boot_logs
+import gu_cli
 import gu_gpu
 
 
@@ -422,6 +423,19 @@ QUICK_CHECK_BADGE_TAGS = {
     "NO_TENSOR_CORES": "NO_TENSOR_CORES",
     "STOCK": "STOCK",
 }
+
+
+def run_builtin_speed_test(pci_bus_id=None):
+    """Speed test of gpu-unlock.exe, which needs no PyTorch. pci_bus_id selects the card ("00000000:2D:00.0").
+
+    Its values are higher than those of PyTorch, so the two must never be compared with each other.
+    """
+    _, report = gu_cli.run_cli_json(["speed"], timeout=90)
+    report = report or {}
+    for gpu in report.get("gpus") or []:
+        if not pci_bus_id or int(pci_bus_id.split(":")[1], 16) == gpu["pci_bus"]:
+            return gpu
+    raise RuntimeError(report.get("error") or "gpu-unlock.exe could not measure this card.")
 
 
 def get_quick_check_badge_tag(status_code, is_unlocked=False):

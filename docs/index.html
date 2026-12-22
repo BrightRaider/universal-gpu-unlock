@@ -84,6 +84,8 @@ ul.plain li+li{margin-top:6px}
 .lotse-out{padding:14px 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);margin-bottom:14px}
 .lotse-out ol{margin:8px 0 0 20px}
 .lotse-out li+li{margin-top:4px}
+.errno{margin:16px 0 10px}
+.errno input{width:5.5em;margin-left:6px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:650 1rem/1.3 inherit;text-transform:uppercase}
 .qr svg{width:150px;height:150px;background:#fff;border-radius:8px;display:block;margin:0 auto 12px}
 ol.steps{list-style:none;margin:26px 0 0;padding:0;display:grid;gap:18px}
 ol.steps>li{display:grid;grid-template-columns:52px 1fr;gap:16px}
@@ -222,7 +224,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
     <li><span class="num" aria-hidden="true">4</span><div class="panel">
       <h3 data-t="s4_h">Check if it worked</h3>
       <p data-t="s4">Double-click <code>Check-GPU-Unlock.bat</code>. The line <code>RESULT</code> tells you in one sentence if your card is unlocked, and what to do if it is not.</p>
-      <p class="small" data-t="s4b">You only need Python and PyTorch if you also want to measure the speed.</p>
+      <p class="small" data-t="s4b">It also measures the speed. You do not need Python for that.</p>
     </div></li>
 
     <li><span class="num" aria-hidden="true">5</span><div class="panel">
@@ -245,6 +247,8 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
     <button type="button" data-lotse="loop" data-t="lotse_b4">Restart loop / turn off</button>
   </div>
   <div class="lotse-out" id="lotse-out" hidden></div>
+  <p class="errno"><label for="errno" data-t="err_l">Do you see a number such as E05? Enter it here:</label> <input id="errno" type="text" maxlength="3" placeholder="E05" autocomplete="off" spellcheck="false"></p>
+  <div class="lotse-out" id="errno-out" role="status" hidden></div>
   <details><summary data-t="q1">Black screen at the first start</summary><div data-t="a1"><p>Wait two minutes. Then hold the power button until the PC is off, and switch it on again. The next start skips the unlock and Windows starts normally.</p><p>Check that CSM is switched off in the BIOS. If it is on, the screen can stay black.</p></div></details>
   <details><summary data-t="q2">Stick and Secure Boot</summary><div data-t="a2"><p>Switch off Secure Boot in the BIOS and try another USB port. If that does not help, run <code>Setup.bat</code> again or use another stick.</p></div></details>
   <details><summary data-t="q3">Switch the unlock on again</summary><div data-t="a3"><p>Restart once more. If the PC was switched off during the last start, the unlock is skipped one time to protect you.</p><p>If you use the stick, you have to press <kbd>U</kbd> at every start.</p></div></details>
@@ -278,7 +282,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
 (function(){
 "use strict";
 // The only place to change for a new release.
-var VERSION="2.6.0", SIZE_MB=87;
+var VERSION="3.0.0", SIZE_MB=87;
 var REPO="https://github.com/BrightRaider/universal-gpu-unlock";
 
 // [name, group, laptop, PCI IDs from src/gpu_device_ids.h, before, after, source, extraSource?]. Values: README.md, same PC and format.
@@ -318,6 +322,23 @@ amd_t:"This tool is only for NVIDIA GeForce RTX cards.",egpu_t:"The unlock only 
 other_t:"Only the cards in this list are supported. If yours is an RTX 20, 30 or 40, tell me. I can often add it quickly.",ask:"Ask for my card",
 dl:"Download ({v}, {m} MB)",go:"Show me the steps",det:"This PC has an {c}. Your browser checks this, nothing is sent.",
 press:"Press {k}",often:"Often {k}",sec:"{n} s",case1:"One AI image (FLUX)",case2:"One AI video (MiniMax-H3)",case3:"One AI image (SDXL)",with:"with {c}",
+err_l:"Do you see a number such as E05? Enter it here:",err_no:"I do not know this number. Numbers go from E01 to E16.",
+errors:[["The safety check stopped the unlock","Your card was not changed.",["Switch off CSM in the BIOS and start again.","Prepare the stick again with the newest version (<code>Setup.bat</code>, <kbd>1</kbd>).","On a laptop, try the normal graphics mode instead of \"Ultimate\" or \"Discrete\"."]],
+["The unlock stopped halfway","A restart resets your card.",["Restart the PC and try again.","If it happens every time, save a log with <code>Setup.bat</code>, <kbd>5</kbd> and send it to me."]],
+["The automatic unlock could not be installed","Nothing was changed.",["Run <code>Setup.bat</code> in Windows and press <kbd>1</kbd>, so all files are new.","Start the boot menu again, press <kbd>I</kbd> and type <code>INSTALL</code>."]],
+["Not enough space on the PC","The boot partition of Windows is too small for all files.",["Run <code>Setup.bat</code> and press <kbd>3</kbd> to make room.","Then press <kbd>I</kbd> in the boot menu again. Until then, leave the stick plugged in."]],
+["The last start was interrupted","To be safe, the unlock was skipped this one time.",["Restart the PC once more.","Do not switch it off before Windows is up."]],
+["The automatic unlock could not be removed","",["Start the boot menu again and press <kbd>R</kbd>.","Or open <code>Launch-Dashboard.bat</code> in Windows and remove it there."]],
+["The unlock will not survive sleep mode","Your card is unlocked now.",["Restart the PC after sleep mode, or use Hibernate.","Many new laptops do not have the classic sleep mode (S3) that this needs."]],
+["The automatic unlock switched itself off","This happens after three starts that did not reach Windows.",["Save a log first: <code>Setup.bat</code>, <kbd>5</kbd>.","Start the boot menu, press <kbd>I</kbd> and type <code>INSTALL</code> to switch it on again."]],
+["The automatic unlock is paused","It was skipped with <kbd>Esc</kbd> or paused in Windows.",["If you pressed <kbd>Esc</kbd>, just restart.","Otherwise run <code>tools\\Toggle-DXE-Bypass.bat</code>."]],
+["Fast Boot probably skipped the unlock","Some boards leave out extra steps when Fast Boot is on.",["Switch off Fast Boot in the BIOS.","Restart the PC and check again."]],
+["Your card is not unlocked","This start was without the unlock.",["Start from the stick and press <kbd>U</kbd>.","To have it at every start, press <kbd>I</kbd> instead and type <code>INSTALL</code>."]],
+["There is no log from this start","So the check cannot tell what happened.",["If you use the stick, leave it plugged in and check again.","If the card is slow, restart and press <kbd>U</kbd> in the boot menu."]],
+["The PC was in sleep mode","Your card was unlocked at the start, but it may be locked again.",["Restart the PC."]],
+["A step in the setup did not work","",["Unplug the stick, plug it into another USB port and start <code>Setup.bat</code> again.","If that does not help, try another stick."]],
+["bin\\gpu-unlock.exe is missing","An antivirus program may have moved the file.",["Open Windows Security and look at the protection history.","Or download the ZIP again and extract it completely."]],
+["An older automatic unlock is in the way","",["Press <kbd>R</kbd> in the boot menu and type <code>REMOVE</code>.","Restart, press <kbd>I</kbd> and type <code>INSTALL</code>."]]],
 lotse_p:"Pick what happened for the fastest fix:",lotse_b1:"Black screen / no signal",lotse_b2:"USB stick not in boot menu",lotse_b3:"Slow again after sleep",lotse_b4:"Restart loop / turn off",
 lotse_black:"<strong>Black screen / no signal</strong><ol><li>Wait 2 minutes, then hold the power button until the PC is off and turn it back on.</li><li>Switch off <strong>CSM</strong> in the BIOS.</li><li>If it happened after sleep (S3), tap <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> first.</li></ol>",
 lotse_nousb:"<strong>USB stick not in boot menu</strong><ol><li>Use a FAT32 stick (1–32 GB) and try another USB port.</li><li>Switch off <strong>Secure Boot</strong> in the BIOS (or add <code>AdaUnlock_SecureBoot.cer</code>).</li><li>Restart and tap <kbd>F8</kbd> (ASUS), <kbd>F11</kbd> (MSI/ASRock) or <kbd>F12</kbd> (Gigabyte).</li></ol>",
@@ -345,7 +366,7 @@ s1:"<ol><li>Lade die ZIP-Datei herunter und entpacke sie: Rechtsklick, dann „A
 s2_h:"PC vom Stick starten",s2:"Am Ende kann das Setup den PC für dich neu starten. Wähle im blauen Menü „Ein Gerät verwenden“ und dann deinen Stick. Steht er dort nicht? Dann starte neu und drücke von Anfang an immer wieder diese Taste:",other:"Andere oder unbekannt",
 s3_h:"Drücke U",s3:"Das war es schon. Die Karte wird entsperrt und Windows startet von selbst. Wenn du 30 Sekunden nichts drückst, startet Windows ohne Entsperrung.",
 keys_h:"Was machen die anderen Tasten?",k_u:"Einmal ausprobieren. Beim Ausschalten ist alles wieder weg.",k_p:"Wie U, die Karte bleibt aber auch nach dem Standby entsperrt (RTX 30 und 40).",k_i:"Bei jedem Start automatisch entsperren, ohne Stick.",k_r:"Die automatische Entsperrung wieder entfernen.",k_s:"Windows normal starten, ohne Entsperrung.",
-s4_h:"Prüfen, ob es geklappt hat",s4:"Doppelklicke auf <code>Check-GPU-Unlock.bat</code>. Steht in der Zeile <code>RESULT</code> das Wort <code>UNLOCKED</code>, ist deine Karte entsperrt. Sonst steht dort, was du tun sollst.",s4b:"Python und PyTorch brauchst du nur, wenn du auch die Geschwindigkeit messen willst.",
+s4_h:"Prüfen, ob es geklappt hat",s4:"Doppelklicke auf <code>Check-GPU-Unlock.bat</code>. Steht in der Zeile <code>RESULT</code> das Wort <code>UNLOCKED</code>, ist deine Karte entsperrt. Sonst steht dort, was du tun sollst.",s4b:"Dabei wird auch die Geschwindigkeit gemessen. Python brauchst du dafür nicht.",
 s5_h:"Zufrieden? Dann dauerhaft einrichten",s5:"<ol><li>Starte noch einmal vom Stick und drücke <kbd>I</kbd>.</li><li>Tippe <code>INSTALL</code> und drücke <kbd>Enter</kbd>.</li><li>Der PC startet von selbst neu. <strong>Schalte ihn dabei nicht aus.</strong></li><li>Sobald Windows läuft, ziehst du den Stick ab. Ab jetzt ist die Karte bei jedem Start entsperrt.</li></ol>",
 s5b:"Steht dort, dass der USB-Stick stecken bleiben muss? Dann ist auf deiner Windows-Startpartition zu wenig Platz. Starte <code>Setup.bat</code>, drücke <kbd>3</kbd> und wiederhole danach diesen Schritt.",
 n_turing:"RTX 20: Nach dem Standby ist die Entsperrung weg. Starte den PC dann neu oder nimm den Ruhezustand statt Standby.",
@@ -375,6 +396,23 @@ amd_t:"Dieses Programm ist nur für NVIDIA GeForce RTX.",egpu_t:"Das Entsperren 
 other_t:"Es funktionieren nur die Karten in dieser Liste. Hast du eine RTX 20, 30 oder 40? Dann schreib mir, oft kann ich sie schnell ergänzen.",ask:"Nach meiner Karte fragen",
 dl:"Herunterladen ({v}, {m} MB)",go:"Zeig mir die Schritte",det:"In diesem PC steckt eine {c}. Das prüft dein Browser, es wird nichts gesendet.",
 press:"Drücke {k}",often:"Oft {k}",sec:"{n} s",case1:"Ein KI-Bild (FLUX)",case2:"Ein KI-Video (MiniMax-H3)",case3:"Ein KI-Bild (SDXL)",with:"mit {c}",
+err_l:"Siehst du eine Nummer wie E05? Gib sie hier ein:",err_no:"Diese Nummer kenne ich nicht. Es gibt E01 bis E16.",
+errors:[["Die Sicherheitsprüfung hat gestoppt","Deine Karte wurde nicht verändert.",["Schalte CSM im BIOS aus und starte noch einmal.","Bereite den Stick mit der neuesten Version neu vor (<code>Setup.bat</code>, <kbd>1</kbd>).","Nimm bei einem Laptop den normalen Grafikmodus statt „Ultimate“ oder „Discrete“."]],
+["Die Entsperrung ist mittendrin stehen geblieben","Ein Neustart setzt deine Karte zurück.",["Starte den PC neu und versuch es noch einmal.","Passiert es jedes Mal, speichere mit <code>Setup.bat</code>, <kbd>5</kbd> ein Log und schick es mir."]],
+["Die automatische Entsperrung ließ sich nicht installieren","Es wurde nichts verändert.",["Starte in Windows <code>Setup.bat</code> und drücke <kbd>1</kbd>, damit alle Dateien neu sind.","Öffne das Boot-Menü noch einmal, drücke <kbd>I</kbd> und tippe <code>INSTALL</code>."]],
+["Zu wenig Platz auf dem PC","Die Startpartition von Windows ist zu klein für alle Dateien.",["Starte <code>Setup.bat</code> und drücke <kbd>3</kbd>, um Platz zu schaffen.","Drücke dann im Boot-Menü noch einmal <kbd>I</kbd>. Lass den Stick bis dahin stecken."]],
+["Der letzte Start wurde unterbrochen","Zur Sicherheit wurde die Entsperrung dieses eine Mal übersprungen.",["Starte den PC noch einmal neu.","Schalte ihn nicht aus, bevor Windows da ist."]],
+["Die automatische Entsperrung ließ sich nicht entfernen","",["Öffne das Boot-Menü noch einmal und drücke <kbd>R</kbd>.","Oder öffne in Windows <code>Launch-Dashboard.bat</code> und entferne sie dort."]],
+["Die Entsperrung übersteht den Standby nicht","Deine Karte ist jetzt entsperrt.",["Starte den PC nach dem Standby neu, oder nimm den Ruhezustand.","Viele neue Laptops haben den klassischen Standby (S3) nicht, der dafür nötig ist."]],
+["Die automatische Entsperrung hat sich ausgeschaltet","Das passiert nach drei Starts, die nicht bis Windows gekommen sind.",["Speichere zuerst ein Log: <code>Setup.bat</code>, <kbd>5</kbd>.","Öffne das Boot-Menü, drücke <kbd>I</kbd> und tippe <code>INSTALL</code>. Dann ist sie wieder an."]],
+["Die automatische Entsperrung macht Pause","Sie wurde mit <kbd>Esc</kbd> übersprungen oder in Windows pausiert.",["Hast du <kbd>Esc</kbd> gedrückt, starte einfach neu.","Sonst starte <code>tools\\Toggle-DXE-Bypass.bat</code>."]],
+["Fast Boot hat die Entsperrung vermutlich übersprungen","Manche Boards lassen mit Fast Boot zusätzliche Schritte weg.",["Schalte Fast Boot im BIOS aus.","Starte den PC neu und prüfe noch einmal."]],
+["Deine Karte ist nicht entsperrt","Dieser Start war ohne Entsperrung.",["Starte vom Stick und drücke <kbd>U</kbd>.","Soll es bei jedem Start gehen, drücke stattdessen <kbd>I</kbd> und tippe <code>INSTALL</code>."]],
+["Es gibt kein Log von diesem Start","Deshalb weiß die Prüfung nicht, was passiert ist.",["Benutzt du den Stick, lass ihn stecken und prüfe noch einmal.","Ist die Karte langsam, starte neu und drücke im Boot-Menü <kbd>U</kbd>."]],
+["Der PC war im Standby","Deine Karte war beim Start entsperrt, kann jetzt aber wieder gebremst sein.",["Starte den PC neu."]],
+["Ein Schritt im Setup hat nicht geklappt","",["Zieh den Stick ab, nimm einen anderen USB-Anschluss und starte <code>Setup.bat</code> noch einmal.","Hilft das nicht, nimm einen anderen Stick."]],
+["bin\\gpu-unlock.exe fehlt","Vielleicht hat ein Virenscanner die Datei verschoben.",["Öffne Windows-Sicherheit und sieh in den Schutzverlauf.","Oder lade die ZIP-Datei neu herunter und entpacke sie vollständig."]],
+["Eine ältere automatische Entsperrung ist im Weg","",["Drücke im Boot-Menü <kbd>R</kbd> und tippe <code>REMOVE</code>.","Starte neu, drücke <kbd>I</kbd> und tippe <code>INSTALL</code>."]]],
 lotse_p:"Wähle kurz, was passiert ist:",lotse_b1:"Schwarzer Bildschirm / kein Signal",lotse_b2:"USB-Stick fehlt im Boot-Menü",lotse_b3:"Nach dem Standby wieder langsam",lotse_b4:"Startschleife / abschalten",
 lotse_black:"<strong>Schwarzer Bildschirm / kein Signal</strong><ol><li>Warte 2 Minuten, halte dann den Einschaltknopf gedrückt, bis der PC aus ist, und schalte ihn wieder ein.</li><li>Schalte <strong>CSM</strong> im BIOS aus.</li><li>Passiert es nach dem Standby (S3), drücke zuerst <kbd>Win</kbd>+<kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>B</kbd>.</li></ol>",
 lotse_nousb:"<strong>USB-Stick fehlt im Boot-Menü</strong><ol><li>Nutze einen FAT32-Stick (1–32 GB) und probiere einen anderen USB-Anschluss.</li><li>Schalte <strong>Secure Boot</strong> im BIOS aus (oder füge <code>AdaUnlock_SecureBoot.cer</code> hinzu).</li><li>Starte neu und drücke <kbd>F8</kbd> (ASUS), <kbd>F11</kbd> (MSI/ASRock) oder <kbd>F12</kbd> (Gigabyte).</li></ol>",
@@ -401,7 +439,7 @@ s1:"<ol><li>下载 ZIP 文件并解压：右键点击，选择“全部解压缩
 s2_h:"从 U 盘启动电脑",s2:"最后，安装程序可以帮你重启电脑。在蓝色菜单中选择“使用设备”，再选择你的 U 盘。如果没有列出 U 盘，请重启并从一开始就反复按这个键：",other:"其他或不清楚",
 s3_h:"按 U",s3:"这样就完成了。显卡会被解锁，Windows 自动启动。如果 30 秒内没有按键，Windows 会在未解锁的状态下启动。",
 keys_h:"其他按键有什么用？",k_u:"试用一次，关机后自动恢复。",k_p:"和 U 一样，但睡眠后仍保持解锁（RTX 30 和 40）。",k_i:"每次开机自动解锁，不需要 U 盘。",k_r:"移除自动解锁。",k_s:"正常启动 Windows，不解锁。",
-s4_h:"检查是否成功",s4:"双击 <code>Check-GPU-Unlock.bat</code>。如果 <code>RESULT</code> 一行显示 <code>UNLOCKED</code>，说明显卡已解锁；否则会提示下一步。",s4b:"只有想测量速度时才需要 Python 和 PyTorch。",
+s4_h:"检查是否成功",s4:"双击 <code>Check-GPU-Unlock.bat</code>。如果 <code>RESULT</code> 一行显示 <code>UNLOCKED</code>，说明显卡已解锁；否则会提示下一步。",s4b:"检查时也会测速，不需要 Python。",
 s5_h:"满意吗？设为永久生效",s5:"<ol><li>再次从 U 盘启动，按 <kbd>I</kbd>。</li><li>输入 <code>INSTALL</code>，按 <kbd>Enter</kbd>。</li><li>电脑会自动重启。<strong>重启过程中不要关机。</strong></li><li>进入 Windows 后拔掉 U 盘。以后每次开机都会自动解锁。</li></ol>",
 s5b:"如果提示必须保持 U 盘连接，说明 Windows 启动分区空间不足。运行 <code>Setup.bat</code>，按 <kbd>3</kbd>，然后重复这一步。",
 n_turing:"RTX 20：睡眠后解锁会失效。请重启电脑，或者用休眠代替睡眠。",
@@ -431,6 +469,23 @@ amd_t:"这个工具只适用于 NVIDIA GeForce RTX 显卡。",egpu_t:"只有直�
 other_t:"只支持列表中的显卡。如果你的是 RTX 20、30 或 40，请告诉我，通常可以很快添加。",ask:"询问我的显卡",
 dl:"下载（{v}，{m} MB）",go:"查看步骤",det:"这台电脑装有 {c}。由浏览器在本地检测，不会发送任何数据。",
 press:"按 {k}",often:"常见按键：{k}",sec:"{n} 秒",case1:"一张 AI 图片（FLUX）",case2:"一段 AI 视频（MiniMax-H3）",case3:"一张 AI 图片（SDXL）",with:"使用 {c}",
+err_l:"看到类似 E05 的编号了吗？在这里输入：",err_no:"没有这个编号。编号范围是 E01 到 E16。",
+errors:[["安全检测停止了解锁","显卡没有任何改变。",["在 BIOS 中关闭 CSM，然后重新启动。","用最新版本重新制作 U 盘（<code>Setup.bat</code>，按 <kbd>1</kbd>）。","笔记本电脑请使用普通显卡模式，不要用“Ultimate”或“Discrete”模式。"]],
+["解锁中途停止","重启后显卡会恢复原状。",["重启电脑，再试一次。","如果每次都这样，请用 <code>Setup.bat</code>，按 <kbd>5</kbd> 保存日志并发给我。"]],
+["无法安装自动解锁","没有任何改变。",["在 Windows 中运行 <code>Setup.bat</code>，按 <kbd>1</kbd>，更新所有文件。","再次打开启动菜单，按 <kbd>I</kbd> 并输入 <code>INSTALL</code>。"]],
+["电脑上的空间不足","Windows 启动分区太小，放不下所有文件。",["运行 <code>Setup.bat</code>，按 <kbd>3</kbd> 腾出空间。","然后在启动菜单中再按一次 <kbd>I</kbd>。在此之前请保持 U 盘连接。"]],
+["上一次启动被中断","为了安全，这一次跳过了解锁。",["再重启一次电脑。","进入 Windows 之前不要关机。"]],
+["无法移除自动解锁","",["再次打开启动菜单，按 <kbd>R</kbd>。","或者在 Windows 中打开 <code>Launch-Dashboard.bat</code> 进行移除。"]],
+["睡眠后无法保持解锁","显卡现在已解锁。",["睡眠后请重启电脑，或改用休眠。","许多新笔记本没有所需的传统睡眠模式（S3）。"]],
+["自动解锁已自行关闭","连续三次未能进入 Windows 时会这样。",["先保存日志：<code>Setup.bat</code>，按 <kbd>5</kbd>。","打开启动菜单，按 <kbd>I</kbd> 并输入 <code>INSTALL</code> 重新开启。"]],
+["自动解锁已暂停","它被 <kbd>Esc</kbd> 跳过，或在 Windows 中被暂停。",["如果你按了 <kbd>Esc</kbd>，重启即可。","否则请运行 <code>tools\\Toggle-DXE-Bypass.bat</code>。"]],
+["Fast Boot 可能跳过了解锁","开启 Fast Boot 时，有些主板会省略额外的步骤。",["在 BIOS 中关闭 Fast Boot。","重启电脑后再检查一次。"]],
+["显卡未解锁","本次启动没有进行解锁。",["从 U 盘启动并按 <kbd>U</kbd>。","如果想每次开机都解锁，请改按 <kbd>I</kbd> 并输入 <code>INSTALL</code>。"]],
+["没有本次启动的日志","因此无法判断发生了什么。",["如果使用 U 盘，请保持连接后再检查一次。","如果显卡速度慢，请重启并在启动菜单中按 <kbd>U</kbd>。"]],
+["电脑曾进入睡眠","启动时显卡已解锁，但现在可能又被限速。",["重启电脑。"]],
+["安装程序的某一步失败","",["拔下 U 盘，换一个 USB 接口，再运行 <code>Setup.bat</code>。","如果还不行，请换一个 U 盘。"]],
+["缺少 bin\\gpu-unlock.exe","文件可能被杀毒软件移走了。",["打开“Windows 安全中心”，查看保护历史记录。","或者重新下载 ZIP 并完整解压。"]],
+["旧的自动解锁造成冲突","",["在启动菜单中按 <kbd>R</kbd> 并输入 <code>REMOVE</code>。","重启后按 <kbd>I</kbd> 并输入 <code>INSTALL</code>。"]]],
 lotse_p:"选择遇到的情况，查看最快的解决办法：",lotse_b1:"黑屏 / 无信号",lotse_b2:"启动菜单找不到 U 盘",lotse_b3:"睡眠后又变慢",lotse_b4:"重启循环 / 关闭自动解锁",
 lotse_black:"<strong>黑屏 / 无信号</strong><ol><li>等待 2 分钟，长按电源键关机，再重新开机。</li><li>在 BIOS 中关闭 <strong>CSM</strong>。</li><li>如果是睡眠唤醒（S3）后黑屏，先按 <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>。</li></ol>",
 lotse_nousb:"<strong>启动菜单找不到 U 盘</strong><ol><li>使用 1–32 GB 的 FAT32 U 盘，并换一个 USB 接口。</li><li>在 BIOS 中关闭 <strong>Secure Boot</strong>（或导入 <code>AdaUnlock_SecureBoot.cer</code>）。</li><li>重启并连按 <kbd>F8</kbd>（华硕）、<kbd>F11</kbd>（微星/华擎）或 <kbd>F12</kbd>（技嘉）。</li></ol>",
@@ -495,7 +550,17 @@ function setLang(l){
   document.title="Universal GPU Unlock: "+t("h1");
   document.querySelectorAll(".langs button").forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-lang")===lang)});
   $("menu").src="images/uefi-boot-menu"+(lang==="en"?"":"-"+lang)+".png";
-  fillSelect(); renderAnswer(); renderKeys(); renderCases(); renderLotse();
+  fillSelect(); renderAnswer(); renderKeys(); renderCases(); renderLotse(); renderError();
+}
+// Numbers from the boot menu, the check and the setup. src/win/src/logs.rs has the same list.
+function renderError(){
+  var v=$("errno").value.trim().toUpperCase(), out=$("errno-out"), n=(v.match(/^E?(\d\d?)$/)||[])[1], e=n&&(L[lang].errors||L.en.errors)[n-1];
+  out.hidden=!v||!e&&v.length<3;
+  if(!out.hidden) out.innerHTML=e?"<strong>E"+("0"+ +n).slice(-2)+": "+e[0]+"</strong>"+(e[1]?"<p>"+e[1]+"</p>":"")+"<ol><li>"+e[2].join("</li><li>")+"</li></ol>":t("err_no");
+}
+function openErrorFromUrl(){
+  var m=location.hash.match(/^#(E\d\d)$/i);
+  if(m){$("errno").value=m[1].toUpperCase();renderError();$("errno").scrollIntoView({block:"center"})}
 }
 function renderLotse(){
   var out=$("lotse-out");
@@ -528,6 +593,9 @@ window.guMatch=match;
 document.querySelectorAll(".langs button").forEach(function(b){b.addEventListener("click",function(){store("gu-lang",b.getAttribute("data-lang"));setLang(b.getAttribute("data-lang"))})});
 $("gpu").addEventListener("change",renderAnswer);
 $("board").addEventListener("change",renderKeys);
+$("errno").addEventListener("input",renderError);
+window.addEventListener("hashchange",openErrorFromUrl);
+window.addEventListener("load",openErrorFromUrl);
 document.querySelectorAll(".lotse button").forEach(function(b){b.addEventListener("click",function(){var k=b.getAttribute("data-lotse");activeLotse=activeLotse===k?null:k;renderLotse()})});
 document.querySelectorAll("a.dl").forEach(function(a){a.href=zip()});
 var q=(location.search.match(/[?&]lang=(en|de|zh)/)||[])[1];

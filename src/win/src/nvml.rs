@@ -243,6 +243,14 @@ impl NvmlSession {
         }
     }
 
+    /// Current SM clock of the card on this PCI bus, for the speed test.
+    pub fn live_sm_clock(&self, pci_bus: u32) -> Option<u32> {
+        (0..self.device_count().ok()?)
+            .filter_map(|i| self.device_handle_by_index(i).ok())
+            .find(|dev| self.get_pci_info(*dev).is_some_and(|pci| pci.bus == pci_bus))
+            .and_then(|dev| self.get_clock(dev, NVML_CLOCK_SM))
+    }
+
     fn device_handle_by_index(&self, idx: u32) -> Result<NvmlDevice, String> {
         unsafe {
             let func: libloading::Symbol<

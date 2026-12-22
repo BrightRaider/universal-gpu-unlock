@@ -81,6 +81,11 @@ foreach ($file in $files) {
     Assert ((Get-GuInternalChoice $locked $ids) -eq 'secure_boot') 'Secure Boot without the key must block the internal setup.'
     $locked.secure_boot_cert_in_db = $true
     Assert ((Get-GuInternalChoice $locked $ids) -eq 'yes') 'Secure Boot with the key must not block the internal setup.'
+    Assert (-not (Test-GuKeyMissing $locked)) 'With the key in the BIOS no Secure Boot help is needed.'
+    Assert ((Get-Keys $locked) -eq 'gpu_ok') 'With the key in the BIOS Secure Boot is no problem.'
+    $locked.secure_boot_cert_in_db = $false
+    Assert (Test-GuKeyMissing $locked) 'The Secure Boot help is missing.'
+    Assert ((Get-GuKeyMenuPath 'asus') -match 'DB Management$' -and (Get-GuKeyMenuPath 'msi') -eq (Get-GuKeyMenuPath $null)) 'Wrong BIOS path for the Secure Boot key.'
     # Setup recognizes the missing partition by these words of gpu-unlock.exe.
     foreach ($file in 'src\win\src\internal_boot.rs', 'tools\Setup-AdaUnlock.ps1') {
         Assert ((Get-Content -LiteralPath (Join-Path $root $file) -Raw).Contains('No internal GPU_UNLOCK partition')) "Setup and gpu-unlock.exe disagree about the missing partition: $file"
@@ -115,7 +120,7 @@ foreach ($file in $files) {
             Assert ($labels -contains $target.Groups[1].Value) "$($bat.Name) jumps to an unknown label: $($target.Groups[1].Value)"
         }
     }
-    foreach ($case in @('Q', 10), @('1', 11), @('5', 15)) {
+    foreach ($case in @('Q', 10), @('1', 11), @('5', 15), @('6', 16)) {
         $null = $case[0] | & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\Setup-AdaUnlock.ps1') -Menu
         Assert ($LASTEXITCODE -eq $case[1]) "Menu answer $($case[0]) returned $LASTEXITCODE."
         Assert ($setupBat.Contains("`"%CHOICE%`"==`"$($case[1])`"")) "Setup.bat does not handle $($case[1])."

@@ -34,7 +34,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
    </details>
 
 3. **Unter Windows prüfen & optimieren:** **`Launch-Dashboard.bat`** öffnen (grafisches Cockpit für Speed-Tests, Sleep-Status, 1-W-Power-Limit und Boost-Taktgrenzen) oder **`Check-GPU-Unlock.bat`** (kurzer Terminal-Check).
-   - *Optionales KI-Benchmark-Setup:* **64-Bit-Python (`3.10–3.13`)** + CUDA-PyTorch per `pip install torch --index-url https://download.pytorch.org/whl/cu128` installieren *(veraltetes `cu121` meiden; `bin\gpu-unlock.exe verify --no-bench` prüft Unlock & Sleep auch ganz ohne Python)*.
+   - *Optionales KI-Benchmark-Setup:* `Check-GPU-Unlock.bat` misst die Geschwindigkeit auch ohne Python. Für weitere Werte (BF16, TF32) **64-Bit-Python (`3.10–3.13`)** + CUDA-PyTorch per `pip install torch --index-url https://download.pytorch.org/whl/cu128` installieren *(veraltetes `cu121` meiden)*.
 
 > [!IMPORTANT]
 > **BIOS- & RTX-20-Checkliste vor dem ersten Start:**
@@ -213,7 +213,7 @@ Benötigt Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps
 ├── docs/                        <- Übersetzungen (README.zh-CN.md, README.de.md), Whitepaper, Archiv & images/
 ├── Setup.bat                    <- Launcher (1: USB-Setup, 2: Update, 3: Hidden Partition, 4: Dashboard, 5: Log)
 ├── Launch-Dashboard.bat         <- Primäres GUI-Cockpit (Benchmarks, S3 Armed, PL / -lgc, Log-Export)
-├── Check-GPU-Unlock.bat         <- CLI-Benchmark & Telemetrie-Check (Fallback auf gpu-unlock.exe verify --no-bench)
+├── Check-GPU-Unlock.bat         <- CLI-Benchmark & Telemetrie-Check (ohne PyTorch: gpu-unlock.exe verify --builtin)
 ├── tools/                       <- PowerShell- & Python-Setup-/Diagnose-Helfer
 ├── AdaUnlock_SecureBoot.cer     <- Authenticode-Zertifikat für Secure-Boot-db-Import
 ├── DOCUMENTATION.md             <- Vollständige englische technische Dokumentation

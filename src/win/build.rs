@@ -1,6 +1,7 @@
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
@@ -40,6 +41,74 @@ fn main() {
     generated_assets.push_str(&generate_usb_tool_files(&deploy_txt));
     fs::write(out_dir.join("generated_assets.rs"), generated_assets)
         .expect("write generated_assets.rs");
+
+    // 4. Icon and version of gpu-unlock.exe
+    embed_resources(&repo_dir.join("tools").join("brightraider.ico"), &ver_str, &out_dir);
+}
+
+/// Needs rc.exe of the Windows SDK, which is there wherever the MSVC linker is. Without it the
+/// program works the same and only shows the default icon.
+fn embed_resources(icon: &Path, version: &str, out_dir: &Path) {
+    println!("cargo:rerun-if-changed={}", icon.display());
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
+        return;
+    }
+    let Some(rc_exe) = find_rc_exe() else {
+        println!("cargo:warning=rc.exe not found: gpu-unlock.exe gets no icon.");
+        return;
+    };
+    let numbers = version.replace('.', ",");
+    let icon_path = icon.display().to_string().replace('\\', "/");
+    let script = format!(
+        r#"1 ICON "{icon_path}"
+1 VERSIONINFO
+FILEVERSION {numbers},0
+PRODUCTVERSION {numbers},0
+FILETYPE 1
+{{
+  BLOCK "StringFileInfo"
+  {{
+    BLOCK "040904B0"
+    {{
+      VALUE "CompanyName", "BrightRaider"
+      VALUE "FileDescription", "Universal GPU Unlock"
+      VALUE "FileVersion", "{version}"
+      VALUE "LegalCopyright", "GPL-2.0-only"
+      VALUE "OriginalFilename", "gpu-unlock.exe"
+      VALUE "ProductName", "Universal GPU Unlock"
+      VALUE "ProductVersion", "{version}"
+    }}
+  }}
+  BLOCK "VarFileInfo"
+  {{
+    VALUE "Translation", 0x409, 1200
+  }}
+}}
+"#
+    );
+    let (rc_file, res_file) = (out_dir.join("app.rc"), out_dir.join("app.res"));
+    fs::write(&rc_file, script).expect("write app.rc");
+    let status = Command::new(rc_exe)
+        .args(["/nologo", "/fo"])
+        .arg(&res_file)
+        .arg(&rc_file)
+        .status()
+        .expect("run rc.exe");
+    assert!(status.success(), "rc.exe failed");
+    println!("cargo:rustc-link-arg-bins={}", res_file.display());
+}
+
+/// The newest rc.exe of the installed Windows SDKs.
+fn find_rc_exe() -> Option<PathBuf> {
+    let kits = PathBuf::from(env::var_os("ProgramFiles(x86)")?).join("Windows Kits/10/bin");
+    let mut found: Vec<PathBuf> = fs::read_dir(kits)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path().join("x64/rc.exe"))
+        .filter(|path| path.is_file())
+        .collect();
+    found.sort();
+    found.pop()
 }
 
 fn parse_c_define_str(src: &str, name: &str) -> Option<String> {

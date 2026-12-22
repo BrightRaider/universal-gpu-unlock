@@ -1,8 +1,10 @@
+mod gpu_speed;
 mod install;
 mod internal_boot;
 mod logs;
 mod model;
 mod nvml;
+mod spirv;
 mod topology;
 mod tweak;
 mod verify;
@@ -107,6 +109,7 @@ fn main() -> ExitCode {
         "uninstall" => cmd_uninstall(&raw_args, dry_run, include_esp, json_flag),
         "tweak" => cmd_tweak(&raw_args, &positional[1..], dry_run, json_flag),
         "verify" => cmd_verify(&raw_args, json_flag),
+        "speed" => cmd_speed(json_flag),
         "status" => cmd_status(json_flag),
         other => emit_err(&format!("Unknown subcommand '{other}'. Run --help."), json_flag, 2),
     }
@@ -1242,13 +1245,34 @@ fn cmd_tweak(
     }
 }
 
+fn cmd_speed(json_mode: bool) -> ExitCode {
+    let report = gpu_speed::measure_all();
+    if json_mode {
+        print_json(&report);
+    } else {
+        for g in &report.gpus {
+            verify::print_speed_line(g);
+        }
+        if let Some(e) = &report.error {
+            println!("Speed test: {e}");
+        }
+    }
+    ExitCode::from(match (report.ok, report.unlocked()) {
+        (true, Some(true)) => 0,
+        (true, Some(false)) => 1,
+        _ => 2,
+    })
+}
+
 fn cmd_verify(raw_args: &[String], json_mode: bool) -> ExitCode {
     let want_bench = raw_args.iter().any(|a| a == "--bench");
     let want_no_bench = raw_args.iter().any(|a| a == "--no-bench");
     if want_bench && want_no_bench {
         return emit_err("Pass either --bench or --no-bench, not both.", json_mode, 2);
     }
-    let mode = if want_bench {
+    let mode = if raw_args.iter().any(|a| a == "--builtin") {
+        verify::VerifyMode::Builtin
+    } else if want_bench {
         verify::VerifyMode::BenchRequired
     } else if want_no_bench {
         verify::VerifyMode::NoBench
@@ -1393,7 +1417,8 @@ SUBCOMMANDS:
   install internal [OPTIONS]               Setup without a USB stick: boot menu on GPU_UNLOCK, started once at the next restart (--yes, --dry-run, --json)
   uninstall [OPTIONS]                      Transactional removal of NVRAM Driver#### & internal GPU_UNLOCK/ESP artifacts (--include-esp, --clean-windows, --dry-run, --json)
   tweak <area> <action> [OPTIONS]          Windows tweaks: gsp|idle-guard|sleep-button|hibernate|wake-task (--dry-run, --json)
-  verify [OPTIONS]                         Native hardware/boot/NVML check + optional PyTorch Tensor/FMLA32 benchmark (--gpu, --bench, --no-bench, --repo, --json)
+  speed [--json]                           Tensor Core speed test without Python (exit 0 unlocked, 1 stock, 2 unclear)
+  verify [OPTIONS]                         Native hardware/boot/NVML check + speed test: PyTorch if installed, otherwise built in (--gpu, --bench, --builtin, --no-bench, --repo, --json)
 "
     );
 }

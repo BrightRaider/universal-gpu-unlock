@@ -34,7 +34,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
    </details>
 
 3. **Verify & Tune in Windows:** Open **`Launch-Dashboard.bat`** (visual Dashboard for live speed tests, Sleep status, 1-W Power Limit, and Boost Clock Caps) or **`Check-GPU-Unlock.bat`** (quick terminal check).
-   - *Optional AI Benchmark Setup:* Install **64-bit Python (`3.10–3.13`)** + CUDA PyTorch (`pip install torch --index-url https://download.pytorch.org/whl/cu128`; avoid older `cu121`). You can also run **`bin\gpu-unlock.exe verify --no-bench`** without installing Python.
+   - *Optional AI Benchmark Setup:* `Check-GPU-Unlock.bat` measures the speed without Python. For more values (BF16, TF32), install **64-bit Python (`3.10–3.13`)** + CUDA PyTorch (`pip install torch --index-url https://download.pytorch.org/whl/cu128`; avoid older `cu121`).
 
 > [!IMPORTANT]
 > **First-Boot BIOS & RTX 20 (Turing) Checklist:**
@@ -213,7 +213,7 @@ Requires Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps1
 ├── docs/                        <- Translations (README.zh-CN.md, README.de.md), whitepapers, archive & images/
 ├── Setup.bat                    <- Launcher (1: USB Setup, 2: Update, 3: Hidden Partition, 4: Dashboard, 5: Log)
 ├── Launch-Dashboard.bat         <- Primary GUI Cockpit (Benchmarks, S3 Armed, PL / -lgc, Log export)
-├── Check-GPU-Unlock.bat         <- CLI benchmark & telemetry check (falls back to gpu-unlock.exe verify --no-bench)
+├── Check-GPU-Unlock.bat         <- CLI benchmark & telemetry check (without PyTorch: gpu-unlock.exe verify --builtin)
 ├── tools/                       <- PowerShell & Python setup/diagnostic utilities
 ├── AdaUnlock_SecureBoot.cer     <- Authenticode certificate for Secure Boot db enrollment
 ├── DOCUMENTATION.md             <- Full English technical documentation

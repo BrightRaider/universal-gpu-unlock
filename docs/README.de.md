@@ -47,7 +47,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
    </details>
 
 3. **Unter Windows prüfen & optimieren:** **`Launch-Dashboard.bat`** öffnen für Live-Speed-Tests, Standby-Status, Power-Limit und Taktgrenzen, oder **`Check-GPU-Unlock.bat`** für einen kurzen Check.
-   - *Python:* Das Dashboard braucht 64-Bit-Python (`3.10–3.13`), der Speed-Test zusätzlich CUDA-PyTorch (`pip install torch --index-url https://download.pytorch.org/whl/cu128`). `Check-GPU-Unlock.bat` läuft ohne beides: Die Zeile `RESULT` sagt dir, ob deine Karte entsperrt ist.
+   - *Python:* Nur das Dashboard braucht 64-Bit-Python (`3.10–3.13`). `Check-GPU-Unlock.bat` läuft ohne Python und misst auch die Geschwindigkeit: Die Zeile `RESULT` sagt dir, ob deine Karte entsperrt ist.
 
 > [!IMPORTANT]
 > **Checkliste vor dem ersten Start:**

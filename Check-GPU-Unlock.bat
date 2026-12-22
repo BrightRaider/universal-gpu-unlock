@@ -12,7 +12,7 @@ set "QUICK_CHECK="
 if exist "%~dp0tools\quick_check.py" set "QUICK_CHECK=%~dp0tools\quick_check.py"
 if not defined QUICK_CHECK if exist "%~dp0quick_check.py" set "QUICK_CHECK=%~dp0quick_check.py"
 
-:: Python is optional: it is only needed to measure the speed.
+:: With PyTorch the check measures more values. Without it, gpu-unlock.exe has its own speed test.
 set "PYTHON_EXE="
 if not defined QUICK_CHECK goto :NoPython
 call :TryPython "%USERPROFILE%\.unsloth\studio\unsloth_studio\Scripts\python.exe"
@@ -23,15 +23,17 @@ if not defined PYTHON_EXE goto :NoPython
 
 "%PYTHON_EXE%" "%QUICK_CHECK%"
 set "RC=%ERRORLEVEL%"
-if "%RC%"=="0" (color 0A) else if "%RC%"=="2" (color 0E) else (color 0C)
-goto :Done
+goto :Color
 
 :NoPython
 if not defined CLI_EXE goto :NoCli
-"%CLI_EXE%" verify --no-bench
+"%CLI_EXE%" verify --builtin
 set "RC=%ERRORLEVEL%"
 echo.
-call :Say chk_line,chk_speed
+call :Say chk_line
+
+:Color
+if "%RC%"=="0" (color 0A) else if "%RC%"=="2" (color 0E) else (color 0C)
 goto :Done
 
 :NoCli
@@ -52,9 +54,9 @@ exit /b %RC%
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\Setup-AdaUnlock.ps1" -Say %*
 exit /b 0
 
-:: Accept only a Python that really runs. A new Windows has a python.exe that
-:: just opens the Microsoft Store.
+:: Accept only a Python that really runs and has PyTorch. A new Windows has a python.exe
+:: that just opens the Microsoft Store.
 :TryPython
-"%~1" -c "import sys" >nul 2>&1
+"%~1" -c "import sys,importlib.util as u;sys.exit(u.find_spec('torch') is None)" >nul 2>&1
 if not errorlevel 1 set "PYTHON_EXE=%~1"
 exit /b 0

@@ -47,7 +47,7 @@
    </details>
 
 3. **在 Windows 中验证与调优：** 运行 **`Launch-Dashboard.bat`** 查看实时测速、睡眠状态、功耗上限与频率限制，或运行 **`Check-GPU-Unlock.bat`** 快速检查。
-   - *Python：* 控制面板需要 64 位 Python（`3.10–3.13`），测速还需要 CUDA 版 PyTorch（`pip install torch --index-url https://download.pytorch.org/whl/cu128`）。`Check-GPU-Unlock.bat` 两者都不需要：`RESULT` 一行会告诉你显卡是否已解锁。
+   - *Python：* 只有控制面板需要 64 位 Python（`3.10–3.13`）。`Check-GPU-Unlock.bat` 不需要 Python，也能测速：`RESULT` 一行会告诉你显卡是否已解锁。
 
 > [!IMPORTANT]
 > **首次启动检查项：**

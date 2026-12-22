@@ -1,3 +1,4 @@
+use crate::gpu_speed::{self, GpuSpeed, SpeedReport};
 use crate::install::{
     discover_repo_root, format_boot_current_summary, format_driver_order_summary,
     read_firmware_boot_diagnostic, FirmwareBootDiagnostic,
@@ -24,6 +25,8 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub enum VerifyMode {
     Auto,
     BenchRequired,
+    /// Only the built-in speed test, without looking for Python.
+    Builtin,
     NoBench,
 }
 
@@ -159,6 +162,9 @@ pub struct VerifyReport {
     pub bench_error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bench: Option<PythonBenchReport>,
+    /// Built-in speed test, if PyTorch gave no result.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed: Option<SpeedReport>,
     pub unlocked: Option<bool>,
     pub summary_badge: String,
     pub recommendations: Vec<String>,
@@ -220,7 +226,7 @@ pub fn run_verify(
     let selector_missed = selector.is_some() && nvml.nvml_available && nvml.gpus.is_empty();
 
     let exec = match mode {
-        VerifyMode::NoBench => BenchExecution {
+        VerifyMode::NoBench | VerifyMode::Builtin => BenchExecution {
             mode_label: "native_only".to_string(),
             bench_status: "skipped".to_string(),
             bench_error: None,
@@ -236,14 +242,37 @@ pub fn run_verify(
         .as_ref()
         .and_then(|b| if b.ok { b.all_unlocked } else { None });
 
-    let (ok, exit_code) = evaluate_verify_exit(mode, selector_missed, &exec, unlocked);
+    let (mut ok, mut exit_code) = evaluate_verify_exit(mode, selector_missed, &exec, unlocked);
+    let bench_ok = exec.bench.as_ref().is_some_and(|b| b.ok);
+    let speed = (mode != VerifyMode::NoBench && !selector_missed && !bench_ok).then(|| {
+        let mut speed = gpu_speed::run_isolated();
+        if selector.is_some() {
+            speed.gpus.retain(|g| nvml.gpus.iter().any(|n| pci_bus_number(&n.pci_bus_id) == Some(g.pci_bus)));
+        }
+        speed
+    });
+    let speed_unlocked = speed.as_ref().and_then(SpeedReport::unlocked);
+    if let Some(is_unlocked) = speed_unlocked {
+        ok = is_unlocked || mode != VerifyMode::BenchRequired;
+        exit_code = u8::from(!is_unlocked);
+    } else if mode == VerifyMode::Builtin && !selector_missed {
+        exit_code = match log_scan.boot_result.code {
+            "UNLOCKED" => 0,
+            "UNKNOWN" | "FAST_BOOT" | "UNLOCKED_BEFORE_SLEEP" => 2,
+            _ => 1,
+        };
+    }
+    let unlocked = unlocked.or(speed_unlocked);
 
     let summary_badge = build_verify_summary_badge(
         &firmware,
         &nvml,
         &log_scan,
         exec.bench.as_ref(),
+        speed.as_ref(),
     );
+    // With the built-in speed test nobody has to install Python.
+    let bench_hint = if speed.as_ref().is_some_and(|s| s.ok) { "ok" } else { exec.bench_status.as_str() };
     let mut recommendations = build_recommendations(
         &firmware,
         &acpi_s3,
@@ -252,7 +281,7 @@ pub fn run_verify(
         &log_scan,
         &firmware_boot,
         turing_gsp_enabled,
-        &exec.bench_status,
+        bench_hint,
     );
     recommendations.extend(build_mobile_and_rebar_warnings(
         mobile_platform,
@@ -288,6 +317,7 @@ pub fn run_verify(
         bench_status: exec.bench_status,
         bench_error: exec.bench_error,
         bench: exec.bench,
+        speed,
         unlocked,
         summary_badge,
         recommendations,
@@ -306,7 +336,7 @@ fn evaluate_verify_exit(
         return (false, 1);
     }
     match mode {
-        VerifyMode::NoBench => (true, 0),
+        VerifyMode::NoBench | VerifyMode::Builtin => (true, 0),
         VerifyMode::BenchRequired => match exec.bench_status.as_str() {
             "ok" => {
                 let is_unlocked = unlocked == Some(true);
@@ -593,6 +623,7 @@ pub fn build_verify_summary_badge(
     nvml: &TelemetryReport,
     log_scan: &LogScanReport,
     bench: Option<&PythonBenchReport>,
+    speed: Option<&SpeedReport>,
 ) -> String {
     if let Some(b) = bench {
         if b.ok {
@@ -621,14 +652,20 @@ pub fn build_verify_summary_badge(
             (Some(gen), Some(w)) => format!("Gen{gen} x{w}"),
             _ => "N/A".to_string(),
         };
+        // Not comparable with the PyTorch values, so the badge says how it was measured.
+        let speed_gpu = speed.and_then(|s| s.gpus.first());
+        let speed_str = speed_gpu
+            .map(|s| format!(" {:.0} TFLOPS peak, {:.0}% (built-in test) |", s.tensor_tflops, s.percent_of_peak.unwrap_or(0.0)))
+            .unwrap_or_default();
         let boot_tag = match &log_scan.latest {
+            _ if speed_gpu.is_some_and(|s| s.verdict != "UNSURE") => speed_gpu.map_or("", |s| s.verdict.as_str()),
             Some(log) if log.from_current_boot && log.unlock_ok => "LOG_UNLOCK_OK",
             Some(log) if log.from_current_boot && log.safeguard_skipped => "LOG_SKIPPED_ONCE",
             Some(log) if log.from_current_boot && log.stock_mode => "LOG_STOCK",
             _ => "NATIVE_ONLY",
         };
         return format!(
-            "[{boot_tag}] {}: ReBAR: {rebar_str} | PCIe: {pcie_str} | S3: {s3_code} | BIOS: {}",
+            "[{boot_tag}] {}:{speed_str} ReBAR: {rebar_str} | PCIe: {pcie_str} | S3: {s3_code} | BIOS: {}",
             g.name, firmware.mode
         );
     }
@@ -905,7 +942,10 @@ pub fn print_verify_human(rep: &VerifyReport) {
         }
     }
 
-    if let Some(ref b) = rep.bench {
+    if let Some(speed) = rep.speed.as_ref().filter(|s| s.ok) {
+        println!("------------------------------------------------------------------------");
+        speed.gpus.iter().for_each(print_speed_line);
+    } else if let Some(ref b) = rep.bench {
         println!("------------------------------------------------------------------------");
         if b.ok {
             for bg in &b.gpus {
@@ -932,6 +972,9 @@ pub fn print_verify_human(rep: &VerifyReport) {
         println!("------------------------------------------------------------------------");
         println!("  [INFO] Tensor Benchmark ({}): {err}", rep.bench_status);
     }
+    if let Some(err) = rep.speed.as_ref().and_then(|s| s.error.as_ref()) {
+        println!("  [INFO] Speed test: {err}");
+    }
 
     if !rep.recommendations.is_empty() {
         println!("------------------------------------------------------------------------");
@@ -942,18 +985,83 @@ pub fn print_verify_human(rep: &VerifyReport) {
     }
     println!("------------------------------------------------------------------------");
     println!("  Summary: {}", rep.summary_badge);
-    // A finished benchmark is the better answer than the boot log.
-    match rep.unlocked {
-        Some(true) => println!("  RESULT: {}", logs::result_text("speed_test", win32::get_os_ui_language())),
-        Some(false) => println!("  RESULT: NOT UNLOCKED. Speed test measured stock rate."),
-        None => println!("  RESULT: {}", rep.boot_result.text),
+    let (text, number) = result_sentence(rep.unlocked, &rep.boot_result, win32::get_os_ui_language());
+    if number.is_empty() {
+        println!("  RESULT: {text}");
+    } else {
+        println!("  RESULT: {text} ({number})");
+        println!("  {number}: https://brightraider.github.io/universal-gpu-unlock/#{number}");
     }
     println!("========================================================================");
+}
+
+/// A finished speed test is the better answer than the boot log, but the log knows the reason.
+/// The same rules are in `build_result_sentence()` in tools/quick_check.py.
+fn result_sentence(speed: Option<bool>, boot: &BootResult, lang: &str) -> (&'static str, &'static str) {
+    let key = match (speed, boot.code) {
+        (Some(true), _) => "speed_test",
+        (Some(false), "FAST_BOOT") => "stock_fast_boot",
+        (Some(false), "UNLOCKED" | "UNKNOWN") => "stock_speed",
+        _ => return (boot.text, boot.number),
+    };
+    (logs::result_text(key, lang), logs::error_number(key))
+}
+
+pub fn print_speed_line(g: &GpuSpeed) {
+    println!("  {}", speed_text(g, win32::get_os_ui_language()));
+}
+
+fn speed_text(g: &GpuSpeed, lang: &str) -> String {
+    let (name, tflops) = (&g.name, g.tensor_tflops);
+    let Some(percent) = g.percent_of_peak.map(|p| p.min(100.0)) else {
+        return format!("{name}: {tflops:.0} TFLOPS");
+    };
+    match lang {
+        "de" => format!("{name}: {tflops:.0} TFLOPS. Das sind {percent:.0} % vom Höchsttempo der KI-Kerne (ab Werk etwa 50 %)."),
+        "zh" => format!("{name}：{tflops:.0} TFLOPS，达到 AI 核心最高速度的 {percent:.0}%（出厂状态约为 50%）。"),
+        _ => format!("{name}: {tflops:.0} TFLOPS. That is {percent:.0} % of the top speed of its AI cores (about 50 % from the factory)."),
+    }
+}
+
+/// "00000000:2D:00.0" -> 0x2d
+fn pci_bus_number(id: &str) -> Option<u32> {
+    u32::from_str_radix(id.split(':').nth(1)?, 16).ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn result_sentence_combines_speed_test_and_boot_log() {
+        let boot = |code: &'static str| BootResult { code, text: "from the log", number: "E05" };
+        let say = |speed, code| result_sentence(speed, &boot(code), "en").0;
+        let number = |speed, code| result_sentence(speed, &boot(code), "en").1;
+        assert_eq!(number(Some(true), "UNLOCKED"), "");
+        assert_eq!(number(Some(false), "UNKNOWN"), "E11");
+        assert_eq!(number(None, "SKIPPED_ONCE"), "E05");
+        assert!(say(Some(true), "UNKNOWN").starts_with("UNLOCKED."));
+        assert!(say(Some(false), "UNLOCKED").starts_with("NOT UNLOCKED. The speed test"));
+        assert!(say(Some(false), "FAST_BOOT").contains("Fast Boot"));
+        assert_eq!(say(Some(false), "AUTO_DISABLED"), "from the log");
+        assert_eq!(say(None, "UNLOCKED"), "from the log");
+    }
+
+    #[test]
+    fn speed_text_and_bus_number_are_readable() {
+        let mut g = GpuSpeed {
+            name: "RTX 4090".into(), pci_bus: 0x2d, pci_device_id: 0x2684, sm_count: 128, sm_clock_mhz: Some(2445), tensor_tflops: 316.2,
+            tensor_fp16_sum_tflops: None, shader_fp32_tflops: 63.0, percent_of_peak: Some(100.4), verdict: "UNLOCKED".into(),
+        };
+        assert!(speed_text(&g, "en").starts_with("RTX 4090: 316 TFLOPS. That is 100 %"));
+        for lang in ["de", "zh"] {
+            assert!(speed_text(&g, lang).contains("100"));
+        }
+        g.percent_of_peak = None;
+        assert_eq!(speed_text(&g, "de"), "RTX 4090: 316 TFLOPS");
+        assert_eq!(pci_bus_number("00000000:2D:00.0"), Some(0x2d));
+        assert_eq!(pci_bus_number("?"), None);
+    }
 
     #[test]
     fn python_candidate_order_matches_batch_launcher_priority() {

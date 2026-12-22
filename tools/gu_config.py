@@ -72,6 +72,8 @@ def save_benchmark_baseline(gpu_index, gpu_name, metrics):
         "bf16": round(float(metrics.get("bf16", 0.0)), 2),
         "tf32": round(float(metrics.get("tf32", 0.0)), 2),
         "fp32": round(float(metrics.get("fp32", 0.0)), 2),
+        "test": metrics.get("test", "pytorch"),
+        "stock": bool(metrics.get("stock")),
     }
     save_user_config(cfg)
     return baselines[str(gpu_index)]

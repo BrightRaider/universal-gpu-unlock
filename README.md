@@ -47,7 +47,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
    </details>
 
 3. **Verify & Tune in Windows:** Open **`Launch-Dashboard.bat`** for live speed tests, Sleep status, Power Limit and Clock Caps, or run **`Check-GPU-Unlock.bat`** for a quick check.
-   - *Python:* The Dashboard needs 64-bit Python (`3.10–3.13`), the speed test also CUDA PyTorch (`pip install torch --index-url https://download.pytorch.org/whl/cu128`). `Check-GPU-Unlock.bat` works without both: the line `RESULT` tells you if your card is unlocked.
+   - *Python:* Only the Dashboard needs 64-bit Python (`3.10–3.13`). `Check-GPU-Unlock.bat` works without it and also measures the speed: the line `RESULT` tells you if your card is unlocked.
 
 > [!IMPORTANT]
 > **First-Boot Checklist:**

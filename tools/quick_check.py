@@ -3,6 +3,7 @@ Universal GPU Rate-Limiter Hardware Status Checker (Ada Lovelace, Ampere & Turin
 SPDX-License-Identifier: GPL-2.0-only
 """
 import json
+import re
 import sys
 import os
 import subprocess
@@ -14,10 +15,11 @@ from gu_benchmark import (  # noqa: E402
     build_quick_check_summary_badge,
     get_quick_check_badge_tag,
     get_torch_install_guidance,
+    run_builtin_speed_test,
     run_tensor_benchmark,
 )
 from gu_boot_logs import get_boot_result, get_s3_armed_status  # noqa: E402
-from gu_cli import hidden_window, trusted_windows_exe  # noqa: E402
+from gu_cli import find_gpu_unlock_cli, hidden_window, trusted_windows_exe  # noqa: E402
 from gu_gpu import (  # noqa: E402
     cuda_gpu_uuid,
     get_gpu_snapshot,
@@ -463,8 +465,13 @@ BOOT_NOT_UNLOCKED_CODES = ("SKIPPED_ONCE", "NOT_UNLOCKED", "AUTO_DISABLED", "DXE
 
 
 def build_result_sentence(status_codes, boot, lang="en"):
-    """The last line for the user: is the card unlocked? Speed test first, boot log if the test cannot tell."""
+    """The last line for the user: is the card unlocked? Speed test first, boot log if the test cannot tell.
+
+    Problems end with a number such as (E05), which the project page explains.
+    """
     boot_text = boot["text"] or t(lang, "result_no_cli" if os.name == "nt" else "result_no_windows")
+    if boot.get("number"):
+        boot_text += f" ({boot['number']})"
     codes = [c for c in status_codes if c != "NO_TENSOR_CORES"]
     if status_codes and not codes:
         return t(lang, "result_gtx16")
@@ -473,7 +480,9 @@ def build_result_sentence(status_codes, boot, lang="en"):
     if "STOCK" in codes:
         if boot["code"] in ("UNLOCKED_BEFORE_SLEEP",) + BOOT_NOT_UNLOCKED_CODES:
             return boot_text
-        return t(lang, "result_stock_fast_boot" if boot["code"] == "FAST_BOOT" else "result_stock_speed")
+        if boot["code"] == "FAST_BOOT":
+            return f"{t(lang, 'result_stock_fast_boot')} (E10)"
+        return f"{t(lang, 'result_stock_speed')} (E11)"
     if "EXTERNAL_LOAD" in codes:
         return f"{boot_text} {t(lang, 'result_busy')}"
     if codes:
@@ -495,6 +504,14 @@ def _print_dxe_phase():
         return 1
     print(f"DXE_REPORT_VERSION={report['version']} PHASE={report['phase']} EFI_STATUS=0x{report['efi_status']:016x}")
     return 0
+
+
+def _run_builtin_check():
+    """Without PyTorch gpu-unlock.exe does the whole check, with its own speed test. Ends the program."""
+    cli = find_gpu_unlock_cli()
+    if cli:
+        sys.stdout.flush()
+        sys.exit(subprocess.call([cli, "verify", "--builtin"]))
 
 
 def main():
@@ -528,6 +545,7 @@ def main():
         global torch
         import torch
     except ImportError:
+        _run_builtin_check()
         (bar1, fb, rebar_active), (gen_max, width_max, is_throttled) = get_gpu_snapshot(0)
         _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time)
         if rebar_active is True:
@@ -561,6 +579,12 @@ def main():
         sys.exit(0)
 
     if not torch.cuda.is_available():
+        try:
+            run_builtin_speed_test()
+        except RuntimeError:
+            pass  # The driver does not work either, so explain that below.
+        else:
+            _run_builtin_check()
         guide = get_torch_install_guidance(force_reinstall=True)
         print("=" * 72)
         print("  [ERROR] CUDA is not available. NVIDIA driver could not be contacted.")
@@ -649,6 +673,9 @@ def main():
     sentence = build_result_sentence([r.get("status_code") for r in results], get_boot_result(), detect_system_language())
     color = C_GREEN_BOLD if sentence.startswith("UNLOCKED") else (C_YELLOW if sentence.startswith("NOT SURE") else C_RED_BOLD)
     print(f"  {color}RESULT: {sentence}{C_RESET}")
+    number = re.search(r"\((E\d\d)\)", sentence)
+    if number:
+        print(f"  {number[1]}: https://brightraider.github.io/universal-gpu-unlock/#{number[1]}")
     print("=" * 72)
     sys.exit(0 if all_unlocked else 1)
 

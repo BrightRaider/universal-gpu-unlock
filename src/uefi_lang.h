@@ -24,6 +24,10 @@
 #define GU_REBAR_UNSUPPORTED 3U
 #endif /* GU_REBAR_UNKNOWN */
 
+/* Error number with its address on the project page. The same numbers are in docs/index.html and
+ * src/win/src/logs.rs (error_number). A number never gets a new meaning. */
+#define GU_HELP(n) L" " n L": brightraider.github.io/universal-gpu-unlock#" n L"\r\n"
+
 typedef enum {
   GU_STR_SEP_LINE,
   GU_STR_MENU_TITLE,
@@ -614,9 +618,9 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
   },
   /* ST_S3_FAIL */
   {
-     L" [4/4] Unlock the card [OK] | Sleep mode ..... [ FAILED ]\r\n",
-     L" [4/4] " L"\x89E3" L"\x9501" L"\x663E" L"\x5361" L" [OK] | " L"\x7761" L"\x7720" L"\x4FDD" L"\x6301" L" .............. [ FAILED ]\r\n",
-     L" [4/4] Karte entsperrt [OK] | Standby ........ [ FAILED ]\r\n",
+     L" [4/4] Unlock the card [OK] | Sleep mode ..... [ FAILED ] E07\r\n",
+     L" [4/4] " L"\x89E3" L"\x9501" L"\x663E" L"\x5361" L" [OK] | " L"\x7761" L"\x7720" L"\x4FDD" L"\x6301" L" .............. [ FAILED ] E07\r\n",
+     L" [4/4] Karte entsperrt [OK] | Standby ........ [ FAILED ] E07\r\n",
   },
   /* ST_UNLOCK_OK */
   {
@@ -695,14 +699,17 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
      L"\r\n"
      L"[OK] Done, but the files are only on the USB stick.\r\n"
      L"[!] Too little space on the internal boot partition. Keep USB connected.\r\n"
+     GU_HELP(L"E04")
      L"The PC restarts in 3 seconds. Do not switch it off during this restart.\r\n",
      L"\r\n"
      L"[OK] " L"\x5DF2" L"\x5B89" L"\x88C5" L" (" L"\x6587" L"\x4EF6" L"\x5728" L" U " L"\x76D8" L"\x4E0A" L")" L"\x3002" L"\r\n"
      L"[!] " L"\x5185" L"\x7F6E" L"\x5206" L"\x533A" L"\x7A7A" L"\x95F4" L"\x4E0D" L"\x8DB3" L"\xFF0C" L"\x8BF7" L"\x4FDD" L"\x6301" L" U " L"\x76D8" L"\x8FDE" L"\x63A5" L"\x3002" L"\r\n"
+     GU_HELP(L"E04")
      L"3 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"\xFF0C" L"\x91CD" L"\x542F" L"\x65F6" L"\x4E0D" L"\x53EF" L"\x5173" L"\x673A" L"!\r\n",
      L"\r\n"
      L"[OK] Fertig, die Dateien liegen aber nur auf dem USB-Stick.\r\n"
      L"[!] Zu wenig Platz auf der internen Startpartition. Stick stecken lassen.\r\n"
+     GU_HELP(L"E04")
      L"Der PC startet in 3 Sekunden neu. Schalte ihn dabei nicht aus.\r\n",
   },
   /* INST_ERR */
@@ -710,26 +717,32 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
      L"\r\n"
      L"[ERROR] The installation failed. Nothing was changed.\r\n"
      L"Update the USB stick with Setup.bat in Windows and try again.\r\n"
+     GU_HELP(L"E03")
      L"The PC restarts in 5 seconds...\r\n",
      L"\r\n"
      L"[ERROR] " L"\x5B89" L"\x88C5" L"\x5931" L"\x8D25" L"\xFF0C" L"\x672A" L"\x4F5C" L"\x66F4" L"\x6539" L"\x3002" L"\r\n"
      L"\x8BF7" L"\x5728" L" Windows " L"\x4E2D" L"\x7528" L" Setup.bat " L"\x91CD" L"\x5199" L" U " L"\x76D8" L"\x3002" L"\r\n"
+     GU_HELP(L"E03")
      L"5 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
      L"\r\n"
      L"[ERROR] Die Installation hat nicht geklappt. Nichts wurde ge" L"\x00E4" L"ndert.\r\n"
      L"Aktualisiere den USB-Stick in Windows mit Setup.bat und versuch es nochmal.\r\n"
+     GU_HELP(L"E03")
      L"Der PC startet in 5 Sekunden neu...\r\n",
   },
   /* INST_DRIVER_CONFLICT */
   {
      L"\r\n"
      L"[!] Another version is already installed. It was kept.\r\n"
+     GU_HELP(L"E16")
      L"First press [R] and restart, then press [I] again.\r\n",
      L"\r\n"
      L"[!] " L"\x5DF2" L"\x6709" L"\x5B89" L"\x88C5" L"\xFF0C" L"\x539F" L"\x6587" L"\x4EF6" L"\x5DF2" L"\x4FDD" L"\x7559" L"\x3002" L"\r\n"
+     GU_HELP(L"E16")
      L"\x8BF7" L"\x6309" L" [R] " L"\x79FB" L"\x9664" L"\x5E76" L"\x91CD" L"\x542F" L"\xFF0C" L"\x540E" L"\x6309" L" [I]" L"\x3002" L"\r\n",
      L"\r\n"
      L"[!] Eine andere Version ist schon installiert. Sie bleibt erhalten.\r\n"
+     GU_HELP(L"E16")
      L"Dr" L"\x00FC" L"cke zuerst [R] und starte neu, danach noch einmal [I].\r\n",
   },
   /* INST_VOLUME_FULL */
@@ -737,13 +750,16 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
      L"\r\n"
      L"[!] Not enough free space on the internal boot partition.\r\n"
      L"Run Setup.bat [3] in Windows to prepare a GPU_UNLOCK partition.\r\n"
+     GU_HELP(L"E04")
      L"Any existing installation was kept.\r\n",
      L"\r\n"
      L"[!] " L"\x5206" L"\x533A" L"\x7A7A" L"\x95F4" L"\x4E0D" L"\x8DB3" L"\xFF0C" L"\x65E0" L"\x6CD5" L"\x5B89" L"\x88C5" L"\x3002" L"\x539F" L"\x6587" L"\x4EF6" L"\x5DF2" L"\x4FDD" L"\x7559" L"\x3002" L"\r\n"
+     GU_HELP(L"E04")
      L"\x8BF7" L"\x5728" L" Windows " L"\x4E2D" L"\x7528" L" Setup.bat [3] " L"\x51C6" L"\x5907" L" GPU_UNLOCK " L"\x5206" L"\x533A" L"\x3002" L"\r\n",
      L"\r\n"
      L"[!] Auf der internen Startpartition ist zu wenig Platz.\r\n"
      L"Starte in Windows Setup.bat [3] f" L"\x00FC" L"r eine GPU_UNLOCK-Partition.\r\n"
+     GU_HELP(L"E04")
      L"Eine vorhandene Installation bleibt erhalten.\r\n",
   },
   /* REM_OK */
@@ -774,12 +790,15 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
   {
      L"\r\n"
      L"[ERROR] The automatic unlock could not be removed. See the log file.\r\n"
+     GU_HELP(L"E06")
      L"The PC restarts in 3 seconds...\r\n",
      L"\r\n"
      L"[ERROR] " L"\x65E0" L"\x6CD5" L"\x79FB" L"\x9664" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L"\xFF0C" L"\x8BF7" L"\x67E5" L"\x770B" L"\x65E5" L"\x5FD7" L"\x3002" L"\r\n"
+     GU_HELP(L"E06")
      L"3 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
      L"\r\n"
      L"[ERROR] Das Entfernen hat nicht geklappt. Sieh in die Log-Datei.\r\n"
+     GU_HELP(L"E06")
      L"Der PC startet in 3 Sekunden neu...\r\n",
   },
   /* FAIL_HDR */
@@ -807,12 +826,15 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
   {
      L"\r\n"
      L" Need help? Send me this log file on GitHub.\r\n"
+     GU_HELP(L"E01")
      L" Windows starts in 5 seconds...\r\n",
      L"\r\n"
      L" " L"\x5982" L"\x6709" L"\x5F02" L"\x5E38" L"\xFF0C" L"\x8BF7" L"\x5C06" L"\x65E5" L"\x5FD7" L"\x53CD" L"\x9988" L"\x81F3" L" GitHub" L"\x3002" L"\r\n"
+     GU_HELP(L"E01")
      L" 5 " L"\x79D2" L"\x540E" L"\x542F" L"\x52A8" L" Windows...\r\n",
      L"\r\n"
      L" Brauchst du Hilfe? Schick mir diese Log-Datei auf GitHub.\r\n"
+     GU_HELP(L"E01")
      L" Windows startet in 5 Sekunden...\r\n",
   },
   /* SAFEGUARD */
@@ -823,6 +845,7 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
      L"=======================================================================\r\n"
      L" To be safe, the unlock is skipped this one time.\r\n"
      L" Windows starts in 3 seconds. Restart the PC to unlock your card again.\r\n"
+     GU_HELP(L"E05")
      L"\r\n",
      L"\r\n"
      L"=======================================================================\r\n"
@@ -830,6 +853,7 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
      L"=======================================================================\r\n"
      L" " L"\x5DF2" L"\x8DF3" L"\x8FC7" L"\x6B64" L"\x6B21" L"\x89E3" L"\x9501" L"\x3002" L"\r\n"
      L" 3 " L"\x79D2" L"\x540E" L"\x542F" L"\x52A8" L" Windows" L"\x3002" L"\x91CD" L"\x542F" L"\x540E" L"\x53EF" L"\x6062" L"\x590D" L"\x89E3" L"\x9501" L"\x3002" L"\r\n"
+     GU_HELP(L"E05")
      L"\r\n",
      L"\r\n"
      L"=======================================================================\r\n"
@@ -837,6 +861,7 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
      L"=======================================================================\r\n"
      L" Zur Sicherheit wird das Entsperren dieses eine Mal " L"\x00FC" L"bersprungen.\r\n"
      L" Windows startet in 3 Sekunden. Starte neu, um wieder zu entsperren.\r\n"
+     GU_HELP(L"E05")
      L"\r\n",
   },
   /* MULTIGPU_INFO */
@@ -873,14 +898,17 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
   {
      L"\r\n"
      L"=======================================================================\r\n"
+     GU_HELP(L"E02")
      L" Help: https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n"
      L"\r\n",
      L"\r\n"
      L"=======================================================================\r\n"
+     GU_HELP(L"E02")
      L" " L"\x53CD" L"\x9988" L": https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n"
      L"\r\n",
      L"\r\n"
      L"=======================================================================\r\n"
+     GU_HELP(L"E02")
      L" Hilfe: https://github.com/BrightRaider/universal-gpu-unlock/issues\r\n"
      L"\r\n",
   },

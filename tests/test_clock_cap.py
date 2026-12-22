@@ -1117,6 +1117,7 @@ class ClockCapTests(unittest.TestCase):
                   "boot_result": {"code": code, "text": f"NOT UNLOCKED. {code}."}}
             with mock.patch.object(builtins, "__import__", side_effect=block_torch), \
                     mock.patch.object(sys, "argv", ["quick_check.py"]), \
+                    mock.patch.object(quick_check, "find_gpu_unlock_cli", return_value=None), \
                     mock.patch.object(quick_check, "get_firmware_mode", return_value=("UEFI", True)), \
                     mock.patch.object(quick_check, "get_last_wake_time", return_value=None), \
                     mock.patch.object(quick_check, "get_s3_armed_status", return_value=s3), \
@@ -1126,6 +1127,44 @@ class ClockCapTests(unittest.TestCase):
                 with self.assertRaises(SystemExit) as cm:
                     quick_check.main()
                 self.assertEqual(cm.exception.code, 1, f"Expected exit 1 for {code}")
+
+    def test_without_pytorch_gpu_unlock_exe_does_the_check(self):
+        import quick_check
+
+        with mock.patch.object(quick_check, "find_gpu_unlock_cli", return_value="gpu-unlock.exe"), \
+                mock.patch.object(quick_check.subprocess, "call", return_value=2) as call:
+            with self.assertRaises(SystemExit) as cm:
+                quick_check._run_builtin_check()
+        self.assertEqual(cm.exception.code, 2)
+        call.assert_called_once_with(["gpu-unlock.exe", "verify", "--builtin"])
+
+    def test_builtin_speed_test_picks_the_selected_card(self):
+        gpus = [{"pci_bus": 1, "verdict": "STOCK"}, {"pci_bus": 0x2D, "verdict": "UNLOCKED"}]
+        with mock.patch.object(gu_cli, "run_cli_json", return_value=(1, {"ok": True, "gpus": gpus})):
+            self.assertEqual(gu_benchmark.run_builtin_speed_test("00000000:2D:00.0")["verdict"], "UNLOCKED")
+            self.assertEqual(gu_benchmark.run_builtin_speed_test()["verdict"], "STOCK")
+            with self.assertRaises(RuntimeError):
+                gu_benchmark.run_builtin_speed_test("00000000:05:00.0")
+        with mock.patch.object(gu_cli, "run_cli_json", return_value=(2, {"ok": False, "gpus": [], "error": "driver too old"})):
+            with self.assertRaisesRegex(RuntimeError, "driver too old"):
+                gu_benchmark.run_builtin_speed_test()
+
+    def test_results_of_different_speed_tests_are_never_compared(self):
+        import gpu_dashboard
+
+        app = mock.Mock(gpu_info={"smi_id": "GPU-1"}, last_metrics={"fp16": 318.0, "test": "builtin", "stock": False})
+        matching = gpu_dashboard.GpuUnlockApp._matching_baseline
+        for test, expected in (("builtin", True), ("pytorch", False), (None, False)):
+            base = {"fp16": 158.0, "stock": True}
+            if test:
+                base["test"] = test
+            with mock.patch.object(gpu_dashboard, "load_benchmark_baseline", return_value=base):
+                self.assertEqual(matching(app) is not None, expected, test)
+                if expected:
+                    app._matching_baseline.return_value = base
+                    app._gpu_display_name.return_value = "RTX 4090"
+                    gpu_dashboard.GpuUnlockApp.copy_result_clicked(app)
+                    self.assertIn("Stock 158.0 -> Unlocked 318.0 TFLOPS FP16 (+101%)", app.clipboard_append.call_args[0][0])
 
 
 if __name__ == "__main__":

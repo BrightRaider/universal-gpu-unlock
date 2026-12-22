@@ -75,6 +75,8 @@ pub struct LogScanReport {
 pub struct BootResult {
     pub code: &'static str,
     pub text: &'static str,
+    /// Number with an explanation on the project page, empty if nothing is wrong.
+    pub number: &'static str,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -183,6 +185,23 @@ pub fn classify_boot_result(
     BootResult {
         code,
         text: result_text(key, win32::get_os_ui_language()),
+        number: error_number(key),
+    }
+}
+
+/// The project page explains every number: brightraider.github.io/universal-gpu-unlock#E05.
+/// E01 to E07 and E16 are shown by the boot menu (src/uefi_lang.h), E14 and E15 by the setup.
+/// A number never gets a new meaning, because people search for it.
+pub fn error_number(key: &str) -> &'static str {
+    match key {
+        "skipped" => "E05",
+        "auto_disabled" => "E08",
+        "dxe_bypassed" => "E09",
+        "fast_boot" | "stock_fast_boot" => "E10",
+        "stock" | "stock_speed" | "unfinished" => "E11",
+        "no_log" => "E12",
+        "slept" => "E13",
+        _ => "",
     }
 }
 
@@ -214,6 +233,12 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("stock", "de") => "NOT UNLOCKED. Dieser Start war ohne Entsperrung. Starte vom USB-Stick und drücke U.",
         ("stock", "zh") => "NOT UNLOCKED. 这次启动没有解锁。请从 U 盘启动并按 U。",
         ("stock", _) => "NOT UNLOCKED. This start was without the unlock. Start from the USB stick and press U.",
+        ("stock_speed", "de") => "NOT UNLOCKED. Der Geschwindigkeitstest zeigt das normale Werkstempo. Starte vom USB-Stick und drücke U.",
+        ("stock_speed", "zh") => "NOT UNLOCKED. 速度测试显示为原厂速度。请从 U 盘启动并按 U。",
+        ("stock_speed", _) => "NOT UNLOCKED. The speed test shows normal factory speed. Start from the USB stick and press U.",
+        ("stock_fast_boot", "de") => "NOT UNLOCKED. Der Geschwindigkeitstest zeigt das normale Werkstempo. Nutzt du den automatischen Unlock, hat ihn vermutlich Fast Boot im BIOS übersprungen: Schalte Fast Boot im BIOS aus und starte den PC neu.",
+        ("stock_fast_boot", "zh") => "NOT UNLOCKED. 速度测试显示为原厂速度。如果你使用自动解锁，可能是 BIOS 中的 Fast Boot 跳过了它：请在 BIOS 中关闭 Fast Boot，然后重启电脑。",
+        ("stock_fast_boot", _) => "NOT UNLOCKED. The speed test shows normal factory speed. If you use auto-unlock, Fast Boot in the BIOS probably skipped it: turn Fast Boot off in the BIOS and restart the PC.",
         ("speed_test", "de") => "UNLOCKED. Der Geschwindigkeitstest bestätigt es.",
         ("speed_test", "zh") => "UNLOCKED. 速度测试已确认。",
         ("speed_test", _) => "UNLOCKED. The speed test confirms it.",
@@ -1034,6 +1059,8 @@ mod tests {
             "slept",
             "unlocked",
             "stock",
+            "stock_speed",
+            "stock_fast_boot",
             "speed_test",
             "unfinished",
         ] {

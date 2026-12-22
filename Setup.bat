@@ -34,6 +34,7 @@ if "%CHOICE%"=="12" goto :update_usb
 if "%CHOICE%"=="13" goto :create_part
 if "%CHOICE%"=="14" goto :dashboard
 if "%CHOICE%"=="15" goto :save_log
+if "%CHOICE%"=="16" goto :restore_stick
 if "%CHOICE%"=="0" exit /b 0
 echo.
 echo [ERROR] Setup menu exited unexpectedly (code %CHOICE%).
@@ -56,6 +57,10 @@ exit /b %ERRORLEVEL%
 
 :dashboard
 call "%~dp0Launch-Dashboard.bat"
+exit /b %ERRORLEVEL%
+
+:restore_stick
+call "%~dp0tools\Restore-USB-Stick.bat"
 exit /b %ERRORLEVEL%
 
 :save_log

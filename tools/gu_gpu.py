@@ -64,6 +64,7 @@ def get_nvml_gpu_list():
                 gpus.append({
                     "index": g.get("index", 0),
                     "smi_id": g.get("uuid"),
+                    "pci_bus_id": g.get("pci_bus_id"),
                     "name": g.get("name"),
                     "arch": g.get("arch_family") or "NVIDIA",
                     "sm": 0,

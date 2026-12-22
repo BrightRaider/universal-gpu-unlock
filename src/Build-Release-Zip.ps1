@@ -61,6 +61,8 @@ try {
         if ($LASTEXITCODE -eq 0) {
             & $pyCmd.Source (Join-Path $repoRoot 'tests\check_device_id_sync.py')
             if ($LASTEXITCODE -ne 0) { throw "tests\check_device_id_sync.py failed (exit=$LASTEXITCODE)" }
+            & $pyCmd.Source (Join-Path $repoRoot 'tests\check_docs.py')
+            if ($LASTEXITCODE -ne 0) { throw "tests\check_docs.py failed (exit=$LASTEXITCODE)" }
         }
     }
 

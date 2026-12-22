@@ -114,7 +114,6 @@ $GuSetupTexts = @{
         log_none = 'No log found. Start the PC once with the unlock and then try again.'
         py_need = 'The Dashboard needs Python, and it was not found on this PC.'
         chk_line = 'The line RESULT above tells you if your card is unlocked.'
-        chk_speed = 'To measure the speed as well, install Python and PyTorch. You do not need them for the unlock itself.'
         py_get = 'Get it here: https://www.python.org/downloads/ In the installer, tick "Add python.exe to PATH".'
         py_key = 'You do not need Python for the unlock itself. Press a key to check now if your card is unlocked.'
         p_title = 'UNIVERSAL GPU UNLOCK - Make room on this PC'
@@ -139,6 +138,13 @@ $GuSetupTexts = @{
         p_done = 'DONE. The new partition is ready.'
         p_next1 = '1. Start from your USB stick, press I and type INSTALL.'
         p_next2 = '2. The PC restarts by itself. Keep it switched on until Windows is up, then remove the stick.'
+        sb_guide = 'Secure Boot is still on. Switch it off in the BIOS, or keep it on and add my key once:'
+        sb_g1 = '1. Restart and open the BIOS (usually Del or F2). Set the Secure Boot mode to "Custom" and open: {0}'
+        sb_g2 = '2. Choose "Append", never "Delete" or "Clear". Then pick AdaUnlock_SecureBoot.cer on the USB stick.'
+        sb_g3 = '3. Leave the mode on "Custom" and save with F10. Menu names can differ a little on your board.'
+        space_ask = 'Do you also want to use the automatic unlock (key I)? Then I can make room for it now. (y/N)'
+        m6 = 'Undo the split of a big USB stick'
+        help_nr = 'Help for {0}: brightraider.github.io/universal-gpu-unlock#{0}'
     }
     de = @{
         title = 'UNIVERSAL GPU UNLOCK {0} - Unlock einrichten'
@@ -234,7 +240,6 @@ $GuSetupTexts = @{
         log_none = 'Kein Log gefunden. Starte den PC einmal mit der Entsperrung und versuche es dann noch einmal.'
         py_need = 'Das Dashboard braucht Python, und das wurde auf diesem PC nicht gefunden.'
         chk_line = 'Die Zeile RESULT oben sagt dir, ob deine Karte entsperrt ist.'
-        chk_speed = 'Willst du auch die Geschwindigkeit messen? Dann installiere Python und PyTorch. Für die Entsperrung selbst brauchst du beides nicht.'
         py_get = 'Hier bekommst du es: https://www.python.org/downloads/ Setze im Installer den Haken bei "Add python.exe to PATH".'
         py_key = 'Für die Entsperrung selbst brauchst du kein Python. Drücke eine Taste, um jetzt zu prüfen, ob deine Karte entsperrt ist.'
         p_title = 'UNIVERSAL GPU UNLOCK - Platz auf dem PC schaffen'
@@ -259,6 +264,13 @@ $GuSetupTexts = @{
         p_done = 'FERTIG. Die neue Partition ist bereit.'
         p_next1 = '1. Starte von deinem USB-Stick, drücke I und tippe INSTALL.'
         p_next2 = '2. Der PC startet von selbst neu. Lass ihn an, bis Windows da ist, und zieh dann den Stick ab.'
+        sb_guide = 'Secure Boot ist noch an. Schalte es im BIOS aus, oder lass es an und füge einmal meinen Schlüssel hinzu:'
+        sb_g1 = '1. Starte neu und öffne das BIOS (meist Entf oder F2). Stelle den Secure-Boot-Modus auf „Custom“ und öffne: {0}'
+        sb_g2 = '2. Wähle „Append“, nie „Delete“ oder „Clear“. Nimm dann AdaUnlock_SecureBoot.cer auf dem USB-Stick.'
+        sb_g3 = '3. Lass den Modus auf „Custom“ und speichere mit F10. Die Menünamen können auf deinem Board etwas anders sein.'
+        space_ask = 'Möchtest du auch das automatische Entsperren (Taste I) nutzen? Dann schaffe ich jetzt Platz dafür. (j/N)'
+        m6 = 'Großen USB-Stick wieder zusammenfügen'
+        help_nr = 'Hilfe zu {0}: brightraider.github.io/universal-gpu-unlock#{0}'
     }
     zh = @{
         title = 'UNIVERSAL GPU UNLOCK {0} - 设置解锁'
@@ -354,7 +366,6 @@ $GuSetupTexts = @{
         log_none = '未找到日志。请先使用解锁功能启动一次电脑，然后重试。'
         py_need = '控制面板需要 Python，但这台电脑上没有找到。'
         chk_line = '上面的 RESULT 一行会告诉你显卡是否已解锁。'
-        chk_speed = '如果还想测速，请安装 Python 和 PyTorch。解锁本身不需要它们。'
         py_get = '下载地址：https://www.python.org/downloads/ 安装时请勾选 "Add python.exe to PATH"。'
         py_key = '解锁本身不需要 Python。按任意键即可检查显卡是否已解锁。'
         p_title = 'UNIVERSAL GPU UNLOCK - 在电脑上腾出空间'
@@ -379,6 +390,13 @@ $GuSetupTexts = @{
         p_done = '完成。新分区已准备好。'
         p_next1 = '1. 从 U 盘启动，按 I 并输入 INSTALL。'
         p_next2 = '2. 电脑会自动重启。请保持开机直到进入 Windows，然后拔出 U 盘。'
+        sb_guide = 'Secure Boot 仍处于开启状态。请在 BIOS 中关闭它，或保持开启并添加一次我的密钥：'
+        sb_g1 = '1. 重启并进入 BIOS（通常按 Del 或 F2）。将 Secure Boot 模式设为“Custom”，然后打开：{0}'
+        sb_g2 = '2. 选择“Append”，不要选“Delete”或“Clear”。然后选择 U 盘上的 AdaUnlock_SecureBoot.cer。'
+        sb_g3 = '3. 模式保持为“Custom”，按 F10 保存。不同主板的菜单名称可能略有不同。'
+        space_ask = '还想使用自动解锁（按键 I）吗？我可以现在为它腾出空间。(y/N)'
+        m6 = '将分区过的大容量 U 盘恢复为一个分区'
+        help_nr = '{0} 的帮助：brightraider.github.io/universal-gpu-unlock#{0}'
     }
 }
 
@@ -411,8 +429,8 @@ function Get-GuSetupFindings($Preflight, [hashtable]$SupportedIds) {
     $installed = [bool]$Preflight.stickless_status.installed_on_disk
     $keys = @(
         if ($Preflight.firmware.is_uefi -eq $false) { 'csm_on' }
-        # With an installed automatic unlock, Secure Boot is already sorted out.
-        if ($Preflight.secure_boot_enabled -eq $true -and -not $installed) { 'sb_on' }
+        # With my key in the BIOS or an installed automatic unlock, Secure Boot is already sorted out.
+        if ($Preflight.secure_boot_enabled -eq $true -and $Preflight.secure_boot_cert_in_db -ne $true -and -not $installed) { 'sb_on' }
         if ($Preflight.bitlocker_c.active -eq $true) { 'bitlocker' }
         if ($Preflight.acpi_s3.s0ix_active -eq $true) { 's0ix' }
         switch ($Preflight.stickless_status.status) {
@@ -436,6 +454,20 @@ function Get-GuInternalChoice($Preflight, [hashtable]$SupportedIds) {
     if (-not $card.Count -or $Preflight.firmware.is_uefi -ne $true) { return 'no' }
     if ($Preflight.secure_boot_enabled -eq $true -and $Preflight.secure_boot_cert_in_db -eq $false) { return 'secure_boot' }
     return 'yes'
+}
+
+# Where the BIOS keeps the allowed Secure Boot keys. Only the names that the makers document are board-specific.
+function Get-GuKeyMenuPath([string]$BoardSlug) {
+    switch ($BoardSlug) {
+        'asus' { 'Boot > Secure Boot > Key Management > DB Management' }
+        'asrock' { 'Security > Secure Boot > Key Management > Authorized Signatures (db)' }
+        default { 'Secure Boot > Key Management > Authorized Signatures (db)' }
+    }
+}
+
+function Test-GuKeyMissing($Preflight) {
+    $Preflight.secure_boot_enabled -eq $true -and $Preflight.secure_boot_cert_in_db -eq $false -and
+        -not $Preflight.stickless_status.installed_on_disk
 }
 
 function Test-GuNewerVersion([string]$Current, [string]$Latest) {
@@ -515,9 +547,11 @@ if ($Say) {
     exit 0
 }
 
-function Stop-GuSetup([string]$Message, [int]$Code = 1) {
+# $Number is explained on the project page, see error_number() in src/win/src/logs.rs.
+function Stop-GuSetup([string]$Message, [int]$Code = 1, [string]$Number = '') {
     Write-Host ''
     Write-Host "  $Message" -ForegroundColor $(if ($Code) { 'Red' } else { 'Yellow' })
+    if ($Number) { Write-Host "  $(Get-GuText 'help_nr' $Number)" -ForegroundColor Cyan }
     Write-Host ''
     $null = Read-Host "  $(Get-GuText 'bye')"
     exit $Code
@@ -548,14 +582,14 @@ if ($Menu) {
             Write-Host "  [!] $updateNotice" -ForegroundColor Cyan
             Write-Host ''
         }
-        foreach ($n in 1..5) { Write-Host "  [$n] $(Get-GuText "m$n")" }
+        foreach ($n in 1..6) { Write-Host "  [$n] $(Get-GuText "m$n")" }
         Write-Host "  [Q] $(Get-GuText 'mq')"
         Write-Host ''
         Write-Host "  $(Get-GuText 'by_line')" -ForegroundColor DarkGray
         Write-Host ''
         $answer = Read-Host "  $(Get-GuText 'menu_ask')"
         if ($null -eq $answer -or $answer -match '^\s*[qQ]') { exit 10 }
-        if ($answer -match '^\s*([1-5])\s*$') { exit (10 + [int]$Matches[1]) }
+        if ($answer -match '^\s*([1-6])\s*$') { exit (10 + [int]$Matches[1]) }
     }
 }
 
@@ -570,7 +604,7 @@ function Start-GuElevated([string]$Arguments = '') {
 
 if ($SaveLog) {
     Write-GuTitle 'log_title'
-    if (-not (Test-Path -LiteralPath $cli)) { Stop-GuSetup (Get-GuText 'cli_missing') }
+    if (-not (Test-Path -LiteralPath $cli)) { Stop-GuSetup (Get-GuText 'cli_missing') 1 'E15' }
     $folder = Join-Path $repoRoot 'Boot-Logs'
     $arguments = @('logs', 'export', '--dest', $folder)
     if ($isAdmin) { $arguments += '--include-esp' }
@@ -619,7 +653,7 @@ if ($Update) {
     if (-not $isAdmin) { Start-GuElevated }
     Write-GuTitle 'title'
 }
-if (-not (Test-Path -LiteralPath $cli)) { Stop-GuSetup (Get-GuText 'cli_missing') }
+if (-not (Test-Path -LiteralPath $cli)) { Stop-GuSetup (Get-GuText 'cli_missing') 1 'E15' }
 
 if (-not $Update) {
     # --- Step 1: this PC ---------------------------------------------------------
@@ -669,11 +703,11 @@ if (-not $Update) {
             } elseif (-not $problem) {
                 Write-Host "  $(Get-GuText 'int_have')" -ForegroundColor Green
             }
-            if ($problem) { Stop-GuSetup (Get-GuText 'failed' $problem) }
+            if ($problem) { Stop-GuSetup (Get-GuText 'failed' $problem) 1 'E14' }
             Write-Host ''
             Write-Host (Get-GuText 'int_s3') -ForegroundColor Cyan
             $problem = Invoke-GuInternalInstall '--yes'
-            if ($problem) { Stop-GuSetup (Get-GuText 'failed' $problem) }
+            if ($problem) { Stop-GuSetup (Get-GuText 'failed' $problem) 1 'E14' }
             Write-Host ''
             Write-Host "  $(Get-GuText 'int_done')" -ForegroundColor Green
             Write-Host ''
@@ -754,7 +788,7 @@ switch ($stickAction) {
         try {
             $plan = Get-GuUsbSplitPlan -Disk $disk -BootSizeMB 1024 -Partitions $diskParts
         } catch {
-            Stop-GuSetup (Get-GuText 'failed' $_.Exception.Message)
+            Stop-GuSetup (Get-GuText 'failed' $_.Exception.Message) 1 'E14'
         }
         Write-Host "  $(Get-GuText 'big')" -ForegroundColor Yellow
         if ($plan.LooksLikeExternalDrive) {
@@ -790,7 +824,7 @@ switch ($stickAction) {
             if (-not $bootLetter) { throw 'Windows did not assign a drive letter to the new boot partition.' }
             $drive = "${bootLetter}:"
             $script:GuSplitCreated = $true
-        } catch { Stop-GuSetup (Get-GuText 'failed' $_.Exception.Message) }
+        } catch { Stop-GuSetup (Get-GuText 'failed' $_.Exception.Message) 1 'E14' }
     }
     'copy' { Write-Host "  $(Get-GuText 'keep')" -ForegroundColor Green }
     'format' {
@@ -801,7 +835,7 @@ switch ($stickAction) {
             $now = Get-GuUsbTarget $drive
             if ($now.Identity -ne $stick.Identity) { throw 'The USB stick changed.' }
             $null = Format-Volume -Partition $now.Partition -FileSystem FAT32 -NewFileSystemLabel 'GPU_UNLOCK' -Confirm:$false -ErrorAction Stop
-        } catch { Stop-GuSetup (Get-GuText 'failed' $_.Exception.Message) }
+        } catch { Stop-GuSetup (Get-GuText 'failed' $_.Exception.Message) 1 'E14' }
     }
 }
 
@@ -819,13 +853,13 @@ try {
     $output = @(& $runCli install usb --drive $drive --repo $repoRoot 2>&1 | ForEach-Object { "$_" })
     $cliExit = $LASTEXITCODE
 } catch {
-    Stop-GuSetup (Get-GuText 'failed' $_.Exception.Message)
+    Stop-GuSetup (Get-GuText 'failed' $_.Exception.Message) 1 'E14'
 } finally {
     if ($tempCli -and (Test-Path -LiteralPath $tempCli)) {
         Remove-Item -LiteralPath $tempCli -Force -ErrorAction SilentlyContinue
     }
 }
-if ($cliExit -ne 0) { Stop-GuSetup (Get-GuText 'failed' (($output | Where-Object { $_ } | Select-Object -Last 3) -join ' ')) }
+if ($cliExit -ne 0) { Stop-GuSetup (Get-GuText 'failed' (($output | Where-Object { $_ } | Select-Object -Last 3) -join ' ')) 1 'E14' }
 
 Write-Host ''
 if ($Update) {
@@ -841,9 +875,15 @@ if ($script:GuSplitCreated) {
     Write-Host "  $(Get-GuText 'big_done_tip')" -ForegroundColor Cyan
 }
 Write-Host ''
+$boardHint = Get-GuBoardBootHint
+if (Test-GuKeyMissing $preflight) {
+    Write-Host "  $(Get-GuText 'sb_guide')" -ForegroundColor Yellow
+    Write-Host "  $(Get-GuText 'sb_g1' (Get-GuKeyMenuPath $(if ($boardHint) { $boardHint.Slug })))"
+    foreach ($key in 'sb_g2', 'sb_g3') { Write-Host "  $(Get-GuText $key)" }
+    Write-Host ''
+}
 foreach ($key in 'n1', 'n2', 'n3') { Write-Host "  $(Get-GuText $key)" }
 Write-Host ''
-$boardHint = Get-GuBoardBootHint
 if ($boardHint) {
     $phoneUrl = "https://brightraider.github.io/universal-gpu-unlock/?lang=$script:GuLang&board=$($boardHint.Slug)"
     Write-Host "  $(Get-GuText 'phone_board' $phoneUrl)" -ForegroundColor Cyan
@@ -855,6 +895,10 @@ if ($boardHint) {
     Write-Host ''
     Write-Host "  $(Get-GuText 'blue')"
     Write-Host "  $(Get-GuText 'bootkey')" -ForegroundColor DarkGray
+}
+if ($preflight.internal_esp.esp_too_small -eq $true -and (Read-Host "  $(Get-GuText 'space_ask')") -match '^\s*[yYjJ]') {
+    & (Join-Path $toolsDir 'Create-Unlock-Partition.ps1') -Hidden -FromSetup
+    Write-Host ''
 }
 if ((Read-Host "  $(Get-GuText 'restart_ask')") -match '^\s*[yYjJ]') {
     # /o opens the Windows start menu that can boot from a USB device.
