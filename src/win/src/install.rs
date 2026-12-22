@@ -1920,7 +1920,8 @@ pub fn evaluate_stickless_upgrade_roots(
                 if let Ok(entries) = fs::read_dir(&source_dir) {
                     for entry in entries.flatten() {
                         let src_file = entry.path();
-                        if !src_file.is_file() {
+                        // Notes such as TU102-ASSETS/README.txt are never copied to the PC.
+                        if !src_file.is_file() || src_file.extension().is_none_or(|e| e != "bin") {
                             continue;
                         }
                         let Some(name) = src_file.file_name() else {
@@ -2749,12 +2750,14 @@ mod tests {
             error: None,
         };
 
+        fs::write(repo.join("assets").join("TU102-ASSETS").join("README.txt"), b"note").unwrap();
+
         // 1. No binaries and not in DriverOrder -> not_installed
         let s_none = evaluate_stickless_upgrade_roots(&[], Some(&repo), &not_in_order, &[]);
         assert_eq!(s_none.status, "not_installed");
         assert!(s_none.recommendation.is_none());
 
-        // 2. Identical binary & assets -> up_to_date
+        // 2. Identical binary & assets -> up_to_date, although the note is not on the volume
         fs::write(
             vol.join("EFI").join("Drivers").join("AdaUnlockDxe.efi"),
             b"v230-dxe",

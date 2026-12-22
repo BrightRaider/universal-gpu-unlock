@@ -36,7 +36,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Document test** `tests/check_docs.py` for links, headings, old project names and error numbers.
 
 ### Remaining before `v3.0.0`
-1. **Live test of the setup without a USB stick, the countdown and the result window:** first on my RTX 4090 PC, then on MSI and ASRock boards, which are known to ignore some UEFI entries. After that, update `README*.md` and the project page, which still describe the USB stick only.
+1. **Setup without a USB stick on more PCs:** the update, the countdown and the result window work on my PC (MSI MEG X570 ACE, RTX 4090, 2026-12-22). Still open: a first setup that has to create the partition, and other MSI and ASRock boards, which are known to ignore some UEFI entries. Then update `README*.md` and the project page, which still describe the USB stick only.
 2. **One start without the unlock** (`tools\Toggle-DXE-Bypass.bat`, or `[S]` if no automatic unlock is installed) to measure a locked card with the built-in speed test. Its limits for a locked card come from NVIDIA's figures so far.
 3. **Public beta** as a pre-release. It should also bring speed values with and without PyTorch from other cards, because I could only compare the two on my RTX 4090. I do not own a `> 32 GB` stick, so the split and `Setup.bat [6]` need a volunteer with an empty one.
 
