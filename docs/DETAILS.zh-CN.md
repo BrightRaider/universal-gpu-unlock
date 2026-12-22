@@ -118,7 +118,7 @@
 > **其他 `v2.1.5` 之前的 Turing 记录（`CMP 40HX` / `TU104-150`）：** **RTX 2060** 现已在 `v2.3.4` + GSP 模式下实测解锁验证（[Discussion #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38)）；而早期 `v1.8.x` 对 **CMP 40HX（`0x1F0B`，[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18) / [#29](https://github.com/BrightRaider/universal-gpu-unlock/issues/29)）** 与 **RTX 2060 `TU104-150`（`0x1E89`，[#20](https://github.com/BrightRaider/universal-gpu-unlock/issues/20)）** 仅测试了 `v2.1.5` 解锁修复前的预引导识别，目前仍在 [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15) 等待配合 `EnableGpuFirmware=1` 的复测数据。
 
 > [!TIP]
-> 以上数据均在 Windows 下使用 **`Check-GPU-Unlock.bat`** 和 PyTorch 实测获得。没有 PyTorch 时，检查程序显示的是最高速度的百分比而不是 TFLOPS，因为该测试无法与此表比较。欢迎在 Discussions 或 Issues 分享新设备实测记录。
+> 以上数据均在 Windows 下使用 **`Check-GPU-Unlock.bat`** 实测获得，目前的结果来自 PyTorch。从 `v3.0.0` 起，没有 Python 也能测速。它完成相同的计算任务，因此其 TFLOPS 可与此表比较（目前仅在 RTX 4090 上对比过）。欢迎在 Discussions 或 Issues 分享新设备实测记录。
 
 </details>
 

@@ -130,8 +130,8 @@ def read_gpu_state(smi_id, gpu_name):
 
 
 def speed_value(value, test):
-    """The built-in test stores percent of the peak speed, PyTorch stores TFLOPS."""
-    return f"{value:.0f}%" if test == "builtin" else f"{value:.1f} TFLOPS"
+    """Both speed tests store TFLOPS. "percent" is the built-in test with a driver that cannot do the large matrices."""
+    return f"{value:.0f}%" if test == "percent" else f"{value:.1f} TFLOPS"
 
 
 class GpuUnlockApp(tk.Tk):
@@ -862,7 +862,7 @@ class GpuUnlockApp(tk.Tk):
         fp16 = self.last_metrics.get("fp16", 0.0)
         bf16 = self.last_metrics.get("bf16", 0.0)
         stock_now, test = self.last_metrics["stock"], self.last_metrics["test"]
-        unit = " of peak AI speed" if test == "builtin" else " FP16"
+        unit = {"percent": " of peak AI speed", "builtin": " FP16 (built-in test)"}.get(test, " FP16")
         base = self._matching_baseline()
         if base and not stock_now:
             pct = ((fp16 - base["fp16"]) / base["fp16"]) * 100.0
@@ -1859,24 +1859,29 @@ class GpuUnlockApp(tk.Tk):
         self._benchmark_finished()
 
     def display_builtin_speed(self, speed):
-        """Show the result of the speed test of gpu-unlock.exe, in percent.
+        """Show the result of the speed test of gpu-unlock.exe.
 
-        Its TFLOPS are higher than those of PyTorch on the same card, and all published results come from PyTorch."""
+        matmul_tflops fits the PyTorch results. The verdict and the percent come from a test close to the peak."""
         self.last_speed = speed
         self.last_benchmark_args = None
         verdict = speed["verdict"]
         percent = min(speed.get("percent_of_peak") or 0.0, 100.0)
-        value = speed_value(percent, "builtin") if percent else self._t("na_value")
+        tflops = speed.get("matmul_tflops")
+        measured, test = (tflops, "builtin") if tflops else (percent, "percent")
+        value = speed_value(measured, test) if measured else self._t("na_value")
         self.last_metrics = None
-        if percent:
-            self._remember_metrics({"fp16": percent, "test": "builtin"}, verdict == "STOCK")
+        # A value from a busy card is shown, but not kept for comparing or copying.
+        if measured and not speed.get("busy"):
+            self._remember_metrics({"fp16": measured, "test": test}, verdict == "STOCK")
         badge, badge_bg, badge_fg, text_key, color = {
             "UNLOCKED": ("badge_status_unlocked", "#00C853", "#FFFFFF", "speed_unlocked", self.c_green),
             "STOCK": ("badge_status_rate_limited", "#D50000", "#FFFFFF", "speed_stock", self.c_red),
         }.get(verdict, ("badge_status_bf16_unverified", "#FFAB00", "#121212", "speed_unsure", self.c_yellow))
+        if speed.get("busy"):
+            text_key, color = "speed_busy", self.c_yellow
         self.lbl_status_badge.config(text=self._t(badge), bg=badge_bg, fg=badge_fg)
         self.lbl_tflops_big.config(text=value, fg=color)
-        subtitle = self._t("speed_subtitle") if percent else self._t("bench_tflops_default_sub")
+        subtitle = self._t("speed_subtitle", percent=percent) if percent else self._t("bench_tflops_default_sub")
         self.lbl_tflops_subtitle.config(text=subtitle)
         self.lbl_m_fp16.config(text=value)
         for label in (self.lbl_m_bf16, self.lbl_m_tf32, self.lbl_m_fp32):

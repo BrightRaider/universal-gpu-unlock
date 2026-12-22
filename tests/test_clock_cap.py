@@ -1152,10 +1152,10 @@ class ClockCapTests(unittest.TestCase):
     def test_results_of_different_speed_tests_are_never_compared(self):
         import gpu_dashboard
 
-        app = mock.Mock(gpu_info={"smi_id": "GPU-1"}, last_metrics={"fp16": 98.0, "test": "builtin", "stock": False})
+        app = mock.Mock(gpu_info={"smi_id": "GPU-1"}, last_metrics={"fp16": 232.0, "test": "builtin", "stock": False})
         matching = gpu_dashboard.GpuUnlockApp._matching_baseline
-        for test, expected in (("builtin", True), ("pytorch", False), (None, False)):
-            base = {"fp16": 50.0, "stock": True}
+        for test, expected in (("builtin", True), ("percent", False), ("pytorch", False), (None, False)):
+            base = {"fp16": 116.0, "stock": True}
             if test:
                 base["test"] = test
             with mock.patch.object(gpu_dashboard, "load_benchmark_baseline", return_value=base):
@@ -1164,7 +1164,26 @@ class ClockCapTests(unittest.TestCase):
                     app._matching_baseline.return_value = base
                     app._gpu_display_name.return_value = "RTX 4090"
                     gpu_dashboard.GpuUnlockApp.copy_result_clicked(app)
-                    self.assertIn("Stock 50% -> Unlocked 98% of peak AI speed (+96%)", app.clipboard_append.call_args[0][0])
+                    self.assertIn("Stock 116.0 TFLOPS -> Unlocked 232.0 TFLOPS FP16 (built-in test) (+100%)", app.clipboard_append.call_args[0][0])
+
+    def test_built_in_test_shows_tflops_and_percent_only_without_them(self):
+        import gpu_dashboard
+        from dashboard_i18n import STRINGS
+
+        speed = {"verdict": "UNLOCKED", "percent_of_peak": 98.4, "tensor_tflops": 316.2, "matmul_tflops": 232.1}
+        for lang in STRINGS:
+            for tflops, shown, test in ((232.1, "232.1 TFLOPS", "builtin"), (None, "98%", "percent")):
+                app = mock.Mock()
+                app._t = lambda key, lang=lang, **kw: STRINGS[lang][key].format(**kw)
+                gpu_dashboard.GpuUnlockApp.display_builtin_speed(app, {**speed, "matmul_tflops": tflops})
+                self.assertEqual(app.lbl_tflops_big.config.call_args.kwargs["text"], shown)
+                self.assertIn("98", app.lbl_tflops_subtitle.config.call_args.kwargs["text"])
+                self.assertEqual(app._remember_metrics.call_args.args[0]["test"], test)
+            app = mock.Mock()
+            app._t = lambda key, lang=lang, **kw: STRINGS[lang][key].format(**kw)
+            gpu_dashboard.GpuUnlockApp.display_builtin_speed(app, {**speed, "matmul_tflops": 94.0, "busy": True})
+            app._remember_metrics.assert_not_called()
+            self.assertEqual(app.lbl_log.config.call_args.kwargs["text"], STRINGS[lang]["speed_busy"])
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
-//! Builds the two small compute shaders of the speed test (`gpu_speed.rs`) as SPIR-V words, so that
+//! Builds the three small compute shaders of the speed test (`gpu_speed.rs`) as SPIR-V words, so that
 //! no shader compiler is needed. The numbers are the opcodes and enums of the SPIR-V specification
-//! (unified1) and of SPV_KHR_cooperative_matrix.
+//! (unified1), SPV_KHR_cooperative_matrix, SPV_NV_cooperative_matrix2 and SPV_NV_tensor_addressing.
 
 pub const LOCAL_SIZE: u32 = 256;
 pub const MULS_PER_LOOP: u64 = 16;
@@ -192,6 +192,96 @@ pub fn build(matrix: Option<Matrix>) -> Vec<u32> {
     a.op(62, &[p, bits]);
     a.op(253, &[]);
     a.op(56, &[]);
+    a.words[3] = a.next;
+    a.words
+}
+
+/// Rows and columns of the matrices of the large test.
+pub const SIZE: u32 = 4096;
+const BAND: u32 = 16;
+
+/// Part of the large multiplication that one workgroup handles at a time: `m x n` of the result,
+/// `k` columns of A and rows of B per step.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tile {
+    pub m: u32,
+    pub n: u32,
+    pub k: u32,
+}
+
+/// The same job as the PyTorch test: C = A * B with whole `4096 x 4096` FP16 matrices in graphics
+/// memory and FP32 sums. A, B and C follow each other in one buffer. The driver splits every tile
+/// between the threads and Tensor Cores itself.
+pub fn build_matmul(tile: Tile) -> Vec<u32> {
+    let Tile { m: tm, n: tn, k: tk } = tile;
+    let mat = SIZE * SIZE / 8; // one matrix, counted in blocks of eight FP16 numbers
+    let mut a = Asm { words: vec![0x0723_0203, 0x0001_0600, 0, 0, 0], next: 1 };
+    let (main, wid, buf, glsl) = (a.id(), a.id(), a.id(), a.id());
+    for c in [1, 5345, 9, 6022, 5439, 5433] { a.op(17, &[c]); }
+    for e in ["SPV_KHR_cooperative_matrix", "SPV_NV_cooperative_matrix2", "SPV_NV_tensor_addressing"] { a.op(10, &text(e)); }
+    let mut ext = vec![glsl]; ext.extend(text("GLSL.std.450")); a.op(11, &ext);
+    a.op(14, &[0, 3]);
+    let mut e = vec![5, main]; e.extend(text("main")); e.extend([wid, buf]); a.op(15, &e);
+    a.op(16, &[main, 17, LOCAL_SIZE, 1, 1]);
+    let (arr, block) = (a.id(), a.id());
+    a.op(71, &[wid, 11, 26]);
+    a.op(71, &[arr, 6, 16]); a.op(71, &[block, 2]); a.op(72, &[block, 0, 35, 0]);
+    a.op(71, &[buf, 34, 0]); a.op(71, &[buf, 33, 0]);
+    let void = a.ty(19, &[]); let fnt = a.ty(33, &[void]); let boolt = a.ty(20, &[]);
+    let u = a.ty(21, &[32, 0]); let f = a.ty(22, &[32]); let h = a.ty(22, &[16]);
+    let v3 = a.ty(23, &[u, 3]); let v4 = a.ty(23, &[u, 4]);
+    let p_v3 = a.ty(32, &[1, v3]);
+    a.op(29, &[arr, v4]); a.op(30, &[block, arr]);
+    let p_block = a.ty(32, &[12, block]); let p_v4 = a.ty(32, &[12, v4]);
+    a.op(59, &[p_v3, wid, 1]); a.op(59, &[p_block, buf, 12]);
+    let (gn, gm) = (SIZE / tn, SIZE / tm);
+    let mut consts: Vec<(u32, u32)> = vec![];
+    for v in [0, 1, 2, SIZE, tm, tn, tk, mat, 2 * mat, gn, BAND, BAND * gm] {
+        if !consts.iter().any(|c| c.0 == v) { let id = a.val(43, u, &[v]); consts.push((v, id)); }
+    }
+    let c = |v: u32| consts.iter().find(|x| x.0 == v).unwrap().1;
+    let lay = a.ty(5370, &[c(2), c(0)]);
+    let ta = a.ty(4456, &[h, c(2), c(tm), c(tk), c(0)]);
+    let tb = a.ty(4456, &[h, c(2), c(tk), c(tn), c(1)]);
+    let tc = a.ty(4456, &[f, c(2), c(tm), c(tn), c(2)]);
+    let tch = a.ty(4456, &[h, c(2), c(tm), c(tn), c(2)]);
+    let zf = a.val(43, f, &[0]); let zh = a.val(43, h, &[0]);
+    let zero = a.val(44, tc, &[zf]); let za = a.val(44, ta, &[zh]); let zb = a.val(44, tb, &[zh]);
+
+    a.op(54, &[void, main, 0, fnt]);
+    let entry = a.ty(248, &[]);
+    let w = a.val(61, v3, &[wid]);
+    let (mut wx, mut wy) = (a.val(81, u, &[w, 0]), a.val(81, u, &[w, 1]));
+    if BAND < gn {
+        // Work through C in bands, so that groups running at the same time share their input in the cache.
+        let x = a.val(132, u, &[wy, c(gn)]); let id = a.val(128, u, &[x, wx]);
+        let b = a.val(134, u, &[id, c(BAND * gm)]); let r = a.val(137, u, &[id, c(BAND * gm)]);
+        let col = a.val(137, u, &[r, c(BAND)]); let start = a.val(132, u, &[b, c(BAND)]);
+        wy = a.val(134, u, &[r, c(BAND)]); wx = a.val(128, u, &[start, col]);
+    }
+    let (row, col) = (a.val(132, u, &[wy, c(tm)]), a.val(132, u, &[wx, c(tn)]));
+    let ptr: Vec<u32> = [0, mat, 2 * mat].iter().map(|o| a.val(65, p_v4, &[buf, c(0), c(*o)])).collect();
+    // Tensor layout: 4096 x 4096, row by row. The slices below pick one tile of A, B and C.
+    let l0 = a.val(5372, lay, &[]);
+    let l = a.val(5373, lay, &[l0, c(SIZE), c(SIZE)]);
+    let (head, body, cont, merge) = (a.id(), a.id(), a.id(), a.id());
+    a.op(249, &[head]); a.op(248, &[head]);
+    let (k_next, out) = (a.id(), a.id());
+    let k = a.val(245, u, &[c(0), entry, k_next, cont]);
+    let sum = a.val(245, tc, &[zero, entry, out, cont]);
+    let cond = a.val(176, boolt, &[k, c(SIZE)]);
+    a.op(246, &[merge, cont, 0]); a.op(250, &[cond, body, merge]); a.op(248, &[body]);
+    let la = a.val(5375, lay, &[l, row, c(tm), k, c(tk)]);
+    let ma = a.val(5367, ta, &[ptr[0], za, la, 0, 0]);
+    let lb = a.val(5375, lay, &[l, k, c(tk), col, c(tn)]);
+    let mb = a.val(5367, tb, &[ptr[1], zb, lb, 0, 0]);
+    a.op(4459, &[tc, out, ma, mb, sum]);
+    a.op(249, &[cont]); a.op(248, &[cont]); a.op(128, &[u, k_next, k, c(tk)]); a.op(249, &[head]);
+    a.op(248, &[merge]);
+    let v = a.val(115, tch, &[sum]);
+    let lc = a.val(5375, lay, &[l, row, c(tm), col, c(tn)]);
+    a.op(5368, &[ptr[2], v, lc, 0, 0]);
+    a.op(253, &[]); a.op(56, &[]);
     a.words[3] = a.next;
     a.words
 }

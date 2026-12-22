@@ -118,7 +118,7 @@ Full ID definitions live in [src/gpu_device_ids.h](../src/gpu_device_ids.h):
 > **Other Pre-`v2.1.5` Turing (`CMP 40HX` / `TU104-150`) Logs:** While **RTX 2060** is now verified on `v2.3.4` + GSP Mode ([Discussion #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38)), earlier `v1.8.x` reports on **CMP 40HX (`0x1F0B`, [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18) / [#29](https://github.com/BrightRaider/universal-gpu-unlock/issues/29))** and **RTX 2060 `TU104-150` (`0x1E89`, [#20](https://github.com/BrightRaider/universal-gpu-unlock/issues/20))** only tested pre-`v2.1.5` UEFI discovery/boot and await `EnableGpuFirmware=1` re-benchmarking (see [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15)).
 
 > [!TIP]
-> Measured with **`Check-GPU-Unlock.bat`** and PyTorch under Windows. Without PyTorch, the check shows percent of the top speed instead of TFLOPS, because that test cannot be compared with this table. Share new board/laptop results in Discussions or Issues!
+> Measured with **`Check-GPU-Unlock.bat`** under Windows. The results so far come from PyTorch. Since `v3.0.0` the check also measures without Python. It does the same job, so its TFLOPS fit this table (compared on the RTX 4090 so far). Share new board/laptop results in Discussions or Issues!
 
 </details>
 
