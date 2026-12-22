@@ -341,6 +341,15 @@ pub fn get_secure_boot_enabled() -> Option<bool> {
     Some(val != 0)
 }
 
+pub fn is_msi_board() -> bool {
+    reg_read_hklm_sz(r"HARDWARE\DESCRIPTION\System\BIOS", "BaseBoardManufacturer").is_some_and(|m| is_msi_name(&m))
+}
+
+fn is_msi_name(manufacturer: &str) -> bool {
+    let m = manufacturer.trim().to_ascii_uppercase();
+    m.starts_with("MICRO-STAR") || m == "MSI"
+}
+
 /// The 16-byte AdaUnlockBootPhase variable the DXE driver writes on every boot.
 pub fn read_dxe_boot_phase() -> DxeBootPhaseReport {
     let problem = |status: &str, error: Option<String>| DxeBootPhaseReport {
@@ -2802,6 +2811,12 @@ mod tests {
         assert!(!valid_nvidia_smi_tuning_args(&["-i", "0;calc", "-pl", "450"]));
         assert!(!valid_nvidia_smi_tuning_args(&["-pl", "450"]));
         assert!(!valid_nvidia_smi_tuning_args(&["-i", "0", "-c", "1"]));
+    }
+
+    #[test]
+    fn msi_boards_are_recognized_by_their_manufacturer() {
+        assert!(is_msi_name("Micro-Star International Co., Ltd.") && is_msi_name(" MSI "));
+        assert!(!is_msi_name("ASUSTeK COMPUTER INC.") && !is_msi_name("Microsoft Corporation"));
     }
 
     #[test]

@@ -6,6 +6,7 @@ use crate::install::{
     resolve_boot_lang_preset, ManifestEntry, TxJournal,
 };
 use crate::win32::{self, EFI_GLOBAL_VARIABLE_GUID};
+use crate::{install, logs};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::io::{Read, Seek, SeekFrom};
@@ -333,6 +334,11 @@ pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool) ->
             free / (1024 * 1024)
         ));
     }
+    // Part of the dry run too, so that the setup knows it before it removes an older unlock.
+    let run_logs = logs::scan_run_logs(&win32::get_s3_capabilities()).logs;
+    if install::read_firmware_boot_diagnostic(win32::read_dxe_boot_phase().present, &run_logs).secure_boot_blocks {
+        return Err("Secure Boot is on and does not know the key AdaUnlock_SecureBoot.cer, so the boot menu could not start. Add the key in the BIOS or switch Secure Boot off.".into());
+    }
     let report = |boot_entry: Option<String>, auto_install: bool, message: String| InternalSetupReport {
         ok: true,
         dry_run,
@@ -360,11 +366,6 @@ pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool) ->
 
     // Everything that can fail without a change comes first.
     let privilege = win32::SystemEnvPrivilege::acquire()?;
-    if win32::get_secure_boot_enabled() == Some(true)
-        && win32::check_adaunlock_cert_in_secure_boot_db(&privilege) == Some(false)
-    {
-        return Err("Secure Boot is on and does not know the key AdaUnlock_SecureBoot.cer, so the boot menu could not start. Add the key in the BIOS or switch Secure Boot off.".into());
-    }
     let (disk, offset) = win32::query_volume_disk_offset(&volume)
         .ok_or("Cannot find the disk of the GPU_UNLOCK partition.")?;
     let mut raw = std::fs::File::open(format!(r"\\.\PhysicalDrive{disk}"))

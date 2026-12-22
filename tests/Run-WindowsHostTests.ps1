@@ -102,12 +102,24 @@ foreach ($file in $files) {
     $locked = New-Pc 0x2684 'Ada' $null $true $true $false ''
     Assert-Plan 'go st_ready install' (Get-Plan $locked) 'An unknown key state must not block the setup'
     $locked | Add-Member secure_boot_cert_in_db $false
+    $locked | Add-Member secure_boot_blocks $false
+    Assert-Plan 'go st_ready install' (Get-Plan $locked) 'A board that starts my files without the key'
+    Assert ((Get-Keys $locked) -eq 'gpu_ok') 'A board that starts my files without the key needs no warning.'
+    $locked.secure_boot_blocks = $true
     Assert-Plan 'bios st_key E19' (Get-Plan $locked) 'Secure Boot without the key'
+    $older = New-Pc 0x2684 'Ada' $null $true $true $false 'in_place_ok'
+    $older | Add-Member secure_boot_cert_in_db $false
+    $older | Add-Member secure_boot_blocks $false
+    Assert-Plan 'go st_update install' (Get-Plan $older) 'An older version that runs without the key in the BIOS'
+    $older.secure_boot_blocks = $true
+    Assert-Plan 'bios st_key E19' (Get-Plan $older) 'A blocked update must stop before anything is copied'
     $locked.secure_boot_cert_in_db = $true
+    $locked.secure_boot_blocks = $false
     Assert-Plan 'go st_ready install' (Get-Plan $locked) 'Secure Boot with the key'
     Assert (-not (Test-GuKeyMissing $locked)) 'With the key in the BIOS no Secure Boot help is needed.'
     Assert ((Get-Keys $locked) -eq 'gpu_ok') 'With the key in the BIOS Secure Boot is no problem.'
     $locked.secure_boot_cert_in_db = $false
+    $locked.secure_boot_blocks = $true
     Assert (Test-GuKeyMissing $locked) 'The Secure Boot help is missing.'
     Assert ((Get-GuKeyMenuPath 'asus') -match 'DB Management$' -and (Get-GuKeyMenuPath 'msi') -eq (Get-GuKeyMenuPath $null)) 'Wrong BIOS path for the Secure Boot key.'
 

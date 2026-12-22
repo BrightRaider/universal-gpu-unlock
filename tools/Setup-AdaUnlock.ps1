@@ -630,8 +630,9 @@ function Get-GuSetupFindings($Preflight, [hashtable]$SupportedIds) {
     $installed = [bool]$Preflight.stickless_status.installed_on_disk
     $keys = @(
         if ($Preflight.firmware.is_uefi -eq $false) { 'csm_on' }
-        # With my key in the BIOS or an installed automatic unlock, Secure Boot is already sorted out.
-        if ($Preflight.secure_boot_enabled -eq $true -and $Preflight.secure_boot_cert_in_db -ne $true -and -not $installed) { 'sb_on' }
+        # No warning if the key is in the BIOS, or if this PC starts my files without it.
+        if ($Preflight.secure_boot_enabled -eq $true -and -not $installed -and
+            ($Preflight.secure_boot_blocks -eq $true -or $null -eq $Preflight.secure_boot_cert_in_db)) { 'sb_on' }
         if ($Preflight.bitlocker_c.active -eq $true) { 'bitlocker' }
         if ($Preflight.acpi_s3.s0ix_active -eq $true) { 's0ix' }
         switch ($Preflight.stickless_status.status) {
@@ -714,7 +715,6 @@ function Get-GuStartPlan($Preflight, [hashtable]$SupportedIds, [bool]$PartitionE
         }
         return New-Plan 'done' 'st_done' 'st_close'
     }
-    # A running automatic unlock proves that Secure Boot lets it through.
     if (Test-GuKeyMissing $Preflight) { return New-Plan 'bios' 'st_key' 'st_show' 'E19' 'key' }
     if (-not $PartitionExists -and -not $Drives.Count) { return New-Plan 'stick' 'st_space' 'st_use_stick' 'E20' }
 
@@ -744,8 +744,8 @@ function Get-GuKeyMenuPath([string]$BoardSlug) {
 }
 
 function Test-GuKeyMissing($Preflight) {
-    $Preflight.secure_boot_enabled -eq $true -and $Preflight.secure_boot_cert_in_db -eq $false -and
-        -not $Preflight.stickless_status.installed_on_disk
+    # Decided in one place, secure_boot_blocks() in src/win/src/install.rs. "install internal" uses it too.
+    $Preflight.secure_boot_blocks -eq $true
 }
 
 function Test-GuNewerVersion([string]$Current, [string]$Latest) {

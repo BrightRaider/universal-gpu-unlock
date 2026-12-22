@@ -1628,6 +1628,7 @@ pub struct FirmwareBootDiagnostic {
     pub fast_boot_suspected: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub secure_boot_cert_in_db: Option<bool>,
+    pub secure_boot_blocks: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diagnostic_hint: Option<String>,
 }
@@ -1751,8 +1752,17 @@ pub fn evaluate_firmware_boot_diagnostic_with_sb(
         driver_order_possibly_ignored,
         fast_boot_suspected,
         secure_boot_cert_in_db,
+        secure_boot_blocks: false,
         diagnostic_hint,
     }
+}
+
+/// Will Secure Boot stop my boot files? A missing key alone does not prove it: many MSI boards come with
+/// "Image Execution Policy: Always Execute" and start files with an unknown key as well. If a file with my
+/// key already ran at this start, this PC lets it through too.
+/// If an MSI board does stop them, Windows starts as usual and the result window shows E17.
+fn secure_boot_blocks(cert_in_db: Option<bool>, ran_this_start: bool, msi_board: bool) -> bool {
+    cert_in_db == Some(false) && !ran_this_start && !msi_board
 }
 
 pub fn read_firmware_boot_diagnostic(
@@ -1789,14 +1799,17 @@ pub fn read_firmware_boot_diagnostic(
             None,
         ),
     };
-    evaluate_firmware_boot_diagnostic_with_sb(
+    let mut diagnostic = evaluate_firmware_boot_diagnostic_with_sb(
         boot_current,
         driver_order,
         has_dxe_boot_phase,
         run_logs,
         sb_cert_in_db,
         win32::bios_fast_boot_suspected(win32::windows_boot_timestamp_unix()),
-    )
+    );
+    let ran_this_start = has_dxe_boot_phase || diagnostic.has_current_boot_log_proof;
+    diagnostic.secure_boot_blocks = secure_boot_blocks(sb_cert_in_db, ran_this_start, win32::is_msi_board());
+    diagnostic
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -2688,6 +2701,17 @@ mod tests {
         };
         assert!(with_fast_boot(false).diagnostic_hint.unwrap().contains("turn Fast Boot off"));
         assert!(with_fast_boot(true).diagnostic_hint.is_none());
+    }
+
+    #[test]
+    fn a_missing_key_only_blocks_if_nothing_speaks_against_it() {
+        assert!(secure_boot_blocks(Some(false), false, false));
+        // The older unlock ran at this start, although its key is not in the BIOS.
+        assert!(!secure_boot_blocks(Some(false), true, false));
+        assert!(!secure_boot_blocks(Some(false), false, true));
+        assert!(!secure_boot_blocks(Some(true), false, false));
+        // Secure Boot off, or no administrator rights to read the keys.
+        assert!(!secure_boot_blocks(None, false, false));
     }
 
     #[test]
