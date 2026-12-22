@@ -36,11 +36,11 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Document test** `tests/check_docs.py` for links, headings, old project names and error numbers.
 
 ### Remaining before `v3.0.0`
-1. **Setup without a USB stick on more PCs:** the update, the countdown and S3 sleep worked on my PC (MSI MEG X570 ACE, RTX 4090, 2026-12-22) with an earlier build. Still open: the same test with `Universal-GPU-Unlock.exe` and the final EFI files, a first setup that has to create the partition, and other MSI and ASRock boards, which are known to ignore some UEFI entries.
+1. **Setup without a USB stick on more PCs:** the update, a fresh setup with a new partition, the countdown and S3 sleep worked on my PC (MSI MEG X570 ACE, RTX 4090, 2026-12-22) with an earlier build. Still open: the restart after a setup with `Universal-GPU-Unlock.exe` and the final EFI files, and other MSI and ASRock boards, which are known to ignore some UEFI entries.
 2. **Public beta** as a pre-release. It should also bring speed values with and without PyTorch from other cards, because I could only compare the two on my RTX 4090. I do not own a `> 32 GB` stick, so splitting and joining need a volunteer with an empty one.
 
 ### After `v3.0.0`
-- **Live test of the update** (needs a release newer than `v3.0.0`) and of *Undo everything* on a real PC.
+- **Live test of the update** (needs a release newer than `v3.0.0`). *Undo everything* worked on my PC with an earlier build, not yet with the new program.
 - **Confirm the BIOS `Fast Boot` hint on more boards (`#27`, `#37`):** `LoadOSImageStart = 0` with Fast Boot is only known from one ASUS B550-I. Ask for the value on MSI, ASRock and Gigabyte boards.
 - **Secure Boot steps for MSI and Gigabyte:** these boards get the general menu path until someone confirms the exact names.
 
