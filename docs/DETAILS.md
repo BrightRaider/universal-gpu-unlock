@@ -206,7 +206,7 @@ Requires Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps1
 
 - **DXE Safety & Support Helpers (`v2.6.0`):** `AdaUnlockDxe.efi` supports persistent `\GPU-UNLOCK\DISABLE.FLG` bypass, one-shot `ESC` skip at DXE entry, and 3-strike `\GPU-UNLOCK\DXE_PEND.CNT` auto-disable. Pause and resume the automatic unlock in Windows via `tools\Toggle-DXE-Bypass.bat` (trilingual EN/DE/ZH, alongside `Toggle-Turing-GSP.bat` and `Toggle-Sleep-Button.bat`), inspect everything read-only via `bin\gpu-unlock.exe status [--json]`, and diff two `RUN*.TXT` logs via `tools\compare_run_logs.py`.
 - **Error Numbers (`v3.0.0`):** The boot menu, the check, the setup and the result window show `E01` to `E22` when something needs attention. The **[project page](https://brightraider.github.io/universal-gpu-unlock/#help)** explains each number.
-- **Result Window (`v3.0.0`):** Switch it off on the Startup page of the Task Manager (*Universal GPU Unlock*) or with `bin\gpu-unlock.exe tweak result-window disable`. `bin\gpu-unlock.exe after-start --preview` shows it now.
+- **Result Window (`v3.0.0`):** Switch it off on the Startup page of the Task Manager (*Universal GPU Unlock*) or with `bin\gpu-unlock.exe tweak result-window disable`. `bin\gpu-unlock.exe after-start --preview` shows it now. If the automatic unlock is paused, *Yes* switches it on again.
 - **Documentation & Releases:** **[DOCUMENTATION.md](../DOCUMENTATION.md)** (full technical manual) · **[CHANGELOG.md](../CHANGELOG.md)** · **[ROADMAP.md](ROADMAP.md)** ([GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)) · CI workflow: `.github/workflows/gpu-topology-diagnostic.yml`.
 
 <details>

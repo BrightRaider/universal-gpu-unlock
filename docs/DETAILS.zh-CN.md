@@ -206,7 +206,7 @@
 
 - **DXE 安全开关与排查工具（`v2.6.0`）：** `AdaUnlockDxe.efi` 支持持久化开关 `\GPU-UNLOCK\DISABLE.FLG`、开机早期按 `ESC` 单次跳过，以及连续 3 次未完成启动后通过 `\GPU-UNLOCK\DXE_PEND.CNT` 自动停用。可在 Windows 下用 `tools\Toggle-DXE-Bypass.bat` 暂停和重新开启自动解锁（支持中/英/德三语，与 `Toggle-Turing-GSP.bat`、`Toggle-Sleep-Button.bat` 一致），运行 `bin\gpu-unlock.exe status [--json]` 查看只读状态清单，并用 `tools\compare_run_logs.py` 对比两份 `RUN*.TXT` 日志。
 - **错误编号（`v3.0.0`）：** 需要处理问题时，启动菜单、检查程序、安装程序和结果窗口会显示 `E01` 到 `E22`。**[项目页面](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#help)** 对每个编号都有说明。
-- **结果窗口（`v3.0.0`）：** 可在任务管理器的“启动”页面（*Universal GPU Unlock*）关闭，或运行 `bin\gpu-unlock.exe tweak result-window disable`。`bin\gpu-unlock.exe after-start --preview` 可立即显示。
+- **结果窗口（`v3.0.0`）：** 可在任务管理器的“启动”页面（*Universal GPU Unlock*）关闭，或运行 `bin\gpu-unlock.exe tweak result-window disable`。`bin\gpu-unlock.exe after-start --preview` 可立即显示。如果自动解锁已暂停，点击“是”即可重新开启。
 - **文档与版本：** **[DOCUMENTATION.md](../DOCUMENTATION.md)**（英文完整技术文档）· **[CHANGELOG.md](../CHANGELOG.md)** · **[ROADMAP.md](ROADMAP.md)**（[GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)）· CI：`.github/workflows/gpu-topology-diagnostic.yml`。
 
 <details>

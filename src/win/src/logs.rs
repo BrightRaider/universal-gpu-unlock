@@ -158,6 +158,21 @@ pub fn inspect_dxe_safety_flags() -> DxeSafetyFlags {
     out
 }
 
+/// Ends the pause of the automatic unlock (DISABLE.FLG) on every drive. Returns false if there was none.
+pub fn end_pause(dry_run: bool) -> Result<bool, String> {
+    remove_pause_flags(&inspect_dxe_safety_flags().flagged_roots, dry_run)
+}
+
+fn remove_pause_flags(folders: &[String], dry_run: bool) -> Result<bool, String> {
+    let flags: Vec<_> = folders.iter().map(|f| Path::new(f).join("DISABLE.FLG")).filter(|f| f.exists()).collect();
+    if !dry_run {
+        for flag in &flags {
+            fs::remove_file(flag).map_err(|e| format!("Cannot delete {}: {e}", flag.display()))?;
+        }
+    }
+    Ok(!flags.is_empty())
+}
+
 pub fn classify_boot_result(
     log: Option<&RunLogCandidate>,
     s3_code: &str,
@@ -1030,6 +1045,25 @@ fn copy_candidates(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pause_ends_on_every_drive_and_only_the_flag_is_deleted() {
+        let base = std::env::temp_dir().join(format!("gu_pause_{}", std::process::id()));
+        let folders: Vec<String> = ["pc", "stick"].iter().map(|d| base.join(d).to_string_lossy().into_owned()).collect();
+        for folder in &folders {
+            fs::create_dir_all(folder).unwrap();
+            fs::write(Path::new(folder).join("DISABLE.FLG"), "x").unwrap();
+            fs::write(Path::new(folder).join("DXE_PEND.CNT"), "1").unwrap();
+        }
+        assert_eq!(remove_pause_flags(&folders, true), Ok(true));
+        assert!(Path::new(&folders[0]).join("DISABLE.FLG").exists(), "a dry run changes nothing");
+        assert_eq!(remove_pause_flags(&folders, false), Ok(true));
+        assert_eq!(remove_pause_flags(&folders, false), Ok(false));
+        for folder in &folders {
+            assert!(!Path::new(folder).join("DISABLE.FLG").exists() && Path::new(folder).join("DXE_PEND.CNT").exists());
+        }
+        let _ = fs::remove_dir_all(&base);
+    }
 
     fn boot_log(text: &str, from_current_boot: bool) -> RunLogCandidate {
         let p = parse_run_log_text(text);

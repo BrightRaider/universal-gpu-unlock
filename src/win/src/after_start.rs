@@ -1,6 +1,7 @@
 //! The result window: Windows tells the user whether the card is unlocked, without being asked.
 //! After a setup it stays until it could say "unlocked" once. Later it only appears if a start ran
-//! without the automatic unlock. It shows every problem once. It runs without administrator rights and changes nothing.
+//! without the automatic unlock. It shows every problem once. It runs without administrator rights. If a click
+//! solves the problem, it offers that instead of the help page.
 use crate::gpu_speed::SpeedReport;
 use crate::nvml::NvmlSession;
 use crate::{gpu_speed, internal_boot, logs, model, verify, win32};
@@ -44,9 +45,31 @@ enum Show {
     Warning,
 }
 
+/// What "Yes" does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Offer {
+    Nothing,
+    Help,
+    /// The automatic unlock is paused: switch it on again.
+    Resume,
+    Restart,
+}
+
+fn offer(unlocked: Option<bool>, number: &str, paused: bool) -> Offer {
+    match number {
+        _ if unlocked == Some(true) => Offer::Nothing,
+        "E09" if paused => Offer::Resume,
+        // Skipped once, with Esc or after an interrupted start.
+        "E09" | "E05" => Offer::Restart,
+        _ => Offer::Help,
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct AfterStartReport {
     show: Show,
+    offer: Offer,
     pub unlocked: Option<bool>,
     pub number: String,
     pub text: String,
@@ -142,7 +165,7 @@ fn without_prefix(sentence: &str) -> &str {
         .unwrap_or(sentence)
 }
 
-fn window_text(lang: &str, unlocked: Option<bool>, auto_unlock: bool, sentence: &str, speed: &[String]) -> String {
+fn window_text(lang: &str, unlocked: Option<bool>, auto_unlock: bool, sentence: &str, speed: &[String], offer: Offer) -> String {
     let head = match (unlocked, lang) {
         (Some(true), "de") => "Deine Karte ist entsperrt.",
         (Some(true), "zh") => "你的显卡已解锁。",
@@ -169,17 +192,76 @@ fn window_text(lang: &str, unlocked: Option<bool>, auto_unlock: bool, sentence: 
             .to_string(),
         );
     } else {
-        parts.push(without_prefix(sentence).to_string());
+        // The sentence of the check says what to do by hand, which is not needed if "Yes" does it.
         parts.push(
-            match lang {
-                "de" => "Soll ich die passende Hilfe öffnen?",
-                "zh" => "要打开相关帮助吗？",
+            match (offer, lang) {
+                (Offer::Resume, "de") => "Die automatische Entsperrung macht Pause.",
+                (Offer::Resume, "zh") => "自动解锁已暂停。",
+                (Offer::Resume, _) => "The automatic unlock is paused.",
+                (Offer::Restart, "de") => "Die Entsperrung wurde bei diesem Start einmal übersprungen. Beim nächsten Start läuft sie wieder.",
+                (Offer::Restart, "zh") => "这次启动跳过了一次解锁。下次启动时会恢复。",
+                (Offer::Restart, _) => "The unlock was skipped once at this start. It runs again at the next one.",
+                _ => without_prefix(sentence),
+            }
+            .to_string(),
+        );
+        parts.push(
+            match (offer, lang) {
+                (Offer::Resume, "de") => "Soll ich sie wieder einschalten?\nMit „Nein“ bleibt die Pause. Später geht es mit Setup.bat und Enter.",
+                (Offer::Resume, "zh") => "要重新开启吗？\n选择“否”会保持暂停。以后可以运行 Setup.bat 并按 Enter 开启。",
+                (Offer::Resume, _) => "Shall I switch it on again?\n\"No\" keeps the pause. Later, Setup.bat and Enter do the same.",
+                (Offer::Restart, _) => restart_question(lang),
+                (_, "de") => "Soll ich die passende Hilfe öffnen?",
+                (_, "zh") => "要打开相关帮助吗？",
                 _ => "Shall I open the help page for this?",
             }
             .to_string(),
         );
     }
     parts.join("\n\n")
+}
+
+fn restart_question(lang: &str) -> &'static str {
+    match lang {
+        "de" => "Soll ich den PC jetzt neu starten? Speichere vorher deine Arbeit.",
+        "zh" => "现在重启电脑吗？请先保存工作。",
+        _ => "Shall I restart the PC now? Save your work first.",
+    }
+}
+
+/// Only this step needs administrator rights, so Windows asks for them here.
+fn resume() -> Result<(), String> {
+    if win32::is_elevated() {
+        return logs::end_pause(false).map(|_| ());
+    }
+    let own = std::env::current_exe().map_err(|e| e.to_string())?;
+    match win32::run_elevated_exe(&own, "tweak auto-unlock resume", 60_000)? {
+        0 => Ok(()),
+        code => Err(format!("Exit code {code}")),
+    }
+}
+
+/// Switches the automatic unlock on again and says how it went. Returns true if the PC should restart.
+fn resume_and_ask(lang: &str) -> bool {
+    let (done, text) = match resume() {
+        Ok(()) => (
+            true,
+            match lang {
+                "de" => format!("Die automatische Entsperrung ist wieder an. Sie wirkt ab dem nächsten Start.\n\n{}", restart_question(lang)),
+                "zh" => format!("自动解锁已重新开启，从下次启动起生效。\n\n{}", restart_question(lang)),
+                _ => format!("The automatic unlock is on again. It works from the next start.\n\n{}", restart_question(lang)),
+            },
+        ),
+        Err(e) => (
+            false,
+            match lang {
+                "de" => format!("Das hat nicht geklappt, die Pause bleibt. Starte stattdessen Setup.bat und drücke Enter.\n\n({e})"),
+                "zh" => format!("没有成功，仍处于暂停状态。请改为运行 Setup.bat 并按 Enter。\n\n（{e}）"),
+                _ => format!("That did not work, the pause stays. Start Setup.bat and press Enter instead.\n\n({e})"),
+            },
+        ),
+    };
+    win32::message_box(NAME, &text, done, done)
 }
 
 /// Windows starts programs after the logon before the graphics driver has settled.
@@ -196,7 +278,7 @@ fn wait_for_driver() {
 /// `preview` shows the current result at once, without a setup before it and without remembering it.
 /// `dry_run` opens no window.
 pub fn after_start(wait: bool, preview: bool, dry_run: bool) -> Result<AfterStartReport, String> {
-    let quiet = AfterStartReport { show: Show::Nothing, unlocked: None, number: String::new(), text: String::new() };
+    let quiet = AfterStartReport { show: Show::Nothing, offer: Offer::Nothing, unlocked: None, number: String::new(), text: String::new() };
     let mark = if preview {
         SetupMark { id: "preview".into(), auto_unlock: true }
     } else {
@@ -238,7 +320,9 @@ pub fn after_start(wait: bool, preview: bool, dry_run: bool) -> Result<AfterStar
     let warning = format!("{}:{number}", mark.id);
     let show = decide(first, auto_unlock, unlocked, seen.warned == warning);
     let lines: Vec<String> = speed.gpus.iter().map(|g| verify::speed_text(g, lang)).collect();
-    let text = window_text(lang, unlocked, auto_unlock, sentence, &lines);
+    let paused = scan.latest.as_ref().is_some_and(|l| l.disable_flag_present);
+    let offer = offer(unlocked, number, paused);
+    let text = window_text(lang, unlocked, auto_unlock, sentence, &lines, offer);
 
     if !preview && !dry_run {
         let now = match unlocked {
@@ -252,9 +336,18 @@ pub fn after_start(wait: bool, preview: bool, dry_run: bool) -> Result<AfterStar
     }
     let good = unlocked == Some(true);
     if show != Show::Nothing && !dry_run && win32::message_box(NAME, &text, good, !good) {
-        win32::open_url(&format!("{HELP_URL}?lang={lang}#{number}"));
+        match offer {
+            Offer::Nothing => {}
+            Offer::Help => win32::open_url(&format!("{HELP_URL}?lang={lang}#{number}")),
+            Offer::Restart => win32::restart_pc(),
+            Offer::Resume => {
+                if resume_and_ask(lang) {
+                    win32::restart_pc();
+                }
+            }
+        }
     }
-    Ok(AfterStartReport { show, unlocked, number: number.to_string(), text })
+    Ok(AfterStartReport { show, offer, unlocked, number: number.to_string(), text })
 }
 
 #[cfg(test)]
@@ -284,13 +377,29 @@ mod tests {
     #[test]
     fn window_has_no_english_prefix_and_offers_help_only_for_problems() {
         for lang in ["en", "de", "zh"] {
-            let good = window_text(lang, Some(true), true, "UNLOCKED. x", &["98 %".into()]);
+            let good = window_text(lang, Some(true), true, "UNLOCKED. x", &["98 %".into()], Offer::Nothing);
             assert!(good.contains("98 %") && !good.contains("UNLOCKED"));
-            assert_ne!(good, window_text(lang, Some(true), false, "", &[]));
+            assert_ne!(good, window_text(lang, Some(true), false, "", &[], Offer::Nothing));
             for key in ["stock", "fast_boot", "menu_not_started", "auto_disabled"] {
-                let bad = window_text(lang, Some(false), true, logs::result_text(key, lang), &["50 %".into()]);
+                let bad = window_text(lang, Some(false), true, logs::result_text(key, lang), &["50 %".into()], Offer::Help);
                 assert!(!bad.contains("NOT UNLOCKED") && !bad.contains("NOT SURE") && !bad.contains("50 %"));
             }
+        }
+    }
+
+    #[test]
+    fn a_problem_that_a_click_solves_does_not_lead_to_the_help_page() {
+        assert_eq!(offer(Some(false), "E09", true), Offer::Resume);
+        assert_eq!(offer(Some(false), "E09", false), Offer::Restart);
+        assert_eq!(offer(Some(false), "E05", false), Offer::Restart);
+        assert_eq!(offer(Some(false), "E08", true), Offer::Help, "three failed starts need the setup");
+        assert_eq!(offer(None, "E12", false), Offer::Help);
+        assert_eq!(offer(Some(true), "", true), Offer::Nothing);
+        for lang in ["en", "de", "zh"] {
+            let text = |o| window_text(lang, Some(false), true, logs::result_text("dxe_bypassed", lang), &[], o);
+            assert!(text(Offer::Restart).ends_with(restart_question(lang)));
+            assert_ne!(text(Offer::Resume), text(Offer::Help));
+            assert!(!text(Offer::Resume).contains("Esc"));
         }
     }
 

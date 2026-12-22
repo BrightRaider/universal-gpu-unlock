@@ -1993,6 +1993,13 @@ pub fn message_box(title: &str, text: &str, good: bool, ask: bool) -> bool {
     unsafe { MessageBoxW(null_mut(), to_wide_null(text).as_ptr(), to_wide_null(title).as_ptr(), style) == IDYES }
 }
 
+/// Restarts the PC in three seconds. Needs no administrator rights.
+pub fn restart_pc() {
+    if let Some(exe) = trusted_windows_exe("shutdown.exe") {
+        let _ = Command::new(exe).args(["/r", "/t", "3"]).status();
+    }
+}
+
 /// Opens a page in the browser of the user.
 pub fn open_url(url: &str) {
     const SW_SHOWNORMAL: i32 = 1;

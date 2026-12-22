@@ -1171,7 +1171,7 @@ fn cmd_tweak(
 ) -> ExitCode {
     let Some(&area) = sub.first() else {
         return emit_err(
-            "Missing tweak area (gsp|idle-guard|sleep-button|hibernate|wake-task|result-window).",
+            "Missing tweak area (gsp|idle-guard|sleep-button|hibernate|wake-task|result-window|auto-unlock).",
             json_mode,
             2,
         );
@@ -1253,6 +1253,30 @@ fn cmd_tweak(
                 changed: action != "status" && !dry_run,
                 affected: Vec::new(),
                 message,
+            })
+        }
+        "auto-unlock" => {
+            let message = match action {
+                "status" => Ok((false, "Automatic unlock:")),
+                "resume" => logs::end_pause(dry_run).map(|found| (found, match (found, dry_run) {
+                    (false, _) => "There was no pause.",
+                    (true, true) => "Dry-run: would end the pause.",
+                    (true, false) => "The pause is over.",
+                })),
+                other => Err(format!("Unknown auto-unlock action '{other}' (expected status|resume).")),
+            };
+            message.map(|(changed, message)| {
+                let paused = logs::inspect_dxe_safety_flags().disable_flag_present;
+                tweak::TweakReport {
+                    ok: true,
+                    dry_run,
+                    target: "auto-unlock".into(),
+                    action: action.into(),
+                    active: Some(!paused),
+                    changed: changed && !dry_run,
+                    affected: Vec::new(),
+                    message: format!("{message} {}", if paused { "PAUSED" } else { "NOT PAUSED" }),
+                }
             })
         }
         other => Err(format!("Unknown tweak target '{other}'.")),
@@ -1468,7 +1492,7 @@ SUBCOMMANDS:
   install partition [OPTIONS]              512 MB hidden GPU_UNLOCK FAT32 partition (--target-drive C, --visible, --yes, --dry-run, --json)
   install internal [OPTIONS]               Setup without a USB stick: boot menu on GPU_UNLOCK, starts once at the next restart and installs (--yes, --dry-run, --json)
   uninstall [OPTIONS]                      Transactional removal of NVRAM Driver#### & internal GPU_UNLOCK/ESP artifacts (--include-esp, --clean-windows, --dry-run, --json)
-  tweak <area> <action> [OPTIONS]          Windows tweaks: gsp|idle-guard|sleep-button|hibernate|wake-task|result-window (--dry-run, --json)
+  tweak <area> <action> [OPTIONS]          Windows tweaks: gsp|idle-guard|sleep-button|hibernate|wake-task|result-window|auto-unlock (--dry-run, --json)
   after-start [--preview]                  Result window after a start, shown by itself after a setup (--preview shows it now, --dry-run, --json)
   qr <text>                                Print a QR code (up to 106 characters)
   speed [--json]                           Tensor Core speed test without Python (exit 0 unlocked, 1 stock, 2 unclear)
