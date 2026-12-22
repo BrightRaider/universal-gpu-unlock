@@ -68,6 +68,8 @@ try {
         $hash = (Get-FileHash -LiteralPath $dstExe -Algorithm SHA256).Hash
         $bytes = (Get-Item -LiteralPath $dstExe).Length
         Write-Output "Staged: $dstExe ($bytes bytes, SHA256=$hash)"
+        # Starts gpu-unlock.exe after the logon without a black window.
+        Copy-Item -LiteralPath (Join-Path $srcWin 'target\release\gpu-unlock-start.exe') -Destination $binDir -Force
     }
 } finally {
     $env:CARGO_ENCODED_RUSTFLAGS = $prevEncodedFlags

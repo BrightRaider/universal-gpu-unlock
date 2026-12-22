@@ -60,7 +60,7 @@ use windows_sys::Win32::UI::Shell::PropertiesSystem::{
     PSGetPropertyKeyFromName, SHGetPropertyStoreFromParsingName, GPS_DEFAULT, PROPERTYKEY,
 };
 use windows_sys::Win32::UI::Shell::{
-    FOLDERID_Desktop, SHGetKnownFolderPath, ShellExecuteExW, SEE_MASK_FLAG_NO_UI,
+    FOLDERID_Desktop, FOLDERID_ProgramFiles, SHGetKnownFolderPath, ShellExecuteExW, ShellExecuteW, SEE_MASK_FLAG_NO_UI,
     SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
 };
 
@@ -1941,26 +1941,57 @@ pub fn get_os_ui_language() -> &'static str {
     }
 }
 
-pub fn get_desktop_dir() -> Option<PathBuf> {
+fn known_folder(id: &GUID) -> Option<PathBuf> {
     unsafe {
         let mut raw_ptr: *mut u16 = null_mut();
-        let hr = SHGetKnownFolderPath(&FOLDERID_Desktop, 0, null_mut(), &mut raw_ptr);
-        if hr >= 0 && !raw_ptr.is_null() {
-            let mut len = 0usize;
-            while *raw_ptr.add(len) != 0 && len < 32768 {
-                len += 1;
-            }
-            let path = String::from_utf16_lossy(std::slice::from_raw_parts(raw_ptr, len));
-            CoTaskMemFree(raw_ptr as *const c_void);
-            if !path.is_empty() {
-                return Some(PathBuf::from(path));
-            }
+        let hr = SHGetKnownFolderPath(id, 0, null_mut(), &mut raw_ptr);
+        if hr < 0 || raw_ptr.is_null() {
+            return None;
+        }
+        let mut len = 0usize;
+        while *raw_ptr.add(len) != 0 && len < 32768 {
+            len += 1;
+        }
+        let path = String::from_utf16_lossy(std::slice::from_raw_parts(raw_ptr, len));
+        CoTaskMemFree(raw_ptr as *const c_void);
+        (!path.is_empty()).then(|| PathBuf::from(path))
+    }
+}
+
+pub fn get_desktop_dir() -> Option<PathBuf> {
+    known_folder(&FOLDERID_Desktop).or_else(|| {
+        std::env::var("USERPROFILE")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .map(|p| PathBuf::from(p).join("Desktop"))
+    })
+}
+
+/// Asks Windows and not %ProgramFiles%, because every program can change that variable.
+pub fn program_files_dir() -> Option<PathBuf> {
+    known_folder(&FOLDERID_ProgramFiles)
+}
+
+/// A message in front of the other windows. With `ask` it has Yes and No and returns true for Yes.
+pub fn message_box(title: &str, text: &str, good: bool, ask: bool) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        MessageBoxW, IDYES, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO,
+    };
+    let style = MB_SETFOREGROUND
+        | MB_TOPMOST
+        | if good { MB_ICONINFORMATION } else { MB_ICONWARNING }
+        | if ask { MB_YESNO } else { MB_OK };
+    unsafe { MessageBoxW(null_mut(), to_wide_null(text).as_ptr(), to_wide_null(title).as_ptr(), style) == IDYES }
+}
+
+/// Opens a page in the browser of the user.
+pub fn open_url(url: &str) {
+    const SW_SHOWNORMAL: i32 = 1;
+    if url.starts_with("https://") {
+        unsafe {
+            ShellExecuteW(null_mut(), to_wide_null("open").as_ptr(), to_wide_null(url).as_ptr(), null(), null(), SW_SHOWNORMAL);
         }
     }
-    std::env::var("USERPROFILE")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(|p| PathBuf::from(p).join("Desktop"))
 }
 
 pub fn reg_read_hklm_dword(subkey: &str, value_name: &str) -> Option<u32> {
@@ -1972,7 +2003,20 @@ pub fn reg_hklm_key_exists(subkey: &str) -> bool {
     reg_open_read(HKEY_LOCAL_MACHINE, subkey).is_some()
 }
 
+pub fn reg_read_hklm_sz(subkey: &str, value_name: &str) -> Option<String> {
+    reg_read_sz(HKEY_LOCAL_MACHINE, subkey, value_name)
+}
+
 pub fn reg_write_hklm_dword(subkey: &str, value_name: &str, value: u32) -> Result<(), String> {
+    reg_write_hklm(subkey, value_name, REG_DWORD, &value.to_le_bytes())
+}
+
+pub fn reg_write_hklm_sz(subkey: &str, value_name: &str, value: &str) -> Result<(), String> {
+    let bytes: Vec<u8> = to_wide_null(value).into_iter().flat_map(u16::to_le_bytes).collect();
+    reg_write_hklm(subkey, value_name, REG_SZ, &bytes)
+}
+
+fn reg_write_hklm(subkey: &str, value_name: &str, kind: u32, bytes: &[u8]) -> Result<(), String> {
     let sub_w = to_wide_null(subkey);
     let mut handle: HKEY = null_mut();
     let rc = unsafe {
@@ -1993,17 +2037,7 @@ pub fn reg_write_hklm_dword(subkey: &str, value_name: &str, value: u32) -> Resul
     }
     let _key = OwnedRegKey(handle);
     let name_w = to_wide_null(value_name);
-    let bytes = value.to_le_bytes();
-    let wrc = unsafe {
-        RegSetValueExW(
-            handle,
-            name_w.as_ptr(),
-            0,
-            REG_DWORD,
-            bytes.as_ptr(),
-            bytes.len() as u32,
-        )
-    };
+    let wrc = unsafe { RegSetValueExW(handle, name_w.as_ptr(), 0, kind, bytes.as_ptr(), bytes.len() as u32) };
     if wrc != 0 {
         return Err(format!(
             "Failed to write HKLM\\{subkey}\\{value_name} (WinError {wrc})."

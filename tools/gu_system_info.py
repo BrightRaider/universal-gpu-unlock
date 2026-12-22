@@ -167,7 +167,7 @@ def check_latest_release(current_version=None, timeout=2.0):
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read(32768).decode("utf-8", errors="ignore"))
+            data = json.loads(resp.read(1 << 20).decode("utf-8", errors="ignore"))
         tag = data.get("tag_name") if isinstance(data, dict) else None
         latest = parse_version_tuple(tag)
         if latest is not None and latest > cur:

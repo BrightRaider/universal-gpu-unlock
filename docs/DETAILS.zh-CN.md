@@ -13,17 +13,20 @@
 
 ## 60 秒快速上手
 
-1. **制作启动盘（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v&lt;VERSION&gt;.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入 FAT32 格式 U 盘并运行 **`Setup.bat`**：
-   - `[1]` **全新制作启动 U 盘** / `[2]` **更新现有启动 U 盘** *（写入前自动完成 BitLocker、Secure Boot、睡眠与 BIOS 预检）*
+1. **制作启动盘（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v&lt;VERSION&gt;.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，然后运行 **`Setup.bat`**。它会检查你的电脑，并只显示一件要做的事：
+   - **Enter** **不用 U 盘设置（`v3.0.0`）：** 从一个驱动器划出 512 MB 创建小型隐藏分区，之后电脑会自动重启一到两次，Windows 中会有窗口告诉你显卡是否已解锁。按 Enter 也可以更新旧版本。
+   - 其他功能都在 `[M]`（更多）中，也可以直接按数字：
+   - `[1]` **制作启动 U 盘（FAT32）** / `[2]` **更新现有启动 U 盘** *（写入前自动完成 BitLocker、Secure Boot、睡眠与 BIOS 预检）*
    - `[3]` **创建隐藏的 `512 MB` `GPU_UNLOCK` 分区** *（可选——即使 Windows 引导分区只有 `100 MB`，也能实现免 U 盘启动）*
    - `[4]` **打开控制面板** / `[5]` **导出最新启动日志** *（复制 `RUN*.TXT` 到 `Boot-Logs\`）*
    - `[6]` **恢复分区过的大容量 U 盘** *（恢复为一个完整的磁盘，U 盘内容会被清除）*
+   - `[7]` **全部撤销** *（移除解锁和小型分区，并归还空间）* / `[8]` **重启进入 BIOS** / `[U]` **获取新版本**
 2. **开机引导与解锁（`F8` / `F11` / `F12`）：** 大字版 UEFI 菜单在启动时实时检测 **CSM 与 Resizable BAR**（按 **`[L]`** 切换 `EN` / `简体中文` / `DE`，按 **`[Space]`** 暂停倒计时）：
    - `[U]` **单次解锁：** 仅在本次开机期间有效 *（完全关机断电后自动恢复原厂状态）*。
    - `[P]` **解锁 + Windows 睡眠：** 在 Windows 睡眠唤醒（`ACPI S3`）后保持解锁 *（支持全系 RTX 30/40 单卡与多卡；RTX 20 请改用 `[U]` 或 `[I]` + 休眠）*。
    - `[I]` **免 U 盘自动解锁（`Stickless`）：** 安装一个小巧的 UEFI 引导驱动，之后每次开机无需插 U 盘即可自动解锁，并在 **RTX 30/40** 上同步启用睡眠保持 *（输入 `INSTALL` + Enter 确认）*。
    - `[R]` **卸载驱动**（输入 `REMOVE` + Enter） / `[S]` **原厂模式启动 Windows**。
-   - *升级现有免 U 盘 `[I]`？* 从新版 U 盘启动并选择 `[I]` 即可——若旧版本需要先执行 `[R]` -> 重启 -> `[I]`，`Setup.bat` 会提前明确提示。
+   - *升级现有免 U 盘 `[I]`？* 运行新版 `Setup.bat` 并按 Enter。使用 U 盘：从新版 U 盘启动并选择 `[I]` 即可——若旧版本需要先执行 `[R]` -> 重启 -> `[I]`，`Setup.bat` 会提前明确提示。
 
    <a id="demo--画面预览"></a>
    <details>
@@ -195,14 +198,15 @@
 | :--- | :--- |
 | `src\Build-Experimental-MSVC.ps1` / `src\Build-Dxe-Driver.ps1` | 编译 `BOOTX64.EFI` 与 `AdaUnlockDxe.efi`（有维护者签名密钥时自动更新 `bin\`）。 |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | 编译只读 PCIe 拓扑诊断 EFI。 |
-| `src\Build-Gpu-Unlock-Cli.ps1` | 运行 `src\win` Rust 单元测试并编译更新 `bin\gpu-unlock.exe`（`preflight`、`status`、`telemetry`、`power`、`speed`、`verify`、`logs`、`topology`、`install`、`uninstall`、`tweak`）。 |
+| `src\Build-Gpu-Unlock-Cli.ps1` | 运行 `src\win` Rust 单元测试并编译更新 `bin\gpu-unlock.exe`（`preflight`、`status`、`telemetry`、`power`、`speed`、`verify`、`logs`、`topology`、`install`、`uninstall`、`tweak`、`after-start`、`qr`）以及小程序 `gpu-unlock-start.exe`。 |
 | `tests\Run-MsvcHostTests.ps1` | 运行全部 **15** 套 MSVC 主机单元测试（UEFI NVRAM、DXE、CSM、发现、S3、BAR0 保护、Turing DMACTL/解锁）。 |
-| `tests\Run-WindowsHostTests.ps1` | 运行 PowerShell 部署/分区模拟与原生 `gpu-unlock.exe` CLI 回归测试。 |
+| `tests\Run-WindowsHostTests.ps1` | 运行部署、设置、分区、更新与撤销的 PowerShell 模拟测试，以及原生 `gpu-unlock.exe` CLI 回归测试。 |
 | `python -m unittest discover -s tests -p "test_*.py" -v` | 运行控制台与日志对比单元测试（`-lgc`、`CARD_PROFILES`、唤醒重设、PLM、三语 i18n、`compare_run_logs.py`）。 |
 | `python tests\check_docs.py` | 检查文档中的失效本地链接、缺失的标题以及没有说明的错误编号。 |
 
 - **DXE 安全开关与排查工具（`v2.6.0`）：** `AdaUnlockDxe.efi` 支持持久化开关 `\GPU-UNLOCK\DISABLE.FLG`、开机早期按 `ESC` 单次跳过，以及连续 3 次未完成启动后通过 `\GPU-UNLOCK\DXE_PEND.CNT` 自动停用。可在 Windows 下用 `tools\Toggle-DXE-Bypass.bat` 管理（支持中/英/德三语，与 `Toggle-Turing-GSP.bat`、`Toggle-Sleep-Button.bat` 一致），运行 `bin\gpu-unlock.exe status [--json]` 查看只读状态清单，并用 `tools\compare_run_logs.py` 对比两份 `RUN*.TXT` 日志。
-- **错误编号（`v3.0.0`）：** 需要处理问题时，启动菜单、检查程序和安装程序会显示 `E01` 到 `E16`。**[项目页面](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#help)** 对每个编号都有说明。
+- **错误编号（`v3.0.0`）：** 需要处理问题时，启动菜单、检查程序、安装程序和结果窗口会显示 `E01` 到 `E22`。**[项目页面](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#help)** 对每个编号都有说明。
+- **结果窗口（`v3.0.0`）：** 可在任务管理器的“启动”页面（*Universal GPU Unlock*）关闭，或运行 `bin\gpu-unlock.exe tweak result-window disable`。`bin\gpu-unlock.exe after-start --preview` 可立即显示。
 - **文档与版本：** **[DOCUMENTATION.md](../DOCUMENTATION.md)**（英文完整技术文档）· **[CHANGELOG.md](../CHANGELOG.md)** · **[ROADMAP.md](ROADMAP.md)**（[GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)）· CI：`.github/workflows/gpu-topology-diagnostic.yml`。
 
 <details>
@@ -214,7 +218,7 @@
 ├── src/                         <- C/汇编固件、src\win\ Rust CLI、编译及 Build-Release-Zip.ps1 脚本
 ├── tests/                       <- 模拟 UEFI 的 C 主机测试、PowerShell 与 Python 单元测试
 ├── docs/                        <- 多语言 README、白皮书、归档与截图
-├── Setup.bat                    <- 统一启动器（1: 制作 U 盘, 2: 更新, 3: 隐藏分区, 4: 面板, 5: 导出日志, 6: 恢复 U 盘）
+├── Setup.bat                    <- 统一启动器（Enter: 不用 U 盘设置; 1: 制作 U 盘, 2: 更新, 3: 隐藏分区, 4: 面板, 5: 导出日志, 6: 恢复 U 盘, 7: 全部撤销, 8: BIOS）
 ├── Launch-Dashboard.bat         <- 主图形控制面板（跑分, S3 状态, 功耗 / -lgc 锁频, 日志导出）
 ├── Check-GPU-Unlock.bat         <- 命令行跑分与状态检测（无 PyTorch 时使用 gpu-unlock.exe verify --builtin）
 ├── tools/                       <- PowerShell 与 Python 安装及诊断工具

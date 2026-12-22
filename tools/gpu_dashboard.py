@@ -315,7 +315,9 @@ class GpuUnlockApp(tk.Tk):
             font=self._font(8, "bold"),
             fg="#FFD54F",
             bg=self.c_bg,
+            cursor="hand2",
         )
+        self.lbl_update_notice.bind("<Button-1>", lambda _event: self.launch_script("tools/Update-Release.ps1"))
 
         # Compact Top-Right Language Switcher (EN / 简体中文 / DE)
         lang_frame = tk.Frame(header, bg=self.c_bg)
@@ -1508,7 +1510,10 @@ class GpuUnlockApp(tk.Tk):
             self.lbl_log.config(text=self._t("log_not_found", rel_path=rel_path), fg=self.c_red)
             return
         if os.name == "nt":
-            subprocess.Popen(["cmd.exe", "/c", script], creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+            shell = ["cmd.exe", "/c", script]
+            if script.lower().endswith(".ps1"):
+                shell = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script]
+            subprocess.Popen(shell, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
         else:
             subprocess.Popen([script])
 

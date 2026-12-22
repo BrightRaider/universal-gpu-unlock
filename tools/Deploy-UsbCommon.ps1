@@ -198,6 +198,8 @@ function Get-GuUsbToolFiles {
         'Toggle-DXE-Bypass.ps1',
         'Restore-USB-Stick.bat',
         'Restore-USB-Stick.ps1',
+        'Undo-Everything.ps1',
+        'Update-Release.ps1',
         'compare_run_logs.py',
         'brightraider-logo-24.png',
         'brightraider.ico'
@@ -317,6 +319,7 @@ function Get-GuDeploymentFiles([string]$RepoRoot, [string]$Version) {
         'EFI\Drivers\AdaUnlockDxe.efi' = 'bin\AdaUnlockDxe.efi'
         'EFI\BOOT\AdaUnlockDxe.efi' = 'bin\AdaUnlockDxe.efi'
         'bin\gpu-unlock.exe' = 'bin\gpu-unlock.exe'
+        'bin\gpu-unlock-start.exe' = 'bin\gpu-unlock-start.exe'
         'Setup.bat' = 'Setup.bat'
         'Launch-Dashboard.bat' = 'Launch-Dashboard.bat'
         'Check-GPU-Unlock.bat' = 'Check-GPU-Unlock.bat'

@@ -761,7 +761,7 @@ fn build_recommendations(
     if let Some(ref log) = log_scan.latest {
         if log.dxe_auto_disabled {
             rec.push(format!(
-                "Boot log {} reported [AUTO-DISABLE] after 3 incomplete DXE boots; save logs via Setup.bat [5], then boot from the USB stick and press [I] to re-enable (Toggle-DXE-Bypass.bat cannot re-enable DriverOrder).",
+                "Boot log {} reported [AUTO-DISABLE] after 3 incomplete DXE boots; save logs via Setup.bat [5], then run Setup.bat again and press Enter to re-enable, or boot from the USB stick and press [I] (Toggle-DXE-Bypass.bat cannot re-enable DriverOrder).",
                 log.name
             ));
         } else if log.disable_flag_present || log.dxe_bypassed {
@@ -997,7 +997,7 @@ pub fn print_verify_human(rep: &VerifyReport) {
 
 /// A finished speed test is the better answer than the boot log, but the log knows the reason.
 /// The same rules are in `build_result_sentence()` in tools/quick_check.py.
-fn result_sentence(speed: Option<bool>, boot: &BootResult, lang: &str) -> (&'static str, &'static str) {
+pub fn result_sentence(speed: Option<bool>, boot: &BootResult, lang: &str) -> (&'static str, &'static str) {
     let key = match (speed, boot.code) {
         (Some(true), _) => "speed_test",
         (Some(false), "FAST_BOOT") => "stock_fast_boot",
@@ -1011,7 +1011,7 @@ pub fn print_speed_line(g: &GpuSpeed) {
     println!("  {}", speed_text(g, win32::get_os_ui_language()));
 }
 
-fn speed_text(g: &GpuSpeed, lang: &str) -> String {
+pub fn speed_text(g: &GpuSpeed, lang: &str) -> String {
     let (name, tflops) = (&g.name, g.tensor_tflops);
     let Some(percent) = g.percent_of_peak.map(|p| p.min(100.0)) else {
         return format!("{name}: {tflops:.0} TFLOPS");

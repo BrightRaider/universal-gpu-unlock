@@ -1,3 +1,4 @@
+use crate::after_start;
 use crate::internal_boot;
 use crate::logs::{self, normalize_lang_code};
 use crate::model::{load_user_config, FIRMWARE_ASSETS, USB_TOOL_FILES, VERSION_TAG};
@@ -502,6 +503,7 @@ pub fn build_usb_manifest(repo_root: &Path) -> Result<Vec<ManifestEntry>, String
         ("EFI\\Drivers\\AdaUnlockDxe.efi".into(), "bin\\AdaUnlockDxe.efi".into()),
         ("EFI\\BOOT\\AdaUnlockDxe.efi".into(), "bin\\AdaUnlockDxe.efi".into()),
         ("bin\\gpu-unlock.exe".into(), "bin\\gpu-unlock.exe".into()),
+        ("bin\\gpu-unlock-start.exe".into(), "bin\\gpu-unlock-start.exe".into()),
         ("Setup.bat".into(), "Setup.bat".into()),
         ("Launch-Dashboard.bat".into(), "Launch-Dashboard.bat".into()),
         ("Check-GPU-Unlock.bat".into(), "Check-GPU-Unlock.bat".into()),
@@ -1281,6 +1283,13 @@ pub fn uninstall(
     }
     uninstall_files(&files, &asset_dirs, dry_run, &mut log)?;
 
+    // Without the unlock there is nothing left to report after a start.
+    match after_start::disable(dry_run) {
+        Ok(true) => log.windows_cleaned.push("result-window".into()),
+        Ok(false) => {}
+        Err(e) => log.warnings.push(e),
+    }
+
     // Step C: Optional Windows tweaks/task cleanup
     if clean_windows {
         uninstall_windows_settings(dry_run, &mut log);
@@ -1937,7 +1946,7 @@ pub fn evaluate_stickless_upgrade_roots(
         (
             "reinstall_via_remove_recommended".to_string(),
             Some(
-                "Stickless [I] installation uses legacy/full DXE slots or differing assets; after booting USB, press [R] -> reboot -> [I] instead of direct [I]."
+                "Stickless [I] installation uses legacy/full DXE slots or differing assets. Run Setup.bat and press Enter, which replaces it. With a USB stick: press [R] -> reboot -> [I] instead of direct [I]."
                     .to_string(),
             ),
         )
@@ -1947,7 +1956,7 @@ pub fn evaluate_stickless_upgrade_roots(
         (
             "installed_not_in_driver_order".to_string(),
             Some(
-                "AdaUnlockDxe.efi is on the internal ESP but not in DriverOrder, so it does not run (it disables itself after a failed unlock). Boot the USB and press [I] to enable it again, or [R] to remove it."
+                "AdaUnlockDxe.efi is on the internal ESP but not in DriverOrder, so it does not run (it disables itself after a failed unlock). Run Setup.bat and press Enter to enable it again. With a USB stick: press [I] to enable it, or [R] to remove it."
                     .to_string(),
             ),
         )
@@ -1961,7 +1970,7 @@ pub fn evaluate_stickless_upgrade_roots(
         (
             "in_place_ok".to_string(),
             Some(
-                "Stickless [I] update available: boot updated USB and choose [I] for in-place upgrade."
+                "Stickless [I] update available: run Setup.bat and press Enter, or boot the updated USB and choose [I]."
                     .to_string(),
             ),
         )
@@ -2088,6 +2097,10 @@ fn collect_internal_uninstall_paths(
     let setup_app = root.join(internal_boot::APP_DESTINATION);
     if setup_app.is_file() {
         files_out.push(setup_app);
+    }
+    let auto_install = root.join(internal_boot::AUTO_INSTALL_FLAG);
+    if auto_install.is_file() {
+        files_out.push(auto_install);
     }
     for asset_dir in ["AD102-ASSETS", "GA102-ASSETS", "TU102-ASSETS"] {
         let full = root.join(asset_dir);
@@ -2582,6 +2595,7 @@ mod tests {
             dxe_pending_count: 0,
             dxe_bypassed: false,
             dxe_auto_disabled: false,
+            dxe_run: false,
             shadow_facs: Some(0x1234),
             real_facs: Some(0x5678),
             plm_hex: Some("0xffffffff".into()),

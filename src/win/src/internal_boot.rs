@@ -14,6 +14,9 @@ use std::path::{Path, PathBuf};
 /// Not \EFI\BOOT\BOOTX64.EFI: firmware starts that name by itself, this one only on request.
 pub const APP_DESTINATION: &str = "EFI\\GPU-UNLOCK\\GpuUnlock.efi";
 const APP_FILE_PATH: &str = "\\EFI\\GPU-UNLOCK\\GpuUnlock.efi";
+/// One-time permission for the boot menu to install without a typed INSTALL, see GuTakeAutoInstall
+/// in src/boot_io.c. The menu deletes it before it uses it.
+pub const AUTO_INSTALL_FLAG: &str = "GPU-UNLOCK\\AUTOINST.FLG";
 const STAGED_DRIVER: &str = "EFI\\BOOT\\AdaUnlockDxe.efi";
 const ENTRY_NAME: &str = "GPU Unlock Setup";
 const BOOT_SCAN_SLOTS: u16 = 256;
@@ -30,6 +33,8 @@ pub struct InternalSetupReport {
     pub total_bytes: u64,
     pub boot_entry: Option<String>,
     pub boot_next_set: bool,
+    /// The boot menu installs by itself after 10 seconds.
+    pub auto_install: bool,
     pub message: String,
 }
 
@@ -274,6 +279,23 @@ fn deploy(root: &Path, manifest: &[ManifestEntry], lang: &str) -> Result<(), Str
     Ok(())
 }
 
+fn allow_auto_install(root: &Path) -> Result<(), String> {
+    use std::io::Write;
+    let path = root.join(AUTO_INSTALL_FLAG);
+    let write = || -> std::io::Result<()> {
+        std::fs::create_dir_all(path.parent().unwrap_or(root))?;
+        let mut file = std::fs::File::create(&path)?;
+        file.write_all(b"One installation without typing INSTALL, confirmed in Windows.\r\n")?;
+        file.sync_all()
+    };
+    write().map_err(|e| format!("Cannot write {}: {e}", path.display()))
+}
+
+/// True if a confirmed setup is still waiting, so the boot menu did not start since then.
+pub fn auto_install_waiting() -> bool {
+    find_unlock_volume(win32::enumerate_log_roots()).is_ok_and(|v| Path::new(&v).join(AUTO_INSTALL_FLAG).is_file())
+}
+
 /// The one internal FAT32 volume named GPU_UNLOCK. USB sticks have the same name and never count.
 fn find_unlock_volume(volumes: Vec<win32::VolumeRoot>) -> Result<String, String> {
     let mut found: Vec<String> = volumes
@@ -311,7 +333,7 @@ pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool) ->
             free / (1024 * 1024)
         ));
     }
-    let report = |boot_entry: Option<String>, message: String| InternalSetupReport {
+    let report = |boot_entry: Option<String>, auto_install: bool, message: String| InternalSetupReport {
         ok: true,
         dry_run,
         volume: volume.clone(),
@@ -319,11 +341,12 @@ pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool) ->
         total_bytes,
         boot_next_set: boot_entry.is_some(),
         boot_entry,
+        auto_install,
         message,
     };
     if dry_run {
-        return Ok(report(None, format!(
-            "Dry-run: would copy {} files ({} MB) to {volume} and start the boot menu once at the next restart.",
+        return Ok(report(None, false, format!(
+            "Dry-run: would copy {} files ({} MB) to {volume} and start the boot menu once at the next restart, which then installs the automatic unlock.",
             manifest.len(),
             total_bytes / (1024 * 1024)
         )));
@@ -351,11 +374,17 @@ pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool) ->
 
     deploy(&root, &manifest, resolve_boot_lang_preset())?;
     let entry = register_boot_once(&mut FirmwareVars(&privilege), &option)?;
+    // Last, so that a setup that failed halfway never installs anything.
+    let auto_install = allow_auto_install(&root);
     let message = format!(
-        "Copied {} files to the internal GPU_UNLOCK partition. The boot menu ({entry}) starts once at the next restart.",
-        manifest.len()
+        "Copied {} files to the internal GPU_UNLOCK partition. The boot menu ({entry}) starts once at the next restart{}",
+        manifest.len(),
+        match &auto_install {
+            Ok(()) => " and installs the automatic unlock after 10 seconds.".to_string(),
+            Err(e) => format!(". Press I there, because it cannot install by itself ({e})."),
+        }
     );
-    Ok(report(Some(entry), message))
+    Ok(report(Some(entry), auto_install.is_ok(), message))
 }
 
 #[cfg(test)]
@@ -553,5 +582,16 @@ mod tests {
         assert!(deploy(&fresh, &broken, "de").is_err());
         assert!(!fresh.join(STAGED_DRIVER).exists() && !fresh.join(APP_DESTINATION).exists());
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn auto_install_flag_is_where_the_boot_menu_looks() {
+        let dir = std::env::temp_dir().join(format!("gu_autoinst_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        allow_auto_install(&dir).unwrap();
+        assert!(dir.join("GPU-UNLOCK").join("AUTOINST.FLG").is_file());
+        let menu = include_str!("../../boot_io.c");
+        assert!(menu.contains("L\"\\\\GPU-UNLOCK\\\\AUTOINST.FLG\""));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

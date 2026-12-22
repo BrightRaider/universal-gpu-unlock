@@ -42,7 +42,7 @@ foreach ($file in $files) {
             Assert ($want -eq $have) "Placeholder differs: $lang/$key"
         }
     }
-    $scripts = foreach ($file in 'tools\Setup-AdaUnlock.ps1', 'tools\Create-Unlock-Partition.ps1') { Get-Content -LiteralPath (Join-Path $root $file) -Raw }
+    $scripts = foreach ($file in 'tools\Setup-AdaUnlock.ps1', 'tools\Create-Unlock-Partition.ps1', 'tools\Update-Release.ps1', 'tools\Undo-Everything.ps1') { Get-Content -LiteralPath (Join-Path $root $file) -Raw }
     $usedKeys = @([regex]::Matches(($scripts -join "`n"), "(?:Get-GuText|Write-GuTitle) '(\w+)'") | ForEach-Object { $_.Groups[1].Value })
     foreach ($bat in 'Launch-Dashboard.bat', 'Check-GPU-Unlock.bat') {
         $usedKeys += [regex]::Matches((Get-Content -LiteralPath (Join-Path $root $bat) -Raw), '(?:-|call :)Say (\w\S*)') | ForEach-Object { $_.Groups[1].Value -split ',' }
@@ -71,25 +71,45 @@ foreach ($file in $files) {
     Assert ((Get-Keys (New-Pc 0 '' $null $true $false $false '')) -eq 'gpu_none') 'A PC without an NVIDIA card must be reported.'
     Assert ((Get-Keys (New-Pc 0x2684 'Ada' $null $true $false $false 'reinstall_via_remove_recommended')) -eq 'gpu_ok,reinstall') 'The upgrade hint is missing.'
 
-    Assert ((Get-GuInternalChoice (New-Pc 0x2684 'Ada' $null $true $false $false '') $ids) -eq 'yes') 'A ready PC must offer the setup without a stick.'
-    Assert ((Get-GuInternalChoice (New-Pc 0x2684 'Ada' $null $false $false $false '') $ids) -eq 'no') 'Legacy BIOS mode cannot start the internal menu.'
-    Assert ((Get-GuInternalChoice (New-Pc 0x2f04 'Unknown' $null $true $false $false '') $ids) -eq 'no') 'An unsupported card needs no internal setup.'
-    Assert ((Get-GuInternalChoice (New-Pc 0 '' $null $true $false $false '') $ids) -eq 'no') 'A PC without an NVIDIA card needs no internal setup.'
+    # The start screen offers one thing. $Pc is a simulated PC, $Drives are the drives with room.
+    function Get-Plan($Pc, [bool]$Partition = $true, [string[]]$Drives = @()) {
+        $plan = Get-GuStartPlan $Pc $ids $Partition $Drives
+        foreach ($key in @($plan.Text, $plan.Enter | Where-Object { $_ })) { Assert ($keys -contains $key) "Unknown start text: $key" }
+        "$($plan.Action) $($plan.Text) $($plan.Number) $($plan.Steps -join '+') $($plan.Drive)".Trim() -replace '\s+', ' '
+    }
+    function Assert-Plan([string]$Want, [string]$Have, [string]$What) { Assert ($Have -eq $Want) "${What}: expected '$Want', got '$Have'." }
+    $ready = New-Pc 0x2684 'Ada' $null $true $false $false ''
+    Assert-Plan 'go st_ready install' (Get-Plan $ready) 'A PC with the partition'
+    Assert-Plan 'go st_ready partition+install E' (Get-Plan $ready $false 'E', 'C') 'A PC without the partition'
+    Assert-Plan 'stick st_space E20' (Get-Plan $ready $false) 'A PC without room'
+    Assert-Plan 'go st_ready gsp+install' (Get-Plan (New-Pc 0x1f03 'Turing' $null $true $false $false '')) 'An RTX 20 card'
+    Assert-Plan 'go st_ready install' (Get-Plan (New-Pc 0x1f03 'Turing' 1 $true $false $false '')) 'An RTX 20 card with the setting'
+    Assert-Plan 'stick gpu_no' (Get-Plan (New-Pc 0x2f04 'Unknown' $null $true $false $false '')) 'An unsupported card'
+    Assert-Plan 'stick gpu_none' (Get-Plan (New-Pc 0 '' $null $true $false $false '')) 'A PC without an NVIDIA card'
+    Assert-Plan 'help csm_on E18' (Get-Plan (New-Pc 0x2684 'Ada' $null $false $false $false '')) 'Legacy BIOS mode'
+    Assert-Plan 'go st_update install' (Get-Plan (New-Pc 0x2684 'Ada' $null $true $true $false 'in_place_ok')) 'An older version'
+    Assert-Plan 'go st_old remove+install' (Get-Plan (New-Pc 0x2684 'Ada' $null $true $true $false 'reinstall_via_remove_recommended')) 'An older unlock in the way'
+    Assert-Plan 'go st_off install' (Get-Plan (New-Pc 0x2684 'Ada' $null $true $true $false 'installed_not_in_driver_order')) 'A switched off unlock'
+    $done = New-Pc 0x2684 'Ada' $null $true $true $false 'up_to_date'
+    Assert-Plan 'done st_done' (Get-Plan $done) 'A finished PC'
+    $done | Add-Member fast_boot_suspected $true
+    Assert-Plan 'bios st_fast E10' (Get-Plan $done) 'Fast Boot skipped the unlock'
+    $done | Add-Member has_current_boot_log_proof $true
+    Assert-Plan 'done st_done' (Get-Plan $done) 'Fast Boot without harm'
+    $done | Add-Member dxe_safety ([pscustomobject]@{ disable_flag_present = $true })
+    Assert-Plan 'go st_paused unpause' (Get-Plan $done) 'A paused unlock'
+
     $locked = New-Pc 0x2684 'Ada' $null $true $true $false ''
-    Assert ((Get-GuInternalChoice $locked $ids) -eq 'yes') 'An unknown key state must not block the setup.'
+    Assert-Plan 'go st_ready install' (Get-Plan $locked) 'An unknown key state must not block the setup'
     $locked | Add-Member secure_boot_cert_in_db $false
-    Assert ((Get-GuInternalChoice $locked $ids) -eq 'secure_boot') 'Secure Boot without the key must block the internal setup.'
+    Assert-Plan 'bios st_key E19' (Get-Plan $locked) 'Secure Boot without the key'
     $locked.secure_boot_cert_in_db = $true
-    Assert ((Get-GuInternalChoice $locked $ids) -eq 'yes') 'Secure Boot with the key must not block the internal setup.'
+    Assert-Plan 'go st_ready install' (Get-Plan $locked) 'Secure Boot with the key'
     Assert (-not (Test-GuKeyMissing $locked)) 'With the key in the BIOS no Secure Boot help is needed.'
     Assert ((Get-Keys $locked) -eq 'gpu_ok') 'With the key in the BIOS Secure Boot is no problem.'
     $locked.secure_boot_cert_in_db = $false
     Assert (Test-GuKeyMissing $locked) 'The Secure Boot help is missing.'
     Assert ((Get-GuKeyMenuPath 'asus') -match 'DB Management$' -and (Get-GuKeyMenuPath 'msi') -eq (Get-GuKeyMenuPath $null)) 'Wrong BIOS path for the Secure Boot key.'
-    # Setup recognizes the missing partition by these words of gpu-unlock.exe.
-    foreach ($file in 'src\win\src\internal_boot.rs', 'tools\Setup-AdaUnlock.ps1') {
-        Assert ((Get-Content -LiteralPath (Join-Path $root $file) -Raw).Contains('No internal GPU_UNLOCK partition')) "Setup and gpu-unlock.exe disagree about the missing partition: $file"
-    }
 
     function New-Stick([string]$Fs, [long]$Size) {
         [pscustomobject]@{ Root = 'X:\'; Volume = [pscustomobject]@{ FileSystem = $Fs; FileSystemLabel = 'STICK'; Size = $Size }; Partition = [pscustomobject]@{ Size = $Size } }
@@ -109,7 +129,7 @@ foreach ($file in $files) {
     Assert (-not (Test-GuPreparedStick (New-Stick 'FAT32' 16GB))) 'Update must leave other sticks alone.'
 }
 
-# The menu returns 10 + the chosen number, and Setup.bat must know every number.
+# The start screen returns 10 + the chosen number, and Setup.bat must know every number.
 & {
     $setupBat = Get-Content -LiteralPath (Join-Path $root 'Setup.bat') -Raw
     foreach ($bat in Get-ChildItem -LiteralPath $root, (Join-Path $root 'tools') -Filter '*.bat') {
@@ -120,11 +140,210 @@ foreach ($file in $files) {
             Assert ($labels -contains $target.Groups[1].Value) "$($bat.Name) jumps to an unknown label: $($target.Groups[1].Value)"
         }
     }
-    foreach ($case in @('Q', 10), @('1', 11), @('5', 15), @('6', 16)) {
+    # Without a keyboard an empty answer must never start the setup.
+    foreach ($case in @('Q', 10), @('', 10), @('1', 11), @('5', 15), @('7', 17), @('8', 18)) {
         $null = $case[0] | & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\Setup-AdaUnlock.ps1') -Menu
         Assert ($LASTEXITCODE -eq $case[1]) "Menu answer $($case[0]) returned $LASTEXITCODE."
         Assert ($setupBat.Contains("`"%CHOICE%`"==`"$($case[1])`"")) "Setup.bat does not handle $($case[1])."
     }
+}
+
+# The whole setup without a stick, in a copy with a fake gpu-unlock.exe and a fake partition tool.
+$goTemp = Join-Path ([IO.Path]::GetTempPath()) ('gu-go-' + [guid]::NewGuid().ToString('N'))
+try {
+    foreach ($folder in 'tools', 'bin', 'src', 'Pc\GPU-UNLOCK') { $null = New-Item -ItemType Directory -Force -Path (Join-Path $goTemp $folder) }
+    Copy-Item (Join-Path $root 'tools\Deploy-UsbCommon.ps1') (Join-Path $goTemp 'tools')
+    foreach ($file in 'src\version.h', 'src\gpu_device_ids.h') { if (Test-Path (Join-Path $root $file)) { Copy-Item (Join-Path $root $file) (Join-Path $goTemp 'src') } }
+    $text = [IO.File]::ReadAllText((Join-Path $root 'tools\Setup-AdaUnlock.ps1'))
+    foreach ($change in @(
+        @('(?m)^\$isAdmin = .*$', '$isAdmin = $true'),
+        @("'bin\\gpu-unlock\.exe'", "'bin\gpu-unlock.cmd'"),
+        @('(?m)^if \(\$Say\) \{', @'
+function Get-GuUnlockPartition { if (Test-Path "$PSScriptRoot\..\Pc\partition.txt") { [pscustomobject]@{ Partition = 1 } } }
+function Get-GuShrinkCandidates { [pscustomobject]@{ DriveLetter = 'E' } }
+function Get-GuBoardBootHint { @{ Name = 'ASUS'; Key = 'F8'; Slug = 'asus' } }
+function Get-GuSupportedGpuIds { @{ '2684' = 1; '1f03' = 1 } }
+if ($Say) {
+'@))) {
+        Assert ([regex]::Matches($text, $change[0]).Count -ge 1) "The setup copy cannot be prepared: $($change[0])"
+        $text = [regex]::Replace($text, $change[0], $change[1].Replace('$', '$$'))
+    }
+    [IO.File]::WriteAllText((Join-Path $goTemp 'tools\Setup-AdaUnlock.ps1'), $text, [Text.UTF8Encoding]::new($true))
+    [IO.File]::WriteAllText((Join-Path $goTemp 'tools\Create-Unlock-Partition.ps1'), @'
+param([string]$TargetDrive, [switch]$Hidden, [switch]$NonInteractive, [switch]$FromSetup)
+Add-Content "$PSScriptRoot\..\Pc\calls.txt" "partition $TargetDrive"
+if ($TargetDrive -ne 'X') { Set-Content "$PSScriptRoot\..\Pc\partition.txt" '1' }
+exit 0
+'@)
+    [IO.File]::WriteAllText((Join-Path $goTemp 'bin\gpu-unlock.cmd'), @'
+@echo off
+if "%~1"=="preflight" (type "%~dp0..\Pc\preflight.json" & exit /b 0)
+echo %1 %2 %3 %4>> "%~dp0..\Pc\calls.txt"
+if exist "%~dp0..\Pc\fail-%~1.txt" (echo {"error":"it broke"} & exit /b 1)
+if "%~1"=="install" echo {"ok":true,"auto_install":true}
+exit /b 0
+'@)
+    function Invoke-Go($Pc, [string]$Drive, [bool]$Partition) {
+        Get-ChildItem (Join-Path $goTemp 'Pc') -File | Remove-Item -Force
+        if ($Partition) { Set-Content (Join-Path $goTemp 'Pc\partition.txt') '1' }
+        if ($script:guFail) { Set-Content (Join-Path $goTemp "Pc\fail-$($script:guFail).txt") '1' }
+        [IO.File]::WriteAllText((Join-Path $goTemp 'Pc\preflight.json'), ($Pc | ConvertTo-Json -Depth 6))
+        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $goTemp 'tools\Setup-AdaUnlock.ps1'), '-Go')
+        if ($Drive) { $arguments += '-Drive', $Drive }
+        $script:guOut = ('n' | & powershell.exe @arguments) -join "`n"
+        $calls = Join-Path $goTemp 'Pc\calls.txt'
+        "$LASTEXITCODE " + $(if (Test-Path $calls) { (@(Get-Content $calls) | ForEach-Object { $_.Trim() }) -join ' | ' })
+    }
+    function New-GoPc([int]$Id, [string]$Arch, [string]$Status) {
+        [pscustomobject]@{
+            display_adapters = @([pscustomobject]@{ driver_desc = 'Card'; pci_device_id = $Id; arch_family = $Arch; enable_gpu_firmware = $null })
+            firmware = @{ is_uefi = $true }; secure_boot_enabled = $true; secure_boot_cert_in_db = $true
+            stickless_status = @{ installed_on_disk = [bool]$Status; status = $Status }
+            dxe_safety = @{ disable_flag_present = $false; flagged_roots = @() }
+        }
+    }
+    function Assert-Go([string]$Want, [string]$Have, [string]$What) { Assert ($Have.Trim() -eq $Want) "${What}: expected '$Want', got '$Have'.`n$script:guOut" }
+    $script:guFail = ''
+    $install = 'install internal --dry-run --json | install internal --yes --json | tweak result-window enable --auto'
+    Assert-Go "0 $install" (Invoke-Go (New-GoPc 0x2684 'Ada' '') '' $true) 'Setup with the partition'
+    Assert-Go "0 partition E | $install" (Invoke-Go (New-GoPc 0x2684 'Ada' '') 'E' $false) 'Setup that creates the partition'
+    Assert-Go '1' (Invoke-Go (New-GoPc 0x2684 'Ada' '') 'D' $false) 'A drive that the user has not seen'
+    Assert-Go "0 tweak gsp enable | $install" (Invoke-Go (New-GoPc 0x1f03 'Turing' '') '' $true) 'Setup for an RTX 20 card'
+    Assert-Go "0 $($install.Replace('| install', '| uninstall --include-esp | install'))" (Invoke-Go (New-GoPc 0x2684 'Ada' 'reinstall_via_remove_recommended') '' $true) 'Setup over an older unlock'
+    Assert-Go '0' (Invoke-Go (New-GoPc 0x2684 'Ada' 'up_to_date') '' $true) 'A finished PC'
+    $paused = New-GoPc 0x2684 'Ada' 'up_to_date'
+    $flag = Join-Path $goTemp 'Pc\GPU-UNLOCK\DISABLE.FLG'
+    Set-Content $flag 'x'
+    $paused.dxe_safety = @{ disable_flag_present = $true; flagged_roots = @((Split-Path -Parent $flag)) }
+    Assert-Go '0' (Invoke-Go $paused '' $true) 'A paused unlock'
+    Assert (-not (Test-Path $flag)) 'The setup did not switch the paused unlock on.'
+    $script:guFail = 'install'
+    Assert-Go '1 install internal --dry-run --json' (Invoke-Go (New-GoPc 0x2684 'Ada' 'reinstall_via_remove_recommended') '' $true) 'A failed check must not remove the older unlock'
+    Assert ($script:guOut.Contains('it broke') -and $script:guOut.Contains('E14')) 'The setup does not show the error.'
+} finally {
+    Remove-Item -LiteralPath $goTemp -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# Undo everything: which partition may go, and what happens to it (no drive is touched).
+& {
+    . (Join-Path $root 'tools\Undo-Everything.ps1') -FunctionsOnly
+    function New-Part([int]$Number, [string]$Letter, [long]$Offset, [long]$Size, [string]$Type = $GuBasicData) {
+        [pscustomobject]@{ DiskNumber = 0; PartitionNumber = $Number; DriveLetter = $Letter; Guid = "guid-$Number"; Offset = $Offset; Size = $Size; GptType = $Type; IsBoot = $false; IsSystem = $false }
+    }
+    $windows = New-Part 3 'C' 1GB 99GB
+    $extra = New-Part 4 '' 100GB 512MB
+    $recovery = New-Part 5 '' (100GB + 512MB) 600MB '{de94bba4-06d1-4d40-a16a-bfd50179d6ac}'
+    $found = [pscustomobject]@{ Partition = $extra; Volume = $null }
+    $names = 'EFI', 'GPU-UNLOCK', 'AD102-ASSETS', 'System Volume Information', 'EFI\Drivers', 'EFI\GPU-UNLOCK', 'EFI\BOOT'
+    $plan = Get-GuUndoPlan $found @($recovery, $windows, $extra) $names
+    Assert ($plan.Action -eq 'delete' -and $plan.Grow.DriveLetter -eq 'C' -and $plan.GrowTo -eq 99GB + 512MB) 'The space must go back to the drive before the partition.'
+    Assert ((Get-GuUndoPlan $null @() @()).Action -eq 'none') 'Without the partition there is nothing to delete.'
+    Assert ((Get-GuUndoPlan @($found, $found) @($windows) $names).Reason -eq 'undo_many') 'Two partitions must both stay.'
+    foreach ($name in 'photo.jpg', 'EFI\Microsoft', '?') {
+        Assert ((Get-GuUndoPlan $found @($windows, $extra) ($names + $name)).Reason -eq 'undo_foreign') "A partition with $name must stay."
+    }
+    foreach ($change in @{ IsSystem = $true }, @{ IsBoot = $true }, @{ Size = 3GB }, @{ GptType = '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}' }, @{ Guid = '' }) {
+        $odd = $extra.PSObject.Copy()
+        foreach ($key in $change.Keys) { $odd.$key = $change[$key] }
+        Assert ((Get-GuUndoPlan ([pscustomobject]@{ Partition = $odd }) @($windows) $names).Reason -eq 'undo_strange') "This partition must stay: $($change.Keys)"
+    }
+    foreach ($other in (New-Part 3 'C' 1GB 50GB), (New-Part 3 '' 1GB 99GB), (New-Part 3 'C' 1GB 99GB '{de94bba4-06d1-4d40-a16a-bfd50179d6ac}')) {
+        $alone = Get-GuUndoPlan $found @($other, $extra) $names
+        Assert ($alone.Action -eq 'delete' -and -not $alone.Grow) 'Only a drive directly before the partition may grow.'
+    }
+
+    $script:guLog = @()
+    function Remove-Partition { param($InputObject, [switch]$Confirm) $script:guLog += "remove $($InputObject.PartitionNumber)" }
+    function Get-Partition { param($DiskNumber, $PartitionNumber) $windows }
+    function Get-PartitionSupportedSize { param($InputObject) [pscustomobject]@{ SizeMax = $script:guMax } }
+    function Resize-Partition { param($InputObject, $Size) $script:guLog += "resize $($InputObject.PartitionNumber) $($Size / 1MB)" }
+    $script:guMax = 200GB
+    Remove-GuExtraPartition $plan $plan 6>$null
+    Assert (($script:guLog -join ',') -eq "remove 4,resize 3 $((99GB + 512MB) / 1MB)") "Wrong undo steps: $script:guLog"
+    $script:guLog = @()
+    $changed = $plan.PSObject.Copy()
+    $changed.Target = New-Part 4 '' 100GB 512MB
+    $changed.Target.Guid = 'another'
+    $message = ''
+    try { Remove-GuExtraPartition $plan $changed } catch { $message = $_.Exception.Message }
+    Assert ($message -and -not $script:guLog.Count) 'A changed drive must stop the undo before anything is deleted.'
+}
+
+# Get the new version: checks and the whole run in a copy, with a made-up release instead of GitHub.
+$newTemp = Join-Path ([IO.Path]::GetTempPath()) ('gu-new-' + [guid]::NewGuid().ToString('N'))
+try {
+    & {
+        . (Join-Path $root 'tools\Update-Release.ps1') -FunctionsOnly
+        function New-Release([string]$Tag, [string]$Name, [string]$Url, $Digest) {
+            [pscustomobject]@{ tag_name = $Tag; assets = @([pscustomobject]@{ name = $Name; size = 5; digest = $Digest; browser_download_url = $Url }) }
+        }
+        $sum = 'sha256:' + ('ab' * 32)
+        $name = 'Universal_GPU_Unlock_v9.1.0.zip'
+        $url = "${GuReleaseFiles}v9.1.0/$name"
+        Assert ((Get-GuReleaseAsset (New-Release 'v9.1.0' $name $url $sum)).Sha256 -eq 'ab' * 32) 'A good release was not accepted.'
+        foreach ($bad in (New-Release 'v9.1.0' 'other.zip' $url $sum), (New-Release 'v9.1.0' $name "https://example.com/$name" $sum),
+            (New-Release 'v9.1.0' $name $url $null), (New-Release '..\x' $name $url $sum)) {
+            $refused = $false
+            try { $null = Get-GuReleaseAsset $bad } catch { $refused = $true }
+            Assert $refused "A bad release was accepted: $($bad | ConvertTo-Json -Compress -Depth 4)"
+        }
+
+        $ownFolder = Join-Path $newTemp 'Own'
+        $newFolder = Join-Path $newTemp 'Release'
+        foreach ($folder in $ownFolder, $newFolder) {
+            foreach ($sub in 'tools', 'bin', 'src') { $null = New-Item -ItemType Directory -Force -Path (Join-Path $folder $sub) }
+            foreach ($file in 'Setup.bat', 'bin\BOOTX64.EFI', 'bin\AdaUnlockDxe.efi', 'src\version.h', 'tools\Setup-AdaUnlock.ps1', 'tools\Deploy-UsbCommon.ps1', 'tools\Update-Release.ps1') {
+                Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $folder $file)
+            }
+            Set-Content -LiteralPath (Join-Path $folder 'bin\gpu-unlock.exe') 'x'
+        }
+        $version = Join-Path $newFolder 'src\version.h'
+        [IO.File]::WriteAllText($version, [IO.File]::ReadAllText($version).Replace((Get-GuVersion $root), 'v99.0.0').Replace((Get-GuVersion $root).TrimStart('v'), '99.0.0'))
+        Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+        $box = @{}
+        $box.Zip = Join-Path $newTemp 'release.zip'
+        [IO.Compression.ZipFile]::CreateFromDirectory($newFolder, $box.Zip)
+
+        # Stand-ins for the network and the keyboard. $box is found from inside of the other script too.
+        function Clear-Host { }
+        function Start-Sleep { }
+        function Read-Host { '' }
+        function Start-Process { param($FilePath, $WorkingDirectory) $box.Started = $FilePath }
+        function Invoke-WebRequest { param($Uri, $OutFile, $UserAgent, [switch]$UseBasicParsing) Copy-Item -LiteralPath $box.Zip -Destination $OutFile }
+        function Invoke-RestMethod { param($Uri, $UserAgent, $TimeoutSec) $box.Release }
+        function Invoke-Update([string]$Tag, [string]$Sum) {
+            $file = "Universal_GPU_Unlock_$Tag.zip"
+            $box.Release = New-Release $Tag $file "$GuReleaseFiles$Tag/$file" "sha256:$Sum"
+            $box.Release.assets[0].size = (Get-Item -LiteralPath $box.Zip).Length
+            $box.Started = ''
+            $box.Out = (& (Join-Path $ownFolder 'tools\Update-Release.ps1') 6>&1 | ForEach-Object { "$_" }) -join "`n"
+            $LASTEXITCODE
+        }
+        function Get-Folders { (@(Get-ChildItem -LiteralPath $newTemp -Directory).Name | Sort-Object) -join ',' }
+        $good = (Get-FileHash -LiteralPath $box.Zip -Algorithm SHA256).Hash
+        Assert ((Invoke-Update (Get-GuVersion $root) $good) -eq 0 -and -not $box.Started) 'The same version must not be downloaded again.'
+        Assert ((Invoke-Update 'v99.0.0' ('0' * 64)) -eq 1 -and $box.Out.Contains('E21') -and (Get-Folders) -eq 'Own,Release') 'A wrong checksum was accepted.'
+        Assert ((Invoke-Update 'v99.0.1' $good) -eq 1 -and (Get-Folders) -eq 'Own,Release') 'A ZIP file with another version was accepted.'
+        Assert ((Invoke-Update 'v99.0.0' $good) -eq 0) "The update failed: $($box.Out)"
+        Assert ($box.Started -eq (Join-Path $newTemp 'Universal_GPU_Unlock_v99.0.0\Setup.bat') -and (Test-Path -LiteralPath $box.Started)) "Wrong setup started: $($box.Started)"
+        Assert ((Invoke-Update 'v99.0.0' $good) -eq 0 -and $box.Started.Contains('v99.0.0_2')) 'An existing folder must not be overwritten.'
+
+        # A changed boot file and a path that leaves the folder.
+        $bytes = [IO.File]::ReadAllBytes((Join-Path $newFolder 'bin\BOOTX64.EFI'))
+        $bytes[5000] = $bytes[5000] -bxor 255
+        [IO.File]::WriteAllBytes((Join-Path $newFolder 'bin\BOOTX64.EFI'), $bytes)
+        $message = ''
+        try { Assert-GuReleaseFolder $newFolder 'v99.0.0' $ownFolder } catch { $message = $_.Exception.Message }
+        Assert ($message -match 'signature') "A changed boot file was accepted: $message"
+        $slip = [IO.Compression.ZipFile]::Open((Join-Path $newTemp 'slip.zip'), 'Create')
+        $null = $slip.CreateEntry('..\evil.txt')
+        $slip.Dispose()
+        $message = ''
+        try { Expand-GuRelease (Join-Path $newTemp 'slip.zip') (Join-Path $newTemp 'Slip') } catch { $message = $_.Exception.Message }
+        Assert ($message -match 'path' -and -not (Test-Path -LiteralPath (Join-Path $newTemp 'evil.txt'))) 'A path outside of the folder was accepted.'
+    }
+} finally {
+    Remove-Item -LiteralPath $newTemp -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 $tokens = $null
@@ -304,7 +523,9 @@ foreach ($tweakCmd in @(
     @('tweak', 'idle-guard', 'status', '--json'),
     @('tweak', 'sleep-button', 'status', '--json'),
     @('tweak', 'hibernate', 'status', '--json'),
-    @('tweak', 'wake-task', 'status', '--json')
+    @('tweak', 'wake-task', 'status', '--json'),
+    @('tweak', 'result-window', 'status', '--json'),
+    @('tweak', 'result-window', '--dry-run', 'enable', '--json')
 )) {
     $tw = (& $cliExe @tweakCmd) -join "`n" | ConvertFrom-Json
     Assert ($LASTEXITCODE -eq 0 -and $tw.ok) "Tweak check failed: $($tweakCmd -join ' ')"

@@ -13,17 +13,20 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 
 ## 60-Second Quick Start
 
-1. **Prepare (`Setup.bat`):** Download and extract **[Universal_GPU_Unlock_v&lt;VERSION&gt;.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**, plug in a FAT32 USB drive, and run **`Setup.bat`**:
-   - `[1]` **New USB setup** / `[2]` **Update existing USB** *(automatic BitLocker, Secure Boot, Sleep & BIOS pre-flight checks)*
+1. **Prepare (`Setup.bat`):** Download and extract **[Universal_GPU_Unlock_v&lt;VERSION&gt;.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**, and run **`Setup.bat`**. It checks your PC and shows one thing to do:
+   - **Enter** **Set up without a USB stick (`v3.0.0`):** Takes 512 MB from a drive for a small hidden partition, then restarts the PC once or twice by itself. After that, a window in Windows tells you whether your card is unlocked. Enter also updates an older version.
+   - Everything else is under `[M]` (More). The numbers also work right away:
+   - `[1]` **Set up a USB drive (FAT32)** / `[2]` **Update existing USB** *(automatic BitLocker, Secure Boot, Sleep & BIOS pre-flight checks)*
    - `[3]` **Create hidden `512 MB` `GPU_UNLOCK` partition** *(optional — enables stickless boot even if your Windows boot partition is only `100 MB`)*
    - `[4]` **Open Dashboard** / `[5]` **Export Latest Boot Log** *(copies `RUN*.TXT` into `Boot-Logs\`)*
    - `[6]` **Undo the Split of a Big USB Stick** *(turns it back into one full-size drive and erases it)*
+   - `[7]` **Undo Everything** *(removes the unlock and the small partition and gives the space back)* / `[8]` **Restart into the BIOS** / `[U]` **Get a new version**
 2. **Boot & Unlock (`F8` / `F11` / `F12`):** The scaled UEFI menu checks **CSM & Resizable BAR** live on boot (press **`[L]`** to switch language `EN` / `简体中文` / `DE`, or **`[Space]`** to pause):
    - `[U]` **Unlock Once:** Unlocks for this session *(resets when you shut the PC down)*.
    - `[P]` **Unlock + Sleep:** Keeps the unlock active across Windows Sleep (`ACPI S3`) *(supported on all RTX 30/40 GPUs — single & multi-GPU; on RTX 20 use `[U]` or `[I]` + Hibernate)*.
    - `[I]` **Auto-Unlock Without USB (`Stickless`):** Installs a small UEFI boot driver so every startup unlocks automatically with no USB attached, and enables Sleep persistence on **RTX 30/40** *(confirm with `INSTALL` + Enter)*.
    - `[R]` **Uninstall** (`REMOVE` + Enter) / `[S]` **Boot Windows Normally (Stock)**.
-   - *Upgrading an existing Stickless `[I]` setup?* Boot from the new USB and pick `[I]` — `Setup.bat` will tell you beforehand if an older version needs `[R]` -> reboot -> `[I]` first.
+   - *Upgrading an existing Stickless `[I]` setup?* Run the new `Setup.bat` and press Enter. With a USB drive: boot from it and pick `[I]` — `Setup.bat` will tell you beforehand if an older version needs `[R]` -> reboot -> `[I]` first.
 
    <a id="demo--visual-preview"></a>
    <details>
@@ -195,14 +198,15 @@ Requires Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps1
 | :--- | :--- |
 | `src\Build-Experimental-MSVC.ps1` / `src\Build-Dxe-Driver.ps1` | Builds `BOOTX64.EFI` and `AdaUnlockDxe.efi` (updates `bin\` when the signing key is present). |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | Builds the read-only PCIe topology diagnostic EFI. |
-| `src\Build-Gpu-Unlock-Cli.ps1` | Runs Rust tests in `src\win` and builds/stages `bin\gpu-unlock.exe` (`preflight`, `status`, `telemetry`, `power`, `speed`, `verify`, `logs`, `topology`, `install`, `uninstall`, `tweak`). |
+| `src\Build-Gpu-Unlock-Cli.ps1` | Runs Rust tests in `src\win` and builds/stages `bin\gpu-unlock.exe` (`preflight`, `status`, `telemetry`, `power`, `speed`, `verify`, `logs`, `topology`, `install`, `uninstall`, `tweak`, `after-start`, `qr`) and the small `gpu-unlock-start.exe`. |
 | `tests\Run-MsvcHostTests.ps1` | Runs all **15** MSVC host test suites (UEFI NVRAM, DXE, CSM, discovery, S3, BAR0 guard, Turing DMACTL/unlock). |
-| `tests\Run-WindowsHostTests.ps1` | Runs PS5 deployment/partition mocks and native `gpu-unlock.exe` CLI regressions. |
+| `tests\Run-WindowsHostTests.ps1` | Runs PS5 mocks for deployment, setup, partitions, update and undo, and native `gpu-unlock.exe` CLI regressions. |
 | `python -m unittest discover -s tests -p "test_*.py" -v` | Runs cockpit and log-comparison unit tests (`-lgc`, `CARD_PROFILES`, S3 reapply, PLM, trilingual i18n, `compare_run_logs.py`). |
 | `python tests\check_docs.py` | Checks the documents for dead local links, missing headings, and error numbers without an explanation. |
 
 - **DXE Safety & Support Helpers (`v2.6.0`):** `AdaUnlockDxe.efi` supports persistent `\GPU-UNLOCK\DISABLE.FLG` bypass, one-shot `ESC` skip at DXE entry, and 3-strike `\GPU-UNLOCK\DXE_PEND.CNT` auto-disable. Manage them in Windows via `tools\Toggle-DXE-Bypass.bat` (trilingual EN/DE/ZH, alongside `Toggle-Turing-GSP.bat` and `Toggle-Sleep-Button.bat`), inspect everything read-only via `bin\gpu-unlock.exe status [--json]`, and diff two `RUN*.TXT` logs via `tools\compare_run_logs.py`.
-- **Error Numbers (`v3.0.0`):** The boot menu, the check and the setup show `E01` to `E16` when something needs attention. The **[project page](https://brightraider.github.io/universal-gpu-unlock/#help)** explains each number.
+- **Error Numbers (`v3.0.0`):** The boot menu, the check, the setup and the result window show `E01` to `E22` when something needs attention. The **[project page](https://brightraider.github.io/universal-gpu-unlock/#help)** explains each number.
+- **Result Window (`v3.0.0`):** Switch it off on the Startup page of the Task Manager (*Universal GPU Unlock*) or with `bin\gpu-unlock.exe tweak result-window disable`. `bin\gpu-unlock.exe after-start --preview` shows it now.
 - **Documentation & Releases:** **[DOCUMENTATION.md](../DOCUMENTATION.md)** (full technical manual) · **[CHANGELOG.md](../CHANGELOG.md)** · **[ROADMAP.md](ROADMAP.md)** ([GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)) · CI workflow: `.github/workflows/gpu-topology-diagnostic.yml`.
 
 <details>
@@ -214,7 +218,7 @@ Requires Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps1
 ├── src/                         <- C/ASM firmware, src\win\ Rust CLI crate, build & Build-Release-Zip.ps1 scripts
 ├── tests/                       <- Host C tests (mocked UEFI), PowerShell & Python unit tests
 ├── docs/                        <- Translations (README.zh-CN.md, README.de.md), whitepapers, archive & images/
-├── Setup.bat                    <- Launcher (1: USB Setup, 2: Update, 3: Hidden Partition, 4: Dashboard, 5: Log, 6: Undo USB Split)
+├── Setup.bat                    <- Launcher (Enter: Set up without USB; 1: USB Setup, 2: Update, 3: Hidden Partition, 4: Dashboard, 5: Log, 6: Undo USB Split, 7: Undo Everything, 8: BIOS)
 ├── Launch-Dashboard.bat         <- Primary GUI Cockpit (Benchmarks, S3 Armed, PL / -lgc, Log export)
 ├── Check-GPU-Unlock.bat         <- CLI benchmark & telemetry check (without PyTorch: gpu-unlock.exe verify --builtin)
 ├── tools/                       <- PowerShell & Python setup/diagnostic utilities

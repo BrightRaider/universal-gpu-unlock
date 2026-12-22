@@ -25,6 +25,7 @@ if /i "%~1"=="--update" goto :update_usb
 if /i "%~1"=="--partition" goto :create_part
 if /i "%~1"=="--export-log" goto :export_log
 if /i "%~1"=="--uninstall" goto :uninstall
+if /i "%~1"=="--undo" goto :undo_all
 
 %PS% "%SETUP_PS1%" -Menu
 set "CHOICE=%ERRORLEVEL%"
@@ -35,6 +36,9 @@ if "%CHOICE%"=="13" goto :create_part
 if "%CHOICE%"=="14" goto :dashboard
 if "%CHOICE%"=="15" goto :save_log
 if "%CHOICE%"=="16" goto :restore_stick
+if "%CHOICE%"=="17" goto :undo_all
+if "%CHOICE%"=="18" goto :bios
+if "%CHOICE%"=="19" goto :new_version
 if "%CHOICE%"=="0" exit /b 0
 echo.
 echo [ERROR] Setup menu exited unexpectedly (code %CHOICE%).
@@ -61,6 +65,18 @@ exit /b %ERRORLEVEL%
 
 :restore_stick
 call "%~dp0tools\Restore-USB-Stick.bat"
+exit /b %ERRORLEVEL%
+
+:undo_all
+%PS% "%~dp0tools\Undo-Everything.ps1"
+exit /b %ERRORLEVEL%
+
+:bios
+%PS% "%SETUP_PS1%" -Bios
+exit /b %ERRORLEVEL%
+
+:new_version
+%PS% "%~dp0tools\Update-Release.ps1"
 exit /b %ERRORLEVEL%
 
 :save_log

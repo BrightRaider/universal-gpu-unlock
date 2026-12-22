@@ -1,9 +1,11 @@
+mod after_start;
 mod gpu_speed;
 mod install;
 mod internal_boot;
 mod logs;
 mod model;
 mod nvml;
+mod qr;
 mod spirv;
 mod topology;
 mod tweak;
@@ -111,6 +113,8 @@ fn main() -> ExitCode {
         "verify" => cmd_verify(&raw_args, json_flag),
         "speed" => cmd_speed(json_flag),
         "status" => cmd_status(json_flag),
+        "after-start" => cmd_after_start(&raw_args, dry_run, json_flag),
+        "qr" => cmd_qr(positional.get(1).copied().unwrap_or(""), json_flag),
         other => emit_err(&format!("Unknown subcommand '{other}'. Run --help."), json_flag, 2),
     }
 }
@@ -1167,7 +1171,7 @@ fn cmd_tweak(
 ) -> ExitCode {
     let Some(&area) = sub.first() else {
         return emit_err(
-            "Missing tweak area (gsp|idle-guard|sleep-button|hibernate|wake-task).",
+            "Missing tweak area (gsp|idle-guard|sleep-button|hibernate|wake-task|result-window).",
             json_mode,
             2,
         );
@@ -1229,6 +1233,28 @@ fn cmd_tweak(
                 dry_run,
             )
         }
+        "result-window" => {
+            // A stick unlocks one start only, so nothing is wrong when the next one is without it.
+            let auto_unlock = !raw_args.iter().any(|a| a == "--stick");
+            let message = match action {
+                "enable" | "on" => after_start::enable(auto_unlock, dry_run),
+                "disable" | "off" => after_start::disable(dry_run).map(|found| {
+                    if found { "The result window is removed." } else { "There is no result window." }.to_string()
+                }),
+                "status" => Ok(format!("Result window: {}", if after_start::is_enabled() { "ON" } else { "OFF" })),
+                other => Err(format!("Unknown result-window action '{other}' (expected status|enable|disable).")),
+            };
+            message.map(|message| tweak::TweakReport {
+                ok: true,
+                dry_run,
+                target: "result-window".into(),
+                action: action.into(),
+                active: Some(after_start::is_enabled()),
+                changed: action != "status" && !dry_run,
+                affected: Vec::new(),
+                message,
+            })
+        }
         other => Err(format!("Unknown tweak target '{other}'.")),
     };
 
@@ -1262,6 +1288,32 @@ fn cmd_speed(json_mode: bool) -> ExitCode {
         (true, Some(false)) => 1,
         _ => 2,
     })
+}
+
+/// Started by Windows after the logon, see after_start.rs.
+fn cmd_after_start(raw_args: &[String], dry_run: bool, json_mode: bool) -> ExitCode {
+    let has = |flag: &str| raw_args.iter().any(|a| a == flag);
+    match after_start::after_start(has("--wait"), has("--preview"), dry_run) {
+        Ok(rep) => {
+            if json_mode {
+                print_json(&rep);
+            } else if !rep.text.is_empty() {
+                println!("{}", rep.text);
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => emit_err(&e, json_mode, 1),
+    }
+}
+
+fn cmd_qr(text: &str, json_mode: bool) -> ExitCode {
+    match qr::encode(text).filter(|_| !text.is_empty()) {
+        Some(grid) => {
+            print!("{}", qr::to_text(&grid));
+            ExitCode::SUCCESS
+        }
+        None => emit_err("qr needs a text of 1 to 106 characters.", json_mode, 2),
+    }
 }
 
 fn cmd_verify(raw_args: &[String], json_mode: bool) -> ExitCode {
@@ -1414,9 +1466,11 @@ SUBCOMMANDS:
   topology <folder> [--json]               Parse GPU-TOPOLOGY-DIAGNOSTIC.TXT capture
   install usb [--drive X:] [OPTIONS]       Transactional USB deployment (--hide-s3, --format --yes, --dry-run, --json)
   install partition [OPTIONS]              512 MB hidden GPU_UNLOCK FAT32 partition (--target-drive C, --visible, --yes, --dry-run, --json)
-  install internal [OPTIONS]               Setup without a USB stick: boot menu on GPU_UNLOCK, started once at the next restart (--yes, --dry-run, --json)
+  install internal [OPTIONS]               Setup without a USB stick: boot menu on GPU_UNLOCK, starts once at the next restart and installs (--yes, --dry-run, --json)
   uninstall [OPTIONS]                      Transactional removal of NVRAM Driver#### & internal GPU_UNLOCK/ESP artifacts (--include-esp, --clean-windows, --dry-run, --json)
-  tweak <area> <action> [OPTIONS]          Windows tweaks: gsp|idle-guard|sleep-button|hibernate|wake-task (--dry-run, --json)
+  tweak <area> <action> [OPTIONS]          Windows tweaks: gsp|idle-guard|sleep-button|hibernate|wake-task|result-window (--dry-run, --json)
+  after-start [--preview]                  Result window after a start, shown by itself after a setup (--preview shows it now, --dry-run, --json)
+  qr <text>                                Print a QR code (up to 106 characters)
   speed [--json]                           Tensor Core speed test without Python (exit 0 unlocked, 1 stock, 2 unclear)
   verify [OPTIONS]                         Native hardware/boot/NVML check + speed test: PyTorch if installed, otherwise built in (--gpu, --bench, --builtin, --no-bench, --repo, --json)
 "

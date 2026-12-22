@@ -28,6 +28,8 @@ static EFI_SYSTEM_TABLE *Table;
 
 static EFI_HANDLE Self, Windows, OwnVolume, TargetEspVolume;
 
+static BOOLEAN OwnVolumeIsUsb = TRUE;
+
 static EFI_FILE_PROTOCOL *Root, *Log;
 
 static BOOLEAN Silent;
@@ -483,6 +485,7 @@ EFI_STATUS GuBootOpen(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
 
   if (s != EFI_SUCCESS || !Inspect(path, &length, &usb, &windows) || (!usb && !windows))
     return EFI_ACCESS_DENIED;
+  OwnVolumeIsUsb = usb;
 
   s = b->HandleProtocol(OwnVolume, &FsGuid, (VOID **)&fs);
   if (s != EFI_SUCCESS || !fs)
@@ -1373,6 +1376,70 @@ static EFI_STATUS GuConfirmNvramAction(CHAR16 action, BOOLEAN *confirmed) {
   return EFI_SUCCESS;
 }
 
+#define GU_AUTO_INSTALL_SEC 10U
+#define GU_AUTO_INSTALL_FLAG L"\\GPU-UNLOCK\\AUTOINST.FLG"
+
+/* One-time permission to install without typing INSTALL. gpu-unlock.exe writes the file after the
+ * user confirmed the setup without a USB stick in Windows. It is deleted BEFORE it is used, and it
+ * only counts when it is really gone afterwards, so a failed start can never repeat itself.
+ * It never counts on a USB stick, because a stick can be plugged into another PC. */
+static BOOLEAN GuTakeAutoInstall(VOID) {
+  if (OwnVolumeIsUsb || !Root || !Root->Open)
+    return FALSE;
+
+  EFI_FILE_PROTOCOL *f = NULL;
+  EFI_STATUS s = Root->Open(Root, &f, GU_AUTO_INSTALL_FLAG,
+                            EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE, 0);
+  if (s != EFI_SUCCESS || !f)
+    return FALSE;
+  s = f->Delete(f);
+
+  EFI_FILE_PROTOCOL *left = NULL;
+  EFI_STATUS again = Root->Open(Root, &left, GU_AUTO_INSTALL_FLAG, EFI_FILE_MODE_READ, 0);
+  if (again == EFI_SUCCESS && left)
+    (VOID)left->Close(left);
+  BOOLEAN gone = s == EFI_SUCCESS && again == EFI_NOT_FOUND;
+  GuLog("Setup from Windows: AUTOINST.FLG used up (delete=%#llx, gone=%u)\n",
+        (unsigned long long)s, gone);
+  return gone;
+}
+
+/* Counts down and installs. Esc goes to the normal menu, Enter does not wait. */
+static EFI_STATUS GuAutoInstallCountdown(BOOLEAN *install) {
+  *install = FALSE;
+  if (GopCon.enabled && GopCon.gop)
+    GuGopConClear(&GopCon, Table);
+  GuBootSay(GuBootUiStr(GU_STR_SEP_LINE));
+  GuBootSay(GuBootUiStr(GU_STR_MENU_TITLE));
+  GuBootSay(GuBootUiStr(GU_STR_SEP_LINE));
+  GuBootSay(GuBootUiStr(GU_STR_AUTO_INFO));
+  GuBootSay(L"\r\n");
+
+  for (UINTN tick = 0; tick < GU_AUTO_INSTALL_SEC * 10U; tick++) {
+    if (tick % 10U == 0) {
+      CHAR16 prefix[64] = L"\r";
+      (VOID)GuStrCopy(prefix + 1, 63U, GuBootUiStr(GU_STR_AUTO_PFX));
+      GuBootSayCountdown(prefix, GU_AUTO_INSTALL_SEC - tick / 10U, GuBootUiStr(GU_STR_AUTO_SFX));
+    }
+    EFI_INPUT_KEY key;
+    EFI_STATUS s = Table->ConIn->ReadKeyStroke(Table->ConIn, &key);
+    if (s == EFI_SUCCESS) {
+      if (key.ScanCode == SCAN_ESC || key.UnicodeChar == 27)
+        return EFI_SUCCESS;
+      if (key.UnicodeChar == L'\r')
+        break;
+    } else if (s != EFI_NOT_READY) {
+      return s;
+    }
+    s = Table->BootServices->Stall(100000);
+    if (s != EFI_SUCCESS)
+      return s;
+  }
+  GuBootSay(L"\r\n");
+  *install = TRUE;
+  return EFI_SUCCESS;
+}
+
 EFI_STATUS GuBootChoose(CHAR16 *choice) {
 
   if (!choice || !Table || !Table->ConIn || !Table->ConIn->ReadKeyStroke)
@@ -1411,7 +1478,23 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
     }
   }
 
+  BOOLEAN cancelled = FALSE;
+  if (GuTakeAutoInstall()) {
+    BOOLEAN install;
+    EFI_STATUS s = GuAutoInstallCountdown(&install);
+    if (s != EFI_SUCCESS || install) {
+      if (GopCon.enabled && GopCon.gop)
+        GuGopConClear(&GopCon, Table);
+      if (s == EFI_SUCCESS)
+        *choice = L'I';
+      return s;
+    }
+    cancelled = TRUE;
+  }
+
   GuRenderChooseMenu(hide_s3);
+  if (cancelled)
+    GuBootSay(GuBootUiStr(GU_STR_CONFIRM_CANCELLED));
 
   BOOLEAN paused = FALSE;
   UINTN tick = 0;

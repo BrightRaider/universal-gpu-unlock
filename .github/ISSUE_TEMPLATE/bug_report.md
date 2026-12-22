@@ -21,7 +21,7 @@ assignees: []
 - **Firmware Settings:** Secure Boot `ON/OFF`, CSM `OFF/ON`, Resizable BAR `ON/OFF`
 - **How did you start it?**
   - Mode: `[U]` USB once / `[P]` USB + Sleep / `[I]` Automatic (no USB)
-  - Set up with a USB stick or without one (`Setup.bat` `[1]`)
+  - Set up without a USB stick (Enter in `Setup.bat`) or with one (`[1]`)
   - Boot selection: BIOS boot menu (`F8`/`F11`/`F12`) / Automatic (`BootOrder`) / UEFI Shell
 
 ---

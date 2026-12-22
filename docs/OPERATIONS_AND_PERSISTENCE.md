@@ -54,6 +54,10 @@ Observed in these runs on the RTX 4090 bench:
 
 ### Mode B: NVRAM Autopilot (UEFI Driver)
 *For systems that should unlock on every cold boot without opening the boot menu.*
+
+**Without a USB drive (`v3.0.0`):** run `Setup.bat` and press Enter. The setup puts the boot menu on the internal `GPU_UNLOCK` partition, and at the next restart the menu installs the driver by itself after 10 seconds (`Esc` cancels). The permission file `\GPU-UNLOCK\AUTOINST.FLG` is deleted before it is used, so it works exactly once. After that, a window in Windows shows the result. If a board ignores the one-time start, the window reports `E17`; choose "GPU Unlock Setup" in the boot-key menu then. *Not tested on real hardware yet.*
+
+**With a USB drive:**
 1. Boot from the USB drive and press **`[I]` (Install DXE Driver to NVRAM)**. In v2.1.3, type `INSTALL` and press Enter to confirm. Removal via `[R]` requires `REMOVE` and Enter. Esc or a 30-second confirmation timeout returns to the menu.
 2. **Internal ESP / Unlock partition install (`v1.9.5` multi-volume selection):** The runtime inspects non-USB `SIMPLE_FILE_SYSTEM` volumes and checks actual free bytes via `EFI_FILE_SYSTEM_INFO` (`FsInfoGuid`) against the size of `AdaUnlockDxe.efi` plus the detected GPU architecture's assets:
    - **Priority 1 — Primary Windows ESP:** Non-USB volume containing `\EFI\Microsoft\Boot\bootmgfw.efi`, if its free space fits the driver and assets.

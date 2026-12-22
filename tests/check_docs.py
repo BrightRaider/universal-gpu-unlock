@@ -73,7 +73,7 @@ def check_links(paths):
 def check_error_numbers():
     """Every number that a program shows must be explained on the project page, in all three languages."""
     shown = set()
-    for path in ("src/uefi_lang.h", "src/win/src/logs.rs", "tools/Setup-AdaUnlock.ps1", "tools/quick_check.py"):
+    for path in ("src/uefi_lang.h", "src/win/src/logs.rs", "tools/Setup-AdaUnlock.ps1", "tools/Update-Release.ps1", "tools/Undo-Everything.ps1", "tools/quick_check.py"):
         numbers = set(re.findall(r"(?<!\w)E(\d\d)(?!\w)", read(path)))
         if not numbers:
             return [f"{path}: no error numbers found"]

@@ -148,6 +148,7 @@ static EFI_STATUS EFIAPI MockFileDelete(EFI_FILE_PROTOCOL *This) {
   }
   return EFI_SUCCESS;
 }
+static EFI_STATUS EFIAPI MockFileDeleteFails(EFI_FILE_PROTOCOL *This) { (void)This; return EFI_WARN_DELETE_FAILURE; }
 static EFI_STATUS EFIAPI MockDirRead(EFI_FILE_PROTOCOL *This, UINTN *BufSize, VOID *Buf) {
   (void)This;
   while (MockReadCursor < 256 && !MockEntries[MockReadCursor].alive) MockReadCursor++;
@@ -186,6 +187,8 @@ static EFI_STATUS EFIAPI MockDirOpen(EFI_FILE_PROTOCOL *This, EFI_FILE_PROTOCOL 
   const CHAR16 *clean = SkipLeadingSlash(FileName);
   if (This == &MockRootDir) {
     if (MockNameEqNoCase(clean, L"GPU-UNLOCK")) { *NewH = &MockUnlockDir; MockReadCursor = 0; return EFI_SUCCESS; }
+    if (!memcmp(clean, L"GPU-UNLOCK\\", 11U * sizeof(CHAR16)))
+      return MockDirOpen(&MockUnlockDir, NewH, FileName + (clean - FileName) + 11, Mode, Attr);
     if (MockLangCfgData && MockNameEqNoCase(clean, L"EFI\\BOOT\\lang.cfg")) {
       memset(&MockLangCfgFile, 0, sizeof(MockLangCfgFile));
       MockLangCfgFile.Read = MockLangCfgRead;
@@ -738,6 +741,59 @@ int main(void) {
     MockGopKeyPos = 0;
     picked = 0;
     CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'P');
+
+    /* Setup confirmed in Windows: the flag allows one installation without typing INSTALL. */
+    static const struct {
+      const CHAR16 *keys;
+      BOOLEAN usb, flag, stuck;
+      CHAR16 expected;
+      UINTN ticks;
+    } auto_cases[] = {
+      {L"", FALSE, TRUE, FALSE, L'I', 100U},      /* no key: installs after 10 seconds */
+      {L"", FALSE, FALSE, FALSE, L'S', 300U},     /* no flag: normal menu, starts Windows */
+      {L"xuS\r", FALSE, TRUE, FALSE, L'I', 3U},   /* other keys do nothing, Enter does not wait */
+      {L"\x1b" L"u", FALSE, TRUE, FALSE, L'U', 0U}, /* Esc: normal menu */
+      {L"\x1b", FALSE, TRUE, FALSE, L'S', 300U},  /* Esc and nothing else: normal menu runs out */
+      {L"", TRUE, TRUE, FALSE, L'S', 300U},       /* never on a USB stick */
+      {L"", FALSE, TRUE, TRUE, L'S', 300U},       /* flag cannot be deleted: normal menu */
+    };
+    for (UINTN i = 0; i < sizeof(auto_cases) / sizeof(auto_cases[0]); i++) {
+      InitMockLogFs();
+      Root = &MockRootDir;
+      Table = &gm_st;
+      if (auto_cases[i].flag) SeedRunEntry(L"AUTOINST.FLG");
+      if (auto_cases[i].stuck)
+        for (UINTN f = 0; f < 8U; f++) MockOpenFiles[f].Delete = MockFileDeleteFails;
+      OwnVolumeIsUsb = auto_cases[i].usb;
+      memset(MockGopKeys, 0, sizeof(MockGopKeys));
+      (VOID)GuStrCopy(MockGopKeys, sizeof(MockGopKeys) / sizeof(MockGopKeys[0]), auto_cases[i].keys);
+      MockGopKeyPos = 0;
+      MockGopStallTicks = 0;
+      MockGopOobCalls = 0;
+      picked = 0;
+      CHECK(GuBootChoose(&picked) == EFI_SUCCESS);
+      CHECK(picked == auto_cases[i].expected);
+      CHECK(MockGopStallTicks == auto_cases[i].ticks);
+      CHECK(MockGopOobCalls == 0U);
+      /* Used up by the first start, so the next one shows the normal menu again. */
+      CHECK(HasAliveEntry(L"AUTOINST.FLG") == (auto_cases[i].flag && (auto_cases[i].usb || auto_cases[i].stuck)));
+      if (auto_cases[i].expected == L'I') {
+        memset(MockGopKeys, 0, sizeof(MockGopKeys));
+        MockGopKeyPos = 0;
+        picked = 0;
+        CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'S');
+      }
+    }
+    OwnVolumeIsUsb = TRUE;
+    for (UINT32 l = 0; l < GU_LANG_COUNT; l++) {
+      UINT32 col = 2U;
+      const CHAR16 *parts[2] = {GuTr(l, GU_STR_AUTO_PFX), GuTr(l, GU_STR_AUTO_SFX)};
+      CHECK(GuStrLen(parts[0]) < 62U);
+      for (UINTN p = 0; p < 2U; p++)
+        for (UINTN k = 0; parts[p][k]; k++)
+          col += parts[p][k] >= 0x2000U ? 2U : 1U;
+      CHECK(col <= 75U);
+    }
 
     MockLangCfgData = NULL;
     GuBootSetCsmStatus(GU_CSM_DISABLED);

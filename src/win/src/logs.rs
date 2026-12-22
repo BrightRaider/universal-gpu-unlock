@@ -42,6 +42,9 @@ pub struct RunLogCandidate {
     pub dxe_bypassed: bool,
     #[serde(default)]
     pub dxe_auto_disabled: bool,
+    /// Written by the automatic unlock, not by the boot menu.
+    #[serde(default)]
+    pub dxe_run: bool,
     pub shadow_facs: Option<u64>,
     pub real_facs: Option<u64>,
     pub plm_hex: Option<String>,
@@ -190,7 +193,8 @@ pub fn classify_boot_result(
 }
 
 /// The project page explains every number: brightraider.github.io/universal-gpu-unlock#E05.
-/// E01 to E07 and E16 are shown by the boot menu (src/uefi_lang.h), E14 and E15 by the setup.
+/// E01 to E07 and E16 are shown by the boot menu (src/uefi_lang.h), E14, E15 and E18 to E22 by the
+/// setup and the update.
 /// A number never gets a new meaning, because people search for it.
 pub fn error_number(key: &str) -> &'static str {
     match key {
@@ -201,6 +205,7 @@ pub fn error_number(key: &str) -> &'static str {
         "stock" | "stock_speed" | "unfinished" => "E11",
         "no_log" => "E12",
         "slept" => "E13",
+        "menu_not_started" => "E17",
         _ => "",
     }
 }
@@ -218,9 +223,9 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("skipped", "de") => "NOT UNLOCKED. Der letzte Start wurde unterbrochen, deshalb wurde die Entsperrung zur Sicherheit einmal übersprungen. Starte den PC neu.",
         ("skipped", "zh") => "NOT UNLOCKED. 上次启动被中断，为了安全，这次跳过了解锁。请重启电脑。",
         ("skipped", _) => "NOT UNLOCKED. The last start was interrupted, so the unlock was skipped once to be safe. Restart the PC.",
-        ("auto_disabled", "de") => "NOT UNLOCKED. Der automatische Start wurde nach 3 abgebrochenen Starts zur Sicherheit deaktiviert. Speichere mit Setup.bat [5] das Log, starte dann vom USB-Stick und drücke I, um ihn wieder einzuschalten.",
-        ("auto_disabled", "zh") => "NOT UNLOCKED. 连续 3 次未完成启动后，自动解锁已自动停用。请先用 Setup.bat [5] 保存日志，然后从 U 盘启动并按 I 重新启用。",
-        ("auto_disabled", _) => "NOT UNLOCKED. Auto-unlock disabled itself after 3 incomplete starts to keep your PC safe. Save logs with Setup.bat [5], then boot from the USB stick and press I to turn it back on.",
+        ("auto_disabled", "de") => "NOT UNLOCKED. Der automatische Start wurde nach 3 abgebrochenen Starts zur Sicherheit deaktiviert. Speichere mit Setup.bat [5] das Log. Starte dann Setup.bat noch einmal und drücke Enter, um ihn wieder einzuschalten.",
+        ("auto_disabled", "zh") => "NOT UNLOCKED. 连续 3 次未完成启动后，自动解锁已自动停用。请先用 Setup.bat [5] 保存日志，然后再次运行 Setup.bat 并按 Enter 重新启用。",
+        ("auto_disabled", _) => "NOT UNLOCKED. Auto-unlock disabled itself after 3 incomplete starts to keep your PC safe. Save logs with Setup.bat [5]. Then run Setup.bat again and press Enter to turn it back on.",
         ("dxe_bypassed", "de") => "NOT UNLOCKED. Der automatische Start wurde per DISABLE.FLG oder ESC übersprungen. Zum erneuten Aktivieren nutze tools\\Toggle-DXE-Bypass.bat.",
         ("dxe_bypassed", "zh") => "NOT UNLOCKED. 自动解锁已被 DISABLE.FLG 或 ESC 跳过。如需重新开启，请运行 tools\\Toggle-DXE-Bypass.bat。",
         ("dxe_bypassed", _) => "NOT UNLOCKED. Auto-unlock was bypassed via DISABLE.FLG or ESC. Run tools\\Toggle-DXE-Bypass.bat to turn it back on.",
@@ -230,15 +235,18 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("unlocked", "de") => "UNLOCKED. Deine Karte wurde bei diesem Start entsperrt.",
         ("unlocked", "zh") => "UNLOCKED. 这次启动时显卡已解锁。",
         ("unlocked", _) => "UNLOCKED. Your card was unlocked at this start.",
-        ("stock", "de") => "NOT UNLOCKED. Dieser Start war ohne Entsperrung. Starte vom USB-Stick und drücke U.",
-        ("stock", "zh") => "NOT UNLOCKED. 这次启动没有解锁。请从 U 盘启动并按 U。",
-        ("stock", _) => "NOT UNLOCKED. This start was without the unlock. Start from the USB stick and press U.",
-        ("stock_speed", "de") => "NOT UNLOCKED. Der Geschwindigkeitstest zeigt das normale Werkstempo. Starte vom USB-Stick und drücke U.",
-        ("stock_speed", "zh") => "NOT UNLOCKED. 速度测试显示为原厂速度。请从 U 盘启动并按 U。",
-        ("stock_speed", _) => "NOT UNLOCKED. The speed test shows normal factory speed. Start from the USB stick and press U.",
+        ("stock", "de") => "NOT UNLOCKED. Dieser Start war ohne Entsperrung. Starte Setup.bat und drücke Enter, oder starte vom USB-Stick und drücke U.",
+        ("stock", "zh") => "NOT UNLOCKED. 这次启动没有解锁。请运行 Setup.bat 并按 Enter，或从 U 盘启动并按 U。",
+        ("stock", _) => "NOT UNLOCKED. This start was without the unlock. Run Setup.bat and press Enter, or start from the USB stick and press U.",
+        ("stock_speed", "de") => "NOT UNLOCKED. Der Geschwindigkeitstest zeigt das normale Werkstempo. Starte Setup.bat und drücke Enter, oder starte vom USB-Stick und drücke U.",
+        ("stock_speed", "zh") => "NOT UNLOCKED. 速度测试显示为原厂速度。请运行 Setup.bat 并按 Enter，或从 U 盘启动并按 U。",
+        ("stock_speed", _) => "NOT UNLOCKED. The speed test shows normal factory speed. Run Setup.bat and press Enter, or start from the USB stick and press U.",
         ("stock_fast_boot", "de") => "NOT UNLOCKED. Der Geschwindigkeitstest zeigt das normale Werkstempo. Nutzt du den automatischen Unlock, hat ihn vermutlich Fast Boot im BIOS übersprungen: Schalte Fast Boot im BIOS aus und starte den PC neu.",
         ("stock_fast_boot", "zh") => "NOT UNLOCKED. 速度测试显示为原厂速度。如果你使用自动解锁，可能是 BIOS 中的 Fast Boot 跳过了它：请在 BIOS 中关闭 Fast Boot，然后重启电脑。",
         ("stock_fast_boot", _) => "NOT UNLOCKED. The speed test shows normal factory speed. If you use auto-unlock, Fast Boot in the BIOS probably skipped it: turn Fast Boot off in the BIOS and restart the PC.",
+        ("menu_not_started", "de") => "NOT UNLOCKED. Das Unlock-Menü hat sich beim Neustart nicht geöffnet. Starte neu, drücke dabei mehrmals F8, F11 oder F12 und wähle „GPU Unlock Setup“.",
+        ("menu_not_started", "zh") => "NOT UNLOCKED. 重启时没有打开解锁菜单。请重新启动，反复按 F8、F11 或 F12，然后选择“GPU Unlock Setup”。",
+        ("menu_not_started", _) => "NOT UNLOCKED. The unlock menu did not open at the restart. Restart, tap F8, F11 or F12 and choose \"GPU Unlock Setup\".",
         ("speed_test", "de") => "UNLOCKED. Der Geschwindigkeitstest bestätigt es.",
         ("speed_test", "zh") => "UNLOCKED. 速度测试已确认。",
         ("speed_test", _) => "UNLOCKED. The speed test confirms it.",
@@ -303,6 +311,7 @@ pub fn collect_run_log_candidates(boot_ts: Option<f64>) -> Vec<RunLogCandidate> 
                     dxe_pending_count,
                     dxe_bypassed: parsed.dxe_bypassed,
                     dxe_auto_disabled: parsed.dxe_auto_disabled,
+                    dxe_run: parsed.dxe_run,
                     shadow_facs: parsed.shadow_facs,
                     real_facs: parsed.real_facs,
                     plm_hex: parsed.plm_hex,
@@ -331,6 +340,7 @@ struct ParsedLogFields {
     safeguard_skipped: bool,
     dxe_bypassed: bool,
     dxe_auto_disabled: bool,
+    dxe_run: bool,
     shadow_facs: Option<u64>,
     real_facs: Option<u64>,
     plm_hex: Option<String>,
@@ -373,6 +383,7 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         safeguard_skipped,
         dxe_bypassed,
         dxe_auto_disabled,
+        dxe_run: txt.contains("DXE-DRIVER:"),
         shadow_facs,
         real_facs,
         plm_hex,
@@ -853,6 +864,7 @@ pub fn export_boot_logs(
                 dxe_pending_count: 0,
                 dxe_bypassed: false,
                 dxe_auto_disabled: false,
+                dxe_run: false,
                 shadow_facs: None,
                 real_facs: None,
                 plm_hex: None,
@@ -1040,6 +1052,7 @@ mod tests {
             dxe_pending_count: 0,
             dxe_bypassed: p.dxe_bypassed,
             dxe_auto_disabled: p.dxe_auto_disabled,
+            dxe_run: p.dxe_run,
             shadow_facs: p.shadow_facs,
             real_facs: p.real_facs,
             plm_hex: p.plm_hex,
@@ -1170,6 +1183,7 @@ TRANSACTION OK PLM=0xffffffff\n";
             dxe_pending_count: 0,
             dxe_bypassed: false,
             dxe_auto_disabled: false,
+            dxe_run: false,
             shadow_facs: Some(0xDC63_7400),
             real_facs: Some(0xDC60_0000),
             plm_hex: Some("0xffffffff".into()),
@@ -1309,10 +1323,9 @@ TRANSACTION OK PLM=0xffffffff\n";
                 "auto_disabled ({lang}) must not point to Toggle-DXE-Bypass.bat: {txt}"
             );
             assert!(
-                txt.contains("USB") || txt.contains("U 盘"),
-                "auto_disabled ({lang}) must direct user to USB boot: {txt}"
+                txt.contains("Setup.bat [5]") && txt.contains("Enter"),
+                "auto_disabled ({lang}) must name the log and the way to turn it on again: {txt}"
             );
-            assert!(txt.contains("I"), "auto_disabled ({lang}) must mention key I: {txt}");
         }
 
         let esc_skip = boot_log("DXE-DRIVER: [ESC BYPASS] ESC key detected", true);

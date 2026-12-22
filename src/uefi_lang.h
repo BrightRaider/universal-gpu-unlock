@@ -91,6 +91,9 @@ typedef enum {
   GU_STR_CONFIRM_INSTALL,
   GU_STR_CONFIRM_REMOVE,
   GU_STR_CONFIRM_CANCELLED,
+  GU_STR_AUTO_INFO,
+  GU_STR_AUTO_PFX,
+  GU_STR_AUTO_SFX,
   GU_STR_COUNT
 } GU_STR_ID;
 #endif /* GU_UEFI_LANG_H */
@@ -974,6 +977,27 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
      L"Cancelled.\r\n",
      L"\x672A" L"\x6267" L"\x884C" L"\x3002" L"\r\n",
      L"Abgebrochen.\r\n",
+  },
+  /* AUTO_INFO: the user confirmed the setup in Windows, see GuTakeAutoInstall */
+  {
+     L" You started the setup in Windows.\r\n"
+     L" Now the automatic unlock is installed. Press Esc to cancel.\r\n",
+     L" " L"\x5DF2" L"\x5728" L" Windows " L"\x4E2D" L"\x9009" L"\x62E9" L"\x5B89" L"\x88C5" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L"\x3002" L"\r\n"
+     L" " L"\x6309" L" Esc " L"\x4E0D" L"\x5B89" L"\x88C5" L"\x3002" L"\r\n",
+     L" Du hast die Einrichtung in Windows gestartet.\r\n"
+     L" Jetzt wird das automatische Entsperren eingerichtet. Esc = Abbrechen.\r\n",
+  },
+  /* AUTO_PFX */
+  {
+     L"--> The installation starts in ",
+     L"--> ",
+     L"--> Die Einrichtung startet in ",
+  },
+  /* AUTO_SFX */
+  {
+     L" s. Esc = cancel ",
+     L" " L"\x79D2" L"\x540E" L"\x5B89" L"\x88C5" L"\x3002" L"Esc = " L"\x4E0D" L"\x5B89" L"\x88C5" L" ",
+     L" s. Esc = Abbrechen ",
   },
 };
 

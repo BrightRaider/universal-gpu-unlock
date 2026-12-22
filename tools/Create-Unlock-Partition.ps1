@@ -53,72 +53,31 @@ Write-Host "  $(Get-GuText 'p_how')"
 Write-Host ''
 
 # 2. Check for an existing GPU_UNLOCK partition
-try {
-    $existing = Get-Disk -ErrorAction Stop |
-        Where-Object { $_.PartitionStyle -eq 'GPT' -and $_.BusType -in 'ATA','SATA','SAS','NVMe','RAID','SCSI','SCM','UFS','MMC' } |
-        Get-Partition -ErrorAction SilentlyContinue |
-        Where-Object { -not $_.IsBoot -and -not $_.IsSystem -and $_.GptType -eq '{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}' -and $_.Size -le 2GB } |
-        Get-Volume -ErrorAction SilentlyContinue |
-        Where-Object { $_.FileSystemLabel -in 'GPU_UNLOCK','UNLOCK_ESP' -and $_.FileSystem -eq 'FAT32' } |
-        Select-Object -First 1
-    if ($existing) {
-        $exMb = [math]::Round($existing.Size / 1MB)
-        Write-Host "  $(Get-GuText 'p_exists' $exMb)" -ForegroundColor Green
-        Stop-GuPartition 0
-    }
-} catch { Write-Verbose "Scan existing: $($_.Exception.Message)" }
-
-# 3. Detect candidate volumes for shrinking (Fixed NTFS/ReFS volumes with >= 1 GB free)
-$candidates = @()
-try {
-    $vols = Get-Volume -ErrorAction SilentlyContinue | Where-Object { 
-        $_.DriveType -eq 'Fixed' -and $_.DriveLetter -and ($_.FileSystem -eq 'NTFS' -or $_.FileSystem -eq 'ReFS') -and $_.SizeRemaining -ge 1073741824 
-    }
-    foreach ($v in $vols) {
-        # Get partition info to verify disk style is GPT
-        $part = Get-Partition -DriveLetter $v.DriveLetter -ErrorAction SilentlyContinue
-        if ($part) {
-            $disk = Get-Disk -Number $part.DiskNumber -ErrorAction SilentlyContinue
-            if ($disk -and $disk.PartitionStyle -eq 'GPT' -and $disk.UniqueId -and $part.Guid -and
-                $disk.BusType -in 'ATA','SATA','SAS','NVMe','RAID','SCSI','SCM','UFS','MMC') {
-                $candidates += [PSCustomObject]@{
-                    DriveLetter     = $v.DriveLetter
-                    Label           = if ($v.FileSystemLabel) { $v.FileSystemLabel } else { Get-GuText 'p_nolabel' }
-                    DiskNumber      = $part.DiskNumber
-                    DiskName        = $disk.FriendlyName
-                    PartitionNumber = $part.PartitionNumber
-                    PartitionGuid   = $part.Guid
-                    DiskId          = $disk.UniqueId
-                    TotalGb         = [math]::Round($v.Size / 1GB, 1)
-                    FreeGb          = [math]::Round($v.SizeRemaining / 1GB, 1)
-                    CurrentPartSize = $part.Size
-                    IsSystemDrive   = ($v.DriveLetter -eq 'C')
-                }
-            }
-        }
-    }
-} catch {
-    Write-Host "  $(Get-GuText 'failed' $_.Exception.Message)" -ForegroundColor Red
+$existing = @(Get-GuUnlockPartition)[0]
+if ($existing) {
+    Write-Host "  $(Get-GuText 'p_exists' ([math]::Round($existing.Partition.Size / 1MB)))" -ForegroundColor Green
+    Stop-GuPartition 0
 }
 
-if ($candidates.Count -eq 0) {
+# 3. Drives that can give up 512 MB, the best one first
+$sorted = @(Get-GuShrinkCandidates)
+if ($sorted.Count -eq 0) {
     Write-Host "  $(Get-GuText 'p_none')" -ForegroundColor Yellow
     if (-not $NonInteractive -and (Read-Host "  $(Get-GuText 'p_disk_ask')") -match '^[yYjJ]') { Start-Process diskmgmt.msc }
     exit 1
 }
 
-# Sort candidates: non-C: drives first (secondary SSDs are safest), then by free space
-$sorted = @($candidates | Sort-Object @{ Expression = 'IsSystemDrive' }, @{ Expression = 'FreeGb'; Descending = $true })
-
-Write-Host "  $(Get-GuText 'p_list')" -ForegroundColor Cyan
-for ($i = 0; $i -lt $sorted.Count; $i++) {
-    $c = $sorted[$i]
-    $tag = if ($c.IsSystemDrive) { Get-GuText 'p_windows' } elseif ($i -eq 0) { Get-GuText 'p_best' } else { '' }
-    Write-Host "    [$($i+1)] $(Get-GuText 'p_item' $c.DriveLetter, $c.Label, $c.FreeGb, $c.TotalGb, $c.DiskName) $tag"
+if (-not $NonInteractive) {
+    Write-Host "  $(Get-GuText 'p_list')" -ForegroundColor Cyan
+    for ($i = 0; $i -lt $sorted.Count; $i++) {
+        $c = $sorted[$i]
+        $tag = if ($c.IsSystemDrive) { Get-GuText 'p_windows' } elseif ($i -eq 0) { Get-GuText 'p_best' } else { '' }
+        Write-Host "    [$($i+1)] $(Get-GuText 'p_item' $c.DriveLetter, $c.Label, $c.FreeGb, $c.TotalGb, $c.DiskName) $tag"
+    }
+    Write-Host "    [M] $(Get-GuText 'p_disk')" -ForegroundColor Gray
+    Write-Host "    [Q] $(Get-GuText 'p_quit')" -ForegroundColor Gray
+    Write-Host ''
 }
-Write-Host "    [M] $(Get-GuText 'p_disk')" -ForegroundColor Gray
-Write-Host "    [Q] $(Get-GuText 'p_quit')" -ForegroundColor Gray
-Write-Host ''
 
 $selectedCandidate = $null
 

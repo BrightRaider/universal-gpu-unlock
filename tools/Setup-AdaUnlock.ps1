@@ -2,12 +2,20 @@
 .SYNOPSIS
     Sets up Universal GPU Unlock, with or without a USB stick.
 .DESCRIPTION
-    Checks this PC and shows only what needs attention, then copies the files to a FAT32 stick
-    or to the small internal GPU_UNLOCK partition, which starts the boot menu once by itself.
+    The start screen of Setup.bat checks this PC and offers one thing to do. Enter sets the unlock
+    up without a USB stick: the files go to the small internal GPU_UNLOCK partition, and the boot
+    menu installs the automatic unlock once by itself at the next restart. Everything else is
+    under M (More). Without a switch, this script prepares a USB stick.
     Texts: English, German and Chinese, chosen by the Windows display language. This file holds
-    all setup texts; Create-Unlock-Partition.ps1 loads them from here.
+    all setup texts; the other scripts load them from here.
 .PARAMETER Menu
-    Show the start menu of Setup.bat. The exit code is 10 + the chosen number (10 = quit).
+    Show the start screen of Setup.bat. The exit code is 10 + the chosen number (10 = quit).
+.PARAMETER Go
+    Set the unlock up without a USB stick. The start screen has already asked the user.
+.PARAMETER Drive
+    The drive that gives up 512 MB if the internal partition does not exist yet.
+.PARAMETER Bios
+    Show how to restart into the BIOS and do it if the user agrees.
 .PARAMETER Update
     Update a stick that already contains Universal GPU Unlock.
 .PARAMETER SaveLog
@@ -17,34 +25,23 @@
 .PARAMETER LoadOnly
     Load the functions without running the setup.
 #>
-param([switch]$LoadOnly, [switch]$Menu, [switch]$Update, [switch]$SaveLog, [string[]]$Say)
+param([switch]$LoadOnly, [switch]$Menu, [switch]$Go, [ValidatePattern('^([A-Za-z]:?)?$')][string]$Drive = '',
+    [switch]$Bios, [switch]$Update, [switch]$SaveLog, [string[]]$Say)
 
 $GuSetupTexts = @{
     en = @{
         title = 'UNIVERSAL GPU UNLOCK {0} - Set up the unlock'
         admin = 'Windows will ask for permission. Please click Yes.'
         s1 = 'Step 1 of 3: Checking your PC'
-        how = 'How do you want to set it up?'
-        how1 = 'Without a USB stick (new). The files go to a small extra partition on this PC.'
-        how2 = 'With a USB stick. Choose this for another PC, or if the first way does not work.'
-        how_ask = 'Enter 1 or 2 (or Q to stop)'
-        int_sb = 'To set it up without a USB stick, first switch Secure Boot off or add my key. Then start Setup again.'
-        int_s2 = 'Step 2 of 3: The extra partition on this PC'
-        int_have = 'The extra partition is already there.'
         int_why = 'You do not need a USB stick. The files go to a small extra partition on this PC.'
-        int_none = 'The extra partition is not there yet, so nothing was set up. You can start Setup again or use a USB stick.'
-        int_s3 = 'Step 3 of 3: Copying the files. Please wait...'
-        int_done = 'DONE. The unlock menu opens by itself at the next restart, just this once.'
-        int_n1 = '1. Restart the PC. The menu appears before Windows.'
         int_n2 = '2. Press I, type INSTALL and press Enter. The PC restarts by itself. Keep it switched on until Windows is up.'
         int_back = 'Does Windows start without the menu? Restart, tap {0} and choose "GPU Unlock Setup". If it is not listed, use a USB stick.'
-        int_wait = 'If you press nothing in the menu, Windows starts as usual.'
         s2 = 'Step 2 of 3: Your USB stick'
         s3 = 'Step 3 of 3: Copying the files. Please wait and leave the stick plugged in...'
         gpu_ok = 'Your card works: {0}'
         gpu_no = 'Your card is not supported: {0}. You can still prepare the stick for another PC.'
         gpu_none = 'No NVIDIA card found. You can still prepare the stick for another PC.'
-        csm_on = 'CSM is on in the BIOS. Switch it off before you start from the stick, or the screen may stay black.'
+        csm_on = 'Windows runs in the old BIOS mode (CSM). The unlock needs UEFI. Do not simply switch CSM off, because Windows would not start then.'
         sb_on = 'Secure Boot is on. Switch it off in the BIOS, or add my key AdaUnlock_SecureBoot.cer there.'
         bitlocker = 'Your drive is encrypted with BitLocker. Write down your recovery key first: aka.ms/myrecoverykey'
         s0ix = 'This PC uses Modern Standby. If the card is slow after sleep mode, restart the PC.'
@@ -96,7 +93,7 @@ $GuSetupTexts = @{
         restart_ask = 'Save your work first. Restart now? (y/N)'
         bye = 'Press Enter to close this window'
         menu_title = 'UNIVERSAL GPU UNLOCK {0} - Setup'
-        m1 = 'Set up the unlock     (start here)'
+        m1 = 'Set up with a USB stick (also for another PC)'
         m2 = 'Update a stick you already use'
         m3 = 'Make room on this PC  (only if the boot menu asks for it)'
         m4 = 'Open the Dashboard'
@@ -107,7 +104,7 @@ $GuSetupTexts = @{
         upd_plug = 'No stick with Universal GPU Unlock found. Plug it in and press Enter (or type Q to stop)'
         upd_copy = 'Copying the files. Please wait and leave the stick plugged in...'
         upd_done = 'DONE. Your USB stick is up to date.'
-        upd_auto = 'Do you use the automatic unlock without the stick? Then start from the stick once, press I and type INSTALL.'
+        upd_auto = 'Do you use the automatic unlock without the stick? Then start Setup again and press Enter.'
         log_title = 'UNIVERSAL GPU UNLOCK {0} - Save a log'
         log_ok = 'DONE. The newest log is saved here:'
         log_next = 'Attach this file to your question: github.com/BrightRaider/universal-gpu-unlock/issues'
@@ -136,8 +133,8 @@ $GuSetupTexts = @{
         p_hide = 'Hide the new partition in Explorer? (Y/n)'
         p_look = 'Open Windows Disk Management and check the drive before you try again.'
         p_done = 'DONE. The new partition is ready.'
-        p_next1 = '1. Start from your USB stick, press I and type INSTALL.'
-        p_next2 = '2. The PC restarts by itself. Keep it switched on until Windows is up, then remove the stick.'
+        p_next1 = '1. Start Setup again and press Enter.'
+        p_next2 = '2. Do you use a USB stick? Then start from it, press I and type INSTALL.'
         sb_guide = 'Secure Boot is still on. Switch it off in the BIOS, or keep it on and add my key once:'
         sb_g1 = '1. Restart and open the BIOS (usually Del or F2). Set the Secure Boot mode to "Custom" and open: {0}'
         sb_g2 = '2. Choose "Append", never "Delete" or "Clear". Then pick AdaUnlock_SecureBoot.cer on the USB stick.'
@@ -145,32 +142,96 @@ $GuSetupTexts = @{
         space_ask = 'Do you also want to use the automatic unlock (key I)? Then I can make room for it now. (y/N)'
         m6 = 'Undo the split of a big USB stick'
         help_nr = 'Help for {0}: brightraider.github.io/universal-gpu-unlock#{0}'
+        st_title = 'UNIVERSAL GPU UNLOCK {0}'
+        st_wait = 'Checking your PC...'
+        st_ready = 'ALL READY. Press Enter to set it up. You do not need a USB stick.'
+        st_drive = 'Drive {0}: gives up 512 MB for a small extra partition. Your files stay where they are.'
+        st_drive_other = 'Rather use another drive? Press M and then 3.'
+        st_done = 'ALL DONE. This version is set up.'
+        st_on = 'Your card is unlocked at this start.'
+        st_check = 'Your card was not unlocked at this start. Restart the PC. If that does not help, press 5 and send me the log.'
+        st_update = 'An older version is set up on this PC. Press Enter to change to this version.'
+        st_paused = 'The automatic unlock is paused. Press Enter to switch it on again.'
+        st_off = 'The automatic unlock is set up, but switched off. Press Enter to switch it on again.'
+        st_old = 'This PC has an older unlock that must go first. Press Enter: I remove it and set up the new one.'
+        st_problem = 'ONE THING IS STILL MISSING:'
+        st_key = 'Secure Boot is on and does not know my key. Switch it off in the BIOS, then start Setup again.'
+        st_fast = 'Fast Boot is on in the BIOS and probably skipped the unlock. Switch it off there.'
+        st_space = 'No drive in this PC has room for the small extra partition. It needs 1 GB of free space. You can use a USB stick instead.'
+        st_other_pc = 'Press Enter to prepare a USB stick for another PC.'
+        st_use_stick = 'Press Enter to use a USB stick.'
+        st_show = 'Press Enter and I show you how.'
+        st_help = 'Press Enter to open the help page.'
+        st_close = 'Press Enter to close this window.'
+        st_note_fast = 'Fast Boot seems to be on in the BIOS. If the unlock is skipped later, switch it off there.'
+        st_keys = '[M] More   [Q] Quit'
+        st_keys_upd = '[U] Get the new version {0}'
+        st_ask = 'Your choice'
+        more_title = 'UNIVERSAL GPU UNLOCK {0} - More'
+        more_back = 'Back'
+        go_s1 = 'Step 1 of 2: The extra partition on this PC'
+        go_s2 = 'Step 2 of 2: Copying the files. Please wait...'
+        go_gsp = 'RTX 20 cards need one extra Windows setting. I have set it.'
+        go_removed = 'The older unlock is removed.'
+        go_unpaused = 'DONE. The automatic unlock is on again from the next start.'
+        go_changed = 'The drives of this PC have changed. Please start Setup again.'
+        go_no_shrink = 'Drive {0} cannot give up 512 MB. Start Setup again, press M and then 3 to choose another drive, or use a USB stick.'
+        go_done = 'DONE. The rest happens by itself at the next restart.'
+        go_n1 = '1. The PC restarts and shows the unlock menu for 10 seconds. You do not have to press anything.'
+        go_n2 = '2. It sets itself up and restarts once more. Keep the PC switched on until Windows is up.'
+        go_n3 = '3. After you sign in, a window tells you whether your card is unlocked.'
+        go_window = 'After the next start a window tells you whether your card is unlocked.'
+        bios_title = 'UNIVERSAL GPU UNLOCK {0} - Into the BIOS'
+        bios_key1 = '1. In the BIOS, look for: {0}'
+        bios_key2 = '2. Set Secure Boot to "Disabled". Some ASUS boards call it "OS Type" and "Other OS".'
+        bios_key3 = 'Do you need Secure Boot, for example for a game? Then press M and 1 in Setup. There I show you how to add my key.'
+        bios_fast1 = '1. In the BIOS, look for "Fast Boot". It is usually on the page "Boot".'
+        bios_fast2 = '2. Set it to "Disabled".'
+        bios_save = '3. Press F10 to save. The PC then starts Windows.'
+        bios_again = '4. Start Setup.bat again.'
+        bios_any = 'The PC restarts straight into the BIOS. With F10 you save and leave it, with Esc you leave it without changes.'
+        bios_phone = 'Scan this with your phone, so you can read along:'
+        bios_ask = 'Save your work first. Restart into the BIOS now? (y/N)'
+        bios_bad = 'This PC cannot open the BIOS by itself. Restart it and tap Del or F2.'
+        m7 = 'Undo everything'
+        m8 = 'Restart into the BIOS'
+        new_title = 'UNIVERSAL GPU UNLOCK {0} - Get the new version'
+        new_none = 'You already have the newest version.'
+        new_load = 'Downloading version {0} from GitHub ({1} MB). Please wait...'
+        new_check = 'Checking the download...'
+        new_self = 'Nothing was changed. You can also download it yourself: github.com/BrightRaider/universal-gpu-unlock/releases/latest'
+        new_done = 'DONE. The new version is in {0}. Its setup opens now.'
+        undo_title = 'UNIVERSAL GPU UNLOCK - Undo everything'
+        undo_what = 'This is what I will do:'
+        undo_unlock = 'Remove the automatic unlock from this PC.'
+        undo_windows = 'Reset the Windows settings that this tool has changed.'
+        undo_part = 'Delete the extra partition GPU_UNLOCK ({0} MB) with its logs.'
+        undo_grow = 'Give its space back to drive {0}:'
+        undo_free = 'Its space stays free. You can use it in Windows Disk Management.'
+        undo_many = 'There is more than one extra partition, so I delete none of them. You can do that in Windows Disk Management.'
+        undo_strange = 'The extra partition looks different than expected, so I do not delete it.'
+        undo_foreign = 'There are other files on the extra partition, so I do not delete it.'
+        undo_files = 'Your own files stay. USB sticks stay as they are.'
+        undo_ask = 'Type DELETE and press Enter to continue. Anything else stops'
+        undo_ok1 = 'The automatic unlock is removed.'
+        undo_ok2 = 'The extra partition is deleted.'
+        undo_ok3 = 'Drive {0}: has its space back.'
+        undo_done = 'DONE. After the next restart your card is as it was before.'
+        undo_key = 'Did you add my key in the BIOS or change Secure Boot or Fast Boot there? Only you can change that back.'
     }
     de = @{
         title = 'UNIVERSAL GPU UNLOCK {0} - Unlock einrichten'
         admin = 'Windows fragt gleich nach einer Erlaubnis. Klicke bitte auf Ja.'
         s1 = 'Schritt 1 von 3: Dein PC wird geprüft'
-        how = 'Wie möchtest du es einrichten?'
-        how1 = 'Ohne USB-Stick (neu). Die Dateien kommen auf eine kleine Extra-Partition auf diesem PC.'
-        how2 = 'Mit USB-Stick. Nimm das für einen anderen PC oder wenn der erste Weg nicht klappt.'
-        how_ask = 'Gib 1 oder 2 ein (oder Q zum Abbrechen)'
-        int_sb = 'Für die Einrichtung ohne USB-Stick schalte zuerst Secure Boot aus oder füge meinen Schlüssel hinzu. Starte dann das Setup neu.'
-        int_s2 = 'Schritt 2 von 3: Die Extra-Partition auf diesem PC'
-        int_have = 'Die Extra-Partition ist schon da.'
         int_why = 'Du brauchst keinen USB-Stick. Die Dateien kommen auf eine kleine Extra-Partition auf diesem PC.'
-        int_none = 'Die Extra-Partition gibt es noch nicht, deshalb wurde nichts eingerichtet. Starte das Setup neu oder nimm einen USB-Stick.'
-        int_s3 = 'Schritt 3 von 3: Dateien werden kopiert. Bitte warten...'
-        int_done = 'FERTIG. Beim nächsten Neustart öffnet sich das Unlock-Menü einmal von selbst.'
-        int_n1 = '1. Starte den PC neu. Das Menü erscheint vor Windows.'
         int_n2 = '2. Drücke I, tippe INSTALL und drücke Enter. Der PC startet von selbst neu. Lass ihn an, bis Windows da ist.'
         int_back = 'Windows startet ohne das Menü? Starte neu, drücke mehrmals {0} und wähle "GPU Unlock Setup". Steht es dort nicht, nimm einen USB-Stick.'
-        int_wait = 'Wenn du im Menü nichts drückst, startet Windows ganz normal.'
         s2 = 'Schritt 2 von 3: Dein USB-Stick'
         s3 = 'Schritt 3 von 3: Dateien werden kopiert. Bitte warten und den Stick stecken lassen...'
         gpu_ok = 'Mit deiner Karte klappt es: {0}'
         gpu_no = 'Deine Karte wird nicht unterstützt: {0}. Du kannst den Stick trotzdem für einen anderen PC vorbereiten.'
         gpu_none = 'Keine NVIDIA-Karte gefunden. Du kannst den Stick trotzdem für einen anderen PC vorbereiten.'
-        csm_on = 'CSM ist im BIOS an. Schalte es aus, bevor du vom Stick startest. Sonst kann der Bildschirm schwarz bleiben.'
+        csm_on = 'Windows läuft im alten BIOS-Modus (CSM). Die Entsperrung braucht UEFI. Schalte CSM nicht einfach aus, denn dann startet Windows nicht mehr.'
         sb_on = 'Secure Boot ist an. Schalte es im BIOS aus oder füge dort meinen Schlüssel AdaUnlock_SecureBoot.cer hinzu.'
         bitlocker = 'Deine Festplatte ist mit BitLocker verschlüsselt. Schreib dir vorher den Schlüssel auf: aka.ms/myrecoverykey'
         s0ix = 'Dieser PC nutzt Modern Standby. Ist die Karte nach dem Standby langsam, starte den PC neu.'
@@ -222,7 +283,7 @@ $GuSetupTexts = @{
         restart_ask = 'Speichere vorher deine Arbeit. Jetzt neu starten? (j/N)'
         bye = 'Drücke Enter, um das Fenster zu schließen'
         menu_title = 'UNIVERSAL GPU UNLOCK {0} - Setup'
-        m1 = 'Unlock einrichten          (hier anfangen)'
+        m1 = 'Mit einem USB-Stick einrichten (auch für einen anderen PC)'
         m2 = 'Vorhandenen Stick aktualisieren'
         m3 = 'Platz auf dem PC schaffen  (nur wenn das Boot-Menü danach fragt)'
         m4 = 'Dashboard öffnen'
@@ -233,7 +294,7 @@ $GuSetupTexts = @{
         upd_plug = 'Kein Stick mit Universal GPU Unlock gefunden. Stecke ihn ein und drücke Enter (oder tippe Q zum Beenden)'
         upd_copy = 'Dateien werden kopiert. Bitte warten und den Stick stecken lassen...'
         upd_done = 'FERTIG. Dein USB-Stick ist auf dem neuesten Stand.'
-        upd_auto = 'Nutzt du die automatische Entsperrung ohne Stick? Dann starte einmal vom Stick, drücke I und tippe INSTALL.'
+        upd_auto = 'Nutzt du die automatische Entsperrung ohne Stick? Dann starte das Setup noch einmal und drücke Enter.'
         log_title = 'UNIVERSAL GPU UNLOCK {0} - Log speichern'
         log_ok = 'FERTIG. Das neueste Log liegt hier:'
         log_next = 'Hänge diese Datei an deine Frage an: github.com/BrightRaider/universal-gpu-unlock/issues'
@@ -262,8 +323,8 @@ $GuSetupTexts = @{
         p_hide = 'Die neue Partition im Explorer ausblenden? (J/n)'
         p_look = 'Öffne die Windows-Datenträgerverwaltung und sieh dir das Laufwerk an, bevor du es noch einmal versuchst.'
         p_done = 'FERTIG. Die neue Partition ist bereit.'
-        p_next1 = '1. Starte von deinem USB-Stick, drücke I und tippe INSTALL.'
-        p_next2 = '2. Der PC startet von selbst neu. Lass ihn an, bis Windows da ist, und zieh dann den Stick ab.'
+        p_next1 = '1. Starte das Setup noch einmal und drücke Enter.'
+        p_next2 = '2. Nutzt du einen USB-Stick? Dann starte von ihm, drücke I und tippe INSTALL.'
         sb_guide = 'Secure Boot ist noch an. Schalte es im BIOS aus, oder lass es an und füge einmal meinen Schlüssel hinzu:'
         sb_g1 = '1. Starte neu und öffne das BIOS (meist Entf oder F2). Stelle den Secure-Boot-Modus auf „Custom“ und öffne: {0}'
         sb_g2 = '2. Wähle „Append“, nie „Delete“ oder „Clear“. Nimm dann AdaUnlock_SecureBoot.cer auf dem USB-Stick.'
@@ -271,32 +332,96 @@ $GuSetupTexts = @{
         space_ask = 'Möchtest du auch das automatische Entsperren (Taste I) nutzen? Dann schaffe ich jetzt Platz dafür. (j/N)'
         m6 = 'Großen USB-Stick wieder zusammenfügen'
         help_nr = 'Hilfe zu {0}: brightraider.github.io/universal-gpu-unlock#{0}'
+        st_title = 'UNIVERSAL GPU UNLOCK {0}'
+        st_wait = 'Ich prüfe kurz deinen PC...'
+        st_ready = 'ALLES BEREIT. Drücke Enter zum Einrichten. Du brauchst keinen USB-Stick.'
+        st_drive = 'Laufwerk {0}: gibt 512 MB für eine kleine Extra-Partition ab. Deine Dateien bleiben, wo sie sind.'
+        st_drive_other = 'Lieber ein anderes Laufwerk? Drücke M und dann 3.'
+        st_done = 'ALLES FERTIG. Diese Version ist eingerichtet.'
+        st_on = 'Deine Karte ist bei diesem Start entsperrt.'
+        st_check = 'Deine Karte wurde bei diesem Start nicht entsperrt. Starte den PC neu. Hilft das nicht, drücke 5 und schick mir das Log.'
+        st_update = 'Auf diesem PC ist eine ältere Version eingerichtet. Drücke Enter, um auf diese Version zu wechseln.'
+        st_paused = 'Die automatische Entsperrung ist pausiert. Drücke Enter, um sie wieder einzuschalten.'
+        st_off = 'Die automatische Entsperrung ist eingerichtet, aber ausgeschaltet. Drücke Enter, um sie wieder einzuschalten.'
+        st_old = 'Auf diesem PC ist eine ältere Entsperrung, die zuerst weg muss. Drücke Enter: Ich entferne sie und richte die neue ein.'
+        st_problem = 'EINE SACHE FEHLT NOCH:'
+        st_key = 'Secure Boot ist an und kennt meinen Schlüssel nicht. Schalte es im BIOS aus und starte dann das Setup noch einmal.'
+        st_fast = 'Fast Boot ist im BIOS an und hat die Entsperrung vermutlich übersprungen. Schalte es dort aus.'
+        st_space = 'Auf keinem Laufwerk ist Platz für die kleine Extra-Partition. Sie braucht 1 GB freien Platz. Du kannst stattdessen einen USB-Stick nehmen.'
+        st_other_pc = 'Drücke Enter, um einen USB-Stick für einen anderen PC vorzubereiten.'
+        st_use_stick = 'Drücke Enter, um einen USB-Stick zu nehmen.'
+        st_show = 'Drücke Enter, dann zeige ich dir, wie es geht.'
+        st_help = 'Drücke Enter, um die Hilfeseite zu öffnen.'
+        st_close = 'Drücke Enter, um das Fenster zu schließen.'
+        st_note_fast = 'Fast Boot ist im BIOS anscheinend an. Wird die Entsperrung später übersprungen, schalte es dort aus.'
+        st_keys = '[M] Mehr   [Q] Beenden'
+        st_keys_upd = '[U] Neue Version {0} holen'
+        st_ask = 'Deine Wahl'
+        more_title = 'UNIVERSAL GPU UNLOCK {0} - Mehr'
+        more_back = 'Zurück'
+        go_s1 = 'Schritt 1 von 2: Die Extra-Partition auf diesem PC'
+        go_s2 = 'Schritt 2 von 2: Dateien werden kopiert. Bitte warten...'
+        go_gsp = 'RTX-20-Karten brauchen eine zusätzliche Windows-Einstellung. Ich habe sie gesetzt.'
+        go_removed = 'Die ältere Entsperrung ist entfernt.'
+        go_unpaused = 'FERTIG. Die automatische Entsperrung ist ab dem nächsten Start wieder an.'
+        go_changed = 'Die Laufwerke dieses PCs haben sich geändert. Bitte starte das Setup noch einmal.'
+        go_no_shrink = 'Laufwerk {0} kann keine 512 MB abgeben. Starte das Setup noch einmal, drücke M und dann 3 für ein anderes Laufwerk, oder nimm einen USB-Stick.'
+        go_done = 'FERTIG. Der Rest passiert beim nächsten Neustart von selbst.'
+        go_n1 = '1. Der PC startet neu und zeigt 10 Sekunden lang das Unlock-Menü. Du musst nichts drücken.'
+        go_n2 = '2. Es richtet sich ein und startet noch einmal neu. Lass den PC an, bis Windows da ist.'
+        go_n3 = '3. Nach dem Anmelden sagt dir ein Fenster, ob deine Karte entsperrt ist.'
+        go_window = 'Nach dem nächsten Start sagt dir ein Fenster, ob deine Karte entsperrt ist.'
+        bios_title = 'UNIVERSAL GPU UNLOCK {0} - Ins BIOS'
+        bios_key1 = '1. Suche im BIOS nach: {0}'
+        bios_key2 = '2. Stelle Secure Boot auf "Disabled". Bei manchen ASUS-Boards heißt es "OS Type" und "Other OS".'
+        bios_key3 = 'Brauchst du Secure Boot, zum Beispiel für ein Spiel? Dann drücke im Setup M und 1. Dort zeige ich dir, wie du meinen Schlüssel hinzufügst.'
+        bios_fast1 = '1. Suche im BIOS nach "Fast Boot". Meistens steht es auf der Seite "Boot".'
+        bios_fast2 = '2. Stelle es auf "Disabled".'
+        bios_save = '3. Speichere mit F10. Danach startet Windows.'
+        bios_again = '4. Starte Setup.bat noch einmal.'
+        bios_any = 'Der PC startet direkt ins BIOS. Mit F10 speicherst du und verlässt es, mit Esc verlässt du es ohne Änderung.'
+        bios_phone = 'Scanne das mit dem Handy, dann kannst du mitlesen:'
+        bios_ask = 'Speichere zuerst deine Arbeit. Jetzt ins BIOS neu starten? (j/N)'
+        bios_bad = 'Dieser PC kann das BIOS nicht von selbst öffnen. Starte ihn neu und drücke mehrmals Entf oder F2.'
+        m7 = 'Alles rückgängig machen'
+        m8 = 'Ins BIOS neu starten'
+        new_title = 'UNIVERSAL GPU UNLOCK {0} - Neue Version holen'
+        new_none = 'Du hast schon die neueste Version.'
+        new_load = 'Version {0} wird von GitHub geladen ({1} MB). Bitte warten...'
+        new_check = 'Ich prüfe den Download...'
+        new_self = 'Es wurde nichts verändert. Du kannst sie auch selbst laden: github.com/BrightRaider/universal-gpu-unlock/releases/latest'
+        new_done = 'FERTIG. Die neue Version liegt in {0}. Ihr Setup öffnet sich jetzt.'
+        undo_title = 'UNIVERSAL GPU UNLOCK - Alles rückgängig machen'
+        undo_what = 'Das mache ich:'
+        undo_unlock = 'Die automatische Entsperrung von diesem PC entfernen.'
+        undo_windows = 'Die Windows-Einstellungen zurücksetzen, die dieses Programm geändert hat.'
+        undo_part = 'Die Extra-Partition GPU_UNLOCK ({0} MB) mit ihren Logs löschen.'
+        undo_grow = 'Ihren Platz an Laufwerk {0}: zurückgeben.'
+        undo_free = 'Ihr Platz bleibt frei. Du kannst ihn in der Windows-Datenträgerverwaltung nutzen.'
+        undo_many = 'Es gibt mehr als eine Extra-Partition, deshalb lösche ich keine. Das geht in der Windows-Datenträgerverwaltung.'
+        undo_strange = 'Die Extra-Partition sieht anders aus als erwartet, deshalb lösche ich sie nicht.'
+        undo_foreign = 'Auf der Extra-Partition liegen noch andere Dateien, deshalb lösche ich sie nicht.'
+        undo_files = 'Deine eigenen Dateien bleiben. USB-Sticks bleiben, wie sie sind.'
+        undo_ask = 'Tippe LÖSCHEN und drücke Enter, um weiterzumachen. Alles andere bricht ab'
+        undo_ok1 = 'Die automatische Entsperrung ist entfernt.'
+        undo_ok2 = 'Die Extra-Partition ist gelöscht.'
+        undo_ok3 = 'Laufwerk {0}: hat seinen Platz zurück.'
+        undo_done = 'FERTIG. Nach dem nächsten Neustart ist deine Karte wieder wie vorher.'
+        undo_key = 'Hast du im BIOS meinen Schlüssel hinzugefügt oder Secure Boot oder Fast Boot geändert? Das kannst nur du dort zurückstellen.'
     }
     zh = @{
         title = 'UNIVERSAL GPU UNLOCK {0} - 设置解锁'
         admin = 'Windows 会请求权限，请点击“是”。'
         s1 = '第 1 步（共 3 步）：检查电脑'
-        how = '你想怎样设置？'
-        how1 = '不用 U 盘（新）。文件会放到这台电脑上的一个小型额外分区。'
-        how2 = '使用 U 盘。适合为其他电脑设置，或第一种方法不成功时使用。'
-        how_ask = '请输入 1 或 2（输入 Q 取消）'
-        int_sb = '如果不想用 U 盘，请先关闭安全启动（Secure Boot）或添加我的密钥，然后重新运行设置。'
-        int_s2 = '第 2 步（共 3 步）：这台电脑上的额外分区'
-        int_have = '额外分区已经存在。'
         int_why = '不需要 U 盘。文件会放到这台电脑上的一个小型额外分区。'
-        int_none = '还没有额外分区，因此没有进行设置。你可以重新运行设置，或使用 U 盘。'
-        int_s3 = '第 3 步（共 3 步）：正在复制文件，请稍候...'
-        int_done = '完成。下次重启时，解锁菜单会自动打开一次。'
-        int_n1 = '1. 重启电脑。菜单会在 Windows 启动之前出现。'
         int_n2 = '2. 按 I，输入 INSTALL，然后按 Enter。电脑会自动重启。请保持开机直到进入 Windows。'
         int_back = 'Windows 直接启动，没有出现菜单？请重启并连续按 {0}，选择 "GPU Unlock Setup"。如果没有这一项，请使用 U 盘。'
-        int_wait = '如果在菜单中不按任何键，Windows 会照常启动。'
         s2 = '第 2 步（共 3 步）：选择 U 盘'
         s3 = '第 3 步（共 3 步）：正在复制文件，请稍候，不要拔出 U 盘...'
         gpu_ok = '你的显卡支持：{0}'
         gpu_no = '你的显卡不支持：{0}。仍可为其他电脑准备 U 盘。'
         gpu_none = '未找到 NVIDIA 显卡。仍可为其他电脑准备 U 盘。'
-        csm_on = 'BIOS 中的 CSM 已开启。从 U 盘启动前请先关闭，否则屏幕可能一直黑屏。'
+        csm_on = 'Windows 正在旧的 BIOS 模式（CSM）下运行，而解锁需要 UEFI。请不要直接关闭 CSM，否则 Windows 将无法启动。'
         sb_on = 'Secure Boot 已开启。请在 BIOS 中关闭，或添加我的密钥 AdaUnlock_SecureBoot.cer。'
         bitlocker = '硬盘已用 BitLocker 加密。请先记下恢复密钥：aka.ms/myrecoverykey'
         s0ix = '此电脑使用现代待机。如果睡眠后显卡变慢，请重启电脑。'
@@ -348,7 +473,7 @@ $GuSetupTexts = @{
         restart_ask = '请先保存工作。现在重启吗？(y/N)'
         bye = '按 Enter 关闭窗口'
         menu_title = 'UNIVERSAL GPU UNLOCK {0} - 安装程序'
-        m1 = '设置解锁（从这里开始）'
+        m1 = '使用 U 盘设置（也适用于其他电脑）'
         m2 = '更新已有的 U 盘'
         m3 = '在电脑上腾出空间（仅在启动菜单提示时需要）'
         m4 = '打开控制面板'
@@ -359,7 +484,7 @@ $GuSetupTexts = @{
         upd_plug = '未找到装有 Universal GPU Unlock 的 U 盘。请插入后按 Enter（输入 Q 退出）'
         upd_copy = '正在复制文件。请稍候，不要拔出 U 盘...'
         upd_done = '完成。你的 U 盘已是最新版本。'
-        upd_auto = '如果你使用免 U 盘自动解锁：请从 U 盘启动一次，按 I 并输入 INSTALL。'
+        upd_auto = '如果你使用免 U 盘自动解锁：请重新运行设置并按 Enter。'
         log_title = 'UNIVERSAL GPU UNLOCK {0} - 保存日志'
         log_ok = '完成。最新的日志保存在：'
         log_next = '提问时请附上这个文件：github.com/BrightRaider/universal-gpu-unlock/issues'
@@ -388,8 +513,8 @@ $GuSetupTexts = @{
         p_hide = '在资源管理器中隐藏新分区吗？(Y/n)'
         p_look = '重试之前，请打开 Windows 磁盘管理检查该驱动器。'
         p_done = '完成。新分区已准备好。'
-        p_next1 = '1. 从 U 盘启动，按 I 并输入 INSTALL。'
-        p_next2 = '2. 电脑会自动重启。请保持开机直到进入 Windows，然后拔出 U 盘。'
+        p_next1 = '1. 重新运行设置并按 Enter。'
+        p_next2 = '2. 使用 U 盘？请从 U 盘启动，按 I 并输入 INSTALL。'
         sb_guide = 'Secure Boot 仍处于开启状态。请在 BIOS 中关闭它，或保持开启并添加一次我的密钥：'
         sb_g1 = '1. 重启并进入 BIOS（通常按 Del 或 F2）。将 Secure Boot 模式设为“Custom”，然后打开：{0}'
         sb_g2 = '2. 选择“Append”，不要选“Delete”或“Clear”。然后选择 U 盘上的 AdaUnlock_SecureBoot.cer。'
@@ -397,6 +522,82 @@ $GuSetupTexts = @{
         space_ask = '还想使用自动解锁（按键 I）吗？我可以现在为它腾出空间。(y/N)'
         m6 = '将分区过的大容量 U 盘恢复为一个分区'
         help_nr = '{0} 的帮助：brightraider.github.io/universal-gpu-unlock#{0}'
+        st_title = 'UNIVERSAL GPU UNLOCK {0}'
+        st_wait = '正在检查你的电脑...'
+        st_ready = '一切就绪。按 Enter 开始设置，不需要 U 盘。'
+        st_drive = '驱动器 {0}: 会让出 512 MB，用于一个小型额外分区。你的文件不受影响。'
+        st_drive_other = '想用其他驱动器？先按 M，再按 3。'
+        st_done = '全部完成。此版本已设置好。'
+        st_on = '这次启动时你的显卡已解锁。'
+        st_check = '这次启动时你的显卡没有解锁。请重启电脑。如果仍然不行，请按 5 并把日志发给我。'
+        st_update = '这台电脑上设置的是旧版本。按 Enter 换成此版本。'
+        st_paused = '自动解锁已暂停。按 Enter 重新开启。'
+        st_off = '自动解锁已设置，但处于关闭状态。按 Enter 重新开启。'
+        st_old = '这台电脑上有旧版解锁，需要先移除。按 Enter，我会移除它并设置新版本。'
+        st_problem = '还差一件事：'
+        st_key = '安全启动（Secure Boot）已开启，但不认识我的密钥。请在 BIOS 中关闭它，然后重新运行设置。'
+        st_fast = 'BIOS 中的 Fast Boot 已开启，可能跳过了解锁。请在 BIOS 中关闭它。'
+        st_space = '没有驱动器能容纳这个小型额外分区，它需要 1 GB 可用空间。你可以改用 U 盘。'
+        st_other_pc = '按 Enter 为其他电脑制作 U 盘。'
+        st_use_stick = '按 Enter 使用 U 盘。'
+        st_show = '按 Enter，我会告诉你怎么做。'
+        st_help = '按 Enter 打开帮助页面。'
+        st_close = '按 Enter 关闭此窗口。'
+        st_note_fast = 'BIOS 中的 Fast Boot 似乎已开启。如果以后解锁被跳过，请在 BIOS 中关闭它。'
+        st_keys = '[M] 更多   [Q] 退出'
+        st_keys_upd = '[U] 获取新版本 {0}'
+        st_ask = '你的选择'
+        more_title = 'UNIVERSAL GPU UNLOCK {0} - 更多'
+        more_back = '返回'
+        go_s1 = '第 1 步（共 2 步）：这台电脑上的额外分区'
+        go_s2 = '第 2 步（共 2 步）：正在复制文件，请稍候...'
+        go_gsp = 'RTX 20 显卡需要一项额外的 Windows 设置，我已经设置好了。'
+        go_removed = '旧版解锁已移除。'
+        go_unpaused = '完成。从下次启动起，自动解锁会重新开启。'
+        go_changed = '这台电脑的驱动器发生了变化，请重新运行设置。'
+        go_no_shrink = '驱动器 {0} 无法让出 512 MB。请重新运行设置，先按 M 再按 3 选择其他驱动器，或使用 U 盘。'
+        go_done = '完成。其余步骤会在下次重启时自动进行。'
+        go_n1 = '1. 电脑重启后会显示解锁菜单 10 秒，你不需要按任何键。'
+        go_n2 = '2. 它会自动完成设置并再重启一次。请保持开机直到进入 Windows。'
+        go_n3 = '3. 登录后会有一个窗口告诉你显卡是否已解锁。'
+        go_window = '下次启动后，会有一个窗口告诉你显卡是否已解锁。'
+        bios_title = 'UNIVERSAL GPU UNLOCK {0} - 进入 BIOS'
+        bios_key1 = '1. 在 BIOS 中找到：{0}'
+        bios_key2 = '2. 将 Secure Boot 设为 "Disabled"。部分华硕主板上叫 "OS Type"，请选 "Other OS"。'
+        bios_key3 = '需要保留安全启动（例如玩某些游戏）？请在设置中先按 M，再按 1，我会告诉你如何添加我的密钥。'
+        bios_fast1 = '1. 在 BIOS 中找到 "Fast Boot"，通常在 "Boot" 页面。'
+        bios_fast2 = '2. 将它设为 "Disabled"。'
+        bios_save = '3. 按 F10 保存，之后会启动 Windows。'
+        bios_again = '4. 重新运行 Setup.bat。'
+        bios_any = '电脑会直接重启进入 BIOS。按 F10 保存并退出，按 Esc 不保存退出。'
+        bios_phone = '用手机扫描二维码，可以边看边操作：'
+        bios_ask = '请先保存你的工作。现在重启进入 BIOS 吗？(y/N)'
+        bios_bad = '这台电脑无法自动打开 BIOS。请重启并连续按 Del 或 F2。'
+        m7 = '全部撤销'
+        m8 = '重启进入 BIOS'
+        new_title = 'UNIVERSAL GPU UNLOCK {0} - 获取新版本'
+        new_none = '你已经是最新版本。'
+        new_load = '正在从 GitHub 下载版本 {0}（{1} MB），请稍候...'
+        new_check = '正在检查下载的文件...'
+        new_self = '没有任何改变。你也可以自己下载：github.com/BrightRaider/universal-gpu-unlock/releases/latest'
+        new_done = '完成。新版本位于 {0}，它的设置程序现在会打开。'
+        undo_title = 'UNIVERSAL GPU UNLOCK - 全部撤销'
+        undo_what = '我会这样做：'
+        undo_unlock = '从这台电脑移除自动解锁。'
+        undo_windows = '恢复此工具更改过的 Windows 设置。'
+        undo_part = '删除额外分区 GPU_UNLOCK（{0} MB）及其中的日志。'
+        undo_grow = '把空间还给驱动器 {0}:'
+        undo_free = '这部分空间会保持空闲，你可以在 Windows 磁盘管理中使用它。'
+        undo_many = '额外分区不止一个，因此我一个也不删除。你可以在 Windows 磁盘管理中处理。'
+        undo_strange = '额外分区与预期不符，因此我不会删除它。'
+        undo_foreign = '额外分区上还有其他文件，因此我不会删除它。'
+        undo_files = '你自己的文件会保留，U 盘也保持不变。'
+        undo_ask = '输入 DELETE 并按 Enter 继续，输入其他内容则取消'
+        undo_ok1 = '自动解锁已移除。'
+        undo_ok2 = '额外分区已删除。'
+        undo_ok3 = '驱动器 {0}: 已收回空间。'
+        undo_done = '完成。下次重启后，你的显卡会恢复原状。'
+        undo_key = '你是否在 BIOS 中添加过我的密钥，或更改过安全启动或 Fast Boot？这些只能由你在 BIOS 中改回。'
     }
 }
 
@@ -447,13 +648,90 @@ function Get-GuSetupFindings($Preflight, [hashtable]$SupportedIds) {
     }
 }
 
-# Setup without a USB stick needs a supported card in this PC and a firmware that may start the
-# menu: 'yes', 'secure_boot' (the key is missing) or 'no'.
-function Get-GuInternalChoice($Preflight, [hashtable]$SupportedIds) {
-    $card = @($Preflight.display_adapters | Where-Object { $_ -and $SupportedIds.ContainsKey(('{0:x4}' -f [int]$_.pci_device_id)) })
-    if (-not $card.Count -or $Preflight.firmware.is_uefi -ne $true) { return 'no' }
-    if ($Preflight.secure_boot_enabled -eq $true -and $Preflight.secure_boot_cert_in_db -eq $false) { return 'secure_boot' }
-    return 'yes'
+# The internal disks that may hold the extra partition.
+function Get-GuInternalDisks {
+    @(Get-Disk -ErrorAction SilentlyContinue | Where-Object {
+        $_.PartitionStyle -eq 'GPT' -and $_.BusType -in 'ATA', 'SATA', 'SAS', 'NVMe', 'RAID', 'SCSI', 'SCM', 'UFS', 'MMC'
+    })
+}
+
+# The extra partition of this PC with its volume, or nothing. gpu-unlock.exe looks for the same names.
+function Get-GuUnlockPartition {
+    foreach ($part in @(Get-GuInternalDisks | Get-Partition -ErrorAction SilentlyContinue | Where-Object {
+        -not $_.IsBoot -and -not $_.IsSystem -and $_.GptType -eq '{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}' -and $_.Size -le 2GB })) {
+        $volume = $part | Get-Volume -ErrorAction SilentlyContinue
+        if ($volume.FileSystemLabel -in 'GPU_UNLOCK', 'UNLOCK_ESP' -and $volume.FileSystem -eq 'FAT32') {
+            [pscustomobject]@{ Partition = $part; Volume = $volume }
+        }
+    }
+}
+
+# Drives that can give up 512 MB, the best one first: other drives before Windows, then by free space.
+function Get-GuShrinkCandidates {
+    $disks = @(Get-GuInternalDisks)
+    $candidates = foreach ($v in @(Get-Volume -ErrorAction SilentlyContinue | Where-Object {
+        $_.DriveType -eq 'Fixed' -and $_.DriveLetter -and $_.FileSystem -eq 'NTFS' -and $_.SizeRemaining -ge 1GB })) {
+        $part = Get-Partition -DriveLetter $v.DriveLetter -ErrorAction SilentlyContinue
+        $disk = $disks | Where-Object { $part -and $_.Number -eq $part.DiskNumber } | Select-Object -First 1
+        if ($disk -and $disk.UniqueId -and $part.Guid) {
+            [pscustomobject]@{
+                DriveLetter     = [string]$v.DriveLetter
+                Label           = if ($v.FileSystemLabel) { $v.FileSystemLabel } else { Get-GuText 'p_nolabel' }
+                DiskNumber      = $part.DiskNumber
+                DiskName        = $disk.FriendlyName
+                PartitionNumber = $part.PartitionNumber
+                PartitionGuid   = $part.Guid
+                DiskId          = $disk.UniqueId
+                TotalGb         = [math]::Round($v.Size / 1GB, 1)
+                FreeGb          = [math]::Round($v.SizeRemaining / 1GB, 1)
+                CurrentPartSize = $part.Size
+                IsSystemDrive   = ("$($v.DriveLetter):" -eq $env:SystemDrive)
+            }
+        }
+    }
+    @($candidates | Sort-Object @{ Expression = 'IsSystemDrive' }, @{ Expression = 'FreeGb'; Descending = $true })
+}
+
+# The one thing the start screen offers. Action: 'go' (set up without a stick), 'done', 'bios',
+# 'help' or 'stick'. Text, Number and Enter say it to the user, Steps say it to the setup.
+# $PartitionExists and $Drives come from the two functions above.
+function Get-GuStartPlan($Preflight, [hashtable]$SupportedIds, [bool]$PartitionExists, [string[]]$Drives) {
+    function New-Plan([string]$Action, [string]$Text, [string]$Enter, [string]$Number = '', [string]$Topic = '', [string[]]$Steps = @()) {
+        $drive = if ($Steps -contains 'partition') { $Drives[0] } else { '' }
+        [pscustomobject]@{ Action = $Action; Text = $Text; Enter = $Enter; Number = $Number; Topic = $Topic; Steps = $Steps; Drive = $drive }
+    }
+    $cards = @($Preflight.display_adapters | Where-Object { $_ })
+    $good = @($cards | Where-Object { $SupportedIds.ContainsKey(('{0:x4}' -f [int]$_.pci_device_id)) })
+    if (-not $good.Count) { return New-Plan 'stick' $(if ($cards.Count) { 'gpu_no' } else { 'gpu_none' }) 'st_other_pc' }
+    if ($Preflight.firmware.is_uefi -ne $true) { return New-Plan 'help' 'csm_on' 'st_help' 'E18' }
+
+    $status = [string]$Preflight.stickless_status.status
+    $paused = $Preflight.dxe_safety.disable_flag_present -eq $true
+    if ($status -eq 'up_to_date') {
+        if ($paused) { return New-Plan 'go' 'st_paused' '' '' '' 'unpause' }
+        if ($Preflight.has_current_boot_log_proof -ne $true -and $Preflight.fast_boot_suspected -eq $true) {
+            return New-Plan 'bios' 'st_fast' 'st_show' 'E10' 'fast'
+        }
+        return New-Plan 'done' 'st_done' 'st_close'
+    }
+    # A running automatic unlock proves that Secure Boot lets it through.
+    if (Test-GuKeyMissing $Preflight) { return New-Plan 'bios' 'st_key' 'st_show' 'E19' 'key' }
+    if (-not $PartitionExists -and -not $Drives.Count) { return New-Plan 'stick' 'st_space' 'st_use_stick' 'E20' }
+
+    $steps = @(
+        if (@($good | Where-Object { $_.arch_family -eq 'Turing' -and $_.enable_gpu_firmware -ne 1 }).Count) { 'gsp' }
+        if ($paused) { 'unpause' }
+        if (-not $PartitionExists) { 'partition' }
+        if ($status -eq 'reinstall_via_remove_recommended') { 'remove' }
+        'install'
+    )
+    $text = switch ($status) {
+        'reinstall_via_remove_recommended' { 'st_old' }
+        'installed_not_in_driver_order' { 'st_off' }
+        'in_place_ok' { 'st_update' }
+        default { 'st_ready' }
+    }
+    New-Plan 'go' $text '' '' '' $steps
 }
 
 # Where the BIOS keeps the allowed Secure Boot keys. Only the names that the makers document are board-specific.
@@ -571,34 +849,156 @@ $deployModule = @((Join-Path $toolsDir 'Deploy-UsbCommon.ps1'), (Join-Path $repo
     Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 . $deployModule
 $cli = Join-Path $repoRoot 'bin\gpu-unlock.exe'
-
-if ($Menu) {
-    $currentVer = Get-GuVersion $repoRoot
-    $latestTag = Get-GuLatestReleaseTag
-    $updateNotice = if ($latestTag -and (Test-GuNewerVersion $currentVer $latestTag)) { Get-GuText 'upd_avail' $latestTag } else { $null }
-    while ($true) {
-        Write-GuTitle 'menu_title'
-        if ($updateNotice) {
-            Write-Host "  [!] $updateNotice" -ForegroundColor Cyan
-            Write-Host ''
-        }
-        foreach ($n in 1..6) { Write-Host "  [$n] $(Get-GuText "m$n")" }
-        Write-Host "  [Q] $(Get-GuText 'mq')"
-        Write-Host ''
-        Write-Host "  $(Get-GuText 'by_line')" -ForegroundColor DarkGray
-        Write-Host ''
-        $answer = Read-Host "  $(Get-GuText 'menu_ask')"
-        if ($null -eq $answer -or $answer -match '^\s*[qQ]') { exit 10 }
-        if ($answer -match '^\s*([1-6])\s*$') { exit (10 + [int]$Matches[1]) }
-    }
-}
-
-# Only formatting and the RTX 20 setting need administrator rights; updating a stick does not.
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
 function Start-GuElevated([string]$Arguments = '') {
     Write-Host "  $(Get-GuText 'admin')" -ForegroundColor Cyan
     try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" $Arguments" }
     catch { Stop-GuSetup (Get-GuText 'stopped') 0 }
+    exit 0
+}
+
+function Get-GuPreflight {
+    try { ((& $cli preflight --json) -join "`n") | ConvertFrom-Json } catch { Write-Verbose "$($_.Exception.Message)" }
+}
+
+# The address of the project page in the language of the user.
+function Get-GuPageUrl([string]$Number = '') {
+    $board = Get-GuBoardBootHint
+    "https://brightraider.github.io/universal-gpu-unlock/?lang=$script:GuLang$(if ($board) { "&board=$($board.Slug)" })$(if ($Number) { "#$Number" })"
+}
+
+# East Asian consoles draw the blocks twice as wide, so no phone could read the code there.
+function Write-GuQrCode([string]$Text) {
+    if ([Console]::OutputEncoding.CodePage -notin 932, 936, 949, 950 -and (Test-Path -LiteralPath $cli)) {
+        # Its own process, because PowerShell would change the characters.
+        Start-Process -FilePath $cli -ArgumentList "qr `"$Text`"" -NoNewWindow -Wait
+    }
+    Write-Host "  $Text"
+}
+
+# $Topic: 'key' (Secure Boot), 'fast' (Fast Boot) or nothing.
+function Show-GuBiosGuide([string]$Topic, [string]$Number) {
+    Write-GuTitle 'bios_title'
+    if ($Topic) {
+        if ($Topic -eq 'key') {
+            Write-Host "  $(Get-GuText 'bios_key1' 'Secure Boot')"
+            Write-Host "  $(Get-GuText 'bios_key2')"
+        } else {
+            foreach ($key in 'bios_fast1', 'bios_fast2') { Write-Host "  $(Get-GuText $key)" }
+        }
+        foreach ($key in 'bios_save', 'bios_again') { Write-Host "  $(Get-GuText $key)" }
+        if ($Topic -eq 'key') { Write-Host "  $(Get-GuText 'bios_key3')" -ForegroundColor DarkGray }
+        Write-Host ''
+        Write-Host "  $(Get-GuText 'bios_phone')" -ForegroundColor Cyan
+        Write-GuQrCode (Get-GuPageUrl $Number)
+    } else {
+        Write-Host "  $(Get-GuText 'bios_any')"
+    }
+    Write-Host ''
+    if ((Read-Host "  $(Get-GuText 'bios_ask')") -notmatch '^\s*[yYjJ]') { return }
+    if (-not $isAdmin) { Write-Host "  $(Get-GuText 'admin')" -ForegroundColor Cyan }
+    # Some PCs refuse the first request and accept the second one.
+    foreach ($try in 1..2) {
+        try {
+            $process = Start-Process -FilePath "$env:SystemRoot\System32\shutdown.exe" -ArgumentList '/r /fw /t 3' -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
+            if ($process.ExitCode -eq 0) { exit 0 }
+        } catch { Stop-GuSetup (Get-GuText 'stopped') 0 }
+    }
+    Stop-GuSetup (Get-GuText 'bios_bad')
+}
+
+# What the start screen shows, from this PC. Null if gpu-unlock.exe does not answer.
+function Get-GuPcState {
+    $preflight = Get-GuPreflight
+    if (-not $preflight) { return $null }
+    $partitions = @(Get-GuUnlockPartition)
+    $drives = if ($partitions.Count) { @() } else { @((Get-GuShrinkCandidates).DriveLetter | Where-Object { $_ }) }
+    $plan = Get-GuStartPlan $preflight (Get-GuSupportedGpuIds $repoRoot) ($partitions.Count -gt 0) $drives
+    [pscustomobject]@{ Preflight = $preflight; Plan = $plan; Drives = $drives }
+}
+
+function Write-GuPlan($State) {
+    $preflight = $State.Preflight
+    $plan = $State.Plan
+    $names = @($preflight.display_adapters | Where-Object { $_ }).driver_desc -join ', '
+    if ($plan.Text -notin 'gpu_no', 'gpu_none') { Write-Host "  [OK] $(Get-GuText 'gpu_ok' $names)" -ForegroundColor Green }
+    if ($plan.Action -eq 'go') {
+        if ($preflight.bitlocker_c.active -eq $true) { Write-Host "  [!]  $(Get-GuText 'bitlocker')" -ForegroundColor Yellow }
+        if ($preflight.acpi_s3.s0ix_active -eq $true) { Write-Host "  [!]  $(Get-GuText 's0ix')" -ForegroundColor Yellow }
+        if ($preflight.fast_boot_suspected -eq $true) { Write-Host "  [!]  $(Get-GuText 'st_note_fast')" -ForegroundColor Yellow }
+    }
+    Write-Host ''
+    if ($plan.Action -in 'go', 'done') {
+        Write-Host "  $(Get-GuText $plan.Text)" -ForegroundColor Green
+        if ($plan.Drive) {
+            Write-Host "  $(Get-GuText 'st_drive' $plan.Drive)"
+            if ($State.Drives.Count -gt 1) { Write-Host "  $(Get-GuText 'st_drive_other')" -ForegroundColor DarkGray }
+        }
+        if ($plan.Action -eq 'done') {
+            Write-Host "  $(Get-GuText $(if ($preflight.has_current_boot_log_proof -eq $true) { 'st_on' } else { 'st_check' }))"
+        }
+    } else {
+        Write-Host "  $(Get-GuText 'st_problem')" -ForegroundColor Yellow
+        Write-Host "  $(Get-GuText $plan.Text $names)"
+        if ($plan.Number) { Write-Host "  $(Get-GuText 'help_nr' $plan.Number)" -ForegroundColor Cyan }
+    }
+    if ($plan.Enter) {
+        Write-Host ''
+        Write-Host "  $(Get-GuText $plan.Enter)" -ForegroundColor Green
+    }
+}
+
+if ($Menu) {
+    Write-GuTitle 'st_title'
+    Write-Host "  $(Get-GuText 'st_wait')" -ForegroundColor DarkGray
+    $state = if (Test-Path -LiteralPath $cli) { Get-GuPcState }
+    $latestTag = Get-GuLatestReleaseTag
+    if (-not (Test-GuNewerVersion (Get-GuVersion $repoRoot) "$latestTag")) { $latestTag = $null }
+    $more = $false
+    while ($true) {
+        if ($more) {
+            Write-GuTitle 'more_title'
+            foreach ($n in 1..8) { Write-Host "  [$n] $(Get-GuText "m$n")" }
+            Write-Host "  [Enter] $(Get-GuText 'more_back')   [Q] $(Get-GuText 'mq')"
+        } else {
+            Write-GuTitle 'st_title'
+            if ($state) {
+                Write-GuPlan $state
+            } elseif (Test-Path -LiteralPath $cli) {
+                Write-Host "  $(Get-GuText 'cli_failed')" -ForegroundColor Red
+            } else {
+                Write-Host "  $(Get-GuText 'cli_missing')" -ForegroundColor Red
+                Write-Host "  $(Get-GuText 'help_nr' 'E15')" -ForegroundColor Cyan
+            }
+            Write-Host ''
+            Write-Host "  $(Get-GuText 'st_keys')"
+            if ($latestTag) { Write-Host "  $(Get-GuText 'st_keys_upd' $latestTag)" -ForegroundColor Cyan }
+        }
+        Write-Host ''
+        Write-Host "  $(Get-GuText 'by_line')" -ForegroundColor DarkGray
+        Write-Host ''
+        $answer = Read-Host "  $(Get-GuText 'st_ask')"
+        # Without a keyboard nothing may start by itself.
+        if ($null -eq $answer -or $answer -match '^\s*[qQ]') { exit 10 }
+        if ($answer -match '^\s*([1-8])\s*$') { exit (10 + [int]$Matches[1]) }
+        if ($latestTag -and $answer -match '^\s*[uU]\s*$') { exit 19 }
+        if ($answer -match '^\s*[mM]\s*$') { $more = $true; continue }
+        if ($answer.Trim()) { continue }
+        if ($more) { $more = $false; continue }
+        if ([Console]::IsInputRedirected) { exit 10 }
+        switch ($state.Plan.Action) {
+            'go' { Start-GuElevated "-Go$(if ($state.Plan.Drive) { " -Drive $($state.Plan.Drive)" })" }
+            'bios' { Show-GuBiosGuide $state.Plan.Topic $state.Plan.Number }
+            'help' { Start-Process (Get-GuPageUrl $state.Plan.Number) }
+            'stick' { exit 11 }
+            default { exit 10 }
+        }
+    }
+}
+
+if ($Bios) {
+    Show-GuBiosGuide '' ''
     exit 0
 }
 
@@ -647,6 +1047,93 @@ if ($SaveLog) {
     exit 0
 }
 
+# --- Without a USB stick: files on the internal partition, the menu starts and installs once ---
+function Invoke-GuInternalInstall([string]$Mode) {
+    $output = (@(& $cli install internal $Mode --json --repo $repoRoot 2>$null) -join "`n")
+    $code = $LASTEXITCODE
+    $report = try { $output | ConvertFrom-Json } catch { $null }
+    if ($code -ne 0 -or -not $report) { Stop-GuSetup (Get-GuText 'failed' "$($report.error) ($code)") 1 'E14' }
+    $report
+}
+
+# The result window is a help, so the setup still counts as done without it.
+function Enable-GuResultWindow([string]$Way) {
+    $null = & $cli tweak result-window enable $Way 2>&1
+    $LASTEXITCODE -eq 0
+}
+
+if ($Go) {
+    if (-not $isAdmin) { Start-GuElevated "-Go$(if ($Drive) { " -Drive $Drive" })" }
+    Write-GuTitle 'st_title'
+    if (-not (Test-Path -LiteralPath $cli)) { Stop-GuSetup (Get-GuText 'cli_missing') 1 'E15' }
+    # With administrator rights the check sees more, for example the keys of Secure Boot.
+    $state = Get-GuPcState
+    if (-not $state) { Stop-GuSetup (Get-GuText 'cli_failed') }
+    $plan = $state.Plan
+    if ($plan.Action -eq 'bios') {
+        Write-GuPlan $state
+        $null = Read-Host ' '
+        Show-GuBiosGuide $plan.Topic $plan.Number
+        exit 0
+    }
+    if ($plan.Action -ne 'go') {
+        Write-GuPlan $state
+        Write-Host ''
+        $null = Read-Host "  $(Get-GuText 'bye')"
+        exit 0
+    }
+    # Only the drive that the user has seen on the start screen may be changed.
+    if ($plan.Steps -contains 'partition' -and $state.Drives -notcontains $Drive.TrimEnd(':')) { Stop-GuSetup (Get-GuText 'go_changed') }
+    if ($plan.Steps -contains 'gsp') {
+        $null = & $cli tweak gsp enable
+        if ($LASTEXITCODE -eq 0) { Write-Host "  [OK] $(Get-GuText 'go_gsp')" -ForegroundColor Green }
+        else { Write-Host "  [!]  $(Get-GuText 'gsp_bad')" -ForegroundColor Yellow }
+    }
+    if ($plan.Steps -contains 'unpause') {
+        try {
+            foreach ($folder in @($state.Preflight.dxe_safety.flagged_roots)) {
+                $flag = $folder.TrimEnd('\') + '\DISABLE.FLG'
+                if ([IO.File]::Exists($flag)) { [IO.File]::Delete($flag) }
+            }
+        } catch { Stop-GuSetup (Get-GuText 'failed' $_.Exception.Message) 1 'E14' }
+    }
+    if ($plan.Steps -contains 'install') {
+        Write-Host (Get-GuText 'go_s1') -ForegroundColor Cyan
+        if ($plan.Steps -contains 'partition') {
+            & (Join-Path $toolsDir 'Create-Unlock-Partition.ps1') -TargetDrive $Drive -NonInteractive -Hidden -FromSetup
+            if (-not @(Get-GuUnlockPartition).Count) { Stop-GuSetup (Get-GuText 'go_no_shrink' $Drive.TrimEnd(':')) 1 'E20' }
+        }
+        $null = Invoke-GuInternalInstall '--dry-run'
+        Write-Host "  [OK]" -ForegroundColor Green
+        Write-Host ''
+        Write-Host (Get-GuText 'go_s2') -ForegroundColor Cyan
+        if ($plan.Steps -contains 'remove') {
+            $output = @(& $cli uninstall --include-esp 2>&1 | ForEach-Object { "$_" })
+            if ($LASTEXITCODE -ne 0) { Stop-GuSetup (Get-GuText 'failed' ($output -join ' ')) 1 'E14' }
+            Write-Host "  $(Get-GuText 'go_removed')"
+        }
+        $report = Invoke-GuInternalInstall '--yes'
+        $window = Enable-GuResultWindow '--auto'
+        Write-Host ''
+        Write-Host "  $(Get-GuText 'go_done')" -ForegroundColor Green
+        Write-Host ''
+        foreach ($key in 'go_n1', $(if ($report.auto_install) { 'go_n2' } else { 'int_n2' }), $(if ($window) { 'go_n3' } else { 'n3' })) {
+            Write-Host "  $(Get-GuText $key)"
+        }
+        Write-Host ''
+        $boardHint = Get-GuBoardBootHint
+        Write-Host "  $(Get-GuText 'int_back' $(if ($boardHint) { $boardHint.Key } else { 'F8 / F11 / F12' }))" -ForegroundColor Yellow
+    } else {
+        Write-Host "  $(Get-GuText 'go_unpaused')" -ForegroundColor Green
+    }
+    Write-Host ''
+    if ((Read-Host "  $(Get-GuText 'restart_ask')") -match '^\s*[yYjJ]') {
+        & "$env:SystemRoot\System32\shutdown.exe" /r /t 3
+    }
+    exit 0
+}
+
+# --- With a USB stick ---------------------------------------------------------
 if ($Update) {
     Write-GuTitle 'upd_title'
 } else {
@@ -658,8 +1145,7 @@ if (-not (Test-Path -LiteralPath $cli)) { Stop-GuSetup (Get-GuText 'cli_missing'
 if (-not $Update) {
     # --- Step 1: this PC ---------------------------------------------------------
     Write-Host (Get-GuText 's1') -ForegroundColor Cyan
-    $preflight = $null
-    try { $preflight = ((& $cli preflight --json) -join "`n") | ConvertFrom-Json } catch { Write-Verbose "$($_.Exception.Message)" }
+    $preflight = Get-GuPreflight
     if (-not $preflight) { Stop-GuSetup (Get-GuText 'cli_failed') }
     foreach ($finding in @(Get-GuSetupFindings $preflight (Get-GuSupportedGpuIds $repoRoot))) {
         $text = if ($finding.Value) { Get-GuText $finding.Key $finding.Value } else { Get-GuText $finding.Key }
@@ -670,58 +1156,6 @@ if (-not $Update) {
             $null = & $cli tweak gsp enable
             if ($LASTEXITCODE -eq 0) { Write-Host "       $(Get-GuText 'gsp_ok')" -ForegroundColor Green }
             else { Write-Host "       $(Get-GuText 'gsp_bad')" -ForegroundColor Yellow }
-        }
-    }
-}
-
-# --- Without a USB stick: files on the internal partition, menu starts once ---
-# Returns the error text, or nothing if it worked.
-function Invoke-GuInternalInstall([string]$Mode) {
-    $output = @(& $cli install internal $Mode --repo $repoRoot 2>&1 | ForEach-Object { "$_" })
-    if ($LASTEXITCODE -ne 0) { "$(($output | Where-Object { $_ -and $_ -ne 'System.Management.Automation.RemoteException' }) -join ' ') ($LASTEXITCODE)" }
-}
-if (-not $Update) {
-    $internal = Get-GuInternalChoice $preflight (Get-GuSupportedGpuIds $repoRoot)
-    if ($internal -eq 'secure_boot') {
-        Write-Host "  [!]  $(Get-GuText 'int_sb')" -ForegroundColor Yellow
-    } elseif ($internal -eq 'yes') {
-        Write-Host ''
-        Write-Host (Get-GuText 'how') -ForegroundColor Cyan
-        foreach ($n in 1..2) { Write-Host "  [$n] $(Get-GuText "how$n")" }
-        do {
-            $answer = Read-Host "  $(Get-GuText 'how_ask')"
-            if ($null -eq $answer -or $answer -match '^\s*[qQ]') { Stop-GuSetup (Get-GuText 'stopped') 0 }
-        } until ($answer -match '^\s*([12])\s*$')
-        if ($Matches[1] -eq '1') {
-            Write-Host ''
-            Write-Host (Get-GuText 'int_s2') -ForegroundColor Cyan
-            $problem = Invoke-GuInternalInstall '--dry-run'
-            if ($problem -match 'No internal GPU_UNLOCK partition') {
-                & (Join-Path $toolsDir 'Create-Unlock-Partition.ps1') -Hidden -FromSetup
-                $problem = Invoke-GuInternalInstall '--dry-run'
-                if ($problem -match 'No internal GPU_UNLOCK partition') { Stop-GuSetup (Get-GuText 'int_none') 0 }
-            } elseif (-not $problem) {
-                Write-Host "  $(Get-GuText 'int_have')" -ForegroundColor Green
-            }
-            if ($problem) { Stop-GuSetup (Get-GuText 'failed' $problem) 1 'E14' }
-            Write-Host ''
-            Write-Host (Get-GuText 'int_s3') -ForegroundColor Cyan
-            $problem = Invoke-GuInternalInstall '--yes'
-            if ($problem) { Stop-GuSetup (Get-GuText 'failed' $problem) 1 'E14' }
-            Write-Host ''
-            Write-Host "  $(Get-GuText 'int_done')" -ForegroundColor Green
-            Write-Host ''
-            foreach ($key in 'int_n1', 'int_n2', 'n3') { Write-Host "  $(Get-GuText $key)" }
-            Write-Host ''
-            Write-Host "  $(Get-GuText 'int_wait')"
-            $boardHint = Get-GuBoardBootHint
-            $bootKey = if ($boardHint) { $boardHint.Key } else { 'F8 / F11 / F12' }
-            Write-Host "  $(Get-GuText 'int_back' $bootKey)" -ForegroundColor Yellow
-            Write-Host ''
-            if ((Read-Host "  $(Get-GuText 'restart_ask')") -match '^\s*[yYjJ]') {
-                & "$env:SystemRoot\System32\shutdown.exe" /r /t 3
-            }
-            exit 0
         }
     }
 }
@@ -883,10 +1317,14 @@ if (Test-GuKeyMissing $preflight) {
     Write-Host ''
 }
 foreach ($key in 'n1', 'n2', 'n3') { Write-Host "  $(Get-GuText $key)" }
+$supported = Get-GuSupportedGpuIds $repoRoot
+if (@($preflight.display_adapters | Where-Object { $_ -and $supported.ContainsKey(('{0:x4}' -f [int]$_.pci_device_id)) }).Count -and
+    -not $preflight.stickless_status.installed_on_disk -and (Enable-GuResultWindow '--stick')) {
+    Write-Host "  $(Get-GuText 'go_window')"
+}
 Write-Host ''
 if ($boardHint) {
-    $phoneUrl = "https://brightraider.github.io/universal-gpu-unlock/?lang=$script:GuLang&board=$($boardHint.Slug)"
-    Write-Host "  $(Get-GuText 'phone_board' $phoneUrl)" -ForegroundColor Cyan
+    Write-Host "  $(Get-GuText 'phone_board' (Get-GuPageUrl))" -ForegroundColor Cyan
     Write-Host ''
     Write-Host "  $(Get-GuText 'blue')"
     Write-Host "  $(Get-GuText 'bootkey_detected' @($boardHint.Name, $boardHint.Key))" -ForegroundColor Yellow
