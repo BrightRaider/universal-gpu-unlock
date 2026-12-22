@@ -473,7 +473,7 @@ def build_result_sentence(status_codes, boot, lang="en"):
     if "STOCK" in codes:
         if boot["code"] in ("UNLOCKED_BEFORE_SLEEP",) + BOOT_NOT_UNLOCKED_CODES:
             return boot_text
-        return t(lang, "result_stock_speed")
+        return t(lang, "result_stock_fast_boot" if boot["code"] == "FAST_BOOT" else "result_stock_speed")
     if "EXTERNAL_LOAD" in codes:
         return f"{boot_text} {t(lang, 'result_busy')}"
     if codes:
@@ -556,7 +556,7 @@ def main():
         print("=" * 72)
         if boot["code"] in BOOT_NOT_UNLOCKED_CODES:
             sys.exit(1)
-        if boot["code"] == "UNKNOWN":
+        if boot["code"] in ("UNKNOWN", "FAST_BOOT"):
             sys.exit(2)
         sys.exit(0)
 

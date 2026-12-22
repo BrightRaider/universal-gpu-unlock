@@ -105,6 +105,7 @@ pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
         latest.as_ref(),
         &s3_status.code,
         win32::get_last_wake_unix(),
+        win32::bios_fast_boot_suspected(boot_ts),
     );
     LogScanReport {
         total_found: logs.len(),
@@ -156,8 +157,11 @@ pub fn classify_boot_result(
     log: Option<&RunLogCandidate>,
     s3_code: &str,
     last_wake_unix: Option<f64>,
+    fast_boot_suspected: bool,
 ) -> BootResult {
     let (code, key) = match log.filter(|l| l.from_current_boot) {
+        // A log proves that the driver or the stick ran, so Fast Boot only matters without one.
+        None if fast_boot_suspected => ("FAST_BOOT", "fast_boot"),
         None => ("UNKNOWN", "no_log"),
         Some(l) if l.dxe_auto_disabled => ("AUTO_DISABLED", "auto_disabled"),
         Some(l) if !l.unlock_ok && (l.dxe_bypassed || l.disable_flag_present) => {
@@ -189,6 +193,9 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("no_log", "de") => "NOT SURE. Es gibt kein Log von diesem Start. Nutzt du den USB-Stick, lass ihn stecken und prüfe noch einmal.",
         ("no_log", "zh") => "NOT SURE. 没有这次启动的日志。如果你使用 U 盘，请保持插入并重新检查。",
         ("no_log", _) => "NOT SURE. There is no log from this start. If you use the USB stick, leave it plugged in and check again.",
+        ("fast_boot", "de") => "NOT SURE. Es gibt kein Log von diesem Start. Nutzt du den automatischen Unlock, hat ihn vermutlich Fast Boot im BIOS übersprungen: Schalte Fast Boot im BIOS aus und starte den PC neu.",
+        ("fast_boot", "zh") => "NOT SURE. 没有这次启动的日志。如果你使用自动解锁，可能是 BIOS 中的 Fast Boot 跳过了它：请在 BIOS 中关闭 Fast Boot，然后重启电脑。",
+        ("fast_boot", _) => "NOT SURE. There is no log from this start. If you use auto-unlock, Fast Boot in the BIOS probably skipped it: turn Fast Boot off in the BIOS and restart the PC.",
         ("skipped", "de") => "NOT UNLOCKED. Der letzte Start wurde unterbrochen, deshalb wurde die Entsperrung zur Sicherheit einmal übersprungen. Starte den PC neu.",
         ("skipped", "zh") => "NOT UNLOCKED. 上次启动被中断，为了安全，这次跳过了解锁。请重启电脑。",
         ("skipped", _) => "NOT UNLOCKED. The last start was interrupted, so the unlock was skipped once to be safe. Restart the PC.",
@@ -1020,6 +1027,7 @@ mod tests {
     fn result_text_starts_with_the_same_words_in_every_language() {
         for key in [
             "no_log",
+            "fast_boot",
             "skipped",
             "auto_disabled",
             "dxe_bypassed",
@@ -1042,7 +1050,7 @@ mod tests {
     #[test]
     fn boot_result_answers_whether_the_card_is_unlocked() {
         let code = |log: Option<&RunLogCandidate>, s3: &str, wake: Option<f64>| {
-            let r = classify_boot_result(log, s3, wake);
+            let r = classify_boot_result(log, s3, wake, false);
             assert!(!r.text.is_empty());
             r.code
         };
@@ -1082,6 +1090,12 @@ mod tests {
         let old = boot_log("TRANSACTION OK", false);
         assert_eq!(code(Some(&old), "ARMED", None), "UNKNOWN");
         assert_eq!(code(None, "UNVERIFIED", None), "UNKNOWN");
+
+        // Fast Boot explains a missing log, but never overrules a log from this start.
+        let fast = |log: Option<&RunLogCandidate>| classify_boot_result(log, "NOT_ARMED", None, true).code;
+        assert_eq!(fast(None), "FAST_BOOT");
+        assert_eq!(fast(Some(&old)), "FAST_BOOT");
+        assert_eq!(fast(Some(&ok)), "UNLOCKED");
     }
 
     #[test]
@@ -1260,7 +1274,7 @@ TRANSACTION OK PLM=0xffffffff\n";
 
         let auto_dis = boot_log("DXE-DRIVER: [AUTO-DISABLE] 3 consecutive incomplete DXE boot(s)", true);
         assert!(auto_dis.dxe_auto_disabled && auto_dis.dxe_bypassed);
-        assert_eq!(classify_boot_result(Some(&auto_dis), "NOT_ARMED", None).code, "AUTO_DISABLED");
+        assert_eq!(classify_boot_result(Some(&auto_dis), "NOT_ARMED", None, false).code, "AUTO_DISABLED");
         for lang in ["en", "de", "zh"] {
             let txt = result_text("auto_disabled", lang);
             assert!(
@@ -1276,6 +1290,6 @@ TRANSACTION OK PLM=0xffffffff\n";
 
         let esc_skip = boot_log("DXE-DRIVER: [ESC BYPASS] ESC key detected", true);
         assert!(esc_skip.dxe_bypassed && !esc_skip.dxe_auto_disabled);
-        assert_eq!(classify_boot_result(Some(&esc_skip), "NOT_ARMED", None).code, "DXE_BYPASSED");
+        assert_eq!(classify_boot_result(Some(&esc_skip), "NOT_ARMED", None, false).code, "DXE_BYPASSED");
     }
 }

@@ -20,6 +20,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Mixed-architecture `[I]`, multi-GPU display reconnect & Secure Boot `db` check (`#47` / PR `#48`):** PR `#48` integrated with `alt_gsp_path` deduplication (~80 MiB saved on Ada + Ampere), deferred CSM VBIOS GOP release, UEFI `db` certificate check, RTX 4070 threshold adjustment (`68 -> 72`), and `#47` dual-GPU benchmark; signed test build live on `origin/test/issue-47`.
 
 - **Setup without a USB stick** (`gpu-unlock.exe install internal`, new choice in `Setup.bat [1]`): boot menu on the internal `GPU_UNLOCK` partition, started once through `BootNext`.
+- **BIOS `Fast Boot` hint (`#27`, `#37`):** new result code `FAST_BOOT` from Kernel-Boot event 30, shown by the check, the Dashboard and the `DriverOrder` diagnostics.
 
 ### Remaining for `v2.7.0`
 0. **Live test of the setup without a USB stick:** first on my RTX 4090 PC, then on MSI and ASRock boards, which are known to ignore some UEFI entries. After that, update `README*.md` and the project page, which still describe the USB stick only.
@@ -31,7 +32,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
    - Embed a multi-size `.ico` icon in `bin/gpu-unlock.exe` via `rc.exe` in `src/win/build.rs` (zero new Cargo crates).
 3. **Board-specific Secure Boot `db` guide in `Setup.bat [1]`:** Trigger only when the new UEFI `db` check confirms `AdaUnlock_SecureBoot.cer` is missing, showing the exact 3-line BIOS steps for the detected board brand (ASUS, MSI, ASRock, Gigabyte).
 4. **Architecture-aware `[I]` space pre-check (`Setup.bat [1]`):** Calculate the real required space (`~30 MB` Turing, `~85 MB` Ada/Ampere, `~115 MB` Ada/Ampere + Turing) and offer `Setup.bat [3]` directly before reboot when free space is short.
-5. **Targeted BIOS `Fast Boot` hint (`#27`, `#37`):** When `AdaUnlock` is in `DriverOrder` and `AdaUnlock_SecureBoot.cer` is present in `db`, yet no `AdaUnlockBootPhase` exists, point directly to disabling BIOS `Fast Boot` (also consider a concise Windows Fast Startup warning when detected).
+5. **Confirm the BIOS `Fast Boot` hint on more boards (`#27`, `#37`):** the hint is built in, but `LoadOSImageStart = 0` with Fast Boot is only known from one ASUS B550-I. Ask for the value on MSI, ASRock and Gigabyte boards. Also consider a concise Windows Fast Startup warning when detected.
 6. **Auto-captured Stock -> Unlocked card & *Copy Result* upgrade:** Remember Stock benchmarks automatically when `boot_result` is `NOT UNLOCKED` and turn *Copy Result* into a clean `Stock -> Unlocked (+XX%)` summary.
 7. **Multi-GPU check loop in `Check-GPU-Unlock.bat`:** Measure and print each supported card individually (parity with `gpu-unlock.exe status` and `#47`).
 8. **Link `Restore-USB-Stick.bat` from `Setup.bat`:** Make the `> 32 GB` undo tool reachable from the menu instead of only inside `tools\`.

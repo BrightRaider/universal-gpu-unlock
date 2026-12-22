@@ -943,7 +943,7 @@ class ClockCapTests(unittest.TestCase):
     def test_dashboard_shows_the_boot_result(self):
         for code, color in (("UNLOCKED", "green"), ("UNLOCKED_BEFORE_SLEEP", "yellow"), ("SKIPPED_ONCE", "red"),
                             ("NOT_UNLOCKED", "red"), ("AUTO_DISABLED", "red"), ("DXE_BYPASSED", "red"),
-                            ("UNKNOWN", "dim"), (None, "dim")):
+                            ("FAST_BOOT", "yellow"), ("UNKNOWN", "dim"), (None, "dim")):
             for lang in di18n.SUPPORTED_LANGUAGES:
                 text, got = di18n.translate_boot_result(lang, {"boot_result": {"code": code}} if code else None)
                 self.assertEqual(got, color)
@@ -960,6 +960,7 @@ class ClockCapTests(unittest.TestCase):
         auto_dis = {"code": "AUTO_DISABLED", "text": "NOT UNLOCKED. Auto-unlock disabled itself."}
         bypassed = {"code": "DXE_BYPASSED", "text": "NOT UNLOCKED. Auto-unlock was bypassed."}
         unknown = {"code": "UNKNOWN", "text": "NOT SURE. There is no log from this start."}
+        fast_boot = {"code": "FAST_BOOT", "text": "NOT SURE. Fast Boot in the BIOS probably skipped it."}
         for codes, log, start in (
             (["UNLOCKED"], unknown, "UNLOCKED. The speed test"),
             (["UNLOCKED", "NO_TENSOR_CORES"], unknown, "UNLOCKED. The speed test"),
@@ -967,6 +968,9 @@ class ClockCapTests(unittest.TestCase):
             (["STOCK"], skipped, "NOT UNLOCKED. The last start was interrupted."),
             (["STOCK"], auto_dis, "NOT UNLOCKED. Auto-unlock disabled itself."),
             (["STOCK"], bypassed, "NOT UNLOCKED. Auto-unlock was bypassed."),
+            (["STOCK"], fast_boot, "NOT UNLOCKED. The speed test shows normal factory speed. If you use auto-unlock, Fast Boot"),
+            (["UNLOCKED"], fast_boot, "UNLOCKED. The speed test"),
+            ([], fast_boot, "NOT SURE. Fast Boot"),
             (["EXTERNAL_LOAD"], boot, "UNLOCKED. Your card was unlocked at this start. (Another program"),
             (["TURING_UNVERIFIED"], unknown, "NOT SURE."),
             (["NO_TENSOR_CORES"], boot, "NOT SUPPORTED."),

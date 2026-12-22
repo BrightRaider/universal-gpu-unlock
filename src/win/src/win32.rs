@@ -471,11 +471,49 @@ pub fn get_last_wake_unix() -> Option<f64> {
 }
 
 fn last_wake_event_xml() -> Option<String> {
+    latest_system_event_xml(
+        "*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and (EventID=1)]]",
+    )
+}
+
+/// True if BIOS Fast Boot probably took a shortcut at this start and skipped `DriverOrder`.
+///
+/// Windows logs the start times of the firmware (Kernel-Boot event 30). On an ASUS B550-I,
+/// `LoadOSImageStart` was 0 with Fast Boot and above 10000 ms with a full start. Legacy BIOS
+/// always reports 0, and other boards may behave differently, so this is only a hint.
+pub fn bios_fast_boot_suspected(boot_unix: Option<f64>) -> bool {
+    if !get_firmware_mode().is_uefi {
+        return false;
+    }
+    let event = latest_system_event_xml(
+        "*[System[Provider[@Name='Microsoft-Windows-Kernel-Boot'] and (EventID=30)]]",
+    );
+    match (event, boot_unix) {
+        (Some(xml), Some(boot)) => event_reports_fast_boot(&xml, boot),
+        _ => false,
+    }
+}
+
+fn event_reports_fast_boot(xml: &str, boot_unix: f64) -> bool {
+    // An older event says nothing about this start. The clock may be corrected after the start.
+    let from_this_start =
+        parse_event_xml_utc(xml).is_some_and(|t| unix_from_utc(&t) > boot_unix - 300.0);
+    from_this_start && parse_event_data_u64(xml, "LoadOSImageStart") == Some(0)
+}
+
+fn parse_event_data_u64(xml: &str, name: &str) -> Option<u64> {
+    let after = ['\'', '"']
+        .iter()
+        .find_map(|q| xml.split_once(&format!("Name={q}{name}{q}>")))?
+        .1;
+    after.split('<').next()?.trim().parse().ok()
+}
+
+/// The newest event of the Windows System log that matches the query, as XML.
+fn latest_system_event_xml(query: &str) -> Option<String> {
     unsafe {
         let ch = to_wide_null("System");
-        let q = to_wide_null(
-            "*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and (EventID=1)]]",
-        );
+        let q = to_wide_null(query);
         let query_handle = EvtQuery(
             0,
             ch.as_ptr(),
@@ -2696,6 +2734,25 @@ mod tests {
         let leap = parse_event_xml_utc("SystemTime='2024-02-29T00:00:00Z'").unwrap();
         assert_eq!(unix_from_utc(&leap), 1_709_164_800.0);
         assert!(parse_event_xml_utc("SystemTime='broken'").is_none());
+    }
+
+    #[test]
+    fn fast_boot_is_read_from_the_newest_start_only() {
+        let event = |load: &str| {
+            format!(
+                "<Event><System><EventID>30</EventID><TimeCreated SystemTime='2026-12-18T19:51:09.0528175Z'/></System>\
+                 <EventData><Data Name='ResetEndStart'>0</Data><Data Name='LoadOSImageStart'>{load}</Data>\
+                 <Data Name='StartOSImageStart'>17282</Data></EventData></Event>"
+            )
+        };
+        let boot = unix_from_utc(&parse_event_xml_utc(&event("0")).unwrap()) - 1.0;
+        assert!(event_reports_fast_boot(&event("0"), boot));
+        assert!(!event_reports_fast_boot(&event("17261"), boot));
+        // The event belongs to an earlier start, or the value is missing.
+        assert!(!event_reports_fast_boot(&event("0"), boot + 3_600.0));
+        assert!(!event_reports_fast_boot(&event("0").replace("LoadOSImageStart", "Other"), boot));
+        assert!(!event_reports_fast_boot(&event(""), boot));
+        assert_eq!(parse_event_data_u64("<Data Name=\"A\">7</Data>", "A"), Some(7));
     }
 
     #[test]

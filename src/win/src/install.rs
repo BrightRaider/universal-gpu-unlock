@@ -1616,6 +1616,7 @@ pub struct FirmwareBootDiagnostic {
     pub has_current_boot_log_proof: bool,
     pub has_dxe_boot_phase: bool,
     pub driver_order_possibly_ignored: bool,
+    pub fast_boot_suspected: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub secure_boot_cert_in_db: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1688,6 +1689,7 @@ pub fn evaluate_firmware_boot_diagnostic(
         has_dxe_boot_phase,
         run_logs,
         None,
+        false,
     )
 }
 
@@ -1697,6 +1699,7 @@ pub fn evaluate_firmware_boot_diagnostic_with_sb(
     has_dxe_boot_phase: bool,
     run_logs: &[logs::RunLogCandidate],
     secure_boot_cert_in_db: Option<bool>,
+    fast_boot_suspected: bool,
 ) -> FirmwareBootDiagnostic {
     let has_current_boot_log_proof = run_logs
         .iter()
@@ -1709,6 +1712,10 @@ pub fn evaluate_firmware_boot_diagnostic_with_sb(
         if secure_boot_cert_in_db == Some(false) {
             Some(format!(
                 "AdaUnlock ({slots_txt}) is present in UEFI DriverOrder, but Secure Boot is enabled and AdaUnlock_SecureBoot.cer is NOT enrolled in UEFI db — firmware skipped loading the driver. Enroll AdaUnlock_SecureBoot.cer in BIOS Key Management (db -> Append) or disable Secure Boot."
+            ))
+        } else if fast_boot_suspected {
+            Some(format!(
+                "AdaUnlock ({slots_txt}) is present in UEFI DriverOrder but did not run, and Windows reports that the firmware took a shortcut at this start (Kernel-Boot event 30, LoadOSImageStart = 0). BIOS Fast Boot probably skipped the driver: turn Fast Boot off in the BIOS and restart."
             ))
         } else {
             let boot_target = match (
@@ -1733,6 +1740,7 @@ pub fn evaluate_firmware_boot_diagnostic_with_sb(
         has_current_boot_log_proof,
         has_dxe_boot_phase,
         driver_order_possibly_ignored,
+        fast_boot_suspected,
         secure_boot_cert_in_db,
         diagnostic_hint,
     }
@@ -1778,6 +1786,7 @@ pub fn read_firmware_boot_diagnostic(
         has_dxe_boot_phase,
         run_logs,
         sb_cert_in_db,
+        win32::bios_fast_boot_suspected(win32::windows_boot_timestamp_unix()),
     )
 }
 
@@ -2639,17 +2648,32 @@ mod tests {
             error: None,
         };
         let diag_sb = evaluate_firmware_boot_diagnostic_with_sb(
-            sample_boot,
-            in_order_sb,
+            sample_boot.clone(),
+            in_order_sb.clone(),
             false,
             std::slice::from_ref(&stale_log),
             Some(false),
+            true,
         );
         assert!(diag_sb.driver_order_possibly_ignored);
         assert_eq!(diag_sb.secure_boot_cert_in_db, Some(false));
         let sb_hint = diag_sb.diagnostic_hint.expect("expected SB hint");
         assert!(sb_hint.contains("AdaUnlock_SecureBoot.cer"));
         assert!(sb_hint.contains("UEFI db"));
+
+        // Case 6: firmware shortcut at this start -> Fast Boot hint, but only if the driver did not run
+        let with_fast_boot = |phase: bool| {
+            evaluate_firmware_boot_diagnostic_with_sb(
+                sample_boot.clone(),
+                in_order_sb.clone(),
+                phase,
+                std::slice::from_ref(&stale_log),
+                Some(true),
+                true,
+            )
+        };
+        assert!(with_fast_boot(false).diagnostic_hint.unwrap().contains("turn Fast Boot off"));
+        assert!(with_fast_boot(true).diagnostic_hint.is_none());
     }
 
     #[test]

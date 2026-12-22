@@ -1145,7 +1145,7 @@ mod tests {
                 shadow_facs: None,
                 log_name: None,
             },
-            boot_result: logs::classify_boot_result(None, "NOT_ARMED", None),
+            boot_result: logs::classify_boot_result(None, "NOT_ARMED", None, false),
         };
         let diag = crate::install::evaluate_firmware_boot_diagnostic(
             win32::UefiBootCurrentInfo {
