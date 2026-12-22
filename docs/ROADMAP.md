@@ -31,7 +31,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 
 ### Remaining before `v3.0.0`
 1. **Live test of the setup without a USB stick:** first on my RTX 4090 PC, then on MSI and ASRock boards, which are known to ignore some UEFI entries. After that, update `README*.md` and the project page, which still describe the USB stick only.
-2. **One start with `[S]`** to measure a locked card with the built-in speed test. Its limits for a locked card come from NVIDIA's figures so far.
+2. **One start without the unlock** (`tools\Toggle-DXE-Bypass.bat`, or `[S]` if no automatic unlock is installed) to measure a locked card with the built-in speed test. Its limits for a locked card come from NVIDIA's figures so far.
 3. **Public beta** as a pre-release. I do not own a `> 32 GB` stick, so the split and `Setup.bat [6]` need a volunteer with an empty one.
 
 ### After `v3.0.0`
