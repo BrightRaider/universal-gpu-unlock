@@ -17,6 +17,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
    - `[1]` **USB-Stick neu einrichten** / `[2]` **Vorhandenen USB-Stick aktualisieren** *(inkl. automatischer BitLocker-, Secure-Boot-, Sleep- & BIOS-Vorabprüfung)*
    - `[3]` **Versteckte `512 MB` `GPU_UNLOCK`-Partition anlegen** *(optional — ermöglicht Boot ohne USB-Stick selbst auf `100 MB` kleinen Windows-Boot-Partitionen)*
    - `[4]` **Dashboard öffnen** / `[5]` **Neuestes Boot-Log exportieren** *(kopiert `RUN*.TXT` nach `Boot-Logs\`)*
+   - `[6]` **Großen USB-Stick wieder zusammenfügen** *(macht nach dem Aufteilen wieder ein einziges Laufwerk daraus und löscht dabei den Stick)*
 2. **Booten & Entdrosseln (`F8` / `F11` / `F12`):** Das groß skalierte UEFI-Menü prüft beim Start live **CSM & Resizable BAR** (**`[L]`** schaltet `EN` / `简体中文` / `DE` um, **`[Space]`** pausiert):
    - `[U]` **Einmalig entsperren:** Nur für diese Sitzung *(nach komplettem Ausschalten wieder Werkszustand)*.
    - `[P]` **Unlock + Windows Standby:** Hält den Unlock über Windows Sleep (`ACPI S3`) aktiv *(unterstützt auf allen RTX 30/40 — Single- & Multi-GPU; auf RTX 20 stattdessen `[U]` oder `[I]` + Ruhezustand)*.
@@ -194,12 +195,14 @@ Benötigt Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps
 | :--- | :--- |
 | `src\Build-Experimental-MSVC.ps1` / `src\Build-Dxe-Driver.ps1` | Baut `BOOTX64.EFI` und `AdaUnlockDxe.efi` (aktualisiert `bin\` bei vorhandenem Signing-Key). |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | Baut die schreibgeschützte PCIe-Topologie-Diagnose-EFI. |
-| `src\Build-Gpu-Unlock-Cli.ps1` | Führt Rust-Tests in `src\win` aus und baut `bin\gpu-unlock.exe` (`preflight`, `status`, `telemetry`, `power`, `verify`, `logs`, `topology`, `install`, `uninstall`, `tweak`). |
+| `src\Build-Gpu-Unlock-Cli.ps1` | Führt Rust-Tests in `src\win` aus und baut `bin\gpu-unlock.exe` (`preflight`, `status`, `telemetry`, `power`, `speed`, `verify`, `logs`, `topology`, `install`, `uninstall`, `tweak`). |
 | `tests\Run-MsvcHostTests.ps1` | Führt alle **15** MSVC-Host-Testsuiten aus (UEFI NVRAM, DXE, CSM, Discovery, S3, BAR0-Guard, Turing DMACTL/Unlock). |
 | `tests\Run-WindowsHostTests.ps1` | Führt PowerShell-Deploy-/Partitions-Mocks und native `gpu-unlock.exe`-CLI-Regressionstests aus. |
 | `python -m unittest discover -s tests -p "test_*.py" -v` | Testet Cockpit und Log-Vergleich (`-lgc`, `CARD_PROFILES`, S3-Wake-Re-Apply, PLM, dreisprachiges i18n, `compare_run_logs.py`). |
+| `python tests\check_docs.py` | Prüft die Dokumente auf tote lokale Links, fehlende Überschriften und Fehlernummern ohne Erklärung. |
 
 - **DXE-Schutz & Support-Helfer (`v2.6.0`):** `AdaUnlockDxe.efi` unterstützt den dauerhaften Bypass `\GPU-UNLOCK\DISABLE.FLG`, einmaliges Überspringen per `ESC` beim DXE-Start sowie 3-Strike-Auto-Disable über `\GPU-UNLOCK\DXE_PEND.CNT`. Unter Windows lassen sich diese Flags über `tools\Toggle-DXE-Bypass.bat` steuern (dreisprachig EN/DE/ZH, wie auch `Toggle-Turing-GSP.bat` und `Toggle-Sleep-Button.bat`); eine Komplett-Übersicht liefert `bin\gpu-unlock.exe status [--json]`, und zwei `RUN*.TXT`-Logs vergleicht `tools\compare_run_logs.py`.
+- **Fehlernummern (`v3.0.0`):** Bootmenü, Prüfung und Setup zeigen `E01` bis `E16`, wenn etwas zu tun ist. Die **[Projektseite](https://brightraider.github.io/universal-gpu-unlock/?lang=de#help)** erklärt jede Nummer.
 - **Dokumentation & Releases:** **[DOCUMENTATION.md](../DOCUMENTATION.md)** (vollständige englische Technik-Doku) · **[CHANGELOG.md](../CHANGELOG.md)** · **[ROADMAP.md](ROADMAP.md)** ([GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)) · CI: `.github/workflows/gpu-topology-diagnostic.yml`.
 
 <details>
@@ -211,7 +214,7 @@ Benötigt Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps
 ├── src/                         <- C-/ASM-Firmware, src\win\ Rust-CLI-Crate, Build- & Build-Release-Zip.ps1-Skripte
 ├── tests/                       <- Host-C-Tests (gemocktes UEFI), PowerShell- & Python-Unit-Tests
 ├── docs/                        <- Übersetzungen (README.zh-CN.md, README.de.md), Whitepaper, Archiv & images/
-├── Setup.bat                    <- Launcher (1: USB-Setup, 2: Update, 3: Hidden Partition, 4: Dashboard, 5: Log)
+├── Setup.bat                    <- Launcher (1: USB-Setup, 2: Update, 3: Hidden Partition, 4: Dashboard, 5: Log, 6: Stick zusammenfügen)
 ├── Launch-Dashboard.bat         <- Primäres GUI-Cockpit (Benchmarks, S3 Armed, PL / -lgc, Log-Export)
 ├── Check-GPU-Unlock.bat         <- CLI-Benchmark & Telemetrie-Check (ohne PyTorch: gpu-unlock.exe verify --builtin)
 ├── tools/                       <- PowerShell- & Python-Setup-/Diagnose-Helfer

@@ -38,12 +38,12 @@ flowchart TD
     end
 
     subgraph WIN_CORE["Native Windows Companion CLI (Rust / Win32 / NVML)"]
-        RUST_WIN["src/win/ (build.rs, main.rs, win32.rs, nvml.rs, logs.rs, topology.rs, install.rs, tweak.rs, verify.rs)"]
-        BIN_WIN["bin/gpu-unlock.exe<br/>(preflight, telemetry, power, verify, logs, topology, install, uninstall, tweak)"]
+        RUST_WIN["src/win/ (build.rs, main.rs, win32.rs, nvml.rs, logs.rs, topology.rs, install.rs, internal_boot.rs, tweak.rs, verify.rs, gpu_speed.rs, spirv.rs)"]
+        BIN_WIN["bin/gpu-unlock.exe<br/>(preflight, status, telemetry, power, speed, verify, logs, topology, install, uninstall, tweak)"]
     end
 
     subgraph TESTS["Test Harness (MSVC / Cargo / Python)"]
-        TEST_RUN["tests/Run-MsvcHostTests.ps1<br/>tests/Run-WindowsHostTests.ps1<br/>tests/test_clock_cap.py"]
+        TEST_RUN["tests/Run-MsvcHostTests.ps1<br/>tests/Run-WindowsHostTests.ps1<br/>tests/test_clock_cap.py<br/>tests/check_docs.py"]
     end
 
     subgraph DOCS["Documentation & Release"]
@@ -73,6 +73,8 @@ flowchart TD
 | :--- | :--- | :--- |
 | **UEFI Boot Menu, i18n & Pre-Menu CSM Probe** | 1. `src/gop_menu.h` & `src/uefi_lang.h` (`8x16` ASCII/DE umlauts + GNU Unifont `16x16` CJK, `2x–3x` scrolling `GuGopCon`)<br/>2. `src/boot_io.c` / `src/boot_io.h` / `src/app.c` (`[L]` language toggle, `EFI\BOOT\lang.cfg`, `GuBootSetCsmStatus`, `GuBootSilence`/`Unsilence`)<br/>3. `src/unlock_release.c` / `src/unlock_release.h` (`GuProbePreMenuCsmStatus`)<br/>4. `tools/Deploy-UsbCommon.ps1`, `tools/dashboard_i18n.py`, `tools/gu_boot_logs.py` (`lang.cfg` preset sync)<br/>5. `bin/BOOTX64.EFI` & `bin/AdaUnlockDxe.efi`, `docs/images/uefi-*.png`, `DOCUMENTATION.md` (`13.55`) | `tests/Run-MsvcHostTests.ps1` (`test_boot_select.c`, `test_csm_handover.c`)<br/>`python -m unittest tests.test_clock_cap -v`<br/>`src/Build-Experimental-MSVC.ps1` |
 | **New Python module in `tools/`** | 1. `tools/Deploy-UsbCommon.ps1` (`Get-GuUsbToolFiles`)<br/>2. `bin/gpu-unlock.exe` (rebuild: `src/win/build.rs` embeds the list for `install usb`) | `python -m unittest tests.test_clock_cap` (`test_every_python_tool_is_deployed_to_usb`) |
+| **Error numbers (`E01`–`E16`)** | 1. Where the number is shown: `src/uefi_lang.h` (`GU_HELP`), `src/win/src/logs.rs` (`error_number()`), `tools/Setup-AdaUnlock.ps1` (`Stop-GuSetup`), `tools/quick_check.py`<br/>2. `docs/index.html` (`errors` lists in EN, DE and ZH, same order; `err_no` names the highest number)<br/>3. EFI files and `bin/gpu-unlock.exe` (rebuild if their number changed) | `python tests/check_docs.py` |
+| **`Setup.bat` menu item** | 1. `tools/Setup-AdaUnlock.ps1` (`m1`…`m6` in three languages, exit code `10 + number`)<br/>2. `Setup.bat` (label for the exit code)<br/>3. `docs/DETAILS*.md` (quick start and file tree), `README*.md`, `docs/index.html` | `tests/Run-WindowsHostTests.ps1` |
 | **New C source file for `BOOTX64.EFI` / `AdaUnlockDxe.efi`** | 1. `src/Build-EfiCommon.ps1` (`$GuEfiSharedSources`, used by both images)<br/>2. `tests/Run-MsvcHostTests.ps1` (only if a host test links the file) | Run `src\Build-Experimental-MSVC.ps1` and `src\Build-Dxe-Driver.ps1`. |
 | **Version number (e.g., bump from v2.0.0 to v2.0.1)** | 1. `src/version.h` & `bin/version.h` (`GU_VERSION_STRING`, `GU_VERSION_TAG`, etc.)<br/>2. `CHANGELOG.md` & `bin/CHANGELOG.md` (new version section with date; older history in `docs/CHANGELOG_ARCHIVE.md`)<br/>3. `docs/index.html` (`VERSION` and `SIZE_MB` at the top of the script)<br/>4. `src/win/Cargo.toml` & `src/win/Cargo.lock`<br/>5. `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi` (recompile & sign) & `bin/gpu-unlock.exe` (rebuild)<br/>6. `Universal_GPU_Unlock_v<VERSION>.zip` (`src/Build-Release-Zip.ps1`, packs the last commit, so commit first) | `Select-String -Path "bin\*.EFI" -Pattern "vX.X.X"`<br/>`powershell tests/Run-MsvcHostTests.ps1` |
 | **ESP capacity, partitioning, or cold-boot persistence** | 1. `src/driver_nvram.c` (`OpenOrCreateDirRecursive`, `StageArchAssetsToVolume`, `CopyFileBetweenVolumes`, `EFI_VOLUME_FULL` handling)<br/>2. `src/app.c` (`RunInstall`, screen message)<br/>3. `tools/Setup-AdaUnlock.ps1` & `tools/Create-Unlock-Partition.ps1` (pre-flight checks for BitLocker, Secure Boot, ESP size, S0ix, hidden FAT32 creation)<br/>4. `src/win/` (`gpu-unlock.exe preflight`, `logs export --include-esp`)<br/>5. `README.md`, `DOCUMENTATION.md`, `docs/OPERATIONS_AND_PERSISTENCE.md` & `bin/` copies | `tests/Run-WindowsHostTests.ps1`<br/>`tests/test_driver_nvram.c`<br/>`tests/test_s3_resume.c` |
@@ -90,7 +92,7 @@ flowchart TD
 - [ ] **2. Binaries:** Are `bin/BOOTX64.EFI` and `bin/AdaUnlockDxe.efi` compiled with the current version and Authenticode-signed, and is `bin/gpu-unlock.exe` rebuilt via `src/Build-Gpu-Unlock-Cli.ps1`?
 - [ ] **3. Toolchain in Sync:**
   - Are Launcher & Setup (`Setup.bat`, `tools/Setup-AdaUnlock.ps1`, `tools/Update-USB.bat`, `tools/Create-Unlock-Partition.bat`), native CLI (`src/win/` -> `bin/gpu-unlock.exe`), and Cockpit (`Launch-Dashboard.bat`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, `tools/gu_system_info.py`) on the same revision and registered in `Get-GuDeploymentFiles` / `Get-GuUsbToolFiles`?
-- [ ] **4. Test Suite:** Do all 15 MSVC host test suites (`tests/Run-MsvcHostTests.ps1`), Rust tests (`cargo test --locked`), Python tests (`python -m unittest tests.test_clock_cap -v`), and Windows host checks (`tests/Run-WindowsHostTests.ps1`) pass?
+- [ ] **4. Test Suite:** Do all 15 MSVC host test suites (`tests/Run-MsvcHostTests.ps1`), Rust tests (`cargo test --locked`), Python tests (`python -m unittest tests.test_clock_cap -v`), and Windows host checks (`tests/Run-WindowsHostTests.ps1`) pass? Does `python tests/check_docs.py` report 0 problems?
 - [ ] **5. Doc Copies:** Are `bin/README.md`, `bin/DOCUMENTATION.md`, and `bin/CHANGELOG.md` bit-identical to their root counterparts?
 - [ ] **6. Release Package:** Was the all-in-one archive `Universal_GPU_Unlock_v<VERSION>.zip` packaged cleanly from `HEAD` via `src/Build-Release-Zip.ps1` (`git archive` + `.gitattributes` `export-ignore`, excluding `.github/`, `.gitignore`, `.gitattributes`, `REDDIT_POST.md`, `HANDOFF.md`, `scratch/`, `*.obj`)?
 - [ ] **7. Privacy & Security:** No local usernames, local paths, or private details in commit messages or files?
