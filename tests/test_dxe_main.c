@@ -30,6 +30,11 @@ static UINTN clear_safeguard_calls = 0;
 static BOOLEAN mock_safeguard_present = FALSE;
 static BOOLEAN mock_disable_present = FALSE;
 static BOOLEAN mock_esc_pressed = FALSE;
+static BOOLEAN mock_setup_key_pressed = FALSE;
+static BOOLEAN mock_boot_to_fw_ui = FALSE;
+static UINTN init_key_notify_calls = 0;
+static UINTN cleanup_key_notify_calls = 0;
+static VOID (*last_setup_key_cb)(VOID) = NULL;
 static UINT32 mock_pending_count = 0;
 static UINTN inc_pending_calls = 0;
 static UINTN clear_pending_calls = 0;
@@ -86,7 +91,15 @@ EFI_STATUS GuClearSafeguardFlag(VOID) {
   return EFI_SUCCESS;
 }
 BOOLEAN GuCheckDisableFlag(VOID) { return mock_disable_present; }
+VOID GuInitDxeKeyNotifies(EFI_SYSTEM_TABLE *t, VOID (*on_setup_key)(VOID)) {
+  (void)t;
+  init_key_notify_calls++;
+  last_setup_key_cb = on_setup_key;
+}
+VOID GuCleanupDxeKeyNotifies(VOID) { cleanup_key_notify_calls++; }
 BOOLEAN GuCheckEscPressed(EFI_SYSTEM_TABLE *t) { (void)t; return mock_esc_pressed; }
+BOOLEAN GuCheckSetupKeyPressed(VOID) { return mock_setup_key_pressed; }
+BOOLEAN GuCheckBootToFwUi(EFI_SYSTEM_TABLE *t) { (void)t; return mock_boot_to_fw_ui; }
 UINT32 GuPeekDxePendingCount(VOID) { return mock_pending_count; }
 EFI_STATUS GuIncrementDxePendingCount(VOID) {
   mock_pending_count++;
@@ -303,6 +316,10 @@ static VOID ResetTestState(BOOLEAN use_create_ex) {
   mStartImageHookActive = FALSE;
   mStartImageDepth = 0;
   mStartImageLogCount = 0;
+  mBiosSetupRequested = FALSE;
+  mPendingWritten = FALSE;
+  mHadPendingOnDisk = FALSE;
+  mPendingCleared = FALSE;
 
   mock_discover_status = EFI_SUCCESS;
   mock_discover_count = 1;
@@ -324,6 +341,11 @@ static VOID ResetTestState(BOOLEAN use_create_ex) {
   mock_safeguard_present = FALSE;
   mock_disable_present = FALSE;
   mock_esc_pressed = FALSE;
+  mock_setup_key_pressed = FALSE;
+  mock_boot_to_fw_ui = FALSE;
+  init_key_notify_calls = 0;
+  cleanup_key_notify_calls = 0;
+  last_setup_key_cb = NULL;
   mock_pending_count = 0;
   inc_pending_calls = 0;
   clear_pending_calls = 0;
@@ -514,6 +536,42 @@ int main(void) {
   CHECK(mSafeguardBlocked == TRUE && !mReadyToBootEvent && unlock_calls == 0);
   CHECK(disable_driver_calls == 1 && clear_pending_calls == 1 && mock_pending_count == 0);
   CHECK(clear_safeguard_calls == 1 && !mock_safeguard_present);
+  CHECK(init_key_notify_calls == 1 && cleanup_key_notify_calls == 1);
+
+  /*    f) OsIndications BootToFwUI skips DXE_PEND.CNT increment and prevents auto-disable. */
+  ResetTestState(TRUE);
+  mock_pending_count = 3;
+  mock_boot_to_fw_ui = TRUE;
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(mDriverExecuted == TRUE && disable_driver_calls == 0);
+  CHECK(inc_pending_calls == 0 && mock_pending_count == 0 && clear_pending_calls >= 1);
+
+  /*    g) Setup key pressed during DXE entry skips DXE_PEND.CNT increment. */
+  ResetTestState(TRUE);
+  mock_pending_count = 2;
+  mock_setup_key_pressed = TRUE;
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(mDriverExecuted == TRUE && disable_driver_calls == 0);
+  CHECK(inc_pending_calls == 0 && mock_pending_count == 0 && clear_pending_calls >= 1);
+
+  /*    h) Setup key pressed AFTER early-BDS unlock returns clears DXE_PEND.CNT once;
+   *       ReadyToBoot unregisters key notifies cleanly. */
+  ResetTestState(TRUE);
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(inc_pending_calls == 1 && mock_pending_count == 1 && last_setup_key_cb != NULL);
+  CHECK(cleanup_key_notify_calls == 0);
+  last_setup_key_cb();
+  CHECK(clear_pending_calls == 1 && mock_pending_count == 0);
+  last_setup_key_cb();
+  CHECK(clear_pending_calls == 1);
+  last_callback(mPlanCReadyToBootEvent, last_context);
+  CHECK(cleanup_key_notify_calls == 1);
+
+  /*    i) No-S3 success cleans up key notifies immediately. */
+  ResetTestState(TRUE);
+  mock_s3_armed = FALSE;
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(init_key_notify_calls == 1 && cleanup_key_notify_calls == 1);
 
   if (failures) {
     printf("test_dxe_main: FAILED (%d failures)\n", failures);

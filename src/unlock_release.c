@@ -589,12 +589,16 @@ static EFI_STATUS Bar(VOID) {
   return GuValidateBar0Attributes(Plan.table ? Plan.table->BootServices : Gu.bs, TRUE);
 }
 /* An idle output: exact pinned path, distinct, and its only relationship is the
- * single NVIDIA child edge that names it. Anything else refuses the run. */
+ * NVIDIA child edge(s) that name it (DevicePath and/or PciIo). Check known idle
+ * outputs before ProtectedHandle() so a second edge to the same output succeeds. */
 static BOOLEAN IdleOutput(EFI_HANDLE h) {
-  if(ProtectedHandle(h)||h==Plan.gop)return FALSE;
+  if(!h||h==Plan.gop)return FALSE;
+  for(UINTN k=0;k<8;k++) {
+    if(Plan.idle[k]==h)return TRUE;
+  }
+  if(ProtectedHandle(h))return FALSE;
   for(UINTN k=0;k<8;k++) {
     if(!Plan.idle[k]){Plan.idle[k]=h;return TRUE;}
-    if(Plan.idle[k]==h)return TRUE;
   }
   return FALSE;
 }
@@ -610,11 +614,19 @@ static EFI_STATUS Consumers(VOID) {
       else if((Guid(&e->protocol,&PathGuid)||Guid(&e->protocol,&PciGuid))&&e->attributes==8&&Plan.gop&&e->controller==Plan.gop){
         child++;
       }
-      else if((Guid(&e->protocol,&PathGuid)||Guid(&e->protocol,&PciGuid))&&e->attributes==8&&IdleOutput(e->controller)){
-        idle++;
-      }
       else if((Guid(&e->protocol,&PathGuid)||Guid(&e->protocol,&PciGuid))&&e->attributes==8){
-        return EFI_ACCESS_DENIED;
+        if(IdleOutput(e->controller)){
+          idle++;
+        } else {
+          const char *reason = !e->controller
+            ? "null-controller"
+            : (ProtectedHandle(e->controller) ? "protected-handle" : "idle-table-full");
+          GuLog("Consumers check: child edge refused (%s): handle=%p controller=%p proto=%s attrs=%#x count=%u\n",
+            reason, e->handle, e->controller,
+            Guid(&e->protocol,&PathGuid) ? "DevicePath" : "PciIo",
+            (unsigned)e->attributes, (unsigned)e->count);
+          return EFI_ACCESS_DENIED;
+        }
       }
     } else if(Plan.gop && e->handle==Plan.gop) {
       if(Guid(&e->protocol,&TextGuid)&&(e->attributes&EFI_OPEN_PROTOCOL_BY_DRIVER)&&e->controller==Plan.gop){

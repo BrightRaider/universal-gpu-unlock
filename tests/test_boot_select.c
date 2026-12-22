@@ -27,6 +27,54 @@ typedef struct { const CHAR16 *name; UINT8 data[256]; UINTN size; } VAR;
 static VAR Vars[8];
 static int nvars;
 static int weq(const CHAR16 *a, const CHAR16 *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
+
+static UINTN MockKeyReadCalls = 0;
+static UINTN MockKeyUnregCalls = 0;
+static UINTN MockKeyRegCount = 0;
+static UINTN MockKeySetupCbCalls = 0;
+static EFI_KEY_NOTIFY_FUNCTION MockKeyRegFn[16];
+static UINT16 MockKeyRegScan[16];
+static EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL MockKeyEx;
+
+static EFI_STATUS EFIAPI MockKeyReadNever(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *This, EFI_INPUT_KEY *Key) {
+  (void)This; (void)Key;
+  MockKeyReadCalls++;
+  return EFI_NOT_READY;
+}
+static EFI_STATUS EFIAPI MockKeyRegister(EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL *This, EFI_KEY_DATA *KeyData,
+                                         EFI_KEY_NOTIFY_FUNCTION Fn, VOID **NotifyHandle) {
+  (void)This;
+  if (MockKeyRegCount >= 16U) return EFI_OUT_OF_RESOURCES;
+  MockKeyRegFn[MockKeyRegCount] = Fn;
+  MockKeyRegScan[MockKeyRegCount] = KeyData->Key.ScanCode;
+  MockKeyRegCount++;
+  *NotifyHandle = (VOID *)(UINTN)MockKeyRegCount;
+  return EFI_SUCCESS;
+}
+static EFI_STATUS EFIAPI MockKeyUnregister(EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL *This, VOID *NotifyHandle) {
+  (void)This; (void)NotifyHandle;
+  MockKeyUnregCalls++;
+  return EFI_SUCCESS;
+}
+static EFI_STATUS EFIAPI MockKeyHandleEx(EFI_HANDLE Handle, EFI_GUID *Proto, VOID **Iface) {
+  (void)Handle;
+  if (Proto && memcmp(Proto, &SimpleTextInExGuid, sizeof(EFI_GUID)) == 0) {
+    *Iface = &MockKeyEx;
+    return EFI_SUCCESS;
+  }
+  return EFI_UNSUPPORTED;
+}
+static EFI_STATUS EFIAPI MockKeyGetOsInd(CHAR16 *Name, EFI_GUID *Guid, UINT32 *Attrs, UINTN *Size, VOID *Data) {
+  (void)Guid; (void)Attrs;
+  if (weq(Name, L"OsIndications") && *Size >= sizeof(UINT64)) {
+    UINT64 v = 1ULL;
+    memcpy(Data, &v, sizeof(v));
+    *Size = sizeof(v);
+    return EFI_SUCCESS;
+  }
+  return EFI_NOT_FOUND;
+}
+static VOID MockKeyOnSetupCb(VOID) { MockKeySetupCbCalls++; }
 static EFI_STATUS EFIAPI GetVar(CHAR16 *n, EFI_GUID *g, UINT32 *a, UINTN *s, VOID *d) {
   (void)g; (void)a;
   for (int i = 0; i < nvars; i++)
@@ -699,6 +747,59 @@ int main(void) {
     (VOID)GuBootClose();
     Root = NULL;
     Table = NULL;
+  }
+
+  /* Non-destructive SimpleTextInputEx key-notify tests (#2/#3):
+   * ReadKeyStroke must never be called. */
+  {
+    EFI_SIMPLE_TEXT_INPUT_PROTOCOL MockConIn;
+    EFI_BOOT_SERVICES MockKeyBs;
+    EFI_RUNTIME_SERVICES MockKeyRs;
+    EFI_SYSTEM_TABLE MockKeySt;
+
+    MockKeyReadCalls = 0;
+    MockKeyUnregCalls = 0;
+    MockKeyRegCount = 0;
+    MockKeySetupCbCalls = 0;
+    memset(&MockKeyEx, 0, sizeof(MockKeyEx));
+    memset(&MockConIn, 0, sizeof(MockConIn));
+    memset(&MockKeyBs, 0, sizeof(MockKeyBs));
+    memset(&MockKeyRs, 0, sizeof(MockKeyRs));
+    memset(&MockKeySt, 0, sizeof(MockKeySt));
+    MockKeyEx.RegisterKeyNotify = MockKeyRegister;
+    MockKeyEx.UnregisterKeyNotify = MockKeyUnregister;
+    MockConIn.ReadKeyStroke = MockKeyReadNever;
+    MockKeyBs.HandleProtocol = MockKeyHandleEx;
+    MockKeyRs.GetVariable = MockKeyGetOsInd;
+    MockKeySt.BootServices = &MockKeyBs;
+    MockKeySt.RuntimeServices = &MockKeyRs;
+    MockKeySt.ConIn = &MockConIn;
+    MockKeySt.ConsoleInHandle = (EFI_HANDLE)(UINTN)0x9001;
+
+    GuInitDxeKeyNotifies(&MockKeySt, MockKeyOnSetupCb);
+    CHECK(MockKeyRegCount == 9U);
+    CHECK(GuCheckEscPressed(&MockKeySt) == FALSE);
+    CHECK(GuCheckSetupKeyPressed() == FALSE);
+    CHECK(MockKeyReadCalls == 0U);
+    CHECK(GuCheckBootToFwUi(&MockKeySt) == TRUE);
+
+    for (UINTN i = 0; i < MockKeyRegCount; i++) {
+      EFI_KEY_DATA kd;
+      memset(&kd, 0, sizeof(kd));
+      kd.Key.ScanCode = MockKeyRegScan[i];
+      if (MockKeyRegScan[i] == SCAN_ESC) {
+        (void)MockKeyRegFn[i](&kd);
+        CHECK(GuCheckEscPressed(&MockKeySt) == TRUE);
+      } else if (MockKeyRegScan[i] == SCAN_DELETE) {
+        (void)MockKeyRegFn[i](&kd);
+        CHECK(GuCheckSetupKeyPressed() == TRUE);
+      }
+    }
+    CHECK(MockKeySetupCbCalls == 1U);
+    CHECK(MockKeyReadCalls == 0U);
+    GuCleanupDxeKeyNotifies();
+    CHECK(MockKeyUnregCalls == 9U);
+    CHECK(MockKeyReadCalls == 0U);
   }
 
   if (failures) printf("test_boot_select: %d FAILED\n", failures);

@@ -17,7 +17,8 @@ if %errorlevel% neq 0 (
     echo ====================================================================
     setlocal DisableDelayedExpansion
     set "SELF=%~f0"
-    powershell.exe -NoProfile -Command "Start-Process -FilePath $env:SELF -Verb RunAs"
+    set "ARGS=%*"
+    powershell.exe -NoProfile -Command "if ($env:ARGS) { Start-Process -FilePath $env:SELF -ArgumentList $env:ARGS -Verb RunAs } else { Start-Process -FilePath $env:SELF -Verb RunAs }"
     endlocal
     exit /b
 )

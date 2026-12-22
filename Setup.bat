@@ -35,6 +35,9 @@ if "%CHOICE%"=="13" goto :create_part
 if "%CHOICE%"=="14" goto :dashboard
 if "%CHOICE%"=="15" goto :save_log
 if "%CHOICE%"=="0" exit /b 0
+echo.
+echo [ERROR] Setup menu exited unexpectedly (code %CHOICE%).
+pause
 if not "%CHOICE%"=="" exit /b %CHOICE%
 exit /b 1
 

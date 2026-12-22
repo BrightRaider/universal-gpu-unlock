@@ -459,6 +459,9 @@ def _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time):
         print(f"  * Last Wake (S3/S4)  : {wake_time}")
 
 
+BOOT_NOT_UNLOCKED_CODES = ("SKIPPED_ONCE", "NOT_UNLOCKED", "AUTO_DISABLED", "DXE_BYPASSED")
+
+
 def build_result_sentence(status_codes, boot, lang="en"):
     """The last line for the user: is the card unlocked? Speed test first, boot log if the test cannot tell."""
     boot_text = boot["text"] or t(lang, "result_no_cli" if os.name == "nt" else "result_no_windows")
@@ -468,7 +471,7 @@ def build_result_sentence(status_codes, boot, lang="en"):
     if codes and all(c in ("UNLOCKED", "UNLOCKED_UNDER_LOAD") for c in codes):
         return t(lang, "result_speed_test")
     if "STOCK" in codes:
-        if boot["code"] in ("SKIPPED_ONCE", "UNLOCKED_BEFORE_SLEEP", "NOT_UNLOCKED"):
+        if boot["code"] in ("UNLOCKED_BEFORE_SLEEP",) + BOOT_NOT_UNLOCKED_CODES:
             return boot_text
         return t(lang, "result_stock_speed")
     if "EXTERNAL_LOAD" in codes:
@@ -551,7 +554,7 @@ def main():
         print(f"  RESULT: {build_result_sentence([], boot, lang)}")
         print(f"  {t(lang, 'result_torch')}")
         print("=" * 72)
-        if boot["code"] in ("SKIPPED_ONCE", "NOT_UNLOCKED"):
+        if boot["code"] in BOOT_NOT_UNLOCKED_CODES:
             sys.exit(1)
         if boot["code"] == "UNKNOWN":
             sys.exit(2)

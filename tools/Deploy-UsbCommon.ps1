@@ -69,7 +69,41 @@ function Test-GuSafeRemovableDisk($Disk) {
     return $true
 }
 
-function Get-GuUsbSplitPlan($Disk, [int]$BootSizeMB = 1024) {
+function Get-GuUsbDiskPartitionsSummary($Partitions) {
+    $all = @($Partitions | Where-Object { $_ } | Sort-Object PartitionNumber)
+    $data = @($all | Where-Object {
+        $type = [string]$_.Type
+        $size = [int64]$_.Size
+        -not ($type -eq 'Reserved' -or ($type -eq 'Unknown' -and $size -lt 16MB))
+    })
+    $lines = foreach ($p in $all) {
+        $letter = if ($p.DriveLetter) { "$($p.DriveLetter):" } else { 'no letter' }
+        $type = if ($p.Type) { [string]$p.Type } else { 'Unknown' }
+        $sizeGB = [math]::Round([int64]$p.Size / 1GB, 1)
+        $volLabel = ''
+        $fs = ''
+        if ($p.PSObject.Properties['FileSystemLabel'] -and $p.FileSystemLabel) { $volLabel = "$($p.FileSystemLabel), " }
+        if ($p.PSObject.Properties['FileSystem'] -and $p.FileSystem) { $fs = "$($p.FileSystem), " }
+        "#$($p.PartitionNumber) ($letter, ${volLabel}${fs}$type, $sizeGB GB)"
+    }
+    [pscustomobject]@{
+        AllPartitions     = $all
+        DataPartitions    = $data
+        TotalCount        = $all.Count
+        DataCount         = $data.Count
+        PartitionListText = if ($lines.Count) { $lines -join '; ' } else { 'none' }
+    }
+}
+
+function Test-GuDiskLooksExternalDrive($Disk) {
+    if (-not $Disk) { return $false }
+    $media = if ($Disk.PSObject.Properties['MediaType']) { [string]$Disk.MediaType } else { '' }
+    if ($media -in 'HDD', 'SSD') { return $true }
+    if ([int64]$Disk.Size -gt 256GB) { return $true }
+    return $false
+}
+
+function Get-GuUsbSplitPlan($Disk, [int]$BootSizeMB = 1024, $Partitions = $null) {
     if (-not (Test-GuSafeRemovableDisk $Disk)) {
         throw 'Target disk must be a writable, online, removable USB disk separate from Windows startup.'
     }
@@ -84,18 +118,32 @@ function Get-GuUsbSplitPlan($Disk, [int]$BootSizeMB = 1024) {
     if ($sizeBytes -lt ($bootBytes + 512MB)) {
         throw 'USB stick is too small for a boot partition plus a data partition.'
     }
+    $summary = $null
+    if ($null -ne $Partitions) {
+        $summary = Get-GuUsbDiskPartitionsSummary $Partitions
+        if ($summary.DataCount -gt 1) {
+            throw "Refusing to wipe Disk #$($Disk.Number): it has $($summary.DataCount) data partitions ($($summary.PartitionListText))."
+        }
+    }
+    $media = if ($Disk.PSObject.Properties['MediaType'] -and $Disk.MediaType) { [string]$Disk.MediaType } else { 'Unspecified' }
     $diskId = if ($Disk.UniqueId) { [string]$Disk.UniqueId } else { [string]$Disk.Path }
     [pscustomobject]@{
-        DiskNumber      = [int]$Disk.Number
-        DiskIdentity    = $diskId
-        TotalBytes      = $sizeBytes
-        PartitionStyle  = 'GPT'
-        BootSizeMB      = $BootSizeMB
-        BootFileSystem  = 'FAT32'
-        BootLabel       = 'GPU_UNLOCK'
-        DataFileSystem  = 'exFAT'
-        DataLabel       = 'USB_DATA'
-        ApproxDataGB    = [math]::Round(($sizeBytes - $bootBytes) / 1GB, 1)
+        DiskNumber             = [int]$Disk.Number
+        DiskIdentity           = $diskId
+        TotalBytes             = $sizeBytes
+        TotalGB                = [math]::Round($sizeBytes / 1GB, 1)
+        MediaType              = $media
+        LooksLikeExternalDrive = (Test-GuDiskLooksExternalDrive $Disk)
+        PartitionCount         = if ($summary) { $summary.TotalCount } else { 0 }
+        DataPartitionCount     = if ($summary) { $summary.DataCount } else { 0 }
+        PartitionListText      = if ($summary) { $summary.PartitionListText } else { '' }
+        PartitionStyle         = 'GPT'
+        BootSizeMB             = $BootSizeMB
+        BootFileSystem         = 'FAT32'
+        BootLabel              = 'GPU_UNLOCK'
+        DataFileSystem         = 'exFAT'
+        DataLabel              = 'USB_DATA'
+        ApproxDataGB           = [math]::Round(($sizeBytes - $bootBytes) / 1GB, 1)
     }
 }
 

@@ -847,6 +847,62 @@ static void TestProbePreMenuRebarStatus(void) {
   memset(&Gu, 0, sizeof(Gu));
 }
 
+static VOID TestIdleOutputAndConsumers(VOID) {
+  memset(&Plan, 0, sizeof(Plan));
+  memset(&Original, 0, sizeof(Original));
+  Plan.pci = (EFI_HANDLE)(UINTN)0x1000;
+  Plan.gop = (EFI_HANDLE)(UINTN)0x2000;
+  Plan.self = (EFI_HANDLE)(UINTN)0x3000;
+  Plan.console = (EFI_HANDLE)(UINTN)0x4000;
+  Plan.input = (EFI_HANDLE)(UINTN)0x4001;
+  Plan.error = (EFI_HANDLE)(UINTN)0x4002;
+  Plan.headless = TRUE;
+
+  /* 1. Duplicate BY_CHILD_CONTROLLER edges (DevicePath + PciIo) for same idle output pass. */
+  EFI_HANDLE out0 = (EFI_HANDLE)(UINTN)0x5000;
+  Original.count = 2;
+  Original.edges[0].handle = Plan.pci;
+  Original.edges[0].controller = out0;
+  Original.edges[0].protocol = PathGuid;
+  Original.edges[0].attributes = 8;
+  Original.edges[1].handle = Plan.pci;
+  Original.edges[1].controller = out0;
+  Original.edges[1].protocol = PciGuid;
+  Original.edges[1].attributes = 8;
+  CHECK(Consumers() == EFI_SUCCESS);
+  CHECK(Plan.idle[0] == out0 && Plan.idle[1] == NULL);
+
+  /* 2. Protected non-idle handle (Plan.console) as child controller is denied. */
+  memset(&Plan.idle, 0, sizeof(Plan.idle));
+  Original.count = 1;
+  Original.edges[0].handle = Plan.pci;
+  Original.edges[0].controller = Plan.console;
+  Original.edges[0].protocol = PathGuid;
+  Original.edges[0].attributes = 8;
+  CHECK(Consumers() == EFI_ACCESS_DENIED);
+
+  /* 3. Up to 8 distinct idle outputs pass; the 9th is denied. */
+  memset(&Plan.idle, 0, sizeof(Plan.idle));
+  Original.count = 8;
+  for (UINTN i = 0; i < 8; i++) {
+    Original.edges[i].handle = Plan.pci;
+    Original.edges[i].controller = (EFI_HANDLE)(UINTN)(0x6000 + i);
+    Original.edges[i].protocol = PathGuid;
+    Original.edges[i].attributes = 8;
+  }
+  CHECK(Consumers() == EFI_SUCCESS);
+  Original.edges[8].handle = Plan.pci;
+  Original.edges[8].controller = (EFI_HANDLE)(UINTN)0x6008;
+  Original.edges[8].protocol = PathGuid;
+  Original.edges[8].attributes = 8;
+  Original.count = 9;
+  memset(&Plan.idle, 0, sizeof(Plan.idle));
+  CHECK(Consumers() == EFI_ACCESS_DENIED);
+
+  memset(&Plan, 0, sizeof(Plan));
+  memset(&Original, 0, sizeof(Original));
+}
+
 int main(void) {
   TestDetectCsmVideoDriver();
   TestFindVbiosEfiOptionRom();
@@ -857,6 +913,7 @@ int main(void) {
   TestCsmHaltNoFallback();
   TestProbePreMenuCsmStatus();
   TestProbePreMenuRebarStatus();
+  TestIdleOutputAndConsumers();
 
   if (failures != 0) {
     printf("test_csm_handover: %d failures\n", failures);

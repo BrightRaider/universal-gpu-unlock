@@ -28,12 +28,12 @@ echo  [1/2] Enabling Windows Hibernation ^& Desktop Shortcut...
 net session >nul 2>&1
 if %ERRORLEVEL% equ 0 (
     "%CLI_EXE%" tweak hibernate enable --shortcut
-    set "RC1=%ERRORLEVEL%"
+    set "RC1=!ERRORLEVEL!"
 ) else (
     powershell.exe -NoProfile -Command "$p = Start-Process -FilePath $env:CLI_EXE -ArgumentList 'tweak','hibernate','enable','--shortcut' -Verb RunAs -PassThru -Wait; if ($null -eq $p) { exit 1 } else { exit $p.ExitCode }"
-    set "RC1=%ERRORLEVEL%"
+    set "RC1=!ERRORLEVEL!"
 )
-if not "%RC1%"=="0" echo   [!] Hibernation or shortcut update returned an error (code %RC1%).
+if not "!RC1!"=="0" echo   [!] Hibernation or shortcut update returned an error (code !RC1!).
 
 echo.
 echo --------------------------------------------------------------------
@@ -89,12 +89,12 @@ echo.
 net session >nul 2>&1
 if %ERRORLEVEL% equ 0 (
     "%CLI_EXE%" tweak idle-guard disable
-    set "RCR=%ERRORLEVEL%"
+    set "RCR=!ERRORLEVEL!"
 ) else (
     powershell.exe -NoProfile -Command "$p = Start-Process -FilePath $env:CLI_EXE -ArgumentList 'tweak','idle-guard','disable' -Verb RunAs -PassThru -Wait; if ($null -eq $p) { exit 1 } else { exit $p.ExitCode }"
-    set "RCR=%ERRORLEVEL%"
+    set "RCR=!ERRORLEVEL!"
 )
-if not "%RCR%"=="0" echo   [!] Idle Relock Guard revert returned an error (code %RCR%).
+if not "!RCR!"=="0" echo   [!] Idle Relock Guard revert returned an error (code !RCR!).
 echo.
 if /i not "%~2"=="--no-pause" pause
-exit /b %RCR%
+exit /b !RCR!

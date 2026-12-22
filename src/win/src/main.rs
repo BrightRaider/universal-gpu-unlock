@@ -22,6 +22,8 @@ struct InternalEspInfo {
     esp_free_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     esp_free_mib: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    required_mib: Option<u64>,
     esp_too_small: bool,
 }
 
@@ -109,8 +111,28 @@ fn main() -> ExitCode {
     }
 }
 
-fn inspect_internal_esp_space() -> InternalEspInfo {
-    const MIN_ESP_BYTES: u64 = 85 * 1024 * 1024;
+fn min_esp_mib_for_adapters(adapters: &[win32::DisplayAdapterInfo]) -> u64 {
+    let mut has_turing = false;
+    let mut has_modern_or_unknown = false;
+    for a in adapters {
+        match a.arch_family.as_deref() {
+            Some("Turing") => has_turing = true,
+            _ => has_modern_or_unknown = true,
+        }
+    }
+    match (has_turing, has_modern_or_unknown) {
+        (true, false) => 32,
+        (true, true) => 115,
+        _ => 85,
+    }
+}
+
+fn inspect_internal_esp_space(
+    adapters: &[win32::DisplayAdapterInfo],
+    installed_on_disk: bool,
+) -> InternalEspInfo {
+    let required_mib = min_esp_mib_for_adapters(adapters);
+    let min_esp_bytes = required_mib * 1024 * 1024;
     let has_gpu_unlock_partition = win32::enumerate_log_roots().into_iter().any(|v| {
         let lbl = v.volume_label.trim().to_ascii_uppercase();
         (lbl == "GPU_UNLOCK" || lbl == "UNLOCK_ESP")
@@ -123,14 +145,31 @@ fn inspect_internal_esp_space() -> InternalEspInfo {
             checked: true,
             esp_free_bytes: None,
             esp_free_mib: None,
+            required_mib: Some(required_mib),
+            esp_too_small: false,
+        };
+    }
+    if installed_on_disk {
+        return InternalEspInfo {
+            has_gpu_unlock_partition: false,
+            checked: true,
+            esp_free_bytes: None,
+            esp_free_mib: None,
+            required_mib: Some(required_mib),
             esp_too_small: false,
         };
     }
     if !win32::is_elevated() {
-        return InternalEspInfo::default();
+        return InternalEspInfo {
+            required_mib: Some(required_mib),
+            ..InternalEspInfo::default()
+        };
     }
     let Ok(guard) = win32::mount_windows_esp() else {
-        return InternalEspInfo::default();
+        return InternalEspInfo {
+            required_mib: Some(required_mib),
+            ..InternalEspInfo::default()
+        };
     };
     let free = win32::query_free_bytes(&guard.root_path());
     drop(guard);
@@ -139,7 +178,8 @@ fn inspect_internal_esp_space() -> InternalEspInfo {
         checked: free.is_some(),
         esp_free_bytes: free,
         esp_free_mib: free.map(|b| b / (1024 * 1024)),
-        esp_too_small: free.is_some_and(|b| b < MIN_ESP_BYTES),
+        required_mib: Some(required_mib),
+        esp_too_small: free.is_some_and(|b| b < min_esp_bytes),
     }
 }
 
@@ -164,11 +204,12 @@ fn collect_preflight_report() -> PreflightReport {
     };
     let log_scan = logs::scan_run_logs(&acpi_s3);
     let dxe_safety = logs::inspect_dxe_safety_flags();
-    let internal_esp = inspect_internal_esp_space();
     let firmware_boot =
         install::read_firmware_boot_diagnostic(dxe_boot_phase.present, &log_scan.logs);
     let stickless_status =
         install::inspect_stickless_upgrade_status(None, &firmware_boot.driver_order);
+    let internal_esp =
+        inspect_internal_esp_space(&display_adapters, stickless_status.installed_on_disk);
     let guard = tweak::inspect_idle_guard_platform();
 
     let mut report = PreflightReport {
@@ -213,10 +254,11 @@ fn preflight_findings(r: &PreflightReport) -> (Vec<String>, Vec<String>) {
     if let Some(ref rec) = r.stickless_status.recommendation {
         warnings.push(rec.clone());
     }
-    if r.internal_esp.esp_too_small {
+    if r.internal_esp.esp_too_small && !r.stickless_status.installed_on_disk {
         let mib = r.internal_esp.esp_free_mib.unwrap_or(0);
+        let req = r.internal_esp.required_mib.unwrap_or(85);
         warnings.push(format!(
-            "Internal EFI partition only has {mib} MiB free (< 85 MiB) and no GPU_UNLOCK partition exists. Run Setup.bat [3] before using stickless [I] auto-unlock."
+            "Internal EFI partition only has {mib} MiB free (< {req} MiB) and no GPU_UNLOCK partition exists. Run Setup.bat [3] before using stickless [I] auto-unlock."
         ));
     }
     if r.dxe_safety.disable_flag_present {
@@ -702,9 +744,12 @@ fn cmd_status(json_mode: bool) -> ExitCode {
     );
     let esp_txt = if status.internal_esp.has_gpu_unlock_partition {
         "GPU_UNLOCK partition present (OK)".to_string()
+    } else if status.stickless_status.installed_on_disk && status.internal_esp.esp_free_mib.is_none() {
+        "Already installed (OK)".to_string()
     } else if let Some(mib) = status.internal_esp.esp_free_mib {
+        let req = status.internal_esp.required_mib.unwrap_or(85);
         if status.internal_esp.esp_too_small {
-            format!("{mib} MiB free (< 85 MiB - run Setup.bat [3])")
+            format!("{mib} MiB free (< {req} MiB - run Setup.bat [3])")
         } else {
             format!("{mib} MiB free (OK)")
         }
@@ -1514,5 +1559,26 @@ mod tests {
         assert_eq!(fallback[0].name, "Label 1e07");
         assert!(fallback[0].idle_guard_active);
         assert_eq!(fallback[0].turing_gsp_enabled, Some(true));
+    }
+
+    #[test]
+    fn min_esp_mib_matches_gpu_architectures() {
+        let mk = |arch: Option<&str>| win32::DisplayAdapterInfo {
+            subkey: "0000".into(),
+            driver_desc: "GPU".into(),
+            matching_device_id: None,
+            pci_device_id: Some(0x2684),
+            arch_family: arch.map(str::to_string),
+            known_label: None,
+            enable_gpu_firmware: None,
+            rm_disable_rtd3: None,
+        };
+        assert_eq!(min_esp_mib_for_adapters(&[mk(Some("Turing"))]), 32);
+        assert_eq!(min_esp_mib_for_adapters(&[mk(Some("Ada"))]), 85);
+        assert_eq!(min_esp_mib_for_adapters(&[mk(Some("Ampere"))]), 85);
+        assert_eq!(min_esp_mib_for_adapters(&[mk(Some("Ada")), mk(Some("Ampere"))]), 85);
+        assert_eq!(min_esp_mib_for_adapters(&[mk(Some("Turing")), mk(Some("Ada"))]), 115);
+        assert_eq!(min_esp_mib_for_adapters(&[mk(None)]), 85);
+        assert_eq!(min_esp_mib_for_adapters(&[]), 85);
     }
 }

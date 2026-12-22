@@ -942,7 +942,8 @@ class ClockCapTests(unittest.TestCase):
 
     def test_dashboard_shows_the_boot_result(self):
         for code, color in (("UNLOCKED", "green"), ("UNLOCKED_BEFORE_SLEEP", "yellow"), ("SKIPPED_ONCE", "red"),
-                            ("NOT_UNLOCKED", "red"), ("UNKNOWN", "dim"), (None, "dim")):
+                            ("NOT_UNLOCKED", "red"), ("AUTO_DISABLED", "red"), ("DXE_BYPASSED", "red"),
+                            ("UNKNOWN", "dim"), (None, "dim")):
             for lang in di18n.SUPPORTED_LANGUAGES:
                 text, got = di18n.translate_boot_result(lang, {"boot_result": {"code": code}} if code else None)
                 self.assertEqual(got, color)
@@ -956,12 +957,16 @@ class ClockCapTests(unittest.TestCase):
 
         boot = {"code": "UNLOCKED", "text": "UNLOCKED. Your card was unlocked at this start."}
         skipped = {"code": "SKIPPED_ONCE", "text": "NOT UNLOCKED. The last start was interrupted."}
+        auto_dis = {"code": "AUTO_DISABLED", "text": "NOT UNLOCKED. Auto-unlock disabled itself."}
+        bypassed = {"code": "DXE_BYPASSED", "text": "NOT UNLOCKED. Auto-unlock was bypassed."}
         unknown = {"code": "UNKNOWN", "text": "NOT SURE. There is no log from this start."}
         for codes, log, start in (
             (["UNLOCKED"], unknown, "UNLOCKED. The speed test"),
             (["UNLOCKED", "NO_TENSOR_CORES"], unknown, "UNLOCKED. The speed test"),
             (["UNLOCKED", "STOCK"], boot, "NOT UNLOCKED."),
             (["STOCK"], skipped, "NOT UNLOCKED. The last start was interrupted."),
+            (["STOCK"], auto_dis, "NOT UNLOCKED. Auto-unlock disabled itself."),
+            (["STOCK"], bypassed, "NOT UNLOCKED. Auto-unlock was bypassed."),
             (["EXTERNAL_LOAD"], boot, "UNLOCKED. Your card was unlocked at this start. (Another program"),
             (["TURING_UNVERIFIED"], unknown, "NOT SURE."),
             (["NO_TENSOR_CORES"], boot, "NOT SUPPORTED."),
@@ -1053,6 +1058,70 @@ class ClockCapTests(unittest.TestCase):
         # Non-Windows CJK font fallback uses a CJK-capable font instead of Segoe UI.
         with mock.patch.object(di18n.os, "name", "posix"):
             self.assertEqual(di18n.ui_font("zh", 10)[0], "Noto Sans CJK SC")
+
+    def test_config_transient_oserror_does_not_quarantine(self):
+        cfg_dir = os.path.join(self._tmp.name, "TransientCfg")
+        os.makedirs(cfg_dir, exist_ok=True)
+        cfg_path = os.path.join(cfg_dir, "config.json")
+        with open(cfg_path, "w", encoding="utf-8") as f:
+            json.dump({"idle_guard": {"backup": True}}, f)
+
+        real_open = open
+        calls = {"n": 0}
+
+        def fail_twice(path, *args, **kwargs):
+            if os.path.abspath(str(path)) == os.path.abspath(cfg_path) and calls["n"] < 2:
+                calls["n"] += 1
+                raise PermissionError("locked")
+            return real_open(path, *args, **kwargs)
+
+        with mock.patch.object(gu_config, "get_config_dir", return_value=cfg_dir), \
+                mock.patch("builtins.open", side_effect=fail_twice), \
+                mock.patch.object(gu_config.time, "sleep"):
+            self.assertEqual(gu_config.load_user_config(), {"idle_guard": {"backup": True}})
+        self.assertTrue(os.path.exists(cfg_path))
+        self.assertEqual([fn for fn in os.listdir(cfg_dir) if fn.startswith("config.corrupt.")], [])
+
+        with mock.patch.object(gu_config, "get_config_dir", return_value=cfg_dir), \
+                mock.patch("builtins.open", side_effect=PermissionError("still locked")), \
+                mock.patch.object(gu_config.time, "sleep"):
+            self.assertEqual(gu_config.load_user_config(), {})
+        self.assertTrue(os.path.exists(cfg_path))
+        self.assertEqual([fn for fn in os.listdir(cfg_dir) if fn.startswith("config.corrupt.")], [])
+
+        # Non-dict JSON is still quarantined.
+        with open(cfg_path, "w", encoding="utf-8") as f:
+            f.write("[1, 2, 3]")
+        with mock.patch.object(gu_config, "get_config_dir", return_value=cfg_dir):
+            self.assertEqual(gu_config.load_user_config(), {})
+        self.assertFalse(os.path.exists(cfg_path))
+        self.assertEqual(len([fn for fn in os.listdir(cfg_dir) if fn.startswith("config.corrupt.")]), 1)
+
+    def test_quick_check_no_torch_exits_nonzero_for_bypass_and_autodisable(self):
+        import builtins
+        import quick_check
+
+        real_import = builtins.__import__
+
+        def block_torch(name, *args, **kwargs):
+            if name == "torch":
+                raise ImportError("no torch")
+            return real_import(name, *args, **kwargs)
+
+        for code in ("SKIPPED_ONCE", "NOT_UNLOCKED", "AUTO_DISABLED", "DXE_BYPASSED"):
+            s3 = {"code": "NOT_ARMED", "label": "Off", "detail": "d",
+                  "boot_result": {"code": code, "text": f"NOT UNLOCKED. {code}."}}
+            with mock.patch.object(builtins, "__import__", side_effect=block_torch), \
+                    mock.patch.object(sys, "argv", ["quick_check.py"]), \
+                    mock.patch.object(quick_check, "get_firmware_mode", return_value=("UEFI", True)), \
+                    mock.patch.object(quick_check, "get_last_wake_time", return_value=None), \
+                    mock.patch.object(quick_check, "get_s3_armed_status", return_value=s3), \
+                    mock.patch.object(quick_check, "get_tuning_info", return_value=({}, {})), \
+                    mock.patch.object(quick_check, "get_gpu_snapshot", return_value=((None, None, None), (None, None, None))), \
+                    mock.patch("builtins.print"):
+                with self.assertRaises(SystemExit) as cm:
+                    quick_check.main()
+                self.assertEqual(cm.exception.code, 1, f"Expected exit 1 for {code}")
 
 
 if __name__ == "__main__":

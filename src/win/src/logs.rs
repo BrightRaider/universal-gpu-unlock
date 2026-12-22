@@ -192,9 +192,9 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("skipped", "de") => "NOT UNLOCKED. Der letzte Start wurde unterbrochen, deshalb wurde die Entsperrung zur Sicherheit einmal übersprungen. Starte den PC neu.",
         ("skipped", "zh") => "NOT UNLOCKED. 上次启动被中断，为了安全，这次跳过了解锁。请重启电脑。",
         ("skipped", _) => "NOT UNLOCKED. The last start was interrupted, so the unlock was skipped once to be safe. Restart the PC.",
-        ("auto_disabled", "de") => "NOT UNLOCKED. Der automatische Start wurde nach 3 abgebrochenen Starts zur Sicherheit deaktiviert. Prüfe mit Setup.bat [5] das Log oder nutze tools\\Toggle-DXE-Bypass.bat.",
-        ("auto_disabled", "zh") => "NOT UNLOCKED. 连续 3 次未完成启动后，自动解锁已自动停用。请用 Setup.bat [5] 保存日志，或运行 tools\\Toggle-DXE-Bypass.bat。",
-        ("auto_disabled", _) => "NOT UNLOCKED. Auto-unlock disabled itself after 3 incomplete starts to keep your PC safe. Save logs with Setup.bat [5] or check tools\\Toggle-DXE-Bypass.bat.",
+        ("auto_disabled", "de") => "NOT UNLOCKED. Der automatische Start wurde nach 3 abgebrochenen Starts zur Sicherheit deaktiviert. Speichere mit Setup.bat [5] das Log, starte dann vom USB-Stick und drücke I, um ihn wieder einzuschalten.",
+        ("auto_disabled", "zh") => "NOT UNLOCKED. 连续 3 次未完成启动后，自动解锁已自动停用。请先用 Setup.bat [5] 保存日志，然后从 U 盘启动并按 I 重新启用。",
+        ("auto_disabled", _) => "NOT UNLOCKED. Auto-unlock disabled itself after 3 incomplete starts to keep your PC safe. Save logs with Setup.bat [5], then boot from the USB stick and press I to turn it back on.",
         ("dxe_bypassed", "de") => "NOT UNLOCKED. Der automatische Start wurde per DISABLE.FLG oder ESC übersprungen. Zum erneuten Aktivieren nutze tools\\Toggle-DXE-Bypass.bat.",
         ("dxe_bypassed", "zh") => "NOT UNLOCKED. 自动解锁已被 DISABLE.FLG 或 ESC 跳过。如需重新开启，请运行 tools\\Toggle-DXE-Bypass.bat。",
         ("dxe_bypassed", _) => "NOT UNLOCKED. Auto-unlock was bypassed via DISABLE.FLG or ESC. Run tools\\Toggle-DXE-Bypass.bat to turn it back on.",
@@ -1261,6 +1261,18 @@ TRANSACTION OK PLM=0xffffffff\n";
         let auto_dis = boot_log("DXE-DRIVER: [AUTO-DISABLE] 3 consecutive incomplete DXE boot(s)", true);
         assert!(auto_dis.dxe_auto_disabled && auto_dis.dxe_bypassed);
         assert_eq!(classify_boot_result(Some(&auto_dis), "NOT_ARMED", None).code, "AUTO_DISABLED");
+        for lang in ["en", "de", "zh"] {
+            let txt = result_text("auto_disabled", lang);
+            assert!(
+                !txt.contains("Toggle-DXE-Bypass"),
+                "auto_disabled ({lang}) must not point to Toggle-DXE-Bypass.bat: {txt}"
+            );
+            assert!(
+                txt.contains("USB") || txt.contains("U 盘"),
+                "auto_disabled ({lang}) must direct user to USB boot: {txt}"
+            );
+            assert!(txt.contains("I"), "auto_disabled ({lang}) must mention key I: {txt}");
+        }
 
         let esc_skip = boot_log("DXE-DRIVER: [ESC BYPASS] ESC key detected", true);
         assert!(esc_skip.dxe_bypassed && !esc_skip.dxe_auto_disabled);

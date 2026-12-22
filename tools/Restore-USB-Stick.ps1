@@ -169,7 +169,9 @@ try {
     if ($freshId -ne $plan.DiskIdentity -or -not (Test-GuSafeRemovableDisk $freshDisk)) {
         throw 'The selected USB stick changed.'
     }
-    Clear-Disk -Number $plan.DiskNumber -RemoveData -RemoveOEM -Confirm:$false -ErrorAction Stop
+    if ($freshDisk.PartitionStyle -ne 'RAW') {
+        Clear-Disk -Number $plan.DiskNumber -RemoveData -RemoveOEM -Confirm:$false -ErrorAction Stop
+    }
     Initialize-Disk -Number $plan.DiskNumber -PartitionStyle $plan.PartitionStyle -ErrorAction Stop
     $newPart = New-Partition -DiskNumber $plan.DiskNumber -UseMaximumSize -AssignDriveLetter -ErrorAction Stop
     $null = Format-Volume -Partition $newPart -FileSystem $plan.FileSystem -NewFileSystemLabel $plan.Label -Confirm:$false -ErrorAction Stop

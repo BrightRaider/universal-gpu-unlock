@@ -32,6 +32,20 @@ static EFI_IMAGE_START mOrigStartImage = NULL;
 static BOOLEAN mStartImageHookActive = FALSE;
 static UINTN mStartImageDepth = 0;
 static UINTN mStartImageLogCount = 0;
+static BOOLEAN mBiosSetupRequested = FALSE;
+static BOOLEAN mPendingWritten = FALSE;
+static BOOLEAN mHadPendingOnDisk = FALSE;
+static BOOLEAN mPendingCleared = FALSE;
+
+static VOID AdaUnlockOnSetupKey(VOID) {
+  mBiosSetupRequested = TRUE;
+  if (!mPendingCleared && (mPendingWritten || mHadPendingOnDisk)) {
+    mPendingCleared = TRUE;
+    mPendingWritten = FALSE;
+    mHadPendingOnDisk = FALSE;
+    (VOID)GuClearDxePendingCount();
+  }
+}
 
 /* Best-effort dispatch telemetry for this boot only. It also works when the
  * firmware invokes the driver before the installation filesystem is available. */
@@ -190,6 +204,10 @@ static EFI_STATUS EFIAPI AdaUnlockHookedStartImage(EFI_HANDLE ImageHandle,
     }
 
     (VOID)GuClearDxePendingCount();
+    mPendingCleared = TRUE;
+    mPendingWritten = FALSE;
+    mHadPendingOnDisk = FALSE;
+    GuCleanupDxeKeyNotifies();
     EFI_STATUS s = mOrigStartImage(ImageHandle, ExitDataSize, ExitData);
 
     mStartImageDepth--;
@@ -214,6 +232,10 @@ static VOID EFIAPI AdaUnlockOnPlanCReadyToBoot(EFI_EVENT event, VOID *context) {
   if (!mDriverExecuted || mReadyToBootFired) return;
   mReadyToBootFired = TRUE;
   (VOID)GuClearDxePendingCount();
+  mPendingCleared = TRUE;
+  mPendingWritten = FALSE;
+  mHadPendingOnDisk = FALSE;
+  GuCleanupDxeKeyNotifies();
 
   VOID *pre_acpi = AdaUnlockGetAcpiTablePtr(mDxeTable);
   AdaUnlockActivatePlanC(FALSE);
@@ -261,12 +283,26 @@ static VOID EFIAPI AdaUnlockOnReadyToBoot(EFI_EVENT event, VOID *context) {
     return;
   }
   {
+    BOOLEAN fw_ui = GuCheckBootToFwUi(mDxeTable);
+    BOOLEAN setup_key = GuCheckSetupKeyPressed();
+    if (fw_ui || setup_key) {
+      mBiosSetupRequested = TRUE;
+    }
     UINT32 pending = GuPeekDxePendingCount();
-    if (pending >= 3U) {
+    mHadPendingOnDisk = (pending > 0U);
+    if (pending > 0U && mBiosSetupRequested) {
+      (VOID)GuClearDxePendingCount();
+      mHadPendingOnDisk = FALSE;
+      mPendingCleared = TRUE;
+      GuLog("DXE-DRIVER: BIOS setup/boot-menu detected (%s); cleared DXE_PEND.CNT (was %u).\n",
+            fw_ui ? "OsIndications" : "key", (unsigned)pending);
+    } else if (pending >= 3U) {
       mSafeguardBlocked = TRUE;
       ReportDxePhase(mDxeTable, 4, EFI_ABORTED);
       EFI_STATUS disabled = GuDisableDriverOption(mDxeTable);
       (VOID)GuClearDxePendingCount();
+      mHadPendingOnDisk = FALSE;
+      mPendingCleared = TRUE;
       (VOID)GuClearSafeguardFlag();
       GuLog("DXE-DRIVER: [AUTO-DISABLE] %u consecutive incomplete DXE boot(s); disabled Driver#### (status=%#llx).\n",
             (unsigned)pending, (unsigned long long)disabled);
@@ -323,6 +359,16 @@ static VOID EFIAPI AdaUnlockOnReadyToBoot(EFI_EVENT event, VOID *context) {
   stage = "dxe-cold-profile";
   s = GuPrepare();
   if (s != EFI_SUCCESS || Gu.fault) goto finish;
+
+  if (GuCheckEscPressed(mDxeTable)) {
+    mSafeguardBlocked = TRUE;
+    ReportDxePhase(mDxeTable, 4, EFI_ABORTED);
+    (VOID)GuClearSafeguardFlag();
+    GuLog("DXE-DRIVER: [ESC BYPASS] ESC key detected before unlock! Skipping unlock once.\n");
+    (VOID)GuBootSyncLog();
+    (VOID)GuBootClose();
+    return;
+  }
 
   GuBootSay(L"[Universal GPU Unlock] Performing pre-boot hardware unlock...\r\n");
 
@@ -382,7 +428,18 @@ finish:
       mReadyToBootFired = TRUE;
       AdaUnlockActivatePlanC(TRUE);
     } else if (Gu.s3_registered && !mPlanCActivated) {
-      (VOID)GuIncrementDxePendingCount();
+      if (mBiosSetupRequested || GuCheckBootToFwUi(mDxeTable) || GuCheckSetupKeyPressed()) {
+        mBiosSetupRequested = TRUE;
+        (VOID)GuClearDxePendingCount();
+        mHadPendingOnDisk = FALSE;
+        mPendingCleared = TRUE;
+        GuLog("DXE-DRIVER: BIOS setup/boot-menu requested; skipping DXE_PEND.CNT increment.\n");
+      } else {
+        if (GuIncrementDxePendingCount() == EFI_SUCCESS) {
+          mPendingWritten = TRUE;
+          mPendingCleared = FALSE;
+        }
+      }
     }
 
     (VOID)GuBootSyncLog();
@@ -406,6 +463,12 @@ EFI_STATUS EFIAPI AdaUnlockDriverEntryPoint(EFI_HANDLE image, EFI_SYSTEM_TABLE *
   ReportDxePhase(t, 1, EFI_SUCCESS);
   mDxeImage = image;
   mDxeTable = t;
+  mBiosSetupRequested = FALSE;
+  mPendingWritten = FALSE;
+  mHadPendingOnDisk = FALSE;
+  mPendingCleared = FALSE;
+
+  GuInitDxeKeyNotifies(t, AdaUnlockOnSetupKey);
 
   /* 1. Primary Execution: Execute immediately at DriverEntryPoint BEFORE DxeSmmReadyToLock.
    * Early BDS / Driver#### dispatch occurs when the S3 Save State Protocol table is wide open,
@@ -418,6 +481,7 @@ EFI_STATUS EFIAPI AdaUnlockDriverEntryPoint(EFI_HANDLE image, EFI_SYSTEM_TABLE *
    *   until ReadyToBoot AND wrap BootServices->StartImage so ShadowRSDP is guaranteed
    *   active when the OS loader (EfiLoaderCode) executes. */
   if (mSafeguardBlocked) {
+    GuCleanupDxeKeyNotifies();
     return EFI_SUCCESS;
   }
   if (!mDriverExecuted) {
@@ -429,6 +493,8 @@ EFI_STATUS EFIAPI AdaUnlockDriverEntryPoint(EFI_HANDLE image, EFI_SYSTEM_TABLE *
         "DXE-DRIVER: Plan C deferred hooks armed (ReadyToBoot=%#llx ev=%p, StartImageHook=%#llx orig=%#llx)\n",
         (unsigned long long)rtb_s, mPlanCReadyToBootEvent,
         (unsigned long long)start_s, (unsigned long long)(UINTN)mOrigStartImage);
+  } else {
+    GuCleanupDxeKeyNotifies();
   }
 
   return EFI_SUCCESS;

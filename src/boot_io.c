@@ -20,6 +20,7 @@
 #include <Protocol/LoadedImage.h>
 
 #include <Protocol/SimpleFileSystem.h>
+#include <Protocol/SimpleTextInEx.h>
 
 #include <Guid/FileInfo.h>
 
@@ -80,6 +81,15 @@ static EFI_GUID PathGuid = EFI_DEVICE_PATH_PROTOCOL_GUID,
 
 static EFI_GUID GlobalGuid = {
     0x8be4df61, 0x93ca, 0x11d2, {0xaa, 0x0d, 0, 0xe0, 0x98, 0x03, 0x2b, 0x8c}};
+
+static EFI_GUID SimpleTextInExGuid = EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL_GUID;
+
+static EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL *DxeTextInEx = NULL;
+static VOID *DxeKeyNotifyHandles[9];
+static UINTN DxeKeyNotifyCount = 0;
+static BOOLEAN DxeEscPressed = FALSE;
+static BOOLEAN DxeSetupKeyPressed = FALSE;
+static VOID (*DxeOnSetupKeyCallback)(VOID) = NULL;
 
 static const CHAR16 *const WindowsCandidates[] = {
     L"\\EFI\\Microsoft\\Boot\\bootmgfw.efi",
@@ -640,21 +650,94 @@ BOOLEAN GuCheckDisableFlag(VOID) {
   return FALSE;
 }
 
-BOOLEAN GuCheckEscPressed(EFI_SYSTEM_TABLE *t) {
-  if (!t || !t->ConIn || !t->ConIn->ReadKeyStroke)
-    return FALSE;
+static EFI_STATUS EFIAPI OnDxeEscKeyNotify(IN EFI_KEY_DATA *KeyData) {
+  (VOID)KeyData;
+  DxeEscPressed = TRUE;
+  return EFI_SUCCESS;
+}
 
-  BOOLEAN esc = FALSE;
-  for (UINTN i = 0; i < 16U; i++) {
-    EFI_INPUT_KEY key;
-    memset(&key, 0, sizeof(key));
-    EFI_STATUS s = t->ConIn->ReadKeyStroke(t->ConIn, &key);
-    if (s != EFI_SUCCESS)
-      break;
-    if (key.ScanCode == SCAN_ESC || key.UnicodeChar == 27)
-      esc = TRUE;
+static EFI_STATUS EFIAPI OnDxeSetupKeyNotify(IN EFI_KEY_DATA *KeyData) {
+  (VOID)KeyData;
+  DxeSetupKeyPressed = TRUE;
+  if (DxeOnSetupKeyCallback)
+    DxeOnSetupKeyCallback();
+  return EFI_SUCCESS;
+}
+
+VOID GuCleanupDxeKeyNotifies(VOID) {
+  if (DxeTextInEx && DxeTextInEx->UnregisterKeyNotify) {
+    for (UINTN i = 0; i < DxeKeyNotifyCount; i++) {
+      if (DxeKeyNotifyHandles[i]) {
+        (VOID)DxeTextInEx->UnregisterKeyNotify(DxeTextInEx, DxeKeyNotifyHandles[i]);
+      }
+    }
   }
-  return esc;
+  memset(DxeKeyNotifyHandles, 0, sizeof(DxeKeyNotifyHandles));
+  DxeKeyNotifyCount = 0;
+  DxeTextInEx = NULL;
+  DxeOnSetupKeyCallback = NULL;
+}
+
+/* Register non-destructive SimpleTextInputEx key notifications for ESC bypass
+ * and BIOS setup/boot-menu keys. Never calls ReadKeyStroke(), so firmware keys
+ * like Del/F11 stay intact in the console input queue. */
+VOID GuInitDxeKeyNotifies(EFI_SYSTEM_TABLE *t, VOID (*on_setup_key)(VOID)) {
+  static const UINT16 setup_keys[8] = {
+      SCAN_DELETE, SCAN_F1, SCAN_F2, SCAN_F8,
+      SCAN_F9, SCAN_F10, SCAN_F11, SCAN_F12
+  };
+  GuCleanupDxeKeyNotifies();
+  DxeEscPressed = FALSE;
+  DxeSetupKeyPressed = FALSE;
+  DxeOnSetupKeyCallback = on_setup_key;
+  if (!t || !t->BootServices)
+    return;
+
+  EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL *ex = NULL;
+  EFI_STATUS s = EFI_UNSUPPORTED;
+  if (t->ConsoleInHandle && t->BootServices->HandleProtocol) {
+    s = t->BootServices->HandleProtocol(t->ConsoleInHandle, &SimpleTextInExGuid, (VOID **)&ex);
+  }
+  if ((EFI_ERROR(s) || !ex) && t->BootServices->LocateProtocol) {
+    s = t->BootServices->LocateProtocol(&SimpleTextInExGuid, NULL, (VOID **)&ex);
+  }
+  if (EFI_ERROR(s) || !ex || !ex->RegisterKeyNotify)
+    return;
+
+  DxeTextInEx = ex;
+  EFI_KEY_DATA kd;
+  memset(&kd, 0, sizeof(kd));
+  kd.Key.ScanCode = SCAN_ESC;
+  VOID *h = NULL;
+  if (ex->RegisterKeyNotify(ex, &kd, OnDxeEscKeyNotify, &h) == EFI_SUCCESS && h) {
+    DxeKeyNotifyHandles[DxeKeyNotifyCount++] = h;
+  }
+  for (UINTN i = 0; i < 8U && DxeKeyNotifyCount < 9U; i++) {
+    memset(&kd, 0, sizeof(kd));
+    kd.Key.ScanCode = setup_keys[i];
+    h = NULL;
+    if (ex->RegisterKeyNotify(ex, &kd, OnDxeSetupKeyNotify, &h) == EFI_SUCCESS && h) {
+      DxeKeyNotifyHandles[DxeKeyNotifyCount++] = h;
+    }
+  }
+}
+
+BOOLEAN GuCheckEscPressed(EFI_SYSTEM_TABLE *t) {
+  (VOID)t;
+  return DxeEscPressed;
+}
+
+BOOLEAN GuCheckSetupKeyPressed(VOID) {
+  return DxeSetupKeyPressed;
+}
+
+BOOLEAN GuCheckBootToFwUi(EFI_SYSTEM_TABLE *t) {
+  if (!t || !t->RuntimeServices || !t->RuntimeServices->GetVariable)
+    return FALSE;
+  UINT64 val = 0;
+  UINTN sz = sizeof(val);
+  EFI_STATUS s = t->RuntimeServices->GetVariable(L"OsIndications", &GlobalGuid, NULL, &sz, &val);
+  return (s == EFI_SUCCESS && sz >= sizeof(val) && (val & 0x1ULL) != 0ULL);
 }
 
 UINT32 GuPeekDxePendingCount(VOID) {

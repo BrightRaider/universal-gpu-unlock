@@ -344,12 +344,79 @@ try {
     $restore3t = Get-GuUsbRestorePlan -Disk $hugeUsb
     Assert ($restore3t.PartitionStyle -eq 'GPT' -and $restore3t.FileSystem -eq 'exFAT') '3 TB restore plan must use GPT.'
 
-    # Verify Restore-USB-Stick.ps1 AST parses cleanly and dry-run succeeds without changing disks
+    # Multi-partition rejection & external HDD/SSD warning metadata (#1)
+    $extHdd = [pscustomobject]@{ Number = 8; UniqueId = 'USB-HDD'; Path = 'p8'; BusType = 'USB'; MediaType = 'HDD'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false; IsOffline = $false; IsClustered = $false; Size = 1TB }
+    Assert (Test-GuDiskLooksExternalDrive $extHdd) 'External USB HDD must be flagged.'
+    Assert (-not (Test-GuDiskLooksExternalDrive $bigUsb)) 'Normal 64 GB USB stick must not be flagged as HDD/SSD.'
+
+    $oneDataPlusMsr = @(
+        [pscustomobject]@{ PartitionNumber = 1; DriveLetter = $null; Type = 'Reserved'; Size = 16MB },
+        [pscustomobject]@{ PartitionNumber = 2; DriveLetter = 'E'; Type = 'Basic'; Size = 63GB; FileSystem = 'exFAT'; FileSystemLabel = 'STICK' }
+    )
+    $planMsr = Get-GuUsbSplitPlan -Disk $bigUsb -BootSizeMB 1024 -Partitions $oneDataPlusMsr
+    Assert ($planMsr.DataPartitionCount -eq 1 -and $planMsr.PartitionListText.Contains('E:') -and $planMsr.PartitionListText.Contains('Reserved')) 'Split plan must allow 1 data partition + MSR and list all partitions.'
+
+    $twoData = @(
+        [pscustomobject]@{ PartitionNumber = 1; DriveLetter = 'E'; Type = 'Basic'; Size = 32GB; FileSystem = 'NTFS'; FileSystemLabel = 'DATA1' },
+        [pscustomobject]@{ PartitionNumber = 2; DriveLetter = 'F'; Type = 'Basic'; Size = 31GB; FileSystem = 'exFAT'; FileSystemLabel = 'DATA2' }
+    )
+    $multiRejected = $false
+    try { $null = Get-GuUsbSplitPlan -Disk $bigUsb -BootSizeMB 1024 -Partitions $twoData } catch {
+        $multiRejected = $_.Exception.Message.Contains('E:') -and $_.Exception.Message.Contains('F:')
+    }
+    Assert $multiRejected 'Split plan must reject >1 data partition and list every partition.'
+
+    # Verify Toggle-DXE-Bypass.ps1 BOM & deduplication (#5)
+    $toggleFile = Join-Path $root 'tools\Toggle-DXE-Bypass.ps1'
+    $tHead = [IO.File]::ReadAllBytes($toggleFile)[0..2]
+    Assert (($tHead -join ',') -eq '239,187,191') 'Toggle-DXE-Bypass.ps1 must keep its UTF-8 BOM.'
+    . $toggleFile -LoadOnly
+    $dupGuid = '\\?\Volume{11111111-2222-3333-4444-555555555555}\'
+    $merged = @(Merge-GuUnlockRoots @(
+        [pscustomobject]@{ Path = "${dupGuid}GPU-UNLOCK"; Source = 'ESP (hidden)'; VolumeGuid = $dupGuid; IsHidden = $true },
+        [pscustomobject]@{ Path = 'Z:\GPU-UNLOCK'; Source = 'Z:\ (ESP)'; VolumeGuid = $dupGuid; IsHidden = $false },
+        [pscustomobject]@{ Path = '\\?\Volume{aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee}\GPU-UNLOCK'; Source = 'GPU_UNLOCK (hidden)'; VolumeGuid = '\\?\Volume{aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee}\'; IsHidden = $true }
+    ))
+    Assert ($merged.Count -eq 2 -and $merged[0].Path -eq 'Z:\GPU-UNLOCK' -and $merged[1].IsHidden) 'Toggle-DXE-Bypass root deduplication failed.'
+
+    # Verify Setup-FastResume.bat delayed expansion (#9), Restore-USB-Stick.bat arg forwarding (#10), Setup.bat pause (#13)
+    $frBat = Get-Content -LiteralPath (Join-Path $root 'tools\Setup-FastResume.bat') -Raw
+    Assert (-not ($frBat.Contains('set "RC1=%ERRORLEVEL%"') -or $frBat.Contains('set "RCR=%ERRORLEVEL%"'))) 'Setup-FastResume.bat must use !ERRORLEVEL! inside parenthesized blocks.'
+    Assert ($frBat.Contains('set "RC1=!ERRORLEVEL!"') -and $frBat.Contains('set "RCR=!ERRORLEVEL!"')) 'Setup-FastResume.bat missing delayed-expansion RC assignments.'
+
+    $restoreBat = Get-Content -LiteralPath (Join-Path $root 'tools\Restore-USB-Stick.bat') -Raw
+    Assert ($restoreBat.Contains('set "ARGS=%*"') -and $restoreBat.Contains('-ArgumentList $env:ARGS')) 'Restore-USB-Stick.bat must forward CLI args on UAC relaunch.'
+
+    $setupBatText = Get-Content -LiteralPath (Join-Path $root 'Setup.bat') -Raw
+    Assert ($setupBatText.Contains('Setup menu exited unexpectedly') -and $setupBatText -match 'unexpectedly[\s\S]{0,80}pause') 'Setup.bat must pause on unexpected menu exit codes.'
+
+    # Verify Restore-USB-Stick.ps1 AST parses cleanly and skips Clear-Disk on RAW disks (#11)
     $restoreFile = Join-Path $root 'tools\Restore-USB-Stick.ps1'
     $rTok = $null; $rErr = $null
-    $null = [System.Management.Automation.Language.Parser]::ParseFile($restoreFile, [ref]$rTok, [ref]$rErr)
+    $rAst = [System.Management.Automation.Language.Parser]::ParseFile($restoreFile, [ref]$rTok, [ref]$rErr)
     Assert ($rErr.Count -eq 0) "Restore-USB-Stick.ps1 parse errors: $($rErr | Out-String)"
     & $restoreFile -LoadOnly
+    $restoreTry = $rAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.TryStatementAst] -and
+            $node.Extent.Text.Contains('Initialize-Disk')
+    }, $true)
+    Assert ($null -ne $restoreTry) 'Restore try block not found in Restore-USB-Stick.ps1.'
+    & {
+        $script:guClearCalls = 0
+        $script:guInitCalls = 0
+        function Get-Disk { [pscustomobject]@{ UniqueId = 'USB-RAW'; Path = 'p'; BusType = 'USB'; PartitionStyle = 'RAW'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false; IsOffline = $false; IsClustered = $false } }
+        function Clear-Disk { $script:guClearCalls++ }
+        function Initialize-Disk { $script:guInitCalls++ }
+        function New-Partition { [pscustomobject]@{ DriveLetter = 'Y' } }
+        function Format-Volume { $null }
+        function Get-GuRText { 'ok' }
+        function Write-Host { }
+        $plan = [pscustomobject]@{ DiskNumber = 99; DiskIdentity = 'USB-RAW'; PartitionStyle = 'MBR'; FileSystem = 'exFAT'; Label = 'USB_DRIVE' }
+        $body = $restoreTry.Body.Extent.Text
+        . ([scriptblock]::Create($body.Substring(1, $body.Length - 2)))
+        Assert ($script:guClearCalls -eq 0 -and $script:guInitCalls -eq 1) 'Restore-USB-Stick.ps1 must skip Clear-Disk on RAW disks and still run Initialize-Disk.'
+    }
 }
 
 Write-Output 'WINDOWS_HOST_TESTS=PASS'

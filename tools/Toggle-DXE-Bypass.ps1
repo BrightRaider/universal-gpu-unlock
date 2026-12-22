@@ -59,37 +59,107 @@ $two = [Globalization.CultureInfo]::CurrentUICulture.Name.Split('-')[0].ToLowerI
 $lang = if ($Texts.ContainsKey($two)) { $two } else { 'en' }
 $T = $Texts[$lang]
 
-function Get-GuUnlockRoots {
-    $found = @()
+function Get-GuVolumeGuidKey([string]$PathOrGuid) {
+    if (-not $PathOrGuid) { return '' }
+    if ($PathOrGuid -match '(?i)(volume\{[0-9a-f-]+\})') {
+        return ('\\?\' + $Matches[1].ToLowerInvariant() + '\')
+    }
+    return $PathOrGuid.Trim().TrimEnd('\').ToLowerInvariant()
+}
+
+function Merge-GuUnlockRoots($Candidates) {
+    $byKey = [ordered]@{}
+    foreach ($c in @($Candidates | Where-Object { $_ })) {
+        $key = if ($c.VolumeGuid) { Get-GuVolumeGuidKey $c.VolumeGuid } else { Get-GuVolumeGuidKey $c.Path }
+        if (-not $key) { continue }
+        $hasLetter = ($c.Source -match '^[A-Za-z]:\\')
+        if (-not $byKey.Contains($key)) {
+            $byKey[$key] = $c
+        } else {
+            $existingHasLetter = ($byKey[$key].Source -match '^[A-Za-z]:\\')
+            if ($hasLetter -and -not $existingHasLetter) {
+                $byKey[$key] = $c
+            }
+        }
+    }
+    return @($byKey.Values)
+}
+
+function Get-GuUnlockRoots([string]$MountedEspDrive = '', [string]$MountedEspGuid = '') {
+    $candidates = @()
+    $volGuidByLetter = @{}
+    $allVols = @()
+    try {
+        $allVols = @(Get-Volume -ErrorAction SilentlyContinue)
+    } catch { }
+    foreach ($v in $allVols) {
+        if ($v.DriveLetter -and $v.Path) {
+            $volGuidByLetter[([string]$v.DriveLetter).ToUpperInvariant()] = [string]$v.Path
+        }
+    }
+
     foreach ($d in [IO.DriveInfo]::GetDrives()) {
         if (-not $d.IsReady) { continue }
         $root = $d.RootDirectory.FullName
+        $letter = $root.Substring(0, 1).ToUpperInvariant()
+        $vGuid = if ($MountedEspDrive -and ($root.TrimEnd('\').ToUpperInvariant() -eq $MountedEspDrive.ToUpperInvariant())) {
+            $MountedEspGuid
+        } elseif ($volGuidByLetter.ContainsKey($letter)) {
+            $volGuidByLetter[$letter]
+        } else {
+            ''
+        }
+        $srcLabel = if ($MountedEspDrive -and ($root.TrimEnd('\').ToUpperInvariant() -eq $MountedEspDrive.ToUpperInvariant())) {
+            "$root (ESP)"
+        } else {
+            $root
+        }
         foreach ($sub in 'GPU-UNLOCK', 'AD102-UNLOCK') {
-            $candidate = Join-Path $root $sub
-            if (Test-Path -LiteralPath $candidate -PathType Container) {
-                $found += [pscustomobject]@{ Path = $candidate; Source = $root }
+            $candidate = $root.TrimEnd('\') + '\' + $sub
+            if ([IO.Directory]::Exists($candidate)) {
+                $candidates += [pscustomobject]@{ Path = $candidate; Source = $srcLabel; VolumeGuid = $vGuid; IsHidden = $false }
                 break
             }
         }
     }
-    return $found
-}
 
-$mountedTemp = $null
-try {
-    $roots = @(Get-GuUnlockRoots)
-    if (-not $roots.Count) {
-        $used = @([IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name.Substring(0, 1).ToUpperInvariant() })
-        $freeLetter = ([char[]]([char]'Z'..[char]'S') | ForEach-Object { [string]$_ } | Where-Object { $used -notcontains $_ } | Select-Object -First 1)
-        if ($freeLetter) {
-            $mountDrive = "${freeLetter}:"
-            $null = & mountvol.exe $mountDrive /S 2>$null
-            if ($LASTEXITCODE -eq 0) {
-                $mountedTemp = $mountDrive
-                $roots = @(Get-GuUnlockRoots)
+    foreach ($v in $allVols) {
+        if ($v.DriveLetter) { continue }
+        if (-not $v.Path -or -not $v.FileSystem) { continue }
+        if ($v.FileSystem.ToUpperInvariant() -notin 'FAT32', 'FAT', 'EXFAT') { continue }
+        $vRoot = ([string]$v.Path).TrimEnd('\') + '\'
+        foreach ($sub in 'GPU-UNLOCK', 'AD102-UNLOCK') {
+            $candidate = $vRoot + $sub
+            if ([IO.Directory]::Exists($candidate)) {
+                $lbl = if ($v.FileSystemLabel) { "$($v.FileSystemLabel) (hidden)" } else { "$vRoot (hidden)" }
+                $candidates += [pscustomobject]@{ Path = $candidate; Source = $lbl; VolumeGuid = [string]$v.Path; IsHidden = $true }
+                break
             }
         }
     }
+
+    return @(Merge-GuUnlockRoots $candidates)
+}
+
+if ($args -contains '-LoadOnly') { return }
+
+$mountedTemp = $null
+$mountedEspGuid = ''
+try {
+    $used = @([IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name.Substring(0, 1).ToUpperInvariant() })
+    $freeLetter = ([char[]]([char]'Z'..[char]'S') | ForEach-Object { [string]$_ } | Where-Object { $used -notcontains $_ } | Select-Object -First 1)
+    if ($freeLetter) {
+        $mountDrive = "${freeLetter}:"
+        $null = & mountvol.exe $mountDrive /S 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            $mountedTemp = $mountDrive
+            $guidOut = (& mountvol.exe $mountDrive /L 2>$null | Out-String).Trim()
+            if ($guidOut -match '(?i)(\\\\\?\\Volume\{[0-9a-f-]+\}\\?)') {
+                $mountedEspGuid = $Matches[1].TrimEnd('\') + '\'
+            }
+        }
+    }
+    $roots = @(Get-GuUnlockRoots -MountedEspDrive $mountedTemp -MountedEspGuid $mountedEspGuid)
     if (-not $roots.Count) {
         Write-Host ''
         Write-Host "  $($T.none1)" -ForegroundColor Yellow
@@ -107,13 +177,16 @@ try {
         Write-Host ''
         for ($i = 0; $i -lt $roots.Count; $i++) {
             $p = $roots[$i].Path
-            $dis = Test-Path -LiteralPath (Join-Path $p 'DISABLE.FLG')
-            $cntFile = Join-Path $p 'DXE_PEND.CNT'
-            $cnt = if (Test-Path -LiteralPath $cntFile) {
-                $raw = Get-Content -LiteralPath $cntFile -Raw -ErrorAction SilentlyContinue
-                if ($null -ne $raw) { $raw.Trim() } else { '0' }
+            $dis = [IO.File]::Exists($p.TrimEnd('\') + '\DISABLE.FLG')
+            $cntFile = $p.TrimEnd('\') + '\DXE_PEND.CNT'
+            $cnt = if ([IO.File]::Exists($cntFile)) {
+                try {
+                    $raw = [IO.File]::ReadAllText($cntFile, [Text.Encoding]::ASCII)
+                    if ($null -ne $raw -and $raw.Trim()) { $raw.Trim() } else { '0' }
+                } catch { '0' }
             } else { '0' }
-            Write-Host ('  [{0}] {1}' -f ($i + 1), $p) -ForegroundColor Cyan
+            $display = if ($roots[$i].IsHidden) { "$($roots[$i].Source) -> $p" } else { "$p [$($roots[$i].Source)]" }
+            Write-Host ('  [{0}] {1}' -f ($i + 1), $display) -ForegroundColor Cyan
             Write-Host ('      DISABLE.FLG : {0}' -f $(if ($dis) { $T.flag_on } else { $T.flag_off })) -ForegroundColor $(if ($dis) { 'Yellow' } else { 'Green' })
             Write-Host ('      DXE_PEND.CNT: {0}' -f $cnt)
         }
@@ -133,8 +206,8 @@ try {
             if ($idxRaw -notmatch '^\d+$' -or [int]$idxRaw -lt 1 -or [int]$idxRaw -gt $roots.Count) { continue }
             $target = $roots[[int]$idxRaw - 1]
         }
-        $flagPath = Join-Path $target.Path 'DISABLE.FLG'
-        $cntPath = Join-Path $target.Path 'DXE_PEND.CNT'
+        $flagPath = $target.Path.TrimEnd('\') + '\DISABLE.FLG'
+        $cntPath = $target.Path.TrimEnd('\') + '\DXE_PEND.CNT'
         switch ($choice) {
             '1' {
                 [IO.File]::WriteAllText($flagPath, "GPU_UNLOCK_DISABLED`r`n", [Text.Encoding]::ASCII)
@@ -142,12 +215,12 @@ try {
                 Start-Sleep -Seconds 1
             }
             '2' {
-                if (Test-Path -LiteralPath $flagPath) { Remove-Item -LiteralPath $flagPath -Force }
+                if ([IO.File]::Exists($flagPath)) { [IO.File]::Delete($flagPath) }
                 Write-Host ('  ' + ($T.did_off -f $target.Path)) -ForegroundColor Green
                 Start-Sleep -Seconds 1
             }
             '3' {
-                if (Test-Path -LiteralPath $cntPath) { Remove-Item -LiteralPath $cntPath -Force }
+                if ([IO.File]::Exists($cntPath)) { [IO.File]::Delete($cntPath) }
                 Write-Host ('  ' + ($T.did_clr -f $target.Path)) -ForegroundColor Green
                 Start-Sleep -Seconds 1
             }

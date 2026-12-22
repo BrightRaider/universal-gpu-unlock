@@ -724,7 +724,7 @@ fn build_recommendations(
     if let Some(ref log) = log_scan.latest {
         if log.dxe_auto_disabled {
             rec.push(format!(
-                "Boot log {} reported [AUTO-DISABLE] after 3 incomplete DXE boots; save logs via Setup.bat [5] and inspect tools\\Toggle-DXE-Bypass.bat.",
+                "Boot log {} reported [AUTO-DISABLE] after 3 incomplete DXE boots; save logs via Setup.bat [5], then boot from the USB stick and press [I] to re-enable (Toggle-DXE-Bypass.bat cannot re-enable DriverOrder).",
                 log.name
             ));
         } else if log.disable_flag_present || log.dxe_bypassed {

@@ -20,18 +20,29 @@ def load_user_config():
     path = os.path.join(get_config_dir(), "config.json")
     if not os.path.exists(path):
         return {}
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict):
-            return data
-    except Exception:
-        pass
-    try:
-        quarantine = os.path.join(get_config_dir(), f"config.corrupt.{os.getpid()}.json")
-        os.replace(path, quarantine)
-    except OSError:
-        pass
+    corrupt = False
+    for attempt in range(3):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                return data
+            corrupt = True
+            break
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            corrupt = True
+            break
+        except OSError:
+            if attempt < 2:
+                time.sleep(0.05 * (attempt + 1))
+                continue
+            return {}
+    if corrupt:
+        try:
+            quarantine = os.path.join(get_config_dir(), f"config.corrupt.{os.getpid()}.json")
+            os.replace(path, quarantine)
+        except OSError:
+            pass
     return {}
 
 

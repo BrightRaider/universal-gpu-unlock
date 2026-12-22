@@ -23,9 +23,14 @@ const CHAR16 *GuBootGetLogPath(VOID);
 BOOLEAN GuCheckSafeguardFlag(VOID);
 EFI_STATUS GuSetSafeguardFlag(VOID);
 EFI_STATUS GuClearSafeguardFlag(VOID);
-/* DXE safety escape hatches (refs #45): DISABLE.FLG, ESC bypass, 3-strike DXE_PEND.CNT */
+/* DXE safety escape hatches (refs #45): DISABLE.FLG, non-destructive ESC/setup
+ * key notifies (SimpleTextInputEx), OsIndications FW-UI check, 3-strike DXE_PEND.CNT */
 BOOLEAN GuCheckDisableFlag(VOID);
+VOID GuInitDxeKeyNotifies(EFI_SYSTEM_TABLE *t, VOID (*on_setup_key)(VOID));
+VOID GuCleanupDxeKeyNotifies(VOID);
 BOOLEAN GuCheckEscPressed(EFI_SYSTEM_TABLE *t);
+BOOLEAN GuCheckSetupKeyPressed(VOID);
+BOOLEAN GuCheckBootToFwUi(EFI_SYSTEM_TABLE *t);
 UINT32 GuPeekDxePendingCount(VOID);
 EFI_STATUS GuIncrementDxePendingCount(VOID);
 EFI_STATUS GuClearDxePendingCount(VOID);
