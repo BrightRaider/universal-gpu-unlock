@@ -271,13 +271,13 @@ fn preflight_findings(r: &PreflightReport) -> (Vec<String>, Vec<String>) {
     }
     if r.dxe_safety.disable_flag_present {
         warnings.push(
-            "DXE DISABLE.FLG is active on a boot volume; auto-unlock is skipped. Use tools\\Toggle-DXE-Bypass.bat to re-enable."
+            "DXE DISABLE.FLG is active on a boot volume; auto-unlock is skipped. Run Setup.bat and press Enter to switch it on again."
                 .to_string(),
         );
     }
     if r.dxe_safety.max_pending_count > 0 {
         warnings.push(format!(
-            "DXE_PEND.CNT is {} (auto-disables at 3 incomplete boots). Use tools\\Toggle-DXE-Bypass.bat to reset once Windows boots normally.",
+            "DXE_PEND.CNT is {} (auto-disables at 3 incomplete boots). Run 'gpu-unlock tweak auto-unlock resume' to reset it once Windows boots normally.",
             r.dxe_safety.max_pending_count
         ));
     }
@@ -339,7 +339,7 @@ fn preflight_findings(r: &PreflightReport) -> (Vec<String>, Vec<String>) {
     }
     if verify::turing_missing_gsp(&r.display_adapters, &r.nvml) {
         warnings.push(
-            "Turing GPU detected without EnableGpuFirmware=1: legacy CPU-RM causes Windows Error Code 43 after v2.1.5+ unlock. Run 'gpu-unlock tweak gsp enable' (or tools\\Toggle-Turing-GSP.bat) as Admin before rebooting."
+            "Turing GPU detected without EnableGpuFirmware=1: legacy CPU-RM causes Windows Error Code 43 after v2.1.5+ unlock. Run 'gpu-unlock tweak gsp enable' as Admin (or Setup.bat: M, then 4) before rebooting."
                 .to_string(),
         );
     }
@@ -1256,26 +1256,28 @@ fn cmd_tweak(
             })
         }
         "auto-unlock" => {
-            let message = match action {
-                "status" => Ok((false, "Automatic unlock:")),
-                "resume" => logs::end_pause(dry_run).map(|found| (found, match (found, dry_run) {
-                    (false, _) => "There was no pause.",
-                    (true, true) => "Dry-run: would end the pause.",
-                    (true, false) => "The pause is over.",
-                })),
-                other => Err(format!("Unknown auto-unlock action '{other}' (expected status|resume).")),
+            let changed = match action {
+                "status" => Ok(false),
+                "pause" => logs::auto_unlock().pause(dry_run),
+                "resume" => logs::auto_unlock().resume(dry_run),
+                other => Err(format!("Unknown auto-unlock action '{other}' (expected status|pause|resume).")),
             };
-            message.map(|(changed, message)| {
-                let paused = logs::inspect_dxe_safety_flags().disable_flag_present;
+            changed.map(|changed| {
+                let now = logs::auto_unlock();
+                let state = match (now.folders.is_empty(), now.paused) {
+                    (true, _) => "NOT INSTALLED",
+                    (_, true) => "PAUSED",
+                    _ => "ON",
+                };
                 tweak::TweakReport {
                     ok: true,
                     dry_run,
                     target: "auto-unlock".into(),
                     action: action.into(),
-                    active: Some(!paused),
+                    active: (!now.folders.is_empty()).then_some(!now.paused),
                     changed: changed && !dry_run,
-                    affected: Vec::new(),
-                    message: format!("{message} {}", if paused { "PAUSED" } else { "NOT PAUSED" }),
+                    affected: now.folders.iter().map(|f| f.to_string_lossy().into_owned()).collect(),
+                    message: format!("{}Automatic unlock: {state}", if dry_run { "Dry-run, nothing changed. " } else { "" }),
                 }
             })
         }

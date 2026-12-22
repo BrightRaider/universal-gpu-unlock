@@ -498,6 +498,22 @@ pub fn sha256_file(path: &Path) -> Result<(String, u64), String> {
     Ok((hex, total))
 }
 
+/// On sticks up to v2.6.0. Setup.bat does all of this now.
+const OLD_STICK_FILES: [&str; 12] = [
+    "Launch-Dashboard.bat",
+    "Check-GPU-Unlock.bat",
+    "tools\\Create-Unlock-Partition.bat",
+    "tools\\Restore-USB-Stick.bat",
+    "tools\\Setup-FastResume.bat",
+    "tools\\Toggle-DXE-Bypass.bat",
+    "tools\\Toggle-DXE-Bypass.ps1",
+    "tools\\Toggle-Sleep-Button.bat",
+    "tools\\Toggle-Sleep-Button.ps1",
+    "tools\\Toggle-Turing-GSP.bat",
+    "tools\\Toggle-Turing-GSP.ps1",
+    "tools\\Update-USB.bat",
+];
+
 pub fn build_usb_manifest(repo_root: &Path) -> Result<Vec<ManifestEntry>, String> {
     let mut pairs: Vec<(String, String)> = vec![
         ("EFI\\Drivers\\AdaUnlockDxe.efi".into(), "bin\\AdaUnlockDxe.efi".into()),
@@ -505,8 +521,6 @@ pub fn build_usb_manifest(repo_root: &Path) -> Result<Vec<ManifestEntry>, String
         ("bin\\gpu-unlock.exe".into(), "bin\\gpu-unlock.exe".into()),
         ("bin\\gpu-unlock-start.exe".into(), "bin\\gpu-unlock-start.exe".into()),
         ("Setup.bat".into(), "Setup.bat".into()),
-        ("Launch-Dashboard.bat".into(), "Launch-Dashboard.bat".into()),
-        ("Check-GPU-Unlock.bat".into(), "Check-GPU-Unlock.bat".into()),
         ("AdaUnlock_SecureBoot.cer".into(), "AdaUnlock_SecureBoot.cer".into()),
         ("src\\version.h".into(), "src\\version.h".into()),
         ("src\\gpu_device_ids.h".into(), "src\\gpu_device_ids.h".into()),
@@ -974,6 +988,13 @@ pub fn deploy_manifest_transactional(
 
         let readme = safe_join_relative(target_root, "README-USB.txt")?;
         tx.write_text_file(&readme, &build_usb_readme(hide_s3))?;
+
+        for old in OLD_STICK_FILES {
+            let path = safe_join_relative(target_root, old)?;
+            if path.is_file() {
+                let _ = tx.remove_file_backed(&path)?;
+            }
+        }
         Ok(())
     })();
 
@@ -1013,14 +1034,14 @@ fn build_usb_readme(hide_s3: bool) -> String {
 {p_line}   - [I] Always unlock automatically, without the stick (type INSTALL and press Enter)
    - [R] Remove the automatic unlock (type REMOVE and press Enter)
    - [S] Start Windows normally, without unlocking
-4. In Windows, double-click Check-GPU-Unlock.bat to see if it worked.
+4. In Windows, start Setup.bat. It says if your card is unlocked.
    For a full read-only checklist, run: bin\\gpu-unlock.exe status
 
 ## Emergency bypass (auto-unlock [I])
 - Tap ESC early during startup to skip auto-unlock once.
 - After 3 incomplete starts, auto-unlock turns itself off automatically.
-- In Windows, run tools\\Toggle-DXE-Bypass.bat to pause/resume auto-unlock
-  (DISABLE.FLG) or reset DXE_PEND.CNT.
+- In Windows, start Setup.bat, press M and then 4 to pause auto-unlock or
+  switch it on again.
 
 Help with pictures: https://brightraider.github.io/universal-gpu-unlock/
 "
@@ -2250,8 +2271,14 @@ mod tests {
         assert!(!usb_dir.join("sub").join("b.bin").exists());
         assert!(!usb_dir.join("a.bin.gu-new").exists());
 
-        // Succeed on normal commit
+        // Succeed on normal commit. The files that Setup.bat has replaced go, files of the user stay.
+        fs::create_dir_all(usb_dir.join("tools")).unwrap();
+        for name in ["Check-GPU-Unlock.bat", "tools\\Update-USB.bat", "tools\\mine.bat"] {
+            fs::write(usb_dir.join(name), b"old").unwrap();
+        }
         deploy_manifest_transactional(&usb_dir, &manifest, true, "de", None, None).unwrap();
+        assert!(!usb_dir.join("Check-GPU-Unlock.bat").exists() && !usb_dir.join("tools\\Update-USB.bat").exists());
+        assert!(usb_dir.join("tools\\mine.bat").exists());
         assert_eq!(fs::read(usb_dir.join("a.bin")).unwrap(), b"new-content-a");
         assert_eq!(
             fs::read(usb_dir.join("sub").join("b.bin")).unwrap(),
@@ -2523,7 +2550,7 @@ mod tests {
         .unwrap_err();
         assert!(err_free.contains("Insufficient free space"));
 
-        // Non-format self-update from temp exe (Update-USB.bat) with repo on target drive succeeds
+        // Non-format self-update from temp exe (Setup.bat on the stick) with repo on target drive succeeds
         assert!(validate_usb_install_preflight(
             &win32::UsbTargetInfo {
                 filesystem: "FAT32".into(),

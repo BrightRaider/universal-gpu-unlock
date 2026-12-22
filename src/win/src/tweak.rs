@@ -797,8 +797,29 @@ pub fn tweak_hibernate(
                 message: "Enabled full Windows hibernation.".into(),
             })
         }
+        // Windows may use hibernation for other things, so only the shortcut goes.
+        "disable" | "off" => {
+            if !dry_run && shortcut_exists {
+                if let Some(ref p) = shortcut_path {
+                    std::fs::remove_file(p).map_err(|e| format!("Cannot delete {}: {e}", p.display()))?;
+                }
+            }
+            Ok(TweakReport {
+                ok: true,
+                dry_run,
+                target: "hibernate".into(),
+                action: "disable".into(),
+                active: Some(s4),
+                changed: shortcut_exists && !dry_run,
+                affected: shortcut_path.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+                message: format!(
+                    "{}Windows hibernation stays as it is.",
+                    if dry_run { "Dry-run: would remove the desktop shortcut. " } else { "Desktop shortcut removed. " }
+                ),
+            })
+        }
         other => Err(format!(
-            "Unknown hibernate action '{other}' (expected status|enable)."
+            "Unknown hibernate action '{other}' (expected status|enable|disable)."
         )),
     }
 }

@@ -756,25 +756,25 @@ fn build_recommendations(
     }
     if turing_missing_gsp(display_adapters, nvml) {
         rec.push(
-            "Turing GPU detected without EnableGpuFirmware=1 (legacy CPU-RM causes Windows Error Code 43 after v2.1.5+ unlock); run 'gpu-unlock tweak gsp enable' (or Toggle-Turing-GSP.bat) as Admin before rebooting."
+            "Turing GPU detected without EnableGpuFirmware=1 (legacy CPU-RM causes Windows Error Code 43 after v2.1.5+ unlock); run 'gpu-unlock tweak gsp enable' as Admin (or Setup.bat: M, then 4) before rebooting."
                 .to_string(),
         );
     }
     if let Some(ref log) = log_scan.latest {
         if log.dxe_auto_disabled {
             rec.push(format!(
-                "Boot log {} reported [AUTO-DISABLE] after 3 incomplete DXE boots; save logs via Setup.bat [5], then run Setup.bat again and press Enter to re-enable, or boot from the USB stick and press [I] (Toggle-DXE-Bypass.bat cannot re-enable DriverOrder).",
+                "Boot log {} reported [AUTO-DISABLE] after 3 incomplete DXE boots; save logs via Setup.bat [5], then run Setup.bat again and press Enter to re-enable, or boot from the USB stick and press [I].",
                 log.name
             ));
         } else if log.disable_flag_present || log.dxe_bypassed {
             rec.push(format!(
-                "Auto-unlock bypass active (DISABLE.FLG / ESC detected around {}); run tools\\Toggle-DXE-Bypass.bat to re-enable.",
+                "Auto-unlock bypass active (DISABLE.FLG / ESC detected around {}); run Setup.bat and press Enter to switch it on again, or just restart after ESC.",
                 log.name
             ));
         }
         if log.dxe_pending_count > 0 {
             rec.push(format!(
-                "DXE_PEND.CNT is currently {} on {}; run tools\\Toggle-DXE-Bypass.bat to reset it after confirming Windows boots normally.",
+                "DXE_PEND.CNT is currently {} on {}; run 'gpu-unlock tweak auto-unlock resume' to reset it after confirming Windows boots normally.",
                 log.dxe_pending_count, log.folder
             ));
         }
@@ -825,7 +825,7 @@ pub fn build_mobile_and_rebar_warnings(
         }
         if acpi_s3.s0ix_active {
             notes.push(
-                "Mobile Modern Standby (S0ix) active: prefer S4 Hibernate + Idle Guard (tools\\Setup-FastResume.bat) when classic ACPI S3 is unavailable."
+                "Mobile Modern Standby (S0ix) active: prefer S4 Hibernate + Idle Guard (Setup.bat: M, then 4) when classic ACPI S3 is unavailable."
                     .to_string(),
             );
         }

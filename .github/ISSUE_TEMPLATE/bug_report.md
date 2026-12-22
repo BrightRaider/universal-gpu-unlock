@@ -48,4 +48,4 @@ PASTE THE FULL RUNxxxx.TXT HERE, OR ATTACH THE FILE (FROM Setup.bat [5]).
 
 ### 🚀 Optional: Result Once Fixed
 > [!TIP]
-> Once everything works, feel free to share your **`Check-GPU-Unlock.bat`** result (or a ComfyUI / FLUX / LLM speedup) — it helps others with the same hardware!
+> Once everything works, feel free to share your **speed test** result (`Setup.bat`, then `T`) (or a ComfyUI / FLUX / LLM speedup) — it helps others with the same hardware!

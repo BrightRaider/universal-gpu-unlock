@@ -9,14 +9,14 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - Active open issues: **`#41`** (awaiting `@ArinMn`'s `v2.5.0` ESP log) and **`#47` / PR `#48`** (awaiting `@ECR-S`'s test of the signed `feat/v2.7.0` overlay on `origin/test/issue-47`).
 
 ## Trigger: Right after the public `v2.6.0` release
-- **30-second demo GIF / short walkthrough video:** Capture a real reboot (`Setup.bat` -> `[U]`/`[I]` -> `Check-GPU-Unlock.bat` `RESULT: UNLOCKED` + simplified Dashboard with the *Advanced* toggle) and embed it in `README.md` and `docs/index.html`.
+- **30-second demo GIF / short walkthrough video:** Capture a real reboot (`Setup.bat` -> `[U]`/`[I]` -> the result window or `Setup.bat` → `T` with `RESULT: UNLOCKED` + simplified Dashboard with the *Advanced* toggle) and embed it in `README.md` and `docs/index.html`.
 
 ## `v3.0.0` (planned as `v2.7.0`, branch `feat/v2.7.0`)
 
 ### Built, not released yet
 - **Per-GPU breakdown in `gpu-unlock.exe status [--json]`** (`StatusGpuEntry` + `display_adapters` fallback).
 - **Standalone Linux / Multi-Boot guide** (`docs/LINUX.md`, linked from `README*.md`).
-- **`> 32 GB` USB stick split + trilingual restore tool** (`Setup-AdaUnlock.ps1` `1 GB` FAT32 + exFAT split with clear erase warning & typed confirmation, plus `tools\Restore-USB-Stick.bat/.ps1` with `-DryRun` and `same`-drive guard — live disk-write test still needed on a real `> 32 GB` stick).
+- **`> 32 GB` USB stick split + trilingual restore tool** (`Setup-AdaUnlock.ps1` `1 GB` FAT32 + exFAT split with clear erase warning & typed confirmation, plus `tools\Restore-USB-Stick.ps1` with `-DryRun` and `same`-drive guard — live disk-write test still needed on a real `> 32 GB` stick).
 - **Mixed-architecture `[I]`, multi-GPU display reconnect & Secure Boot `db` check (`#47` / PR `#48`):** PR `#48` integrated with `alt_gsp_path` deduplication (~80 MiB saved on Ada + Ampere), deferred CSM VBIOS GOP release, UEFI `db` certificate check, RTX 4070 threshold adjustment (`68 -> 72`), and `#47` dual-GPU benchmark; signed test build live on `origin/test/issue-47`.
 
 - **Setup without a USB stick** (`gpu-unlock.exe install internal`): boot menu on the internal `GPU_UNLOCK` partition, started once through `BootNext`.

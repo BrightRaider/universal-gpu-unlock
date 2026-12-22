@@ -295,7 +295,7 @@ def evaluate_gpu(dev_idx, dev_count, fw_str):
         else:
             print(f"  Measured {tflops_fp16:.1f} TFLOPS remains in Turing factory stock range (target: > {full_thresh:.0f} TFLOPS).")
         print(f"  Expected full unlocked throughput: > {full_thresh:.0f} TFLOPS (EnableGpuFirmware: {gsp_txt}).")
-        print("  Next steps: 1) Run tools\\Toggle-Turing-GSP.bat as Admin (EnableGpuFirmware = 1);")
+        print("  Next steps: 1) Run Setup.bat, press M and then 4, and switch the RTX 20 setting on (EnableGpuFirmware = 1);")
         print("              2) Boot cold via USB [U] / [I] and confirm 'Turing FEAT UNLOCKED' in RUN*.TXT.")
     elif code == "BF16_UNVERIFIED":
         print(f"  {C_YELLOW}STATUS: [!] UNLOCK NOT CONFIRMED ({tflops_fp16:.1f} TFLOPS FP16 | no BF16 result){C_RESET}")
@@ -593,7 +593,7 @@ def main():
         print("  1. Check Windows Device Manager (Win + X -> Device Manager -> Display adapters):")
         print("     - If your GPU shows Error Code 43 or 'Microsoft Basic Display Adapter':")
         print("       1) Ensure BIOS CSM is [Disabled] (pure UEFI mode; Win + R -> msinfo32 -> BIOS Mode: UEFI).")
-        print("       2) On Turing (RTX 20 / CMP 40HX): run tools\\Toggle-Turing-GSP.bat as Admin (EnableGpuFirmware = 1)")
+        print("       2) On Turing (RTX 20 / CMP 40HX): run Setup.bat, press M and then 4, and switch the RTX 20 setting on (EnableGpuFirmware = 1)")
         print("          and reboot cleanly; legacy CPU-RM hits Error Code 43 after a v2.1.5+ Turing unlock.")
         print("  2. If your NVIDIA GeForce GPU is working normally in Device Manager:")
         print("     - PyTorch in this Python environment is running on a CPU-only wheel.")

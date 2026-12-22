@@ -769,26 +769,12 @@ class GpuUnlockApp(tk.Tk):
         )
         self.tools_box.pack(fill="x", pady=(6, 6))
 
-        self.btn_turing_gsp = tk.Button(
-            self.tools_box, text=self._t("btn_turing_gsp"), font=self._font(9),
+        self.btn_settings = tk.Button(
+            self.tools_box, text=self._t("btn_settings"), font=self._font(9),
             bg="#242424", fg=self.c_text_bright, activebackground="#333333", relief="flat", padx=6, pady=5,
-            command=lambda: self.launch_script("tools/Toggle-Turing-GSP.bat"),
+            command=lambda: self.launch_script("tools/Setup-AdaUnlock.ps1", "-Settings"),
         )
-        self.btn_turing_gsp.pack(side="left", padx=3)
-
-        self.btn_sleep_shortcut = tk.Button(
-            self.tools_box, text=self._t("btn_sleep_shortcut"), font=self._font(9),
-            bg="#242424", fg=self.c_text_bright, activebackground="#333333", relief="flat", padx=6, pady=5,
-            command=lambda: self.launch_script("tools/Toggle-Sleep-Button.bat"),
-        )
-        self.btn_sleep_shortcut.pack(side="left", padx=3)
-
-        self.btn_fast_resume = tk.Button(
-            self.tools_box, text=self._t("btn_fast_resume"), font=self._font(9),
-            bg="#242424", fg=self.c_text_bright, activebackground="#333333", relief="flat", padx=6, pady=5,
-            command=lambda: self.launch_script("tools/Setup-FastResume.bat"),
-        )
-        self.btn_fast_resume.pack(side="left", padx=3)
+        self.btn_settings.pack(side="left", padx=3)
 
         self.btn_export_log = tk.Button(
             self.tools_box, text=self._t("btn_export_log"), font=self._font(9),
@@ -1044,9 +1030,7 @@ class GpuUnlockApp(tk.Tk):
         self.btn_msinfo.config(text=self._t("btn_msinfo"), font=self._font(9))
 
         self.tools_box.config(text=self._t("utils_title"), font=self._font(9, "bold"))
-        self.btn_turing_gsp.config(text=self._t("btn_turing_gsp"), font=self._font(9))
-        self.btn_sleep_shortcut.config(text=self._t("btn_sleep_shortcut"), font=self._font(9))
-        self.btn_fast_resume.config(text=self._t("btn_fast_resume"), font=self._font(9))
+        self.btn_settings.config(text=self._t("btn_settings"), font=self._font(9))
         export_key = "btn_exporting_log" if getattr(self, "_export_busy", False) else "btn_export_log"
         self.btn_export_log.config(text=self._t(export_key), font=self._font(9))
         self.btn_usb_setup.config(text=self._t("btn_usb_setup"), font=self._font(9, "bold"))
@@ -1507,19 +1491,19 @@ class GpuUnlockApp(tk.Tk):
         extra = f"\n{guard_line}" if guard_line else ""
         return f"{csm}{wake}\n{s3_detail}{extra}"
 
-    def launch_script(self, rel_path):
+    def launch_script(self, rel_path, *args):
         """Opens a .bat/.cmd/.ps1 from the repository in its own console window."""
         script = self.get_repo_path(rel_path)
         if not os.path.exists(script):
             self.lbl_log.config(text=self._t("log_not_found", rel_path=rel_path), fg=self.c_red)
             return
         if os.name == "nt":
-            shell = ["cmd.exe", "/c", script]
+            shell = ["cmd.exe", "/c", script, *args]
             if script.lower().endswith(".ps1"):
-                shell = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script]
+                shell = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, *args]
             subprocess.Popen(shell, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
         else:
-            subprocess.Popen([script])
+            subprocess.Popen([script, *args])
 
     def export_boot_log_clicked(self):
         if getattr(self, "_export_busy", False):

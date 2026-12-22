@@ -46,14 +46,14 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
    <img src="images/uefi-boot-menu-de.png" alt="Vorschau: UEFI-Bootmenü" width="760" />
    </details>
 
-3. **Unter Windows prüfen & optimieren:** **`Launch-Dashboard.bat`** öffnen für Live-Speed-Tests, Standby-Status, Power-Limit und Taktgrenzen, oder **`Check-GPU-Unlock.bat`** für einen kurzen Check.
-   - *Python:* Nur das Dashboard braucht 64-Bit-Python (`3.10–3.13`). `Check-GPU-Unlock.bat` läuft ohne Python und misst auch die Geschwindigkeit: Die Zeile `RESULT` sagt dir, ob deine Karte entsperrt ist.
+3. **Unter Windows prüfen & optimieren:** Noch einmal **`Setup.bat`** starten. Dort steht, ob deine Karte entsperrt ist. `T` misst das Tempo, `D` öffnet das Dashboard mit Standby-Status, Power-Limit und Taktgrenzen.
+   - *Python:* Nur das Dashboard braucht 64-Bit-Python (`3.10–3.13`). Der Tempo-Test läuft ohne.
 
 > [!IMPORTANT]
 > **Checkliste vor dem ersten Start:**
 > - **BIOS:** **CSM = Disabled** einstellen (Pure UEFI). Das ist nötig für ein Bild und einen sauberen Treiberstart. **Above 4G Decoding** + **Resizable BAR** sind optional und bringen Tempo.
 > - **Secure Boot:** Ausschalten oder [meinen Schlüssel hinzufügen](#secure-boot--anti-cheat). Mit BitLocker den Wiederherstellungsschlüssel bereithalten.
-> - **RTX 20:** Die Extra-Einstellung bestätigen, die `Setup.bat` anbietet. Für den Standby den **Ruhezustand** nutzen (`tools\Setup-FastResume.bat`).
+> - **RTX 20:** Die Extra-Einstellung bestätigen, die `Setup.bat` anbietet. Für den Standby den **Ruhezustand** nutzen (`Setup.bat`, dann `M` und `4`).
 
 ---
 
@@ -102,7 +102,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **RTX 2060 (`10DE:1F08`)** | ASUS TUF GAMING X570-PLUS (`5950X`, GSP, `172 W`) | 26,4 -> **40,01 TFLOPS** | **+51,6 %** | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 > [!TIP]
-> Gemessen mit **`Check-GPU-Unlock.bat`**, in `FP16`, sofern nichts anderes dabeisteht. Teile dein eigenes Ergebnis in den [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) oder [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues), ich trage es ein!
+> Gemessen mit dem Tempo-Test in **`Setup.bat`**, in `FP16`, sofern nichts anderes dabeisteht. Teile dein eigenes Ergebnis in den [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) oder [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues), ich trage es ein!
 
 </details>
 
@@ -129,7 +129,7 @@ Mehr in den [technischen Details](DETAILS.de.md).
 ## Sicherheit & Anti-Cheat
 
 - **Nur im RAM (0 VBIOS-Schreibzugriffe):** Auf die Grafikkarte wird nie etwas dauerhaft geschrieben. Nach dem Ausschalten ist sie zu 100 % im Werkszustand.
-- **Boot-Schutz:** Wird ein Start unterbrochen, überspringt der nächste den Unlock einmal. Beim automatischen Unlock (`[I]`) überspringt `ESC` beim Start einmalig, 3 abgebrochene Starts schalten ihn selbst ab, und `tools\Toggle-DXE-Bypass.bat` pausiert/reaktiviert ihn unter Windows (`DISABLE.FLG`). Eine Komplett-Übersicht liefert `bin\gpu-unlock.exe status`.
+- **Boot-Schutz:** Wird ein Start unterbrochen, überspringt der nächste den Unlock einmal. Beim automatischen Unlock (`[I]`) überspringt `ESC` beim Start einmalig, 3 abgebrochene Starts schalten ihn selbst ab, und unter Windows kannst du ihn pausieren (`Setup.bat`, dann `M` und `4`). Eine Komplett-Übersicht liefert `bin\gpu-unlock.exe status`.
 - **Offizielle NVIDIA-Treiber:** Läuft mit unveränderten Game-Ready- und Studio-Treibern.
 - **Laptop im Akkubetrieb:** Für maximale Laufzeit **Idle Guard** im Dashboard ausschalten.
 

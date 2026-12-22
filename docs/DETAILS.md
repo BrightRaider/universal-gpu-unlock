@@ -37,14 +37,14 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
    <sub><i>Demo &amp; Walkthrough Anchor (<code>#demo--visual-preview</code>): Interactive GPU comparator &amp; Windows setup compass live on <a href="https://brightraider.github.io/universal-gpu-unlock/technical.html#demo-preview">GitHub Pages</a>.</i></sub>
    </details>
 
-3. **Verify & Tune in Windows:** Open **`Launch-Dashboard.bat`** (visual Dashboard for live speed tests, Sleep status, 1-W Power Limit, and Boost Clock Caps) or **`Check-GPU-Unlock.bat`** (quick terminal check).
-   - *Optional AI Benchmark Setup:* `Check-GPU-Unlock.bat` measures the speed without Python. For more values (BF16, TF32), install **64-bit Python (`3.10–3.13`)** + CUDA PyTorch (`pip install torch --index-url https://download.pytorch.org/whl/cu128`; avoid older `cu121`).
+3. **Verify & Tune in Windows:** Start **`Setup.bat`**. It says if your card is unlocked. Press `T` to test the speed or `D` for the Dashboard (live speed tests, Sleep status, 1-W Power Limit, and Boost Clock Caps).
+   - *Optional AI Benchmark Setup:* `Setup.bat` → `T` measures the speed without Python. For more values (BF16, TF32), install **64-bit Python (`3.10–3.13`)** + CUDA PyTorch (`pip install torch --index-url https://download.pytorch.org/whl/cu128`; avoid older `cu121`).
 
 > [!IMPORTANT]
 > **First-Boot BIOS & RTX 20 (Turing) Checklist:**
 > - **BIOS CSM = Disabled (Pure UEFI)** is **required** to avoid blank screens or Error Code 43. **Above 4G Decoding** + **Resizable BAR** add optional speed (+10–15%) and won't block the unlock if disabled.
-> - **RTX 20 / `CMP 40HX` (Turing):** Run `tools\Toggle-Turing-GSP.bat` as Administrator (and reboot) so Windows does not hit **Error Code 43** ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
-> - **RTX 20 / Turing Sleep:** Standard Windows Sleep resets RTX 20 cards (`[P]` is hidden in the menu when only RTX 20 cards are present). Use **Restart** or **Hibernate (`[I]` + `tools\Setup-FastResume.bat`)** if you need sleep persistence ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
+> - **RTX 20 / `CMP 40HX` (Turing):** Switch the RTX 20 setting on in `Setup.bat` → `M` → `4` (and reboot) so Windows does not hit **Error Code 43** ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
+> - **RTX 20 / Turing Sleep:** Standard Windows Sleep resets RTX 20 cards (`[P]` is hidden in the menu when only RTX 20 cards are present). Use **Restart** or **Hibernate (`[I]` + the hibernate button in `Setup.bat` → `M` → `4`)** if you need sleep persistence ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
 
 ---
 
@@ -57,7 +57,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 | **RTX 20 Series** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile & Max-Q, CMP 50HX / 40HX, Quadro RTX | ~28 MB ESP *(fits `100 MB` ESP; requires GSP; no ACPI S3 sleep — use Reboot or S4 Hibernate)* |
 
 - **Platforms & Multi-GPU:** Works across Founders Edition / custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive / VeraCrypt systems, and **Multi-GPU / Headless Compute** (display on iGPU, discrete GPU for AI, with both Single- and Multi-GPU ACPI S3 Sleep across all supported RTX 30/40 cards).
-- **Hardware Limits & Laptops:** **RTX 50 (Blackwell)**, **GTX 16xx**, and **USB4 / Thunderbolt eGPUs** are unsupported. On **Laptops**, switch BIOS to **dGPU-Direct (MUX)** if available, or enable **Idle Guard** in the Dashboard / `tools\Setup-FastResume.bat` so power-saving does not reset the GPU when idle.
+- **Hardware Limits & Laptops:** **RTX 50 (Blackwell)**, **GTX 16xx**, and **USB4 / Thunderbolt eGPUs** are unsupported. On **Laptops**, switch BIOS to **dGPU-Direct (MUX)** if available, or enable **Idle Guard** in the Dashboard or **Keep the card awake** in `Setup.bat` → `M` → `4` (the same switch) so power-saving does not reset the GPU when idle.
 
 <details>
 <summary><b>Full PCI Device IDs &amp; Technical Boundaries</b></summary>
@@ -118,7 +118,7 @@ Full ID definitions live in [src/gpu_device_ids.h](../src/gpu_device_ids.h):
 > **Other Pre-`v2.1.5` Turing (`CMP 40HX` / `TU104-150`) Logs:** While **RTX 2060** is now verified on `v2.3.4` + GSP Mode ([Discussion #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38)), earlier `v1.8.x` reports on **CMP 40HX (`0x1F0B`, [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18) / [#29](https://github.com/BrightRaider/universal-gpu-unlock/issues/29))** and **RTX 2060 `TU104-150` (`0x1E89`, [#20](https://github.com/BrightRaider/universal-gpu-unlock/issues/20))** only tested pre-`v2.1.5` UEFI discovery/boot and await `EnableGpuFirmware=1` re-benchmarking (see [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15)).
 
 > [!TIP]
-> Measured with **`Check-GPU-Unlock.bat`** under Windows. The results so far come from PyTorch. Since `v3.0.0` the check also measures without Python. It does the same job, so its TFLOPS fit this table (compared on the RTX 4090 so far). Share new board/laptop results in Discussions or Issues!
+> Measured with the speed test of this tool (**`Setup.bat` → `T`**, before `v3.0.0` `Check-GPU-Unlock.bat`) under Windows. The results so far come from PyTorch. Since `v3.0.0` the check also measures without Python. It does the same job, so its TFLOPS fit this table (compared on the RTX 4090 so far). Share new board/laptop results in Discussions or Issues!
 
 </details>
 
@@ -136,7 +136,7 @@ Full ID definitions live in [src/gpu_device_ids.h](../src/gpu_device_ids.h):
 | **VRAM Copy Bandwidth** | 733.4 GB/s | **707.2 GB/s** | **Stock parity** |
 
 - **Why AI Speeds Up (and Gaming Stays Untouched):** NVIDIA specifically throttles mixed-precision AI math (`FP16/BF16 -> FP32`) used by image/video generators and training, while regular gaming shaders (`FP32`) and VRAM speed stay at factory stock. *(Enabling `torch.backends.cudnn.benchmark = True` or ComfyUI autotuning often adds another **+15% to +35%**.)*
-- **Better Efficiency (Clock Cap + Undervolt beats Power Limit):** Instead of just lowering the Watt limit, clicking **Balanced** or **Economical** in **`Launch-Dashboard.bat`** (`2450` / `2300 MHz` preset targets; snaps to nearest 15 MHz bin such as `2445` / `2295 MHz` on RTX 4090) caps the GPU's top boost clock — and pairing it with a mild **undervolt** (`~975 mV`) improves efficiency even further. In RTX 4090 MiniMax-H3 renders, **Balanced** finished **66s faster** than a `70%` power limit while **Economical** still ran **34.6s faster** and used less total energy — just click **For Games / Normal** before playing games. *(Full notes in [DOCUMENTATION.md](../DOCUMENTATION.md#1353-ada-rtx-4090-efficiency-sweetspot--clock-capping-vs-power-limiting).)*
+- **Better Efficiency (Clock Cap + Undervolt beats Power Limit):** Instead of just lowering the Watt limit, clicking **Balanced** or **Economical** in the **Dashboard** (`Setup.bat` → `D`) (`2450` / `2300 MHz` preset targets; snaps to nearest 15 MHz bin such as `2445` / `2295 MHz` on RTX 4090) caps the GPU's top boost clock — and pairing it with a mild **undervolt** (`~975 mV`) improves efficiency even further. In RTX 4090 MiniMax-H3 renders, **Balanced** finished **66s faster** than a `70%` power limit while **Economical** still ran **34.6s faster** and used less total energy — just click **For Games / Normal** before playing games. *(Full notes in [DOCUMENTATION.md](../DOCUMENTATION.md#1353-ada-rtx-4090-efficiency-sweetspot--clock-capping-vs-power-limiting).)*
 
 <details>
 <summary><b>RTX 4090 Efficiency Table: SM Clock Cap vs. Power Limit (MiniMax-H3, <code>~975 mV</code> UV + <code>+600 MHz</code> VRAM)</b></summary>
@@ -157,7 +157,7 @@ Full ID definitions live in [src/gpu_device_ids.h](../src/gpu_device_ids.h):
 <details>
 <summary><b>Technical Architecture &amp; Workload Scaling Notes</b></summary>
 
-- **Register, `cuBLASLt` & `-lgc` Details:** `FUSE_SS_FMLA32` throttles `FMLA32` (`FP16/BF16 -> FP32`), whereas pure `FMLA16` (`FP16 -> FP16`) is unthrottled at stock (`Check-GPU-Unlock.bat` compares `FMLA32/FMLA16` directly; `cudnn.benchmark = True` bypasses conservative consumer `cuBLASLt` heuristics). Under the hood, **Balanced** (`--sweetspot`) / **Economical** (`--efficiency`) apply `nvidia-smi -lgc` (e.g. `210,2450` / `210,2300` on RTX 4090, optionally paired with `+600–700 MHz` VRAM) and **For Games / Normal** runs `-rgc`.
+- **Register, `cuBLASLt` & `-lgc` Details:** `FUSE_SS_FMLA32` throttles `FMLA32` (`FP16/BF16 -> FP32`), whereas pure `FMLA16` (`FP16 -> FP16`) is unthrottled at stock (the speed test compares `FMLA32/FMLA16` directly; `cudnn.benchmark = True` bypasses conservative consumer `cuBLASLt` heuristics). Under the hood, **Balanced** (`--sweetspot`) / **Economical** (`--efficiency`) apply `nvidia-smi -lgc` (e.g. `210,2450` / `210,2300` on RTX 4090, optionally paired with `+600–700 MHz` VRAM) and **For Games / Normal** runs `-rgc`.
 
 - **Why is the boost largest at $4096 \times 4096$ (+58.1%)?** AD102 has a **72 MB L2 cache**; a $4096^2$ FP16 tile stays inside L2 (>3.5 TB/s internal bandwidth, purely compute-bound), whereas $16384^2$ overflows to external GDDR6X VRAM. AI training and diffusion slice tensors into $1024$–$4096$ tiles right inside this sweet spot.
 - **Why does quantized `Q4` LLM token decode barely change (~0–5%)?** Single-stream `Q4`/`Q4_K_M`/`MoE` decode and memory-bound video filters are bottlenecked by **VRAM bandwidth** (unchanged at stock). Compute-bound **BF16/FP16 training**, **ComfyUI / FLUX / Video DiT**, and **long-context LLM prefill** gain substantially.
@@ -170,7 +170,7 @@ Full ID definitions live in [src/gpu_device_ids.h](../src/gpu_device_ids.h):
 
 - **RAM-only (0 VBIOS writes):** Nothing is ever permanently written to your GPU. Shutting down restores 100% factory stock, and a temporary boot flag (`ATTEMPT.FLG`) automatically reverts if a boot fails midway.
 - **Official NVIDIA Drivers:** Uses unmodified Game Ready / Studio drivers. The Dashboard and CLI check background GPU load (`> 15%`) so running apps don't trigger false stock warnings.
-- **Sleep, Hibernate & Laptop Helpers:** Use **Idle Guard** (in the Dashboard or `tools\Setup-FastResume.bat`) to set up Windows **S4 Hibernate** (`0 W` when asleep) and stop hybrid laptops from resetting the unlock while idle (`tools\Toggle-Sleep-Button.bat` toggles sleep visibility). *(On laptops, leaving Idle Guard on prevents `D3cold` `0 W` power-off and uses more idle battery — switch it off in the Dashboard when running unplugged for maximum battery life.)*
+- **Sleep, Hibernate & Laptop Helpers:** `Setup.bat` → `M` → `4` puts a button for Windows **S4 Hibernate** (`0 W` when asleep) on the desktop. **Idle Guard** (there or in the Dashboard) stops hybrid laptops from resetting the unlock while idle (the same page hides *Sleep* in the Start menu). *(On laptops, leaving Idle Guard on prevents `D3cold` `0 W` power-off and uses more idle battery — switch it off in the Dashboard when running unplugged for maximum battery life.)*
 
 ### Secure Boot & Anti-Cheat
 
@@ -181,7 +181,7 @@ Full ID definitions live in [src/gpu_device_ids.h](../src/gpu_device_ids.h):
 <details>
 <summary><b>Verified Vanguard, Sleep Internals &amp; Architecture Notes</b></summary>
 
-- **S4 Hibernate & Third-Party `ReBarDxe` Warning:** Pure register-based S4 Hibernate (`0 W` suspended power draw) is safe, whereas combining third-party `ReBarDxe` overrides (`0x610`/`0xBC0`) with S4 Hibernation can trigger `Kernel-Power 41`. Idle Guard sets `SUB_PCIEXPRESS` `ASPM=0` on AC power, but writes `RMDisableRtd3=1` and mobile parent Root-Port `D3cold` suppression (`D3ColdSupported=0`, `D3ColdEnabled=0`, `PnPCapabilities=24`) globally in the Registry — so toggle it off via the Dashboard or `tools\Setup-FastResume.bat --revert` when you want maximum battery runtime on the road.
+- **S4 Hibernate & Third-Party `ReBarDxe` Warning:** Pure register-based S4 Hibernate (`0 W` suspended power draw) is safe, whereas combining third-party `ReBarDxe` overrides (`0x610`/`0xBC0`) with S4 Hibernation can trigger `Kernel-Power 41`. Idle Guard sets `SUB_PCIEXPRESS` `ASPM=0` on AC power, but writes `RMDisableRtd3=1` and mobile parent Root-Port `D3cold` suppression (`D3ColdSupported=0`, `D3ColdEnabled=0`, `PnPCapabilities=24`) globally in the Registry — so toggle it off via the Dashboard or `Setup.bat` → `M` → `4` when you want maximum battery runtime on the road.
 - **S3 Sleep + Vanguard:** Tested with **Secure Boot enabled** (`Confirm-SecureBootUEFI: True`) and `vgk` / `vgtray` / Riot Client active across stickless reboots (**224.52 TFLOPS**) and ACPI S3 sleep/wake (**221.19 TFLOPS**). Reliable sleep persistence requires classic **ACPI S3** in BIOS; **Modern Standby (`S0ix`)** retention is cycle-dependent luck (use **ACPI S3**, **Idle Guard**, or **S4 Hibernate** instead).
 - **Fast Startup note:** If power loss triggers `0xC00000D4` and temporarily stops `vgk.sys`, run one normal Windows **Restart** (bypasses `hiberfil.sys`).
 - **Deep-Dive:** [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md) · [DOCUMENTATION.md](../DOCUMENTATION.md)
@@ -204,7 +204,7 @@ Requires Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps1
 | `python -m unittest discover -s tests -p "test_*.py" -v` | Runs cockpit and log-comparison unit tests (`-lgc`, `CARD_PROFILES`, S3 reapply, PLM, trilingual i18n, `compare_run_logs.py`). |
 | `python tests\check_docs.py` | Checks the documents for dead local links, missing headings, and error numbers without an explanation. |
 
-- **DXE Safety & Support Helpers (`v2.6.0`):** `AdaUnlockDxe.efi` supports persistent `\GPU-UNLOCK\DISABLE.FLG` bypass, one-shot `ESC` skip at DXE entry, and 3-strike `\GPU-UNLOCK\DXE_PEND.CNT` auto-disable. Pause and resume the automatic unlock in Windows via `tools\Toggle-DXE-Bypass.bat` (trilingual EN/DE/ZH, alongside `Toggle-Turing-GSP.bat` and `Toggle-Sleep-Button.bat`), inspect everything read-only via `bin\gpu-unlock.exe status [--json]`, and diff two `RUN*.TXT` logs via `tools\compare_run_logs.py`.
+- **DXE Safety & Support Helpers (`v2.6.0`):** `AdaUnlockDxe.efi` supports persistent `\GPU-UNLOCK\DISABLE.FLG` bypass, one-shot `ESC` skip at DXE entry, and 3-strike `\GPU-UNLOCK\DXE_PEND.CNT` auto-disable. Pause and resume the automatic unlock in Windows in `Setup.bat` → `M` → `4` or with `gpu-unlock.exe tweak auto-unlock pause|resume`, inspect everything read-only via `bin\gpu-unlock.exe status [--json]`, and diff two `RUN*.TXT` logs via `tools\compare_run_logs.py`.
 - **Error Numbers (`v3.0.0`):** The boot menu, the check, the setup and the result window show `E01` to `E22` when something needs attention. The **[project page](https://brightraider.github.io/universal-gpu-unlock/#help)** explains each number.
 - **Result Window (`v3.0.0`):** Switch it off on the Startup page of the Task Manager (*Universal GPU Unlock*) or with `bin\gpu-unlock.exe tweak result-window disable`. `bin\gpu-unlock.exe after-start --preview` shows it now. If the automatic unlock is paused, *Yes* switches it on again.
 - **Documentation & Releases:** **[DOCUMENTATION.md](../DOCUMENTATION.md)** (full technical manual) · **[CHANGELOG.md](../CHANGELOG.md)** · **[ROADMAP.md](ROADMAP.md)** ([GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)) · CI workflow: `.github/workflows/gpu-topology-diagnostic.yml`.
@@ -218,9 +218,7 @@ Requires Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps1
 ├── src/                         <- C/ASM firmware, src\win\ Rust CLI crate, build & Build-Release-Zip.ps1 scripts
 ├── tests/                       <- Host C tests (mocked UEFI), PowerShell & Python unit tests
 ├── docs/                        <- Translations (README.zh-CN.md, README.de.md), whitepapers, archive & images/
-├── Setup.bat                    <- Launcher (Enter: Set up without USB; 1: USB Setup, 2: Update, 3: Hidden Partition, 4: Dashboard, 5: Log, 6: Undo USB Split, 7: Undo Everything, 8: BIOS)
-├── Launch-Dashboard.bat         <- Primary GUI Cockpit (Benchmarks, S3 Armed, PL / -lgc, Log export)
-├── Check-GPU-Unlock.bat         <- CLI benchmark & telemetry check (without PyTorch: gpu-unlock.exe verify --builtin)
+├── Setup.bat                    <- Launcher (Enter: Set up without USB; 1: USB Setup, 2: Update, T: Speed, D: Dashboard, 3: Hidden Partition, 4: Settings, 5: Log, 6: Undo USB Split, 7: Undo Everything, 8: BIOS)
 ├── tools/                       <- PowerShell & Python setup/diagnostic utilities
 ├── AdaUnlock_SecureBoot.cer     <- Authenticode certificate for Secure Boot db enrollment
 ├── DOCUMENTATION.md             <- Full English technical documentation

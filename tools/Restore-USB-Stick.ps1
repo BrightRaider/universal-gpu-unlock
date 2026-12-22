@@ -97,6 +97,13 @@ if (-not $deployModule) { throw 'Deploy-UsbCommon.ps1 not found.' }
 
 if ($LoadOnly) { return }
 
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $isAdmin -and -not $DryRun) {
+    try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -DiskNumber $DiskNumber" }
+    catch { Write-Host "  $(Get-GuRText 'stopped')" -ForegroundColor Yellow; exit 1 }
+    exit 0
+}
+
 Write-Host ('=' * 74) -ForegroundColor DarkGray
 Write-Host "  $(Get-GuRText 'title')" -ForegroundColor White
 Write-Host ('=' * 74) -ForegroundColor DarkGray

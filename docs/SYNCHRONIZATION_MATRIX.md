@@ -31,9 +31,9 @@ flowchart TD
 
     subgraph CLI["CLI / Setup Tools (PowerShell / Batch / Python)"]
         SETUP_PS["tools/Setup-AdaUnlock.ps1<br/>(Preflight & Drive Scanner)"]
-        SETUP_BAT["Setup.bat<br/>tools/Update-USB.bat"]
-        PART_BAT["tools/Create-Unlock-Partition.bat<br/>tools/Create-Unlock-Partition.ps1<br/>(512MB FAT32 Creator)"]
-        TOOLS_WIN["Check-GPU-Unlock.bat<br/>Launch-Dashboard.bat<br/>tools/Toggle-Turing-GSP.bat<br/>tools/Toggle-Sleep-Button.bat<br/>tools/Setup-FastResume.bat"]
+        SETUP_BAT["Setup.bat (the only file to start)<br/>tools/Setup-AdaUnlock.ps1"]
+        PART_BAT["tools/Create-Unlock-Partition.ps1<br/>(512MB FAT32 Creator)"]
+        TOOLS_WIN["Setup.bat T / D / M 4<br/>tools/quick_check.py<br/>tools/gpu_dashboard.py<br/>gpu-unlock.exe tweak"]
         COCKPIT["tools/gpu_dashboard.py<br/>tools/dashboard_i18n.py<br/>tools/gu_*.py<br/>tools/quick_check.py"]
     end
 
@@ -83,7 +83,7 @@ flowchart TD
 | **New C source file for `BOOTX64.EFI` / `AdaUnlockDxe.efi`** | 1. `src/Build-EfiCommon.ps1` (`$GuEfiSharedSources`, used by both images)<br/>2. `tests/Run-MsvcHostTests.ps1` (only if a host test links the file) | Run `src\Build-Experimental-MSVC.ps1` and `src\Build-Dxe-Driver.ps1`. |
 | **Version number (e.g., bump from v2.0.0 to v2.0.1)** | 1. `src/version.h` & `bin/version.h` (`GU_VERSION_STRING`, `GU_VERSION_TAG`, etc.)<br/>2. `CHANGELOG.md` & `bin/CHANGELOG.md` (new version section with date; older history in `docs/CHANGELOG_ARCHIVE.md`)<br/>3. `docs/index.html` (`VERSION` and `SIZE_MB` at the top of the script)<br/>4. `src/win/Cargo.toml` & `src/win/Cargo.lock`<br/>5. `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi` (recompile & sign), `bin/gpu-unlock.exe` & `bin/gpu-unlock-start.exe` (rebuild; the starter carries the version only in its file properties)<br/>6. `Universal_GPU_Unlock_v<VERSION>.zip` (`src/Build-Release-Zip.ps1`, packs the last commit, so commit first) | `Select-String -Path "bin\*.EFI" -Pattern "vX.X.X"`<br/>`powershell tests/Run-MsvcHostTests.ps1` |
 | **ESP capacity, partitioning, or cold-boot persistence** | 1. `src/driver_nvram.c` (`OpenOrCreateDirRecursive`, `StageArchAssetsToVolume`, `CopyFileBetweenVolumes`, `EFI_VOLUME_FULL` handling)<br/>2. `src/app.c` (`RunInstall`, screen message)<br/>3. `tools/Setup-AdaUnlock.ps1` & `tools/Create-Unlock-Partition.ps1` (pre-flight checks for BitLocker, Secure Boot, ESP size, S0ix, hidden FAT32 creation)<br/>4. `src/win/` (`gpu-unlock.exe preflight`, `logs export --include-esp`)<br/>5. `README.md`, `DOCUMENTATION.md`, `docs/OPERATIONS_AND_PERSISTENCE.md` & `bin/` copies | `tests/Run-WindowsHostTests.ps1`<br/>`tests/test_driver_nvram.c`<br/>`tests/test_s3_resume.c` |
-| **S3 Sleep Persistence (`[P]` / `[I]` mode & telemetry)** | 1. `src/s3_resume.c` / `src/s3_resume.h` / `src/s3_facs.c` / `src/s3_save.h`<br/>2. `src/port.h` / `src/port.c` / `src/vendor/unlock_610.c` (S3 Arena & IOMMU non-identity repack)<br/>3. `src/app.c` / `src/dxe_main.c` (`[P]` / `[I]` / `GuAcpiRefreshShadowChain`)<br/>4. `tools/Deploy-UsbCommon.ps1` (`hide_s3.cfg` handler & `Get-GuUsbToolFiles`)<br/>5. `tools/Toggle-Sleep-Button.bat` & `tools/Setup-FastResume.bat`<br/>6. `tools/gu_boot_logs.py`, `tools/gu_idle_guard.py`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, `tools/quick_check.py`, `src/win/` (`S3-ARMED` telemetry, trilingual UI, `--reapply-pl` & `-lgc` Clock Cap)<br/>7. `DOCUMENTATION.md` & `docs/OPERATIONS_AND_PERSISTENCE.md` | `tests/test_s3_resume.c`<br/>`tests/test_s3_non_identity.c`<br/>`tests/test_dxe_main.c`<br/>`tests/test_clock_cap.py`<br/>`cargo test --locked` (`src/win`)<br/>`python tools/quick_check.py --no-pause` |
+| **S3 Sleep Persistence (`[P]` / `[I]` mode & telemetry)** | 1. `src/s3_resume.c` / `src/s3_resume.h` / `src/s3_facs.c` / `src/s3_save.h`<br/>2. `src/port.h` / `src/port.c` / `src/vendor/unlock_610.c` (S3 Arena & IOMMU non-identity repack)<br/>3. `src/app.c` / `src/dxe_main.c` (`[P]` / `[I]` / `GuAcpiRefreshShadowChain`)<br/>4. `tools/Deploy-UsbCommon.ps1` (`hide_s3.cfg` handler & `Get-GuUsbToolFiles`)<br/>5. Settings page of `tools/Setup-AdaUnlock.ps1` (`Get-GuSwitches`)<br/>6. `tools/gu_boot_logs.py`, `tools/gu_idle_guard.py`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, `tools/quick_check.py`, `src/win/` (`S3-ARMED` telemetry, trilingual UI, `--reapply-pl` & `-lgc` Clock Cap)<br/>7. `DOCUMENTATION.md` & `docs/OPERATIONS_AND_PERSISTENCE.md` | `tests/test_s3_resume.c`<br/>`tests/test_s3_non_identity.c`<br/>`tests/test_dxe_main.c`<br/>`tests/test_clock_cap.py`<br/>`cargo test --locked` (`src/win`)<br/>`python tools/quick_check.py --no-pause` |
 | **Silicon detection for already-unlocked GPUs (`already_unlocked`)** | 1. `src/port.h` (`already_unlocked` in `GU_PLATFORM`)<br/>2. `src/profile.h` & `src/profile.c` (`GuIsUnlocked()`, `Registers()`, `GuPrepare()` handover)<br/>3. `src/multi_gpu.c` (`GuUnlockAllGpus` bypass of redundant transactions & S3 registration)<br/>4. `src/app.c` (`RunUnlock` status monitor, `RunFailure` freeze protection via Windows boot)<br/>5. `src/boot_io.c` (live silicon status banner in menu)<br/>6. `DOCUMENTATION.md` (Section 11)<br/>7. `tests/test_already_unlocked.c` | `tests/test_already_unlocked.c` (MSVC Host Test Suite) |
 | **Multi-GPU / Headless / Framebuffer logic** | 1. `src/unlock_release.c` (`GuUnlockPrepareNextGpu`, GOP rotation)<br/>2. `src/gpu_discovery.c` (sequential loop & logging)<br/>3. `src/multi_gpu.c` / `src/multi_gpu.h`<br/>4. `tests/test_multi_gpu_second_preflight.c`<br/>5. `docs/DETAILS*.md` & `DOCUMENTATION.md` (Headless & Multi-GPU section) | `tests/test_multi_gpu_second_preflight.c` (MSVC Host Test Suite) |
 | **New supported GPUs / PCI Device IDs** | 1. `src/gpu_device_ids.h` (`GU_ADA_DEVICE_IDS`, `GU_AMPERE_DEVICE_IDS`, `GU_TURING_DEVICE_IDS`)<br/>2. `tools/Deploy-UsbCommon.ps1` & `tools/Setup-AdaUnlock.ps1` (read header automatically)<br/>3. `src/win/build.rs` (generates Rust lookup table from `src/gpu_device_ids.h` -> rebuild `bin/gpu-unlock.exe`)<br/>4. `tests/test_turing_local.c` / `tests/test_gpu_inventory.c`<br/>5. `docs/DETAILS*.md` (PCI ID and community tables)<br/>6. `docs/index.html` (`CARDS`) & `docs/technical.html` (`PCI_IDS`, `BENCHMARKS`) | `tests/test_gpu_inventory.c`<br/>`tests/test_turing_local.c`<br/>`src/Build-Gpu-Unlock-Cli.ps1` |
@@ -96,13 +96,13 @@ flowchart TD
 - [ ] **1. Single Source of Truth:** Are `src/version.h` and `bin/version.h` up to date & synchronized?
 - [ ] **2. Binaries:** Are `bin/BOOTX64.EFI` and `bin/AdaUnlockDxe.efi` compiled with the current version and Authenticode-signed, and is `bin/gpu-unlock.exe` rebuilt via `src/Build-Gpu-Unlock-Cli.ps1`?
 - [ ] **3. Toolchain in Sync:**
-  - Are Launcher & Setup (`Setup.bat`, `tools/Setup-AdaUnlock.ps1`, `tools/Update-USB.bat`, `tools/Create-Unlock-Partition.bat`), native CLI (`src/win/` -> `bin/gpu-unlock.exe`), and Cockpit (`Launch-Dashboard.bat`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, `tools/gu_system_info.py`) on the same revision and registered in `Get-GuDeploymentFiles` / `Get-GuUsbToolFiles`?
+  - Are Launcher & Setup (`Setup.bat`, `tools/Setup-AdaUnlock.ps1`, `tools/Create-Unlock-Partition.ps1`), native CLI (`src/win/` -> `bin/gpu-unlock.exe`), and Cockpit (`tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, `tools/gu_system_info.py`) on the same revision and registered in `Get-GuUsbToolFiles`?
 - [ ] **4. Test Suite:** Do all 15 MSVC host test suites (`tests/Run-MsvcHostTests.ps1`), Rust tests (`cargo test --locked`), Python tests (`python -m unittest tests.test_clock_cap -v`), and Windows host checks (`tests/Run-WindowsHostTests.ps1`) pass? Does `python tests/check_docs.py` report 0 problems?
 - [ ] **5. Doc Copies:** Are `bin/README.md`, `bin/DOCUMENTATION.md`, and `bin/CHANGELOG.md` bit-identical to their root counterparts?
 - [ ] **6. Release Package:** Was the all-in-one archive `Universal_GPU_Unlock_v<VERSION>.zip` packaged cleanly from `HEAD` via `src/Build-Release-Zip.ps1` (`git archive` + `.gitattributes` `export-ignore`, excluding `.github/`, `.gitignore`, `.gitattributes`, `REDDIT_POST.md`, `HANDOFF.md`, `scratch/`, `*.obj`)?
 - [ ] **7. Privacy & Security:** No local usernames, local paths, or private details in commit messages or files?
 - [ ] **8. Git Rules:** No auto-closing keywords (`fixes #X`), only non-closing references (`refs #X`)?
-- [ ] **9. Issue Closing Standard Reply:** Always confirm issues explicitly with the user before closing, and include the standard `> [!TIP]` closing block asking for **unlocked GPU screenshots** (`Check-GPU-Unlock.bat` / `Launch-Dashboard.bat` results, plus before/after or post-S3 benchmarks) alongside the **[Ko-fi support link](https://ko-fi.com/brightraider)** (strict first-person singular `"I"`/`"me"`/`"my"`, never `"we"`/`"us"`/`"our"`).
+- [ ] **9. Issue Closing Standard Reply:** Always confirm issues explicitly with the user before closing, and include the standard `> [!TIP]` closing block asking for **unlocked GPU screenshots** (speed test `Setup.bat` → `T` or Dashboard, plus before/after or post-S3 benchmarks) alongside the **[Ko-fi support link](https://ko-fi.com/brightraider)** (strict first-person singular `"I"`/`"me"`/`"my"`, never `"we"`/`"us"`/`"our"`).
 - [ ] **10. GitHub Release Notes Style:** Keep the top section user-friendly and plain-language (`What's New` + `Quick Upgrade / Setup`, avoiding internal code/register jargon), and place deep technical details, verification outputs, and `SHA-256` checksums inside a collapsible `<details><summary><b>Technical Notes, Verification &amp; SHA-256 Checksums (Click to expand)</b></summary>` block at the bottom (see Section 5). Never use `--clobber` or overwrite assets on already published releases.
 
 ---
@@ -113,7 +113,7 @@ flowchart TD
 ---
 > [!TIP]
 > **A little favor to support the project:**
-> If you have a moment back in Windows, please feel free to share a quick **screenshot of your unlocked GPU results** (`Check-GPU-Unlock.bat` or the `Launch-Dashboard.bat` Cockpit, including before/after or post-S3 wake benchmarks) right here or in Discussions! Real unlocked screenshots help showcase verified setups and help other users on similar hardware. 🚀
+> If you have a moment back in Windows, please feel free to share a quick **screenshot of your unlocked GPU results** (`Setup.bat`, then `T` for the speed test or `D` for the Dashboard, including before/after or post-S3 wake benchmarks) right here or in Discussions! Real unlocked screenshots help showcase verified setups and help other users on similar hardware. 🚀
 >
 > And if you'd like to support the ongoing firmware research, development, and hardware testing behind this project, you can always [buy me a coffee on Ko-fi](https://ko-fi.com/brightraider). ☕
 
@@ -153,7 +153,7 @@ Short plain-language highlights separated by ·
 
 1. Download **`Universal_GPU_Unlock_vX.Y.Z.zip`**, extract cleanly, and run **`Setup.bat`**.
 2. Stickless `[I]` upgrade note (if applicable).
-3. Verify in Windows (`Launch-Dashboard.bat` / `Check-GPU-Unlock.bat`).
+3. Verify in Windows (`Setup.bat`, then `T` or `D`).
 
 ---
 

@@ -46,14 +46,14 @@
    <img src="images/uefi-boot-menu-zh.png" alt="预览：UEFI 启动菜单" width="760" />
    </details>
 
-3. **在 Windows 中验证与调优：** 运行 **`Launch-Dashboard.bat`** 查看实时测速、睡眠状态、功耗上限与频率限制，或运行 **`Check-GPU-Unlock.bat`** 快速检查。
-   - *Python：* 只有控制面板需要 64 位 Python（`3.10–3.13`）。`Check-GPU-Unlock.bat` 不需要 Python，也能测速：`RESULT` 一行会告诉你显卡是否已解锁。
+3. **在 Windows 中验证与调优：** 再次运行 **`Setup.bat`**，它会告诉你显卡是否已解锁。按 `T` 测速，按 `D` 打开控制面板，查看睡眠状态、功耗上限与频率限制。
+   - *Python：* 只有控制面板需要 64 位 Python（`3.10–3.13`）。测速不需要 Python。
 
 > [!IMPORTANT]
 > **首次启动检查项：**
 > - **BIOS：** 设置 **CSM = Disabled**（纯 UEFI），这是正常显示画面和驱动正常启动的前提。**Above 4G Decoding** 与 **Resizable BAR** 为可选项，可以提速。
 > - **Secure Boot：** 关闭，或者[添加我的密钥](#安全启动与反作弊)。使用 BitLocker 时请准备好恢复密钥。
-> - **RTX 20：** 请确认 `Setup.bat` 提示的额外设置。需要睡眠时请使用**休眠**（`tools\Setup-FastResume.bat`）。
+> - **RTX 20：** 请确认 `Setup.bat` 提示的额外设置。需要睡眠时请使用**休眠**（运行 `Setup.bat`，按 `M`，再按 `4`）。
 
 ---
 
@@ -102,7 +102,7 @@
 | **RTX 2060 (`10DE:1F08`)** | ASUS TUF GAMING X570-PLUS（`5950X`, GSP, `172 W`） | 26.4 -> **40.01 TFLOPS** | **+51.6%** | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 > [!TIP]
-> 除非另有说明，均使用 **`Check-GPU-Unlock.bat`** 以 `FP16` 测得。欢迎在 [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) 或 [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) 分享你的结果，我会加进来！
+> 除非另有说明，均使用 **`Setup.bat`** 的测速功能以 `FP16` 测得。欢迎在 [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) 或 [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) 分享你的结果，我会加进来！
 
 </details>
 
@@ -129,7 +129,7 @@
 ## 安全模式与反作弊
 
 - **纯内存修改（0 VBIOS 刷写）：** 不会向显卡写入任何永久数据，关机后 100% 恢复出厂状态。
-- **启动保护：** 如果启动被中断，下一次会跳过一次解锁。使用自动解锁（`[I]`）时，开机按 `ESC` 可跳过一次，连续 3 次未完成会自动关闭，也可在 Windows 中运行 `tools\Toggle-DXE-Bypass.bat` 暂停或恢复（`DISABLE.FLG`）。运行 `bin\gpu-unlock.exe status` 可查看完整只读状态清单。
+- **启动保护：** 如果启动被中断，下一次会跳过一次解锁。使用自动解锁（`[I]`）时，开机按 `ESC` 可跳过一次，连续 3 次未完成会自动关闭，也可在 Windows 中暂停或恢复（运行 `Setup.bat`，按 `M`，再按 `4`）。运行 `bin\gpu-unlock.exe status` 可查看完整只读状态清单。
 - **官方原版驱动：** 使用未修改的 NVIDIA Game Ready / Studio 驱动。
 - **笔记本使用电池时：** 在控制面板中关闭 **Idle Guard**，可获得最长续航。
 

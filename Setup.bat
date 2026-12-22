@@ -26,6 +26,9 @@ if /i "%~1"=="--partition" goto :create_part
 if /i "%~1"=="--export-log" goto :export_log
 if /i "%~1"=="--uninstall" goto :uninstall
 if /i "%~1"=="--undo" goto :undo_all
+if /i "%~1"=="--settings" goto :settings
+if /i "%~1"=="--dashboard" goto :dashboard
+if /i "%~1"=="--check" goto :check
 
 %PS% "%SETUP_PS1%" -Menu
 set "CHOICE=%ERRORLEVEL%"
@@ -33,7 +36,7 @@ if "%CHOICE%"=="10" exit /b 0
 if "%CHOICE%"=="11" goto :new_usb
 if "%CHOICE%"=="12" goto :update_usb
 if "%CHOICE%"=="13" goto :create_part
-if "%CHOICE%"=="14" goto :dashboard
+if "%CHOICE%"=="14" goto :settings
 if "%CHOICE%"=="15" goto :save_log
 if "%CHOICE%"=="16" goto :restore_stick
 if "%CHOICE%"=="17" goto :undo_all
@@ -60,11 +63,20 @@ exit /b %ERRORLEVEL%
 exit /b %ERRORLEVEL%
 
 :dashboard
-call "%~dp0Launch-Dashboard.bat"
+%PS% "%SETUP_PS1%" -Dashboard
+exit /b %ERRORLEVEL%
+
+:settings
+%PS% "%SETUP_PS1%" -Settings
+exit /b %ERRORLEVEL%
+
+:: The exit code is 0 if the card is unlocked.
+:check
+%PS% "%SETUP_PS1%" -Check
 exit /b %ERRORLEVEL%
 
 :restore_stick
-call "%~dp0tools\Restore-USB-Stick.bat"
+%PS% "%~dp0tools\Restore-USB-Stick.ps1"
 exit /b %ERRORLEVEL%
 
 :undo_all

@@ -1002,11 +1002,13 @@ class ClockCapTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             os.makedirs(os.path.join(tmp, "a b", "bin"))
             os.makedirs(os.path.join(tmp, "a b", "tools"))
-            for name in ("Check-GPU-Unlock.bat", "Launch-Dashboard.bat"):
-                shutil.copy(os.path.join(repo, name), os.path.join(tmp, "a b"))
+            shutil.copy(os.path.join(repo, "Setup.bat"), os.path.join(tmp, "a b"))
+            shutil.copytree(os.path.join(repo, "src"), os.path.join(tmp, "a b", "src"),
+                            ignore=lambda folder, names: [n for n in names if n != "version.h"])
             open(os.path.join(tmp, "a b", "tools", "quick_check.py"), "w").close()
             open(os.path.join(tmp, "a b", "tools", "gpu_dashboard.py"), "w").close()
-            shutil.copy(os.path.join(repo, "tools", "Setup-AdaUnlock.ps1"), os.path.join(tmp, "a b", "tools"))
+            for name in ("Setup-AdaUnlock.ps1", "Deploy-UsbCommon.ps1"):
+                shutil.copy(os.path.join(repo, "tools", name), os.path.join(tmp, "a b", "tools"))
             # Stand-in for gpu-unlock.exe: where.exe ends with an error code and prints a line.
             shutil.copy(os.path.join(os.environ["SystemRoot"], "System32", "where.exe"),
                         os.path.join(tmp, "a b", "bin", "gpu-unlock.exe"))
@@ -1017,15 +1019,16 @@ class ClockCapTests(unittest.TestCase):
             system32 = os.path.join(os.environ["SystemRoot"], "System32")
             env = dict(os.environ, PATH=";".join((system32, os.path.join(system32, "WindowsPowerShell", "v1.0"), stub)),
                        USERPROFILE=tmp, CONDA_PREFIX="")
-            run = subprocess.run(["cmd", "/c", os.path.join(tmp, "a b", "Check-GPU-Unlock.bat"), "--no-pause"],
-                                 capture_output=True, text=True, errors="replace", env=env, timeout=60)
+            def setup(argument):
+                return subprocess.run(["cmd", "/c", os.path.join(tmp, "a b", "Setup.bat"), argument], input="\n",
+                                      capture_output=True, text=True, errors="replace", env=env, timeout=60)
+            run = setup("--check")
             self.assertIn("RESULT", run.stdout)  # "The line RESULT above ...", in the language of Windows
             self.assertNotIn("quick_check", run.stdout + run.stderr)
-            # The Dashboard explains how to get Python and then runs the check.
-            run = subprocess.run(["cmd", "/c", os.path.join(tmp, "a b", "Launch-Dashboard.bat")], input="\n\n",
-                                 capture_output=True, text=True, errors="replace", env=env, timeout=60)
-            self.assertIn("https://www.python.org/downloads/", run.stdout)
-            self.assertIn("RESULT", run.stdout)
+            stand_in = subprocess.run([os.path.join(system32, "where.exe"), "verify", "--builtin"], capture_output=True)
+            self.assertEqual(run.returncode, stand_in.returncode, "the exit code of the speed test must arrive")
+            # The Dashboard explains how to get Python.
+            self.assertIn("https://www.python.org/downloads/", setup("--dashboard").stdout)
 
     def test_every_python_tool_is_deployed_to_usb(self):
         """The tools import each other, so one file missing on the stick breaks all of them."""

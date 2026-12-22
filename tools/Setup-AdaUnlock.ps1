@@ -18,15 +18,21 @@
     Show how to restart into the BIOS and do it if the user agrees.
 .PARAMETER Update
     Update a stick that already contains Universal GPU Unlock.
+.PARAMETER Settings
+    The page with all switches: pause, hibernate, idle guard, sleep button, RTX 20.
+.PARAMETER Check
+    Test the speed of the card. Exit code 0 = unlocked, 2 = not sure.
+.PARAMETER Dashboard
+    Open the Dashboard.
 .PARAMETER SaveLog
     Save the boot logs to the folder Boot-Logs and show the newest one.
 .PARAMETER Say
-    Print these texts and exit (used by the batch files).
+    Print these texts and exit.
 .PARAMETER LoadOnly
     Load the functions without running the setup.
 #>
 param([switch]$LoadOnly, [switch]$Menu, [switch]$Go, [ValidatePattern('^([A-Za-z]:?)?$')][string]$Drive = '',
-    [switch]$Bios, [switch]$Update, [switch]$SaveLog, [string[]]$Say)
+    [switch]$Bios, [switch]$Settings, [switch]$Check, [switch]$Dashboard, [switch]$Update, [switch]$SaveLog, [string[]]$Say)
 
 $GuSetupTexts = @{
     en = @{
@@ -49,7 +55,7 @@ $GuSetupTexts = @{
         disabled = 'The automatic unlock is installed but switched off. Press I in the boot menu to switch it on again.'
         update = 'The automatic unlock on this PC is older than this version. Press I in the boot menu to update it.'
         esp_small = 'Your built-in boot partition only has {0} MB free. Run Setup.bat [3] before you use automatic unlock [I].'
-        dxe_disabled = 'Auto-unlock is currently paused (DISABLE.FLG). Run tools\Toggle-DXE-Bypass.bat to turn it back on.'
+        dxe_disabled = 'The automatic unlock is paused. Start Setup.bat and press Enter to switch it on again.'
         upd_avail = 'New version {0} is available at github.com/BrightRaider/universal-gpu-unlock/releases/latest'
         bootkey_detected = 'For your {0} board, restart and tap {1} repeatedly to pick the USB stick.'
         phone_board = 'Open on your phone for your board guide: {0}'
@@ -60,7 +66,7 @@ $GuSetupTexts = @{
         gsp = 'RTX 20 cards need one extra Windows setting.'
         gsp_ask = 'Set it now? (Y/n)'
         gsp_ok = 'Done.'
-        gsp_bad = 'That did not work. Please run tools\Toggle-Turing-GSP.bat later.'
+        gsp_bad = 'That did not work. Try again later: Setup.bat, then M and 4.'
         cli_missing = 'bin\gpu-unlock.exe is missing. Open Windows Security -> Protection history to check if antivirus moved it, or extract the ZIP again.'
         cli_failed = 'bin\gpu-unlock.exe failed to report this PC state. Please try running it again or extract the ZIP again.'
         plug = 'No USB stick found. Plug one in and press Enter (or type Q to stop)'
@@ -72,10 +78,10 @@ $GuSetupTexts = @{
         big_plan = 'I can erase ALL data on {0} (Disk #{1}: {2}) and split it into: 1 GB FAT32 (GPU_UNLOCK, for booting) + {3} GB exFAT (USB_DATA, for normal files).'
         big_ext_warn = 'WARNING: Disk #{0} ({1} GB, MediaType={2}) looks like an external USB HDD/SSD or large drive — double-check that it holds no important data!'
         big_multi = 'Refused to protect your data: Disk #{0} has {1} partitions ({2}). Only single-partition USB sticks are split automatically.'
-        big_undo = 'You can undo this anytime with tools\Restore-USB-Stick.bat (puts the stick back to one full-size exFAT drive).'
+        big_undo = 'You can undo this anytime: Setup.bat, then M and 6. That makes it one full-size exFAT drive again.'
         big_ask = 'Type DELETE to split this stick, or press Enter to cancel'
         big_run = 'Creating 1 GB boot partition and exFAT data partition...'
-        big_done_tip = 'Tip: To return this stick to one full-size drive later, run tools\Restore-USB-Stick.bat.'
+        big_done_tip = 'Tip: To make this stick one full-size drive again later, start Setup.bat and press M and then 6.'
         big_no_disk = 'Could not read the physical USB disk for splitting.'
         fmt = 'This stick must be formatted first. EVERYTHING ON {0} WILL BE DELETED.'
         fmt_ask = 'Type DELETE and press Enter to continue. Anything else stops'
@@ -86,7 +92,7 @@ $GuSetupTexts = @{
         done = 'DONE. Your USB stick is ready.'
         n1 = '1. Restart the PC and start from the stick.'
         n2 = '2. Press U in the menu. Windows then starts with your card unlocked.'
-        n3 = '3. In Windows, double-click Check-GPU-Unlock.bat to see if it worked.'
+        n3 = '3. In Windows, start Setup.bat. It says if your card is unlocked.'
         phone = 'Open this page on your phone, so you can read along: brightraider.github.io/universal-gpu-unlock'
         blue = 'Shall I restart now? A blue menu appears. Choose "Use a device" and then your USB stick.'
         bootkey = 'If the stick is not listed there: restart and press F8 (ASUS), F11 (MSI, ASRock) or F12 (Gigabyte).'
@@ -96,7 +102,7 @@ $GuSetupTexts = @{
         m1 = 'Set up with a USB stick (also for another PC)'
         m2 = 'Update a stick you already use'
         m3 = 'Make room on this PC  (only if the boot menu asks for it)'
-        m4 = 'Open the Dashboard'
+        m4 = 'Settings (pause, hibernate, sleep button)'
         m5 = 'Save a log to ask for help'
         mq = 'Quit'
         menu_ask = 'Press a number and Enter'
@@ -112,7 +118,7 @@ $GuSetupTexts = @{
         py_need = 'The Dashboard needs Python, and it was not found on this PC.'
         chk_line = 'The line RESULT above tells you if your card is unlocked.'
         py_get = 'Get it here: https://www.python.org/downloads/ In the installer, tick "Add python.exe to PATH".'
-        py_key = 'You do not need Python for the unlock itself. Press a key to check now if your card is unlocked.'
+        py_key = 'The unlock itself does not need Python. You can also test the speed without it: press T in the setup.'
         p_title = 'UNIVERSAL GPU UNLOCK - Make room on this PC'
         p_why = 'The automatic unlock (key I) needs about 85 MB. On many PCs, the Windows boot partition is too small for that.'
         p_how = 'This step takes 512 MB from a drive and makes a small extra partition. Your files stay where they are.'
@@ -164,7 +170,7 @@ $GuSetupTexts = @{
         st_help = 'Press Enter to open the help page.'
         st_close = 'Press Enter to close this window.'
         st_note_fast = 'Fast Boot seems to be on in the BIOS. If the unlock is skipped later, switch it off there.'
-        st_keys = '[M] More   [Q] Quit'
+        st_keys = '[T] Test the speed   [D] Dashboard   [M] More   [Q] Quit'
         st_keys_upd = '[U] Get the new version {0}'
         st_ask = 'Your choice'
         more_title = 'UNIVERSAL GPU UNLOCK {0} - More'
@@ -218,6 +224,27 @@ $GuSetupTexts = @{
         undo_ok3 = 'Drive {0}: has its space back.'
         undo_done = 'DONE. After the next restart your card is as it was before.'
         undo_key = 'Did you add my key in the BIOS or change Secure Boot or Fast Boot there? Only you can change that back.'
+        chk_title = 'UNIVERSAL GPU UNLOCK {0} - Speed test'
+        chk_wait = 'This takes a few seconds. Please close games and AI programs first.'
+        back = 'Press Enter to go back'
+        set_title = 'UNIVERSAL GPU UNLOCK {0} - Settings'
+        set_ask = 'Press a number to switch, or Enter to close'
+        set_on = 'ON'
+        set_off = 'OFF'
+        set_paused = 'PAUSED'
+        set_none = 'NOT SET UP'
+        set_unlock = 'Automatic unlock'
+        set_unlock_d = 'Paused, your card starts as from the factory. Everything stays installed.'
+        set_hib = 'Hibernate button on the desktop'
+        set_hib_d = 'Hibernation needs no power, and your card stays unlocked.'
+        set_guard = 'Keep the card awake'
+        set_guard_d = 'For laptops, if the unlock is lost while the card is idle. On battery this costs runtime.'
+        set_sleep = 'Hide Sleep in the Start menu'
+        set_sleep_d = 'So that you do not lose the unlock by accident if you start with U.'
+        set_gsp = 'Setting for RTX 20 cards (GSP)'
+        set_gsp_d = 'RTX 20 cards need it for the unlock.'
+        set_restart = 'DONE. This counts from the next start.'
+        set_signout = 'DONE. You see it after you sign out and in again.'
     }
     de = @{
         title = 'UNIVERSAL GPU UNLOCK {0} - Unlock einrichten'
@@ -239,7 +266,7 @@ $GuSetupTexts = @{
         disabled = 'Die automatische Entsperrung ist installiert, aber ausgeschaltet. Mit I im Boot-Menü schaltest du sie wieder ein.'
         update = 'Die automatische Entsperrung auf diesem PC ist älter als diese Version. Mit I im Boot-Menü aktualisierst du sie.'
         esp_small = 'Deine interne Startpartition hat nur {0} MB frei. Starte erst Setup.bat [3], bevor du [I] nutzt.'
-        dxe_disabled = 'Die automatische Entsperrung ist pausiert (DISABLE.FLG). Mit tools\Toggle-DXE-Bypass.bat schaltest du sie wieder ein.'
+        dxe_disabled = 'Die automatische Entsperrung macht Pause. Starte Setup.bat und drücke Enter, um sie wieder einzuschalten.'
         upd_avail = 'Neue Version {0} verfügbar: github.com/BrightRaider/universal-gpu-unlock/releases/latest'
         bootkey_detected = 'Für dein {0}-Board: neu starten und immer wieder {1} drücken, um den Stick zu wählen.'
         phone_board = 'Für dein Handy (passend vorausgefüllt): {0}'
@@ -250,7 +277,7 @@ $GuSetupTexts = @{
         gsp = 'RTX-20-Karten brauchen eine zusätzliche Windows-Einstellung.'
         gsp_ask = 'Jetzt einstellen? (J/n)'
         gsp_ok = 'Erledigt.'
-        gsp_bad = 'Das hat nicht geklappt. Starte später bitte tools\Toggle-Turing-GSP.bat.'
+        gsp_bad = 'Das hat nicht geklappt. Versuche es später noch einmal: Setup.bat, dann M und 4.'
         cli_missing = 'bin\gpu-unlock.exe fehlt. Öffne Windows-Sicherheit -> Schutzverlauf, falls ein Virenscanner sie verschoben hat, oder entpacke das ZIP neu.'
         cli_failed = 'bin\gpu-unlock.exe konnte den PC-Status nicht auslesen. Bitte noch einmal versuchen oder das ZIP neu entpacken.'
         plug = 'Kein USB-Stick gefunden. Stecke einen ein und drücke Enter (oder tippe Q zum Beenden)'
@@ -262,10 +289,10 @@ $GuSetupTexts = @{
         big_plan = 'Ich kann ALLE Daten auf {0} (Datenträger #{1}: {2}) löschen und ihn aufteilen in: 1 GB FAT32 (GPU_UNLOCK, zum Booten) + {3} GB exFAT (USB_DATA, für normale Dateien).'
         big_ext_warn = 'WARNUNG: Datenträger #{0} ({1} GB, MediaType={2}) sieht wie eine externe USB-Festplatte/SSD oder ein sehr großes Laufwerk aus — prüfe genau, ob keine wichtigen Daten darauf liegen!'
         big_multi = 'Zum Schutz deiner Daten abgelehnt: Datenträger #{0} hat {1} Partitionen ({2}). Automatisch aufgeteilt werden nur USB-Sticks mit einer einzigen Datenpartition.'
-        big_undo = 'Du kannst das jederzeit wieder rückgängig machen: starte dazu tools\Restore-USB-Stick.bat (macht daraus wieder eine einzige volle exFAT-Partition).'
+        big_undo = 'Du kannst das jederzeit wieder rückgängig machen: Setup.bat, dann M und 6. Dann ist es wieder ein einziges volles exFAT-Laufwerk.'
         big_ask = 'Tippe LÖSCHEN zum Aufteilen oder drücke Enter zum Abbrechen'
         big_run = 'Erstelle 1-GB-Boot-Partition und exFAT-Datenpartition...'
-        big_done_tip = 'Tipp: Um den Stick später wieder auf volle Größe zurückzustellen, starte tools\Restore-USB-Stick.bat.'
+        big_done_tip = 'Tipp: Soll der Stick später wieder ein einziges volles Laufwerk sein, starte Setup.bat und drücke M und dann 6.'
         big_no_disk = 'Der physische USB-Stick konnte zum Aufteilen nicht gelesen werden.'
         fmt = 'Dieser Stick muss zuerst formatiert werden. ALLES AUF {0} WIRD GELÖSCHT.'
         fmt_ask = 'Tippe LÖSCHEN und drücke Enter, um weiterzumachen. Alles andere bricht ab'
@@ -276,7 +303,7 @@ $GuSetupTexts = @{
         done = 'FERTIG. Dein USB-Stick ist bereit.'
         n1 = '1. Starte den PC neu, und zwar vom Stick.'
         n2 = '2. Drücke im Menü U. Danach startet Windows, und deine Karte ist entsperrt.'
-        n3 = '3. Doppelklicke in Windows auf Check-GPU-Unlock.bat. Dort steht, ob es geklappt hat.'
+        n3 = '3. Starte in Windows Setup.bat. Dort steht, ob deine Karte entsperrt ist.'
         phone = 'Öffne diese Seite auf dem Handy, dann kannst du mitlesen: brightraider.github.io/universal-gpu-unlock'
         blue = 'Soll ich jetzt neu starten? Es erscheint ein blaues Menü. Wähle "Ein Gerät verwenden" und dann deinen USB-Stick.'
         bootkey = 'Steht der Stick dort nicht: Starte neu und drücke F8 (ASUS), F11 (MSI, ASRock) oder F12 (Gigabyte).'
@@ -286,7 +313,7 @@ $GuSetupTexts = @{
         m1 = 'Mit einem USB-Stick einrichten (auch für einen anderen PC)'
         m2 = 'Vorhandenen Stick aktualisieren'
         m3 = 'Platz auf dem PC schaffen  (nur wenn das Boot-Menü danach fragt)'
-        m4 = 'Dashboard öffnen'
+        m4 = 'Einstellungen (Pause, Ruhezustand, Standby-Knopf)'
         m5 = 'Log speichern, um Hilfe zu bekommen'
         mq = 'Beenden'
         menu_ask = 'Drücke eine Nummer und Enter'
@@ -302,7 +329,7 @@ $GuSetupTexts = @{
         py_need = 'Das Dashboard braucht Python, und das wurde auf diesem PC nicht gefunden.'
         chk_line = 'Die Zeile RESULT oben sagt dir, ob deine Karte entsperrt ist.'
         py_get = 'Hier bekommst du es: https://www.python.org/downloads/ Setze im Installer den Haken bei "Add python.exe to PATH".'
-        py_key = 'Für die Entsperrung selbst brauchst du kein Python. Drücke eine Taste, um jetzt zu prüfen, ob deine Karte entsperrt ist.'
+        py_key = 'Für die Entsperrung selbst brauchst du kein Python. Auch das Tempo kannst du ohne messen: Drücke im Setup T.'
         p_title = 'UNIVERSAL GPU UNLOCK - Platz auf dem PC schaffen'
         p_why = 'Die automatische Entsperrung (Taste I) braucht etwa 85 MB. Auf vielen PCs ist die Windows-Startpartition dafür zu klein.'
         p_how = 'Dieser Schritt nimmt 512 MB von einem Laufwerk und legt eine kleine zusätzliche Partition an. Deine Dateien bleiben, wo sie sind.'
@@ -354,7 +381,7 @@ $GuSetupTexts = @{
         st_help = 'Drücke Enter, um die Hilfeseite zu öffnen.'
         st_close = 'Drücke Enter, um das Fenster zu schließen.'
         st_note_fast = 'Fast Boot ist im BIOS anscheinend an. Wird die Entsperrung später übersprungen, schalte es dort aus.'
-        st_keys = '[M] Mehr   [Q] Beenden'
+        st_keys = '[T] Tempo messen   [D] Dashboard   [M] Mehr   [Q] Beenden'
         st_keys_upd = '[U] Neue Version {0} holen'
         st_ask = 'Deine Wahl'
         more_title = 'UNIVERSAL GPU UNLOCK {0} - Mehr'
@@ -408,6 +435,27 @@ $GuSetupTexts = @{
         undo_ok3 = 'Laufwerk {0}: hat seinen Platz zurück.'
         undo_done = 'FERTIG. Nach dem nächsten Neustart ist deine Karte wieder wie vorher.'
         undo_key = 'Hast du im BIOS meinen Schlüssel hinzugefügt oder Secure Boot oder Fast Boot geändert? Das kannst nur du dort zurückstellen.'
+        chk_title = 'UNIVERSAL GPU UNLOCK {0} - Tempo messen'
+        chk_wait = 'Das dauert ein paar Sekunden. Schließe bitte vorher Spiele und KI-Programme.'
+        back = 'Drücke Enter, um zurückzugehen'
+        set_title = 'UNIVERSAL GPU UNLOCK {0} - Einstellungen'
+        set_ask = 'Drücke eine Nummer zum Umschalten oder Enter zum Schließen'
+        set_on = 'AN'
+        set_off = 'AUS'
+        set_paused = 'PAUSE'
+        set_none = 'NICHT EINGERICHTET'
+        set_unlock = 'Automatische Entsperrung'
+        set_unlock_d = 'In der Pause startet deine Karte wie ab Werk. Eingerichtet bleibt alles.'
+        set_hib = 'Knopf für den Ruhezustand auf dem Desktop'
+        set_hib_d = 'Der Ruhezustand braucht keinen Strom, und deine Karte bleibt entsperrt.'
+        set_guard = 'Karte wach halten'
+        set_guard_d = 'Für Laptops, wenn die Entsperrung im Leerlauf verloren geht. Im Akkubetrieb kostet das Laufzeit.'
+        set_sleep = 'Standby im Startmenü verstecken'
+        set_sleep_d = 'Damit du die Entsperrung nicht aus Versehen verlierst, wenn du mit U startest.'
+        set_gsp = 'Einstellung für RTX-20-Karten (GSP)'
+        set_gsp_d = 'RTX-20-Karten brauchen sie für die Entsperrung.'
+        set_restart = 'FERTIG. Das gilt ab dem nächsten Start.'
+        set_signout = 'FERTIG. Du siehst es, wenn du dich ab- und wieder anmeldest.'
     }
     zh = @{
         title = 'UNIVERSAL GPU UNLOCK {0} - 设置解锁'
@@ -429,7 +477,7 @@ $GuSetupTexts = @{
         disabled = '自动解锁已安装但未启用。在启动菜单中按 I 可重新启用。'
         update = '此电脑上的自动解锁版本较旧。在启动菜单中按 I 可更新。'
         esp_small = '内置启动分区仅剩 {0} MB。使用自动解锁 [I] 前请先运行 Setup.bat [3]。'
-        dxe_disabled = '自动解锁当前已暂停 (DISABLE.FLG)。请运行 tools\Toggle-DXE-Bypass.bat 重新开启。'
+        dxe_disabled = '自动解锁已暂停。请运行 Setup.bat 并按 Enter 重新开启。'
         upd_avail = '有新版本 {0} 可用：github.com/BrightRaider/universal-gpu-unlock/releases/latest'
         bootkey_detected = '你的主板（{0}）：重启后连按 {1} 选择 U 盘。'
         phone_board = '手机扫码或打开（已按主板预填）：{0}'
@@ -440,7 +488,7 @@ $GuSetupTexts = @{
         gsp = 'RTX 20 显卡需要额外设置一项 Windows 选项。'
         gsp_ask = '现在设置吗？(Y/n)'
         gsp_ok = '完成。'
-        gsp_bad = '设置失败。请稍后运行 tools\Toggle-Turing-GSP.bat。'
+        gsp_bad = '没有成功。请稍后再试：运行 Setup.bat，按 M，再按 4。'
         cli_missing = '缺少 bin\gpu-unlock.exe。请打开“Windows 安全中心 -> 保护历史记录”检查是否被误删，或重新解压 ZIP。'
         cli_failed = 'bin\gpu-unlock.exe 无法读取当前电脑状态，请重试或重新解压 ZIP。'
         plug = '未找到 U 盘。请插入后按 Enter（输入 Q 退出）'
@@ -452,10 +500,10 @@ $GuSetupTexts = @{
         big_plan = '我可以清空 {0}（磁盘 #{1}：{2}）上的全部数据并拆分为：1 GB FAT32（GPU_UNLOCK，用于启动）+ {3} GB exFAT（USB_DATA，用于日常文件）。'
         big_ext_warn = '警告：磁盘 #{0}（{1} GB，MediaType={2}）看起来像外接 USB 硬盘/SSD 或大容量驱动器，请务必确认里面没有重要数据！'
         big_multi = '为保护数据已拒绝：磁盘 #{0} 包含 {1} 个分区（{2}）。自动拆分仅支持只有一个数据分区的 U 盘。'
-        big_undo = '随时可以恢复原状：运行 tools\Restore-USB-Stick.bat 即可还原为单个完整容量的 exFAT 分区。'
+        big_undo = '随时可以恢复原状：运行 Setup.bat，按 M，再按 6，即可还原为单个完整容量的 exFAT 分区。'
         big_ask = '输入 DELETE 开始拆分，或直接按 Enter 取消'
         big_run = '正在创建 1 GB 启动分区和 exFAT 数据分区...'
-        big_done_tip = '提示：以后如需将 U 盘恢复为完整单个分区，请运行 tools\Restore-USB-Stick.bat。'
+        big_done_tip = '提示：以后如需将 U 盘恢复为完整单个分区，请运行 Setup.bat，按 M，再按 6。'
         big_no_disk = '无法读取该 U 盘的物理磁盘信息。'
         fmt = '需要先格式化这个 U 盘。{0} 上的所有内容都会被删除。'
         fmt_ask = '输入 DELETE 并按 Enter 继续，输入其他内容则取消'
@@ -466,7 +514,7 @@ $GuSetupTexts = @{
         done = '完成。U 盘已准备好。'
         n1 = '1. 重启电脑，并从 U 盘启动。'
         n2 = '2. 在菜单中按 U。之后 Windows 会启动，显卡已解锁。'
-        n3 = '3. 在 Windows 中双击 Check-GPU-Unlock.bat，查看是否成功。'
+        n3 = '3. 在 Windows 中运行 Setup.bat，它会告诉你显卡是否已解锁。'
         phone = '用手机打开此页面，方便对照步骤：brightraider.github.io/universal-gpu-unlock'
         blue = '现在重启吗？会出现蓝色菜单，请选择“使用设备”，然后选择你的 U 盘。'
         bootkey = '如果没有列出 U 盘：重启并按 F8（华硕）、F11（微星、华擎）或 F12（技嘉）。'
@@ -476,7 +524,7 @@ $GuSetupTexts = @{
         m1 = '使用 U 盘设置（也适用于其他电脑）'
         m2 = '更新已有的 U 盘'
         m3 = '在电脑上腾出空间（仅在启动菜单提示时需要）'
-        m4 = '打开控制面板'
+        m4 = '设置（暂停、休眠、睡眠按钮）'
         m5 = '保存日志以便求助'
         mq = '退出'
         menu_ask = '输入数字并按 Enter'
@@ -492,7 +540,7 @@ $GuSetupTexts = @{
         py_need = '控制面板需要 Python，但这台电脑上没有找到。'
         chk_line = '上面的 RESULT 一行会告诉你显卡是否已解锁。'
         py_get = '下载地址：https://www.python.org/downloads/ 安装时请勾选 "Add python.exe to PATH"。'
-        py_key = '解锁本身不需要 Python。按任意键即可检查显卡是否已解锁。'
+        py_key = '解锁本身不需要 Python。没有它也可以测速：在 Setup 中按 T。'
         p_title = 'UNIVERSAL GPU UNLOCK - 在电脑上腾出空间'
         p_why = '自动解锁（按键 I）需要约 85 MB。许多电脑的 Windows 启动分区空间不够。'
         p_how = '这一步会从一个驱动器中划出 512 MB，创建一个小的额外分区。你的文件不受影响。'
@@ -544,7 +592,7 @@ $GuSetupTexts = @{
         st_help = '按 Enter 打开帮助页面。'
         st_close = '按 Enter 关闭此窗口。'
         st_note_fast = 'BIOS 中的 Fast Boot 似乎已开启。如果以后解锁被跳过，请在 BIOS 中关闭它。'
-        st_keys = '[M] 更多   [Q] 退出'
+        st_keys = '[T] 测速   [D] 仪表板   [M] 更多   [Q] 退出'
         st_keys_upd = '[U] 获取新版本 {0}'
         st_ask = '你的选择'
         more_title = 'UNIVERSAL GPU UNLOCK {0} - 更多'
@@ -598,6 +646,27 @@ $GuSetupTexts = @{
         undo_ok3 = '驱动器 {0}: 已收回空间。'
         undo_done = '完成。下次重启后，你的显卡会恢复原状。'
         undo_key = '你是否在 BIOS 中添加过我的密钥，或更改过安全启动或 Fast Boot？这些只能由你在 BIOS 中改回。'
+        chk_title = 'UNIVERSAL GPU UNLOCK {0} - 测速'
+        chk_wait = '需要几秒钟。请先关闭游戏和 AI 程序。'
+        back = '按 Enter 返回'
+        set_title = 'UNIVERSAL GPU UNLOCK {0} - 设置'
+        set_ask = '按数字切换，按 Enter 关闭'
+        set_on = '开'
+        set_off = '关'
+        set_paused = '已暂停'
+        set_none = '未安装'
+        set_unlock = '自动解锁'
+        set_unlock_d = '暂停时，显卡启动后与出厂状态相同。已安装的内容不变。'
+        set_hib = '桌面休眠按钮'
+        set_hib_d = '休眠不耗电，显卡也会保持解锁。'
+        set_guard = '保持显卡唤醒'
+        set_guard_d = '适用于笔记本：显卡空闲时解锁失效的情况。使用电池时会缩短续航。'
+        set_sleep = '在开始菜单中隐藏睡眠'
+        set_sleep_d = '如果你用 U 启动，可避免误点睡眠而失去解锁。'
+        set_gsp = 'RTX 20 显卡设置 (GSP)'
+        set_gsp_d = 'RTX 20 显卡解锁需要此设置。'
+        set_restart = '完成。从下次启动起生效。'
+        set_signout = '完成。注销并重新登录后即可看到。'
     }
 }
 
@@ -908,6 +977,100 @@ function Show-GuBiosGuide([string]$Topic, [string]$Number) {
     Stop-GuSetup (Get-GuText 'bios_bad')
 }
 
+# A Python that really runs and has the module. A new Windows has a python.exe that only opens the Microsoft Store.
+function Find-GuPython([string[]]$Names, [string]$Test) {
+    $folders = @("$env:USERPROFILE\.unsloth\studio\unsloth_studio\Scripts", $env:CONDA_PREFIX) | Where-Object { $_ }
+    $candidates = @(foreach ($folder in $folders) { foreach ($name in $Names) { Join-Path $folder $name } }) + $Names
+    foreach ($candidate in $candidates) {
+        $exe = (Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+        if (-not $exe) { continue }
+        try {
+            $process = Start-Process -FilePath $exe -ArgumentList "-c `"$Test`"" -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
+            if ($process.ExitCode -eq 0) { return $exe }
+        } catch { Write-Verbose "$($_.Exception.Message)" }
+    }
+}
+
+# With PyTorch the check measures more values. Without it, gpu-unlock.exe has its own speed test.
+function Invoke-GuCheck {
+    Write-GuTitle 'chk_title'
+    Write-Host "  $(Get-GuText 'chk_wait')" -ForegroundColor DarkGray
+    Write-Host ''
+    $script = Join-Path $toolsDir 'quick_check.py'
+    $python = if (Test-Path -LiteralPath $script) { Find-GuPython 'python.exe', 'py.exe' "import sys,importlib.util as u;sys.exit(u.find_spec('torch') is None)" }
+    if (-not $python -and -not (Test-Path -LiteralPath $cli)) { Stop-GuSetup (Get-GuText 'cli_missing') 1 'E15' }
+    $exe, $arguments = if ($python) { $python, "`"$script`"" } else { $cli, 'verify --builtin' }
+    $script:GuCheckCode = (Start-Process -FilePath $exe -ArgumentList $arguments -NoNewWindow -Wait -PassThru).ExitCode
+    if (-not $python) { Write-Host ''; Write-Host "  $(Get-GuText 'chk_line')" }
+    Write-Host ''
+}
+
+# Returns $false if there is no Python for it.
+function Start-GuDashboard {
+    $python = Find-GuPython 'pythonw.exe', 'pyw.exe', 'python.exe' 'import tkinter'
+    if ($python) {
+        Start-Process -FilePath $python -ArgumentList "`"$(Join-Path $toolsDir 'gpu_dashboard.py')`""
+        return $true
+    }
+    Write-Host ''
+    foreach ($key in 'py_need', 'py_get', 'py_key') { Write-Host "  $(Get-GuText $key)" }
+    Write-Host ''
+    return $false
+}
+
+# All switches of this tool. gpu-unlock.exe knows the state and does the work.
+function Get-GuSwitches($Preflight) {
+    $turing = @($Preflight.display_adapters | Where-Object { $_.arch_family -eq 'Turing' }).Count
+    foreach ($item in @(
+        @{ Key = 'unlock'; Target = 'auto-unlock'; On = 'resume'; Off = 'pause'; After = 'restart' }
+        @{ Key = 'hib'; Target = 'hibernate'; On = 'enable', '--shortcut'; Off = 'disable' }
+        @{ Key = 'guard'; Target = 'idle-guard'; On = 'enable'; Off = 'disable' }
+        @{ Key = 'sleep'; Target = 'sleep-button'; On = 'hide'; Off = 'show'; After = 'signout' }
+        if ($turing) { @{ Key = 'gsp'; Target = 'gsp'; On = 'enable'; Off = 'disable'; After = 'restart' } }
+    )) {
+        $report = try { ((& $cli tweak $item.Target status --json 2>$null) -join "`n") | ConvertFrom-Json } catch { $null }
+        # Hibernation itself may be on for other reasons, so the button on the desktop counts.
+        $item.Active = if ($item.Key -eq 'hib') { [bool]@($report.affected | Where-Object { $_ -and (Test-Path -LiteralPath $_) }).Count } else { $report.active }
+        $item.State = if ($item.Key -ne 'unlock') { if ($item.Active) { 'set_on' } else { 'set_off' } }
+            elseif ($null -eq $item.Active) { 'set_none' } elseif ($item.Active) { 'set_on' } else { 'set_paused' }
+        [pscustomobject]$item
+    }
+}
+
+function Show-GuSettings {
+    $preflight = Get-GuPreflight
+    while ($true) {
+        $items = @(Get-GuSwitches $preflight)
+        Write-GuTitle 'set_title'
+        for ($i = 0; $i -lt $items.Count; $i++) {
+            $item = $items[$i]
+            Write-Host "  [$($i + 1)] $(Get-GuText "set_$($item.Key)"): " -NoNewline
+            Write-Host (Get-GuText $item.State) -ForegroundColor $(switch ($item.State) { 'set_on' { 'Green' } 'set_paused' { 'Yellow' } default { 'DarkGray' } })
+            Write-Host "      $(Get-GuText "set_$($item.Key)_d")" -ForegroundColor DarkGray
+        }
+        Write-Host ''
+        $answer = "$(Read-Host "  $(Get-GuText 'set_ask')")".Trim()
+        if (-not $answer -or $answer -match '^[qQ]') { return }
+        if ($answer -notmatch '^\d$' -or [int]$answer -lt 1 -or [int]$answer -gt $items.Count) { continue }
+        $item = $items[[int]$answer - 1]
+        if ($item.State -eq 'set_none') { continue }
+        $action = @(if ($item.Active) { $item.Off } else { $item.On })
+        $output = @(& $cli tweak $item.Target @action 2>&1 | ForEach-Object { "$_" })
+        Write-Host ''
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "  $(Get-GuText 'failed' ($output -join ' '))" -ForegroundColor Red
+            $null = Read-Host "  $(Get-GuText 'back')"
+        } elseif ($item.After) {
+            Write-Host "  $(Get-GuText "set_$($item.After)")" -ForegroundColor Green
+            if ($item.After -eq 'signout') { $null = Read-Host "  $(Get-GuText 'back')" }
+            elseif ((Read-Host "  $(Get-GuText 'restart_ask')") -match '^\s*[yYjJ]') {
+                & "$env:SystemRoot\System32\shutdown.exe" /r /t 3
+                return
+            }
+        }
+    }
+}
+
 # What the start screen shows, from this PC. Null if gpu-unlock.exe does not answer.
 function Get-GuPcState {
     $preflight = Get-GuPreflight
@@ -935,9 +1098,9 @@ function Write-GuPlan($State) {
             Write-Host "  $(Get-GuText 'st_drive' $plan.Drive)"
             if ($State.Drives.Count -gt 1) { Write-Host "  $(Get-GuText 'st_drive_other')" -ForegroundColor DarkGray }
         }
-        if ($plan.Action -eq 'done') {
-            Write-Host "  $(Get-GuText $(if ($preflight.has_current_boot_log_proof -eq $true) { 'st_on' } else { 'st_check' }))"
-        }
+        # A stick can have unlocked the card before anything is set up on this PC.
+        if ($preflight.has_current_boot_log_proof -eq $true) { Write-Host "  $(Get-GuText 'st_on')" }
+        elseif ($plan.Action -eq 'done') { Write-Host "  $(Get-GuText 'st_check')" }
     } else {
         Write-Host "  $(Get-GuText 'st_problem')" -ForegroundColor Yellow
         Write-Host "  $(Get-GuText $plan.Text $names)"
@@ -984,6 +1147,12 @@ if ($Menu) {
         if ($answer -match '^\s*([1-8])\s*$') { exit (10 + [int]$Matches[1]) }
         if ($latestTag -and $answer -match '^\s*[uU]\s*$') { exit 19 }
         if ($answer -match '^\s*[mM]\s*$') { $more = $true; continue }
+        if ($answer -match '^\s*[tT]\s*$') { Invoke-GuCheck; $null = Read-Host "  $(Get-GuText 'back')"; continue }
+        if ($answer -match '^\s*[dD]\s*$') {
+            if (Start-GuDashboard) { exit 10 }
+            $null = Read-Host "  $(Get-GuText 'back')"
+            continue
+        }
         if ($answer.Trim()) { continue }
         if ($more) { $more = $false; continue }
         if ([Console]::IsInputRedirected) { exit 10 }
@@ -999,6 +1168,24 @@ if ($Menu) {
 
 if ($Bios) {
     Show-GuBiosGuide '' ''
+    exit 0
+}
+
+if ($Check) {
+    Invoke-GuCheck
+    exit $script:GuCheckCode
+}
+
+if ($Dashboard) {
+    if (Start-GuDashboard) { exit 0 }
+    $null = Read-Host "  $(Get-GuText 'bye')"
+    exit 1
+}
+
+if ($Settings) {
+    if (-not $isAdmin) { Start-GuElevated '-Settings' }
+    if (-not (Test-Path -LiteralPath $cli)) { Stop-GuSetup (Get-GuText 'cli_missing') 1 'E15' }
+    Show-GuSettings
     exit 0
 }
 
@@ -1090,12 +1277,8 @@ if ($Go) {
         else { Write-Host "  [!]  $(Get-GuText 'gsp_bad')" -ForegroundColor Yellow }
     }
     if ($plan.Steps -contains 'unpause') {
-        try {
-            foreach ($folder in @($state.Preflight.dxe_safety.flagged_roots)) {
-                $flag = $folder.TrimEnd('\') + '\DISABLE.FLG'
-                if ([IO.File]::Exists($flag)) { [IO.File]::Delete($flag) }
-            }
-        } catch { Stop-GuSetup (Get-GuText 'failed' $_.Exception.Message) 1 'E14' }
+        $output = @(& $cli tweak auto-unlock resume 2>&1 | ForEach-Object { "$_" })
+        if ($LASTEXITCODE -ne 0) { Stop-GuSetup (Get-GuText 'failed' ($output -join ' ')) 1 'E14' }
     }
     if ($plan.Steps -contains 'install') {
         Write-Host (Get-GuText 'go_s1') -ForegroundColor Cyan

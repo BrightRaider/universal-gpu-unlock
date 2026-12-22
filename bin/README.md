@@ -46,14 +46,14 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
    <img src="docs/images/uefi-boot-menu.png" alt="Preview: UEFI Boot Menu" width="760" />
    </details>
 
-3. **Verify & Tune in Windows:** Open **`Launch-Dashboard.bat`** for live speed tests, Sleep status, Power Limit and Clock Caps, or run **`Check-GPU-Unlock.bat`** for a quick check.
-   - *Python:* Only the Dashboard needs 64-bit Python (`3.10–3.13`). `Check-GPU-Unlock.bat` works without it and also measures the speed: the line `RESULT` tells you if your card is unlocked.
+3. **Verify & Tune in Windows:** Start **`Setup.bat`** again. It says if your card is unlocked. Press `T` to test the speed or `D` for the Dashboard with Sleep status, Power Limit and Clock Caps.
+   - *Python:* Only the Dashboard needs 64-bit Python (`3.10–3.13`). The speed test works without it.
 
 > [!IMPORTANT]
 > **First-Boot Checklist:**
 > - **BIOS:** Set **CSM = Disabled** (Pure UEFI). This is required for a picture and a clean driver start. **Above 4G Decoding** + **Resizable BAR** are optional and add speed.
 > - **Secure Boot:** Switch it off or [add my key](#secure-boot--anti-cheat). With BitLocker, keep your recovery key at hand.
-> - **RTX 20:** Confirm the extra setting that `Setup.bat` offers. For sleep, use **Hibernate** (`tools\Setup-FastResume.bat`).
+> - **RTX 20:** Confirm the extra setting that `Setup.bat` offers. For sleep, use **Hibernate** (`Setup.bat`, then `M` and `4`).
 
 ---
 
@@ -102,7 +102,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 | **RTX 2060 (`10DE:1F08`)** | ASUS TUF GAMING X570-PLUS (`5950X`, GSP, `172 W`) | 26.4 -> **40.01 TFLOPS** | **+51.6%** | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 > [!TIP]
-> Measured with **`Check-GPU-Unlock.bat`** in `FP16` unless noted. Share your own result in the [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) or [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) and I will add it!
+> Measured with the speed test in **`Setup.bat`** in `FP16` unless noted. Share your own result in the [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) or [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) and I will add it!
 
 </details>
 
@@ -129,7 +129,7 @@ More in the [technical details](docs/DETAILS.md).
 ## Safety & Anti-Cheat
 
 - **RAM-only (0 VBIOS writes):** Nothing is ever permanently written to your GPU. Shutting down restores 100% factory stock.
-- **Boot protection:** If a start is interrupted, the next one skips unlock once. For automatic unlock (`[I]`), tap `ESC` at startup to skip once, let 3 incomplete starts auto-disable it, or run `tools\Toggle-DXE-Bypass.bat` in Windows (`DISABLE.FLG`). Run `bin\gpu-unlock.exe status` for a full read-only checklist.
+- **Boot protection:** If a start is interrupted, the next one skips unlock once. For automatic unlock (`[I]`), tap `ESC` at startup to skip once, let 3 incomplete starts auto-disable it, or pause it in Windows (`Setup.bat`, then `M` and `4`). Run `bin\gpu-unlock.exe status` for a full read-only checklist.
 - **Official NVIDIA Drivers:** Uses unmodified Game Ready / Studio drivers.
 - **Laptop on battery:** Turn **Idle Guard** off in the Dashboard for maximum battery life.
 

@@ -223,7 +223,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
 
     <li><span class="num" aria-hidden="true">4</span><div class="panel">
       <h3 data-t="s4_h">Check if it worked</h3>
-      <p data-t="s4">Double-click <code>Check-GPU-Unlock.bat</code>. The line <code>RESULT</code> tells you in one sentence if your card is unlocked, and what to do if it is not.</p>
+      <p data-t="s4">Start <code>Setup.bat</code> and press <kbd>T</kbd>. The line <code>RESULT</code> tells you in one sentence if your card is unlocked, and what to do if it is not.</p>
       <p class="small" data-t="s4b">It also measures the speed in TFLOPS, so you can compare your card with the results on this page. You do not need Python for that. Close other programs first, otherwise the value is too low.</p>
     </div></li>
 
@@ -232,7 +232,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
       <div data-t="s5"><ol><li>Start from the stick again and press <kbd>I</kbd>.</li><li>Type <code>INSTALL</code> and press <kbd>Enter</kbd>.</li><li>The PC restarts by itself. <strong>Do not switch it off during this restart.</strong></li><li>When Windows is running, remove the stick. From now on, the card is unlocked at every start.</li></ol></div>
       <p class="small" data-t="s5b">If you read "Keep USB connected", there is not enough space on your Windows boot partition. Run <code>Setup.bat</code>, press <kbd>3</kbd>, and then repeat this step.</p>
       <div class="note" id="n_turing" data-t="n_turing">RTX 20: the unlock does not survive sleep mode. Restart the PC afterwards, or use Hibernate instead of Sleep.</div>
-      <div class="note" id="n_laptop" data-t="n_laptop">Laptop: if your BIOS offers "Discrete graphics only", choose it. Otherwise open <code>Launch-Dashboard.bat</code> and switch on Idle Guard. Switch it off when you run on battery, because it uses more power.</div>
+      <div class="note" id="n_laptop" data-t="n_laptop">Laptop: if your BIOS offers "Discrete graphics only", choose it. Otherwise start <code>Setup.bat</code>, press <kbd>M</kbd> and <kbd>4</kbd> and switch on "Keep the card awake". Switch it off when you run on battery, because it uses more power.</div>
     </div></li>
   </ol>
 </section>
@@ -328,7 +328,7 @@ errors:[["The safety check stopped the unlock","Your card was not changed.",["Sw
 ["The automatic unlock could not be installed","Nothing was changed.",["Run <code>Setup.bat</code> in Windows and press <kbd>Enter</kbd>. After the restart it installs itself.","If you use the stick, press <kbd>1</kbd> there instead, so all files are new. Then press <kbd>I</kbd> in the boot menu and type <code>INSTALL</code>."]],
 ["Not enough space on the PC","The boot partition of Windows is too small for all files.",["Run <code>Setup.bat</code> in Windows and press <kbd>Enter</kbd>. It makes room and sets everything up.","Until then, leave the stick plugged in."]],
 ["The last start was interrupted","To be safe, the unlock was skipped this one time.",["Restart the PC once more.","Do not switch it off before Windows is up."]],
-["The automatic unlock could not be removed","",["Start the boot menu again and press <kbd>R</kbd>.","Or open <code>Launch-Dashboard.bat</code> in Windows and remove it there."]],
+["The automatic unlock could not be removed","",["Start the boot menu again and press <kbd>R</kbd>.","Or start <code>Setup.bat</code> in Windows and press <kbd>M</kbd> and <kbd>7</kbd>."]],
 ["The unlock will not survive sleep mode","Your card is unlocked now.",["Restart the PC after sleep mode, or use Hibernate.","Many new laptops do not have the classic sleep mode (S3) that this needs."]],
 ["The automatic unlock switched itself off","This happens after three starts that did not reach Windows.",["Save a log first: <code>Setup.bat</code>, <kbd>5</kbd>.","Then start <code>Setup.bat</code> again and press <kbd>Enter</kbd> to switch it on again."]],
 ["The automatic unlock is paused","It was skipped with <kbd>Esc</kbd> or paused in Windows.",["If you pressed <kbd>Esc</kbd>, just restart.","Otherwise click \"Yes\" in the window after the logon.","Is the window gone? Start <code>Setup.bat</code> and press <kbd>Enter</kbd>."]],
@@ -349,7 +349,7 @@ lotse_p:"Pick what happened for the fastest fix:",lotse_b1:"Black screen / no si
 lotse_black:"<strong>Black screen / no signal</strong><ol><li>Wait 2 minutes, then hold the power button until the PC is off and turn it back on.</li><li>Switch off <strong>CSM</strong> in the BIOS.</li><li>If it happened after sleep (S3), tap <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> first.</li></ol>",
 lotse_nousb:"<strong>USB stick not in boot menu</strong><ol><li>Use a FAT32 stick (1–32 GB) and try another USB port.</li><li>Switch off <strong>Secure Boot</strong> in the BIOS (or add <code>AdaUnlock_SecureBoot.cer</code>).</li><li>Restart and tap <kbd>F8</kbd> (ASUS), <kbd>F11</kbd> (MSI/ASRock) or <kbd>F12</kbd> (Gigabyte).</li></ol>",
 lotse_sleep:"<strong>Slow again after sleep</strong><ol><li>Restart the PC once to unlock again.</li><li>For RTX 30/40, use <kbd>P</kbd> or <kbd>I</kbd> (classic S3 sleep only).</li><li>On laptops or RTX 20, use <strong>Hibernate</strong> instead of Sleep (or turn on Idle Guard on AC power).</li></ol>",
-lotse_loop:"<strong>Restart loop / turn off</strong><ol><li>Tap <kbd>ESC</kbd> early at startup to skip once.</li><li>After 3 failed starts, auto-unlock turns itself off automatically.</li><li>In Windows, run <code>tools\\Toggle-DXE-Bypass.bat</code> to pause it, or boot USB and press <kbd>R</kbd>.</li></ol>"
+lotse_loop:"<strong>Restart loop / turn off</strong><ol><li>Tap <kbd>ESC</kbd> early at startup to skip once.</li><li>After 3 failed starts, auto-unlock turns itself off automatically.</li><li>In Windows, start <code>Setup.bat</code> and press <kbd>M</kbd> and <kbd>4</kbd> to pause it, or boot USB and press <kbd>R</kbd>.</li></ol>"
 };
 var DE={
 h1:"Mach deine GeForce‑Karte schneller für KI",
@@ -372,11 +372,11 @@ s1:"<ol><li>Lade die ZIP-Datei herunter und entpacke sie: Rechtsklick, dann „A
 s2_h:"PC vom Stick starten",s2:"Am Ende kann das Setup den PC für dich neu starten. Wähle im blauen Menü „Ein Gerät verwenden“ und dann deinen Stick. Steht er dort nicht? Dann starte neu und drücke von Anfang an immer wieder diese Taste:",other:"Andere oder unbekannt",
 s3_h:"Drücke U",s3:"Das war es schon. Die Karte wird entsperrt und Windows startet von selbst. Wenn du 30 Sekunden nichts drückst, startet Windows ohne Entsperrung.",
 keys_h:"Was machen die anderen Tasten?",k_u:"Einmal ausprobieren. Beim Ausschalten ist alles wieder weg.",k_p:"Wie U, die Karte bleibt aber auch nach dem Standby entsperrt (RTX 30 und 40).",k_i:"Bei jedem Start automatisch entsperren, ohne Stick.",k_r:"Die automatische Entsperrung wieder entfernen.",k_s:"Windows normal starten, ohne Entsperrung.",
-s4_h:"Prüfen, ob es geklappt hat",s4:"Doppelklicke auf <code>Check-GPU-Unlock.bat</code>. Steht in der Zeile <code>RESULT</code> das Wort <code>UNLOCKED</code>, ist deine Karte entsperrt. Sonst steht dort, was du tun sollst.",s4b:"Dabei wird auch die Geschwindigkeit in TFLOPS gemessen. So kannst du deine Karte mit den Ergebnissen auf dieser Seite vergleichen. Python brauchst du dafür nicht. Schließe vorher andere Programme, sonst ist der Wert zu niedrig.",
+s4_h:"Prüfen, ob es geklappt hat",s4:"Starte <code>Setup.bat</code> und drücke <kbd>T</kbd>. Steht in der Zeile <code>RESULT</code> das Wort <code>UNLOCKED</code>, ist deine Karte entsperrt. Sonst steht dort, was du tun sollst.",s4b:"Dabei wird auch die Geschwindigkeit in TFLOPS gemessen. So kannst du deine Karte mit den Ergebnissen auf dieser Seite vergleichen. Python brauchst du dafür nicht. Schließe vorher andere Programme, sonst ist der Wert zu niedrig.",
 s5_h:"Zufrieden? Dann dauerhaft einrichten",s5:"<ol><li>Starte noch einmal vom Stick und drücke <kbd>I</kbd>.</li><li>Tippe <code>INSTALL</code> und drücke <kbd>Enter</kbd>.</li><li>Der PC startet von selbst neu. <strong>Schalte ihn dabei nicht aus.</strong></li><li>Sobald Windows läuft, ziehst du den Stick ab. Ab jetzt ist die Karte bei jedem Start entsperrt.</li></ol>",
 s5b:"Steht dort, dass der USB-Stick stecken bleiben muss? Dann ist auf deiner Windows-Startpartition zu wenig Platz. Starte <code>Setup.bat</code>, drücke <kbd>3</kbd> und wiederhole danach diesen Schritt.",
 n_turing:"RTX 20: Nach dem Standby ist die Entsperrung weg. Starte den PC dann neu oder nimm den Ruhezustand statt Standby.",
-n_laptop:"Laptop: Wenn dein BIOS „Nur dedizierte Grafik“ anbietet, wähle das aus. Sonst öffne <code>Launch-Dashboard.bat</code> und schalte Idle Guard ein. Im Akkubetrieb schaltest du es wieder aus, weil es mehr Strom braucht.",
+n_laptop:"Laptop: Wenn dein BIOS „Nur dedizierte Grafik“ anbietet, wähle das aus. Sonst starte <code>Setup.bat</code>, drücke <kbd>M</kbd> und <kbd>4</kbd> und schalte „Karte wach halten“ ein. Im Akkubetrieb schaltest du es wieder aus, weil es mehr Strom braucht.",
 help_h:"Schnelle Hilfe",
 q1:"Schwarzer Bildschirm beim ersten Start",a1:"<p>Warte zwei Minuten. Halte dann den Einschaltknopf gedrückt, bis der PC aus ist, und schalte ihn wieder ein. Der nächste Start überspringt die Entsperrung, und Windows startet normal.</p><p>Prüfe, ob CSM im BIOS ausgeschaltet ist. Ist es an, kann der Bildschirm schwarz bleiben.</p>",
 q2:"Stick und Secure Boot",a2:"<p>Schalte Secure Boot im BIOS aus und probiere einen anderen USB-Anschluss. Hilft das nicht, starte <code>Setup.bat</code> noch einmal oder nimm einen anderen Stick.</p>",
@@ -408,7 +408,7 @@ errors:[["Die Sicherheitsprüfung hat gestoppt","Deine Karte wurde nicht veränd
 ["Die automatische Entsperrung ließ sich nicht installieren","Es wurde nichts verändert.",["Starte in Windows <code>Setup.bat</code> und drücke <kbd>Enter</kbd>. Nach dem Neustart installiert es sich von selbst.","Nutzt du den Stick, drücke dort stattdessen <kbd>1</kbd>, damit alle Dateien neu sind. Drücke dann im Boot-Menü <kbd>I</kbd> und tippe <code>INSTALL</code>."]],
 ["Zu wenig Platz auf dem PC","Die Startpartition von Windows ist zu klein für alle Dateien.",["Starte in Windows <code>Setup.bat</code> und drücke <kbd>Enter</kbd>. Es schafft Platz und richtet alles ein.","Lass den Stick bis dahin stecken."]],
 ["Der letzte Start wurde unterbrochen","Zur Sicherheit wurde die Entsperrung dieses eine Mal übersprungen.",["Starte den PC noch einmal neu.","Schalte ihn nicht aus, bevor Windows da ist."]],
-["Die automatische Entsperrung ließ sich nicht entfernen","",["Öffne das Boot-Menü noch einmal und drücke <kbd>R</kbd>.","Oder öffne in Windows <code>Launch-Dashboard.bat</code> und entferne sie dort."]],
+["Die automatische Entsperrung ließ sich nicht entfernen","",["Öffne das Boot-Menü noch einmal und drücke <kbd>R</kbd>.","Oder starte in Windows <code>Setup.bat</code> und drücke <kbd>M</kbd> und <kbd>7</kbd>."]],
 ["Die Entsperrung übersteht den Standby nicht","Deine Karte ist jetzt entsperrt.",["Starte den PC nach dem Standby neu, oder nimm den Ruhezustand.","Viele neue Laptops haben den klassischen Standby (S3) nicht, der dafür nötig ist."]],
 ["Die automatische Entsperrung hat sich ausgeschaltet","Das passiert nach drei Starts, die nicht bis Windows gekommen sind.",["Speichere zuerst ein Log: <code>Setup.bat</code>, <kbd>5</kbd>.","Starte dann <code>Setup.bat</code> noch einmal und drücke <kbd>Enter</kbd>. Damit ist sie wieder an."]],
 ["Die automatische Entsperrung macht Pause","Sie wurde mit <kbd>Esc</kbd> übersprungen oder in Windows pausiert.",["Hast du <kbd>Esc</kbd> gedrückt, starte einfach neu.","Sonst klicke im Fenster nach der Anmeldung auf „Ja“.","Ist das Fenster schon weg? Starte <code>Setup.bat</code> und drücke <kbd>Enter</kbd>."]],
@@ -429,7 +429,7 @@ lotse_p:"Wähle kurz, was passiert ist:",lotse_b1:"Schwarzer Bildschirm / kein S
 lotse_black:"<strong>Schwarzer Bildschirm / kein Signal</strong><ol><li>Warte 2 Minuten, halte dann den Einschaltknopf gedrückt, bis der PC aus ist, und schalte ihn wieder ein.</li><li>Schalte <strong>CSM</strong> im BIOS aus.</li><li>Passiert es nach dem Standby (S3), drücke zuerst <kbd>Win</kbd>+<kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>B</kbd>.</li></ol>",
 lotse_nousb:"<strong>USB-Stick fehlt im Boot-Menü</strong><ol><li>Nutze einen FAT32-Stick (1–32 GB) und probiere einen anderen USB-Anschluss.</li><li>Schalte <strong>Secure Boot</strong> im BIOS aus (oder füge <code>AdaUnlock_SecureBoot.cer</code> hinzu).</li><li>Starte neu und drücke <kbd>F8</kbd> (ASUS), <kbd>F11</kbd> (MSI/ASRock) oder <kbd>F12</kbd> (Gigabyte).</li></ol>",
 lotse_sleep:"<strong>Nach dem Standby wieder langsam</strong><ol><li>Starte den PC einmal neu, dann ist die Karte wieder entsperrt.</li><li>Bei RTX 30/40 nutze <kbd>P</kbd> oder <kbd>I</kbd> (nur klassisches S3).</li><li>Auf Laptops oder RTX 20 nutze den <strong>Ruhezustand</strong> statt Standby (oder Idle Guard am Netzteil).</li></ol>",
-lotse_loop:"<strong>Startschleife / abschalten</strong><ol><li>Drücke beim Start früh <kbd>ESC</kbd>, um einmal zu überspringen.</li><li>Nach 3 fehlgeschlagenen Starts schaltet sich der Auto-Unlock selbst ab.</li><li>In Windows kannst du ihn mit <code>tools\\Toggle-DXE-Bypass.bat</code> pausieren oder per USB mit <kbd>R</kbd> entfernen.</li></ol>"
+lotse_loop:"<strong>Startschleife / abschalten</strong><ol><li>Drücke beim Start früh <kbd>ESC</kbd>, um einmal zu überspringen.</li><li>Nach 3 fehlgeschlagenen Starts schaltet sich der Auto-Unlock selbst ab.</li><li>In Windows kannst du ihn mit <code>Setup.bat</code>, <kbd>M</kbd> und <kbd>4</kbd> pausieren oder per USB mit <kbd>R</kbd> entfernen.</li></ol>"
 };
 var ZH={
 h1:"让你的 GeForce 显卡跑 AI 更快",
@@ -451,11 +451,11 @@ s1:"<ol><li>下载 ZIP 文件并解压：右键点击，选择“全部解压缩
 s2_h:"从 U 盘启动电脑",s2:"最后，安装程序可以帮你重启电脑。在蓝色菜单中选择“使用设备”，再选择你的 U 盘。如果没有列出 U 盘，请重启并从一开始就反复按这个键：",other:"其他或不清楚",
 s3_h:"按 U",s3:"这样就完成了。显卡会被解锁，Windows 自动启动。如果 30 秒内没有按键，Windows 会在未解锁的状态下启动。",
 keys_h:"其他按键有什么用？",k_u:"试用一次，关机后自动恢复。",k_p:"和 U 一样，但睡眠后仍保持解锁（RTX 30 和 40）。",k_i:"每次开机自动解锁，不需要 U 盘。",k_r:"移除自动解锁。",k_s:"正常启动 Windows，不解锁。",
-s4_h:"检查是否成功",s4:"双击 <code>Check-GPU-Unlock.bat</code>。如果 <code>RESULT</code> 一行显示 <code>UNLOCKED</code>，说明显卡已解锁；否则会提示下一步。",s4b:"检查时也会以 TFLOPS 测速，你可以将自己的显卡与本页面的结果进行比较。不需要 Python。请先关闭其他程序，否则数值会偏低。",
+s4_h:"检查是否成功",s4:"运行 <code>Setup.bat</code> 并按 <kbd>T</kbd>。如果 <code>RESULT</code> 一行显示 <code>UNLOCKED</code>，说明显卡已解锁；否则会提示下一步。",s4b:"检查时也会以 TFLOPS 测速，你可以将自己的显卡与本页面的结果进行比较。不需要 Python。请先关闭其他程序，否则数值会偏低。",
 s5_h:"满意吗？设为永久生效",s5:"<ol><li>再次从 U 盘启动，按 <kbd>I</kbd>。</li><li>输入 <code>INSTALL</code>，按 <kbd>Enter</kbd>。</li><li>电脑会自动重启。<strong>重启过程中不要关机。</strong></li><li>进入 Windows 后拔掉 U 盘。以后每次开机都会自动解锁。</li></ol>",
 s5b:"如果提示必须保持 U 盘连接，说明 Windows 启动分区空间不足。运行 <code>Setup.bat</code>，按 <kbd>3</kbd>，然后重复这一步。",
 n_turing:"RTX 20：睡眠后解锁会失效。请重启电脑，或者用休眠代替睡眠。",
-n_laptop:"笔记本：如果 BIOS 提供“仅独立显卡”选项，请选择它。否则打开 <code>Launch-Dashboard.bat</code> 并开启 Idle Guard。使用电池时请关闭它，因为会更耗电。",
+n_laptop:"笔记本：如果 BIOS 提供“仅独立显卡”选项，请选择它。否则运行 <code>Setup.bat</code>，按 <kbd>M</kbd> 再按 <kbd>4</kbd>，开启“保持显卡唤醒”。使用电池时请关闭它，因为会更耗电。",
 help_h:"快速帮助",
 q1:"首次启动时黑屏",a1:"<p>等待两分钟，然后长按电源键关机，再重新开机。下一次启动会跳过解锁，Windows 会正常启动。</p><p>请检查 BIOS 中的 CSM 是否已关闭。如果开启，屏幕可能会一直黑屏。</p>",
 q2:"U 盘与 Secure Boot",a2:"<p>在 BIOS 中关闭 Secure Boot，并换一个 USB 接口。如果还不行，请再次运行 <code>Setup.bat</code>，或换一个 U 盘。</p>",
@@ -487,7 +487,7 @@ errors:[["安全检测停止了解锁","显卡没有任何改变。",["在 BIOS 
 ["无法安装自动解锁","没有任何改变。",["在 Windows 中运行 <code>Setup.bat</code> 并按 <kbd>Enter</kbd>，重启后会自动安装。","如果使用 U 盘，请改按 <kbd>1</kbd> 更新所有文件，然后在启动菜单中按 <kbd>I</kbd> 并输入 <code>INSTALL</code>。"]],
 ["电脑上的空间不足","Windows 启动分区太小，放不下所有文件。",["在 Windows 中运行 <code>Setup.bat</code> 并按 <kbd>Enter</kbd>，它会腾出空间并完成设置。","在此之前请保持 U 盘连接。"]],
 ["上一次启动被中断","为了安全，这一次跳过了解锁。",["再重启一次电脑。","进入 Windows 之前不要关机。"]],
-["无法移除自动解锁","",["再次打开启动菜单，按 <kbd>R</kbd>。","或者在 Windows 中打开 <code>Launch-Dashboard.bat</code> 进行移除。"]],
+["无法移除自动解锁","",["再次打开启动菜单，按 <kbd>R</kbd>。","或者在 Windows 中运行 <code>Setup.bat</code>，按 <kbd>M</kbd> 再按 <kbd>7</kbd>。"]],
 ["睡眠后无法保持解锁","显卡现在已解锁。",["睡眠后请重启电脑，或改用休眠。","许多新笔记本没有所需的传统睡眠模式（S3）。"]],
 ["自动解锁已自行关闭","连续三次未能进入 Windows 时会这样。",["先保存日志：<code>Setup.bat</code>，按 <kbd>5</kbd>。","然后再次运行 <code>Setup.bat</code> 并按 <kbd>Enter</kbd> 重新开启。"]],
 ["自动解锁已暂停","它被 <kbd>Esc</kbd> 跳过，或在 Windows 中被暂停。",["如果你按了 <kbd>Esc</kbd>，重启即可。","否则请在登录后出现的窗口中点击“是”。","窗口已经关闭？请运行 <code>Setup.bat</code> 并按 <kbd>Enter</kbd>。"]],
@@ -508,7 +508,7 @@ lotse_p:"选择遇到的情况，查看最快的解决办法：",lotse_b1:"黑�
 lotse_black:"<strong>黑屏 / 无信号</strong><ol><li>等待 2 分钟，长按电源键关机，再重新开机。</li><li>在 BIOS 中关闭 <strong>CSM</strong>。</li><li>如果是睡眠唤醒（S3）后黑屏，先按 <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>。</li></ol>",
 lotse_nousb:"<strong>启动菜单找不到 U 盘</strong><ol><li>使用 1–32 GB 的 FAT32 U 盘，并换一个 USB 接口。</li><li>在 BIOS 中关闭 <strong>Secure Boot</strong>（或导入 <code>AdaUnlock_SecureBoot.cer</code>）。</li><li>重启并连按 <kbd>F8</kbd>（华硕）、<kbd>F11</kbd>（微星/华擎）或 <kbd>F12</kbd>（技嘉）。</li></ol>",
 lotse_sleep:"<strong>睡眠后又变慢</strong><ol><li>重启一次电脑即可恢复解锁。</li><li>RTX 30/40 请使用 <kbd>P</kbd> 或 <kbd>I</kbd>（仅限传统 S3 睡眠）。</li><li>笔记本或 RTX 20 请改用<strong>休眠</strong>代替睡眠（或接电源时开启 Idle Guard）。</li></ol>",
-lotse_loop:"<strong>重启循环 / 关闭自动解锁</strong><ol><li>开机早期按 <kbd>ESC</kbd> 可跳过一次。</li><li>连续 3 次未完成启动后，自动解锁会自动关闭。</li><li>在 Windows 中运行 <code>tools\\Toggle-DXE-Bypass.bat</code> 暂停，或从 U 盘按 <kbd>R</kbd> 移除。</li></ol>"
+lotse_loop:"<strong>重启循环 / 关闭自动解锁</strong><ol><li>开机早期按 <kbd>ESC</kbd> 可跳过一次。</li><li>连续 3 次未完成启动后，自动解锁会自动关闭。</li><li>在 Windows 中运行 <code>Setup.bat</code>，按 <kbd>M</kbd> 再按 <kbd>4</kbd> 暂停，或从 U 盘按 <kbd>R</kbd> 移除。</li></ol>"
 };
 EN.other_o=EN.other; EN.other="Other or unknown";
 DE.g40=ZH.g40=EN.g40; DE.g30=ZH.g30=EN.g30; DE.g20=ZH.g20=EN.g20;

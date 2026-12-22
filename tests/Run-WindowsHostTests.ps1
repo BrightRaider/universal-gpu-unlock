@@ -44,9 +44,6 @@ foreach ($file in $files) {
     }
     $scripts = foreach ($file in 'tools\Setup-AdaUnlock.ps1', 'tools\Create-Unlock-Partition.ps1', 'tools\Update-Release.ps1', 'tools\Undo-Everything.ps1') { Get-Content -LiteralPath (Join-Path $root $file) -Raw }
     $usedKeys = @([regex]::Matches(($scripts -join "`n"), "(?:Get-GuText|Write-GuTitle) '(\w+)'") | ForEach-Object { $_.Groups[1].Value })
-    foreach ($bat in 'Launch-Dashboard.bat', 'Check-GPU-Unlock.bat') {
-        $usedKeys += [regex]::Matches((Get-Content -LiteralPath (Join-Path $root $bat) -Raw), '(?:-|call :)Say (\w\S*)') | ForEach-Object { $_.Groups[1].Value -split ',' }
-    }
     foreach ($used in $usedKeys) { Assert ($keys -contains $used) "Unknown setup text: $used" }
     Assert ((Get-GuSetupLanguage 'de-AT') -eq 'de' -and (Get-GuSetupLanguage 'zh-CN') -eq 'zh' -and (Get-GuSetupLanguage 'fr-FR') -eq 'en') 'Setup language detection failed.'
 
@@ -141,6 +138,65 @@ foreach ($file in $files) {
     Assert (-not (Test-GuPreparedStick (New-Stick 'FAT32' 16GB))) 'Update must leave other sticks alone.'
 }
 
+# Setup.bat is the only file to start. Everything else is behind it.
+Assert ((@(git -C $root ls-files --cached --others --exclude-standard '*.bat' | Where-Object { Test-Path (Join-Path $root $_) }) -join ',') -eq 'Setup.bat') 'There must be one batch file only.'
+
+# The page with the switches, with a fake gpu-unlock.exe that remembers what is on.
+$setTemp = Join-Path ([IO.Path]::GetTempPath()) ('gu-set-' + [guid]::NewGuid().ToString('N'))
+try {
+    & {
+        $null = New-Item -ItemType Directory -Path $setTemp
+        . (Join-Path $root 'tools\Setup-AdaUnlock.ps1') -LoadOnly
+        # The page itself comes after -LoadOnly in the script.
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'tools\Setup-AdaUnlock.ps1'), [ref]$null, [ref]$null)
+        foreach ($name in 'Get-GuSwitches', 'Show-GuSettings') {
+            $function = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+            . ([scriptblock]::Create($function.Extent.Text))
+        }
+        $box = @{ Answers = [Collections.Queue]::new(); Text = ''; Calls = @(); Fail = $false; Card = 'Ada'
+            On = @{ 'auto-unlock' = $true; hibernate = $false; 'idle-guard' = $false; 'sleep-button' = $false; gsp = $false } }
+        $button = Join-Path $setTemp 'button.lnk'
+        function Read-Host { param($Prompt) $box.Text += "$Prompt`n"; $box.Answers.Dequeue() }
+        function Write-Host { param($Object, $ForegroundColor, [switch]$NoNewline) $box.Text += "$Object$(if (-not $NoNewline) { "`n" })" }
+        function Write-GuTitle { }
+        function Get-GuPreflight { [pscustomobject]@{ display_adapters = @([pscustomobject]@{ arch_family = $box.Card }) } }
+        function Invoke-FakeCli {
+            $target, $action = $args[1, 2]
+            $global:LASTEXITCODE = 0
+            if ($action -eq 'status') { return (@{ active = $box.On[$target]; affected = @(if ($target -eq 'hibernate') { $button }) } | ConvertTo-Json) }
+            $box.Calls += ($args[0..9] | Where-Object { $_ }) -join ' '
+            if ($box.Fail) { $global:LASTEXITCODE = 1; return 'it broke' }
+            $box.On[$target] = $action -in 'resume', 'enable', 'hide'
+            if ($target -eq 'hibernate') { if ($action -eq 'enable') { Set-Content $button 'x' } else { Remove-Item $button } }
+        }
+        $cli = 'Invoke-FakeCli'
+        function Invoke-Page([string[]]$Answers) {
+            $box.Text = ''; $box.Calls = @(); $box.Answers.Clear(); foreach ($answer in $Answers) { $box.Answers.Enqueue($answer) }
+            Show-GuSettings
+            Assert ($box.Answers.Count -eq 0) "The settings page did not ask as expected:`n$($box.Text)"
+            $box.Calls -join ' | '
+        }
+        foreach ($code in 'en', 'de', 'zh') {
+            $script:GuLang = $code
+            $unlock = Get-GuText 'set_unlock'
+            Assert ((Invoke-Page '') -eq '' -and $box.Text.Contains("[1] ${unlock}: $(Get-GuText 'set_on')") -and -not $box.Text.Contains((Get-GuText 'set_gsp'))) "Settings ($code): wrong first page."
+            Assert ((Invoke-Page '1', 'n', '') -eq 'tweak auto-unlock pause' -and $box.Text.Contains("${unlock}: $(Get-GuText 'set_paused')")) "Settings ($code): pause failed."
+            Assert ((Invoke-Page '1', 'n', '') -eq 'tweak auto-unlock resume' -and $box.Text.Contains((Get-GuText 'set_restart'))) "Settings ($code): switching on again failed."
+            Assert ((Invoke-Page '2', '2', '') -eq 'tweak hibernate enable --shortcut | tweak hibernate disable') "Settings ($code): the hibernate button failed."
+            Assert ((Invoke-Page '3', '4', '', '4', '', '3', 'q') -eq 'tweak idle-guard enable | tweak sleep-button hide | tweak sleep-button show | tweak idle-guard disable') "Settings ($code): a switch failed."
+            Assert ((Invoke-Page '5', '0', 'x', '') -eq '') 'An unknown number must change nothing.'
+        }
+        $box.Card = 'Turing'
+        Assert ((Invoke-Page '5', 'n', '') -eq 'tweak gsp enable') 'The RTX 20 setting is missing.'
+        $box.Fail = $true
+        Assert ((Invoke-Page '1', '', '') -eq 'tweak auto-unlock pause' -and $box.Text.Contains('it broke')) 'The settings page hides an error.'
+        $box.On['auto-unlock'] = $null
+        Assert ((Invoke-Page '1', '') -eq '' -and $box.Text.Contains((Get-GuText 'set_none'))) 'Without the unlock there is nothing to pause.'
+    }
+} finally {
+    Remove-Item -LiteralPath $setTemp -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 # The start screen returns 10 + the chosen number, and Setup.bat must know every number.
 & {
     $setupBat = Get-Content -LiteralPath (Join-Path $root 'Setup.bat') -Raw
@@ -153,7 +209,7 @@ foreach ($file in $files) {
         }
     }
     # Without a keyboard an empty answer must never start the setup.
-    foreach ($case in @('Q', 10), @('', 10), @('1', 11), @('5', 15), @('7', 17), @('8', 18)) {
+    foreach ($case in @('Q', 10), @('', 10), @('1', 11), @('5', 15), @('4', 14), @('6', 16), @('7', 17), @('8', 18)) {
         $null = $case[0] | & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\Setup-AdaUnlock.ps1') -Menu
         Assert ($LASTEXITCODE -eq $case[1]) "Menu answer $($case[0]) returned $LASTEXITCODE."
         Assert ($setupBat.Contains("`"%CHOICE%`"==`"$($case[1])`"")) "Setup.bat does not handle $($case[1])."
@@ -224,11 +280,8 @@ exit /b 0
     Assert-Go "0 $($install.Replace('| install', '| uninstall --include-esp | install'))" (Invoke-Go (New-GoPc 0x2684 'Ada' 'reinstall_via_remove_recommended') '' $true) 'Setup over an older unlock'
     Assert-Go '0' (Invoke-Go (New-GoPc 0x2684 'Ada' 'up_to_date') '' $true) 'A finished PC'
     $paused = New-GoPc 0x2684 'Ada' 'up_to_date'
-    $flag = Join-Path $goTemp 'Pc\GPU-UNLOCK\DISABLE.FLG'
-    Set-Content $flag 'x'
-    $paused.dxe_safety = @{ disable_flag_present = $true; flagged_roots = @((Split-Path -Parent $flag)) }
-    Assert-Go '0' (Invoke-Go $paused '' $true) 'A paused unlock'
-    Assert (-not (Test-Path $flag)) 'The setup did not switch the paused unlock on.'
+    $paused.dxe_safety = @{ disable_flag_present = $true; flagged_roots = @('X:\GPU-UNLOCK') }
+    Assert-Go '0 tweak auto-unlock resume' (Invoke-Go $paused '' $true) 'A paused unlock'
     $script:guFail = 'install'
     Assert-Go '1 install internal --dry-run --json' (Invoke-Go (New-GoPc 0x2684 'Ada' 'reinstall_via_remove_recommended') '' $true) 'A failed check must not remove the older unlock'
     Assert ($script:guOut.Contains('it broke') -and $script:guOut.Contains('E14')) 'The setup does not show the error.'
@@ -412,87 +465,6 @@ Assert $operation 'The partition operation was not found.'
 }
 Assert ((Get-Content -LiteralPath (Join-Path $root 'src\win\src\install.rs') -Raw).Contains('(($source.Offset + $origSize) % 1MB)')) 'gpu-unlock.exe must align the new partition like Create-Unlock-Partition.ps1.'
 
-& {
-    function Get-GuUsbTarget([string]$Drive) {
-        [pscustomobject]@{
-            Root = 'Z:\'
-            Partition = [pscustomobject]@{ DiskNumber = 9 }
-            Volume = [pscustomobject]@{ FileSystem = 'FAT32' }
-            Identity = 'disk-9|1|2'
-        }
-    }
-    function Join-Path([string]$Path, [string]$ChildPath) {
-        if ($Path -like 'Z:*') { return [IO.Path]::Combine($Path, $ChildPath) }
-        return Microsoft.PowerShell.Management\Join-Path -Path $Path -ChildPath $ChildPath
-    }
-    function Test-Path([string]$LiteralPath, [string]$Path, [string]$PathType, [switch]$IsValid) {
-        $p = if ($LiteralPath) { $LiteralPath } else { $Path }
-        if ($p -like 'Z:\*') {
-            return ($p -eq 'Z:\' -or $script:guCreatedDirs -contains $p)
-        }
-        return Microsoft.PowerShell.Management\Test-Path @PSBoundParameters
-    }
-    function New-Item([string]$ItemType, [string]$Path, [switch]$Force) {
-        if ($ItemType -eq 'Directory' -and $Path -like 'Z:*') {
-            if ($Path -match '^[A-Za-z]:\\?$') {
-                throw [ArgumentException]::new('The path is not of a legal form.')
-            }
-            $script:guCreatedDirs += $Path
-            return
-        }
-        return Microsoft.PowerShell.Management\New-Item @PSBoundParameters
-    }
-    function Copy-Item([string]$LiteralPath, [string]$Destination, [switch]$Force) { }
-    function Move-Item([string]$LiteralPath, [string]$Destination, [switch]$Force) { }
-    function Set-Content([string]$LiteralPath, $Value, [string]$Encoding) { }
-    function Remove-Item([string]$LiteralPath, [switch]$Force) { }
-    function Get-FileHash([string]$LiteralPath, [string]$Algorithm) {
-        if ($LiteralPath -like 'Z:\*.gu-new') {
-            $orig = $LiteralPath.Substring(0, $LiteralPath.Length - 7)
-            $rel = $orig.Substring(3)
-            return [pscustomobject]@{ Hash = $script:guExpectedHashes[$rel] }
-        }
-        return Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $LiteralPath -Algorithm $Algorithm
-    }
-
-    $script:guCreatedDirs = @()
-    $script:guExpectedHashes = @{}
-    $ver = Get-GuVersion $root
-    foreach ($entry in (Get-GuDeploymentFiles $root $ver)) {
-        $script:guExpectedHashes[$entry.Destination] = $entry.Hash
-    }
-    $deployRes = Deploy-UniversalToUsb -Drive 'Z:' -RepoRoot $root -AppVersion $ver -TargetIdentity 'disk-9|1|2'
-    Assert ($deployRes.Drive -eq 'Z:\') 'Drive-root deploy returned unexpected target.'
-    Assert ($script:guCreatedDirs.Count -gt 0 -and -not ($script:guCreatedDirs | Where-Object { $_ -match '^[A-Za-z]:\\?$' })) 'New-Item targeted a drive root.'
-}
-
-$deployTemp = Join-Path ([IO.Path]::GetTempPath()) ('gu-usb-deploy-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $deployTemp | Out-Null
-try {
-    & {
-        function Get-GuUsbTarget([string]$Drive) {
-            [pscustomobject]@{
-                Root = ($deployTemp.TrimEnd('\') + '\')
-                Partition = [pscustomobject]@{ DiskNumber = 9 }
-                Volume = [pscustomobject]@{ FileSystem = 'FAT32' }
-                Identity = 'disk-9|1|2'
-            }
-        }
-        $ver = Get-GuVersion $root
-        $res = Deploy-UniversalToUsb -Drive 'F:' -RepoRoot $root -HideS3 $true -AppVersion $ver -TargetIdentity 'disk-9|1|2'
-        Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'Setup.bat') -PathType Leaf) 'Setup.bat missing from deployed target.'
-        Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'bin\gpu-unlock.exe') -PathType Leaf) 'gpu-unlock.exe missing from deployed target.'
-        Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'EFI\BOOT\BOOTX64.EFI') -PathType Leaf) 'BOOTX64.EFI missing.'
-        Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'EFI\BOOT\hide_s3.cfg') -PathType Leaf) 'hide_s3.cfg missing.'
-        Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'EFI\BOOT\lang.cfg') -PathType Leaf) 'lang.cfg missing.'
-        Assert (Test-Path -LiteralPath (Join-Path $deployTemp 'README-USB.txt') -PathType Leaf) 'README-USB.txt missing.'
-        Assert (-not (Get-Content -LiteralPath (Join-Path $deployTemp 'README-USB.txt') -Raw).Contains('[P]')) 'README-USB.txt must omit [P] when HideS3 is enabled.'
-        Assert ($res.AssetsCopied -eq 16) "Expected 16 assets copied, got $($res.AssetsCopied)."
-    }
-} finally {
-    Remove-Item -LiteralPath $deployTemp -Recurse -Force -ErrorAction SilentlyContinue
-}
-
 $repoVer = Get-GuVersion $root
 $cliExe = Join-Path $root 'bin\gpu-unlock.exe'
 Assert (Test-Path -LiteralPath $cliExe -PathType Leaf) 'Missing bin\gpu-unlock.exe companion CLI.'
@@ -639,62 +611,6 @@ try {
         $multiRejected = $_.Exception.Message.Contains('E:') -and $_.Exception.Message.Contains('F:')
     }
     Assert $multiRejected 'Split plan must reject >1 data partition and list every partition.'
-
-    # Verify Toggle-DXE-Bypass.ps1 BOM & deduplication (#5)
-    $toggleFile = Join-Path $root 'tools\Toggle-DXE-Bypass.ps1'
-    $tHead = [IO.File]::ReadAllBytes($toggleFile)[0..2]
-    Assert (($tHead -join ',') -eq '239,187,191') 'Toggle-DXE-Bypass.ps1 must keep its UTF-8 BOM.'
-    . $toggleFile -LoadOnly
-    $dupGuid = '\\?\Volume{11111111-2222-3333-4444-555555555555}\'
-    $merged = @(Merge-GuUnlockRoots @(
-        [pscustomobject]@{ Path = "${dupGuid}GPU-UNLOCK"; Source = 'ESP (hidden)'; VolumeGuid = $dupGuid; IsHidden = $true },
-        [pscustomobject]@{ Path = 'Z:\GPU-UNLOCK'; Source = 'Z:\ (ESP)'; VolumeGuid = $dupGuid; IsHidden = $false },
-        [pscustomobject]@{ Path = '\\?\Volume{aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee}\GPU-UNLOCK'; Source = 'GPU_UNLOCK (hidden)'; VolumeGuid = '\\?\Volume{aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee}\'; IsHidden = $true }
-    ))
-    Assert ($merged.Count -eq 2 -and $merged[0].Path -eq 'Z:\GPU-UNLOCK' -and $merged[1].IsHidden) 'Toggle-DXE-Bypass root deduplication failed.'
-
-    # The pause window picks the drive itself: the one with the installed driver, never the stick next to it.
-    $pauseTemp = Join-Path ([IO.Path]::GetTempPath()) ('gu-pause-' + [guid]::NewGuid().ToString('N'))
-    try {
-        foreach ($folder in 'stick\GPU-UNLOCK', 'pc\GPU-UNLOCK', 'pc\EFI\Drivers') { $null = New-Item -ItemType Directory -Force -Path (Join-Path $pauseTemp $folder) }
-        Set-Content -LiteralPath (Join-Path $pauseTemp 'pc\EFI\Drivers\AdaUnlockDxe5.efi') 'x'
-        $stick = [pscustomobject]@{ Path = "$pauseTemp\stick\GPU-UNLOCK"; Source = 'F:\' }
-        $pc = [pscustomobject]@{ Path = "$pauseTemp\pc\GPU-UNLOCK"; Source = 'GPU_UNLOCK (hidden)' }
-        $box = @{ Answers = [Collections.Queue]::new(); Text = '' }
-        function Read-Host { param($Prompt) $box.Text += "$Prompt`n"; $box.Answers.Dequeue() }
-        function Write-Host { param($Object, $ForegroundColor) $box.Text += "$Object`n" }
-        function Clear-Host { }
-        function Invoke-Pause([string[]]$Answers, $Roots = @($stick, $pc)) {
-            $box.Text = ''; $box.Answers.Clear(); foreach ($answer in $Answers) { $box.Answers.Enqueue($answer) }
-            $result = Show-GuPauseMenu $Roots
-            Assert ($box.Answers.Count -eq 0) "The pause window did not ask as expected:`n$($box.Text)"
-            $result
-        }
-        foreach ($code in 'en', 'de', 'zh') {
-            $T = $Texts[$code]
-            Assert ((($T.Keys | Sort-Object) -join ',') -eq (($Texts.en.Keys | Sort-Object) -join ',')) "Pause window: missing text in $code."
-            Assert ((Invoke-Pause '1', 'n') -eq $false -and $box.Text.Contains($T.now_on) -and $box.Text.Contains($T.did_on) -and -not $box.Text.Contains($T.m2)) "Pause ($code) failed."
-            Assert ((Test-Path "$($pc.Path)\DISABLE.FLG") -and -not (Test-Path "$($stick.Path)\DISABLE.FLG")) 'The pause must be set on the drive with the driver only.'
-            Set-Content -LiteralPath "$($stick.Path)\DISABLE.FLG" 'x'
-            Assert ((Invoke-Pause '2', 'y') -eq $true -and $box.Text.Contains($T.now_off) -and $box.Text.Contains($T.did_off) -and -not $box.Text.Contains($T.stick)) "Switching on again ($code) failed."
-            Assert (-not (Test-Path "$($pc.Path)\DISABLE.FLG") -and -not (Test-Path "$($stick.Path)\DISABLE.FLG")) 'Switching on again must leave no pause behind.'
-        }
-        foreach ($answer in 'q', '') { Assert ((Invoke-Pause $answer) -eq $false -and -not (Test-Path "$($pc.Path)\DISABLE.FLG")) 'Closing the pause window must change nothing.' }
-        Set-Content -LiteralPath "$($pc.Path)\DXE_PEND.CNT" '2'
-        Assert ((Invoke-Pause '3', '') -eq $false -and $box.Text.Contains('2') -and -not (Test-Path "$($pc.Path)\DXE_PEND.CNT")) 'Resetting the start counter failed.'
-        Assert ((Invoke-Pause 'q' @($stick)) -eq $false -and $box.Text.Contains($T.stick)) 'Only a stick: the hint is missing.'
-    } finally {
-        Remove-Item Function:Read-Host, Function:Write-Host, Function:Clear-Host -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $pauseTemp -Recurse -Force -ErrorAction SilentlyContinue
-    }
-
-    # Verify Setup-FastResume.bat delayed expansion (#9), Restore-USB-Stick.bat arg forwarding (#10), Setup.bat pause (#13)
-    $frBat = Get-Content -LiteralPath (Join-Path $root 'tools\Setup-FastResume.bat') -Raw
-    Assert (-not ($frBat.Contains('set "RC1=%ERRORLEVEL%"') -or $frBat.Contains('set "RCR=%ERRORLEVEL%"'))) 'Setup-FastResume.bat must use !ERRORLEVEL! inside parenthesized blocks.'
-    Assert ($frBat.Contains('set "RC1=!ERRORLEVEL!"') -and $frBat.Contains('set "RCR=!ERRORLEVEL!"')) 'Setup-FastResume.bat missing delayed-expansion RC assignments.'
-
-    $restoreBat = Get-Content -LiteralPath (Join-Path $root 'tools\Restore-USB-Stick.bat') -Raw
-    Assert ($restoreBat.Contains('set "ARGS=%*"') -and $restoreBat.Contains('-ArgumentList $env:ARGS')) 'Restore-USB-Stick.bat must forward CLI args on UAC relaunch.'
 
     $setupBatText = Get-Content -LiteralPath (Join-Path $root 'Setup.bat') -Raw
     Assert ($setupBatText.Contains('Setup menu exited unexpectedly') -and $setupBatText -match 'unexpectedly[\s\S]{0,80}pause') 'Setup.bat must pause on unexpected menu exit codes.'

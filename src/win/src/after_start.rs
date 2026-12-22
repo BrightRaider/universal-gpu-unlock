@@ -232,7 +232,7 @@ fn restart_question(lang: &str) -> &'static str {
 /// Only this step needs administrator rights, so Windows asks for them here.
 fn resume() -> Result<(), String> {
     if win32::is_elevated() {
-        return logs::end_pause(false).map(|_| ());
+        return logs::auto_unlock().resume(false).map(|_| ());
     }
     let own = std::env::current_exe().map_err(|e| e.to_string())?;
     match win32::run_elevated_exe(&own, "tweak auto-unlock resume", 60_000)? {

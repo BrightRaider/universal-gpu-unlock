@@ -158,19 +158,72 @@ pub fn inspect_dxe_safety_flags() -> DxeSafetyFlags {
     out
 }
 
-/// Ends the pause of the automatic unlock (DISABLE.FLG) on every drive. Returns false if there was none.
-pub fn end_pause(dry_run: bool) -> Result<bool, String> {
-    remove_pause_flags(&inspect_dxe_safety_flags().flagged_roots, dry_run)
+/// The automatic unlock can be paused with DISABLE.FLG. The driver only reads that file on the drive it starts from.
+pub struct AutoUnlock {
+    /// Where a pause counts: next to the driver on an internal drive, otherwise on the stick. Empty if there is no driver.
+    pub folders: Vec<PathBuf>,
+    pub paused: bool,
+    /// Every unlock folder, so that no forgotten pause stays on a stick.
+    all: Vec<PathBuf>,
 }
 
-fn remove_pause_flags(folders: &[String], dry_run: bool) -> Result<bool, String> {
-    let flags: Vec<_> = folders.iter().map(|f| Path::new(f).join("DISABLE.FLG")).filter(|f| f.exists()).collect();
-    if !dry_run {
-        for flag in &flags {
-            fs::remove_file(flag).map_err(|e| format!("Cannot delete {}: {e}", flag.display()))?;
+pub fn auto_unlock() -> AutoUnlock {
+    let mut found = Vec::new();
+    for vol in win32::enumerate_log_roots() {
+        let root = Path::new(&vol.root_path);
+        if let Some(folder) = LOG_SUBDIRS[..2].iter().map(|sub| root.join(sub)).find(|f| f.is_dir()) {
+            found.push((folder, vol.bus_type == Some(win32::BUS_TYPE_USB)));
         }
     }
-    Ok(!flags.is_empty())
+    auto_unlock_in(found)
+}
+
+/// `found`: the unlock folders and whether each is on a USB drive.
+fn auto_unlock_in(found: Vec<(PathBuf, bool)>) -> AutoUnlock {
+    let has_driver = |folder: &Path| {
+        let drivers = folder.parent().map(|root| root.join("EFI").join("Drivers"));
+        drivers.and_then(|d| fs::read_dir(d).ok()).is_some_and(|files| {
+            files.flatten().any(|f| {
+                let name = f.file_name().to_string_lossy().to_ascii_lowercase();
+                name.starts_with("adaunlockdx") && name.ends_with(".efi")
+            })
+        })
+    };
+    let with_driver: Vec<_> = found.iter().filter(|(folder, _)| has_driver(folder)).collect();
+    let internal = with_driver.iter().any(|(_, usb)| !usb);
+    let folders: Vec<PathBuf> = with_driver.iter().filter(|(_, usb)| !(internal && *usb)).map(|(f, _)| f.clone()).collect();
+    AutoUnlock {
+        paused: folders.iter().any(|f| f.join("DISABLE.FLG").exists()),
+        folders,
+        all: found.into_iter().map(|(folder, _)| folder).collect(),
+    }
+}
+
+impl AutoUnlock {
+    pub fn pause(&self, dry_run: bool) -> Result<bool, String> {
+        if self.folders.is_empty() {
+            return Err("The automatic unlock is not installed on this PC.".into());
+        }
+        if !dry_run {
+            for flag in self.folders.iter().map(|f| f.join("DISABLE.FLG")) {
+                fs::write(&flag, "GPU_UNLOCK_DISABLED\r\n").map_err(|e| format!("Cannot write {}: {e}", flag.display()))?;
+            }
+        }
+        Ok(!self.paused)
+    }
+
+    /// Also resets the counter for interrupted starts. Returns false if there was nothing to do.
+    pub fn resume(&self, dry_run: bool) -> Result<bool, String> {
+        let files = self.all.iter().flat_map(|f| [f.join("DISABLE.FLG"), f.join("DXE_PEND.CNT")]).filter(|f| f.exists());
+        let mut found = false;
+        for file in files {
+            found = true;
+            if !dry_run {
+                fs::remove_file(&file).map_err(|e| format!("Cannot delete {}: {e}", file.display()))?;
+            }
+        }
+        Ok(found)
+    }
 }
 
 pub fn classify_boot_result(
@@ -1047,21 +1100,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_pause_ends_on_every_drive_and_only_the_flag_is_deleted() {
+    fn a_pause_counts_on_the_drive_of_the_driver_and_ends_everywhere() {
         let base = std::env::temp_dir().join(format!("gu_pause_{}", std::process::id()));
-        let folders: Vec<String> = ["pc", "stick"].iter().map(|d| base.join(d).to_string_lossy().into_owned()).collect();
-        for folder in &folders {
-            fs::create_dir_all(folder).unwrap();
-            fs::write(Path::new(folder).join("DISABLE.FLG"), "x").unwrap();
-            fs::write(Path::new(folder).join("DXE_PEND.CNT"), "1").unwrap();
+        let folder = |drive: &str| base.join(drive).join("GPU-UNLOCK");
+        for drive in ["pc", "stick", "data"] {
+            fs::create_dir_all(folder(drive)).unwrap();
         }
-        assert_eq!(remove_pause_flags(&folders, true), Ok(true));
-        assert!(Path::new(&folders[0]).join("DISABLE.FLG").exists(), "a dry run changes nothing");
-        assert_eq!(remove_pause_flags(&folders, false), Ok(true));
-        assert_eq!(remove_pause_flags(&folders, false), Ok(false));
-        for folder in &folders {
-            assert!(!Path::new(folder).join("DISABLE.FLG").exists() && Path::new(folder).join("DXE_PEND.CNT").exists());
+        let look = || auto_unlock_in(vec![(folder("stick"), true), (folder("pc"), false), (folder("data"), false)]);
+        assert!(look().folders.is_empty() && look().pause(false).is_err(), "no driver, nothing to pause");
+        // A stick with the driver counts, but only until the driver is on the PC as well.
+        for (drive, name) in [("stick", "AdaUnlockDxe.efi"), ("pc", "AdaUnlockDxe5.efi")] {
+            let drivers = base.join(drive).join("EFI").join("Drivers");
+            fs::create_dir_all(&drivers).unwrap();
+            fs::write(drivers.join(name), "x").unwrap();
+            assert_eq!(look().folders, [folder(drive)]);
         }
+        let flag = |drive: &str| folder(drive).join("DISABLE.FLG");
+        assert_eq!(look().pause(true), Ok(true));
+        assert!(!look().paused, "a dry run changes nothing");
+        assert_eq!(look().pause(false), Ok(true));
+        assert!(look().paused && flag("pc").exists() && !flag("stick").exists() && !flag("data").exists());
+        fs::write(flag("stick"), "x").unwrap();
+        fs::write(folder("pc").join("DXE_PEND.CNT"), "2").unwrap();
+        fs::write(folder("pc").join("RUN0001.TXT"), "x").unwrap();
+        assert_eq!(look().resume(true), Ok(true));
+        assert!(look().paused);
+        assert_eq!(look().resume(false), Ok(true));
+        assert_eq!(look().resume(false), Ok(false));
+        assert!(!look().paused && !flag("stick").exists() && !folder("pc").join("DXE_PEND.CNT").exists());
+        assert!(folder("pc").join("RUN0001.TXT").exists());
         let _ = fs::remove_dir_all(&base);
     }
 
@@ -1353,8 +1420,8 @@ TRANSACTION OK PLM=0xffffffff\n";
         for lang in ["en", "de", "zh"] {
             let txt = result_text("auto_disabled", lang);
             assert!(
-                !txt.contains("Toggle-DXE-Bypass"),
-                "auto_disabled ({lang}) must not point to Toggle-DXE-Bypass.bat: {txt}"
+                !txt.contains("[M]"),
+                "auto_disabled ({lang}) needs the setup, not the pause switch: {txt}"
             );
             assert!(
                 txt.contains("Setup.bat [5]") && txt.contains("Enter"),
