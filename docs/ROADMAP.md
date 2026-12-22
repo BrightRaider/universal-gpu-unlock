@@ -36,7 +36,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Document test** `tests/check_docs.py` for links, headings, old project names and error numbers.
 
 ### Remaining before `v3.0.0`
-1. **Setup without a USB stick on more PCs:** the update, a fresh setup with a new partition, the countdown and S3 sleep worked on my PC (MSI MEG X570 ACE, RTX 4090, 2026-12-22) with an earlier build. Still open: the restart after a setup with `Universal-GPU-Unlock.exe` and the final EFI files, and other MSI and ASRock boards, which are known to ignore some UEFI entries.
+1. **Setup without a USB stick on more PCs:** the update, a fresh setup with a new partition, the countdown and S3 sleep worked on my PC (MSI MEG X570 ACE, RTX 4090, 2026-12-22) with an earlier build, and the update also with `Universal-GPU-Unlock.exe` and the final EFI files. Still open: other MSI and ASRock boards, which are known to ignore some UEFI entries.
 2. **Public beta** as a pre-release. It should also bring speed values with and without PyTorch from other cards, because I could only compare the two on my RTX 4090. I do not own a `> 32 GB` stick, so splitting and joining need a volunteer with an empty one.
 
 ### After `v3.0.0`
