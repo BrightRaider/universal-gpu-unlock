@@ -1488,6 +1488,16 @@ pub fn enumerate_drive_roots() -> Vec<String> {
 }
 
 pub fn query_volume_bus_type(root_path: &str) -> Option<i32> {
+    query_storage_bus_type(open_volume_for_query(root_path)?.0)
+}
+
+/// Physical disk number and byte offset of a volume.
+pub fn query_volume_disk_offset(root_path: &str) -> Option<(u32, u64)> {
+    let (disk, offset, _) = query_first_disk_extent(open_volume_for_query(root_path)?.0)?;
+    Some((disk, u64::try_from(offset).ok()?))
+}
+
+fn open_volume_for_query(root_path: &str) -> Option<OwnedHandle> {
     let trimmed = root_path.trim_end_matches(['\\', '/']);
     let dev_path = if trimmed.len() == 2 && trimmed.ends_with(':') {
         format!(r"\\.\{trimmed}")
@@ -1511,8 +1521,7 @@ pub fn query_volume_bus_type(root_path: &str) -> Option<i32> {
     if dev_handle == INVALID_HANDLE_VALUE || dev_handle.is_null() {
         return None;
     }
-    let _dev_guard = OwnedHandle(dev_handle);
-    query_storage_bus_type(dev_handle)
+    Some(OwnedHandle(dev_handle))
 }
 
 pub fn enumerate_log_roots() -> Vec<VolumeRoot> {

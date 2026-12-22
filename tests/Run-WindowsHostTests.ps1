@@ -71,6 +71,21 @@ foreach ($file in $files) {
     Assert ((Get-Keys (New-Pc 0 '' $null $true $false $false '')) -eq 'gpu_none') 'A PC without an NVIDIA card must be reported.'
     Assert ((Get-Keys (New-Pc 0x2684 'Ada' $null $true $false $false 'reinstall_via_remove_recommended')) -eq 'gpu_ok,reinstall') 'The upgrade hint is missing.'
 
+    Assert ((Get-GuInternalChoice (New-Pc 0x2684 'Ada' $null $true $false $false '') $ids) -eq 'yes') 'A ready PC must offer the setup without a stick.'
+    Assert ((Get-GuInternalChoice (New-Pc 0x2684 'Ada' $null $false $false $false '') $ids) -eq 'no') 'Legacy BIOS mode cannot start the internal menu.'
+    Assert ((Get-GuInternalChoice (New-Pc 0x2f04 'Unknown' $null $true $false $false '') $ids) -eq 'no') 'An unsupported card needs no internal setup.'
+    Assert ((Get-GuInternalChoice (New-Pc 0 '' $null $true $false $false '') $ids) -eq 'no') 'A PC without an NVIDIA card needs no internal setup.'
+    $locked = New-Pc 0x2684 'Ada' $null $true $true $false ''
+    Assert ((Get-GuInternalChoice $locked $ids) -eq 'yes') 'An unknown key state must not block the setup.'
+    $locked | Add-Member secure_boot_cert_in_db $false
+    Assert ((Get-GuInternalChoice $locked $ids) -eq 'secure_boot') 'Secure Boot without the key must block the internal setup.'
+    $locked.secure_boot_cert_in_db = $true
+    Assert ((Get-GuInternalChoice $locked $ids) -eq 'yes') 'Secure Boot with the key must not block the internal setup.'
+    # Setup recognizes the missing partition by these words of gpu-unlock.exe.
+    foreach ($file in 'src\win\src\internal_boot.rs', 'tools\Setup-AdaUnlock.ps1') {
+        Assert ((Get-Content -LiteralPath (Join-Path $root $file) -Raw).Contains('No internal GPU_UNLOCK partition')) "Setup and gpu-unlock.exe disagree about the missing partition: $file"
+    }
+
     function New-Stick([string]$Fs, [long]$Size) {
         [pscustomobject]@{ Root = 'X:\'; Volume = [pscustomobject]@{ FileSystem = $Fs; FileSystemLabel = 'STICK'; Size = $Size }; Partition = [pscustomobject]@{ Size = $Size } }
     }
@@ -142,6 +157,24 @@ Assert $operation 'The partition operation was not found.'
     try { . ([scriptblock]::Create($body.Substring(1, $body.Length - 2))) } catch { $message = $_.Exception.Message }
     Assert ($message -eq 'Mock partition creation failure') "Unexpected partition result: $message"
 }
+
+# A drive that does not end on a 1 MB boundary: the new partition must still start on one.
+& {
+    $script:guTestSize = 2GB + 300KB
+    function Get-Disk { [pscustomobject]@{ UniqueId = 'disk-1' } }
+    function Get-Partition { [pscustomobject]@{ PartitionNumber = 2; Guid = 'source'; Size = $script:guTestSize; Offset = 1MB + 512KB } }
+    function Get-PartitionSupportedSize { [pscustomobject]@{ SizeMin = 1GB } }
+    function Resize-Partition { param($InputObject, $Size) $script:guTestSize = $Size }
+    function New-Partition { param($InputObject, $Offset, $Size) $script:guTestOffset = $Offset; throw 'stop here' }
+    $diskNum = 1; $partitionNum = 2; $shrinkBytes = 512MB
+    $selectedCandidate = @{ PartitionGuid = 'source'; DiskId = 'disk-1'; CurrentPartSize = 2GB + 300KB }
+    $body = $operation.Body.Extent.Text
+    try { . ([scriptblock]::Create($body.Substring(1, $body.Length - 2))) } catch { $message = $_.Exception.Message }
+    Assert ($message -eq 'stop here' -and $script:guTestOffset % 1MB -eq 0) "The new partition does not start on a 1 MB boundary: $script:guTestOffset ($message)"
+    $room = 1MB + 512KB + 2GB + 300KB - $script:guTestOffset
+    Assert ($room -ge 512MB -and $room -lt 513MB) "Wrong space for the new partition: $room"
+}
+Assert ((Get-Content -LiteralPath (Join-Path $root 'src\win\src\install.rs') -Raw).Contains('(($source.Offset + $origSize) % 1MB)')) 'gpu-unlock.exe must align the new partition like Create-Unlock-Partition.ps1.'
 
 & {
     function Get-GuUsbTarget([string]$Drive) {
@@ -247,6 +280,9 @@ Assert (-not [string]::IsNullOrWhiteSpace($verifyDry.driver_order.status)) 'veri
 
 $partDry = (& $cliExe install partition --dry-run --json) -join "`n" | ConvertFrom-Json
 Assert ($LASTEXITCODE -eq 0 -and $partDry.ok -and $partDry.dry_run) 'install partition --dry-run failed.'
+
+$internalDry = (& $cliExe install internal --dry-run --json) -join "`n" | ConvertFrom-Json
+Assert (($LASTEXITCODE -eq 0 -and $internalDry.dry_run -and -not $internalDry.boot_next_set) -or ($LASTEXITCODE -eq 1 -and $internalDry.error)) 'install internal --dry-run failed.'
 
 $uninstDry = (& $cliExe uninstall --dry-run --json) -join "`n" | ConvertFrom-Json
 Assert ($LASTEXITCODE -eq 0 -and $uninstDry.ok -and $uninstDry.dry_run) 'uninstall --dry-run failed.'

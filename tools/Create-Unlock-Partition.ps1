@@ -7,7 +7,9 @@ param(
     [ValidatePattern('^[A-Za-z]:?$')]
     [string]$TargetDrive = $null,
     [switch]$Hidden,
-    [switch]$NonInteractive
+    [switch]$NonInteractive,
+    # Called by the setup, which goes on by itself afterwards.
+    [switch]$FromSetup
 )
 
 # All texts are in Setup-AdaUnlock.ps1 (English, German, Chinese).
@@ -15,7 +17,7 @@ param(
 
 function Stop-GuPartition([int]$Code) {
     Write-Host ''
-    if (-not $NonInteractive) { $null = Read-Host "  $(Get-GuText 'bye')" }
+    if (-not $NonInteractive -and -not $FromSetup) { $null = Read-Host "  $(Get-GuText 'bye')" }
     exit $Code
 }
 
@@ -37,12 +39,16 @@ if (-not $isAdmin) {
     }
 }
 
-Clear-Host
-Write-Host ('=' * 74) -ForegroundColor DarkGray
-Write-Host "  $(Get-GuText 'p_title')" -ForegroundColor White
-Write-Host ('=' * 74) -ForegroundColor DarkGray
-Write-Host ''
-Write-Host "  $(Get-GuText 'p_why')"
+if ($FromSetup) {
+    Write-Host "  $(Get-GuText 'int_why')"
+} else {
+    Clear-Host
+    Write-Host ('=' * 74) -ForegroundColor DarkGray
+    Write-Host "  $(Get-GuText 'p_title')" -ForegroundColor White
+    Write-Host ('=' * 74) -ForegroundColor DarkGray
+    Write-Host ''
+    Write-Host "  $(Get-GuText 'p_why')"
+}
 Write-Host "  $(Get-GuText 'p_how')"
 Write-Host ''
 
@@ -177,7 +183,8 @@ try {
         throw 'The disk or partition changed after selection.'
     }
 
-    $targetSize = $source.Size - $shrinkBytes
+    # New-Partition can refuse an offset that is not on a 1 MB boundary, so give up the odd rest too.
+    $targetSize = $source.Size - $shrinkBytes - (($source.Offset + $source.Size) % 1MB)
     $supported = Get-PartitionSupportedSize -InputObject $source -ErrorAction Stop
     if ($targetSize -lt $supported.SizeMin) {
         throw 'The selected partition cannot be shrunk by 512 MB.'
@@ -238,7 +245,9 @@ try {
 
 Write-Host ''
 Write-Host "  $(Get-GuText 'p_done')" -ForegroundColor Green
-Write-Host ''
-Write-Host "  $(Get-GuText 'p_next1')"
-Write-Host "  $(Get-GuText 'p_next2')"
+if (-not $FromSetup) {
+    Write-Host ''
+    Write-Host "  $(Get-GuText 'p_next1')"
+    Write-Host "  $(Get-GuText 'p_next2')"
+}
 Stop-GuPartition 0

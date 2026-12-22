@@ -1,3 +1,4 @@
+use crate::internal_boot;
 use crate::logs::{self, normalize_lang_code};
 use crate::model::{load_user_config, FIRMWARE_ASSETS, USB_TOOL_FILES, VERSION_TAG};
 use crate::tweak;
@@ -751,7 +752,7 @@ pub fn install_usb(
     Ok(report(false, message, Vec::new()))
 }
 
-fn format_rollback_details(msg: &str, rb: &RollbackOutcome) -> String {
+pub fn format_rollback_details(msg: &str, rb: &RollbackOutcome) -> String {
     if rb.ok {
         format!("{msg} (rolled back partial changes safely).")
     } else {
@@ -879,6 +880,13 @@ pub fn validate_usb_install_preflight(
     Ok(())
 }
 
+impl ManifestEntry {
+    /// TRUE if `dest` already holds exactly this file.
+    pub fn matches(&self, dest: &Path) -> bool {
+        dest_matches_entry(dest, self.size_bytes, &self.sha256)
+    }
+}
+
 fn dest_matches_entry(dest: &Path, expected_size: u64, expected_sha256: &str) -> bool {
     match fs::metadata(dest) {
         Ok(m) if m.is_file() && m.len() == expected_size => {}
@@ -890,7 +898,7 @@ fn dest_matches_entry(dest: &Path, expected_size: u64, expected_sha256: &str) ->
     }
 }
 
-fn compute_net_required_bytes(target_root: &Path, manifest: &[ManifestEntry]) -> u64 {
+pub fn compute_net_required_bytes(target_root: &Path, manifest: &[ManifestEntry]) -> u64 {
     let mut delta = 0u64;
     let mut peak = 0u64;
     for entry in manifest {
@@ -1093,7 +1101,8 @@ fn create_partition_script(selected: &PartitionCandidate, hidden: bool) -> Strin
          if ($expectedDiskId -and $origDiskId -ne $expectedDiskId) {{ throw 'Target disk changed since preflight (UniqueId mismatch).' }}\n\
          if ($expectedGuid -and $origGuid -ne $expectedGuid) {{ throw 'Target partition changed since preflight (GUID mismatch).' }}\n\
          $origSize = $source.Size\n\
-         $targetSize = $origSize - $shrinkBytes\n\
+         # New-Partition can refuse an offset that is not on a 1 MB boundary.\n\
+         $targetSize = $origSize - $shrinkBytes - (($source.Offset + $origSize) % 1MB)\n\
          $supported = Get-PartitionSupportedSize -InputObject $source -ErrorAction Stop\n\
          if ($targetSize -lt $supported.SizeMin) {{ throw 'Partition cannot be shrunk by 512 MB (SizeMin limit).' }}\n\
          $shrunkDone = $false\n\
@@ -1309,6 +1318,11 @@ fn uninstall_nvram(dry_run: bool, log: &mut UninstallLog) -> Result<String, Stri
         }
         Err(e) => return Err(format!("Cannot access UEFI NVRAM during uninstall: {e}")),
     };
+    // The boot menu entry of a setup without a USB stick. It never blocks the real removal.
+    match internal_boot::uninstall_boot_entries(&priv_guard, dry_run) {
+        Ok(names) => log.nvram_slots_removed.extend(names),
+        Err(e) => log.warnings.push(format!("Boot menu entry: {e}")),
+    }
     let mut captured: Vec<(String, Vec<u8>, u32)> = Vec::new();
     let own_slots = scan_own_driver_slots(&priv_guard, &mut captured);
     if own_slots.is_empty() {
@@ -1814,8 +1828,10 @@ fn find_active_dxe_slot_on_volume(root: &Path) -> (Option<PathBuf>, bool, usize)
             latest = Some(main_dxe);
         }
     }
+    // Next to the internal boot menu this copy only waits for [I], so it is not installed yet.
     let boot_dxe = root.join("EFI").join("BOOT").join("AdaUnlockDxe.efi");
-    if latest.is_none() && boot_dxe.is_file() {
+    let staged = root.join(internal_boot::APP_DESTINATION).is_file();
+    if latest.is_none() && boot_dxe.is_file() && !staged {
         slot_count += 1;
         latest = Some(boot_dxe);
     }
@@ -2060,6 +2076,10 @@ fn collect_internal_uninstall_paths(
     if boot_dxe.is_file() {
         files_out.push(boot_dxe);
     }
+    let setup_app = root.join(internal_boot::APP_DESTINATION);
+    if setup_app.is_file() {
+        files_out.push(setup_app);
+    }
     for asset_dir in ["AD102-ASSETS", "GA102-ASSETS", "TU102-ASSETS"] {
         let full = root.join(asset_dir);
         if full.is_dir() {
@@ -2120,10 +2140,33 @@ mod tests {
         fs::write(drv_dir.join("AdaUnlockDx3.efi"), b"legacy-upd").unwrap();
         let mut files = Vec::new();
         let mut dirs = Vec::new();
+        let setup_app = tmp.join(internal_boot::APP_DESTINATION);
+        fs::create_dir_all(setup_app.parent().unwrap()).unwrap();
+        fs::write(&setup_app, b"menu").unwrap();
         collect_internal_uninstall_paths(&tmp, &mut files, &mut dirs);
+        assert!(files.contains(&setup_app));
         assert!(files.contains(&drv_dir.join("AdaUnlockDxe.efi")));
         assert!(files.contains(&drv_dir.join("AdaUnlockDxe2.efi")));
         assert!(files.contains(&drv_dir.join("AdaUnlockDx3.efi")));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn a_prepared_internal_menu_is_not_an_installed_unlock() {
+        let seq = TX_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let tmp = env::temp_dir().join(format!("gu-test-staged-{}-{seq}", std::process::id()));
+        let staged = tmp.join("EFI").join("BOOT").join("AdaUnlockDxe.efi");
+        fs::create_dir_all(staged.parent().unwrap()).unwrap();
+        fs::write(&staged, b"new").unwrap();
+        assert_eq!(find_active_dxe_slot_on_volume(&tmp).0, Some(staged));
+        let setup_app = tmp.join(internal_boot::APP_DESTINATION);
+        fs::create_dir_all(setup_app.parent().unwrap()).unwrap();
+        fs::write(&setup_app, b"menu").unwrap();
+        assert_eq!(find_active_dxe_slot_on_volume(&tmp).0, None);
+        let active = tmp.join("EFI").join("Drivers").join("AdaUnlockDxe.efi");
+        fs::create_dir_all(active.parent().unwrap()).unwrap();
+        fs::write(&active, b"old").unwrap();
+        assert_eq!(find_active_dxe_slot_on_volume(&tmp).0, Some(active));
         let _ = fs::remove_dir_all(&tmp);
     }
 

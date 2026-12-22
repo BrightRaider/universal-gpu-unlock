@@ -65,6 +65,7 @@ typedef enum {
   GU_STR_WARN_S0IX,
   GU_STR_HANDOFF_WIN,
   GU_STR_INST_ESP_OK,
+  GU_STR_INST_PART_OK,
   GU_STR_INST_USB_OK,
   GU_STR_INST_ERR,
   GU_STR_INST_DRIVER_CONFLICT,
@@ -676,6 +677,18 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
      L"[OK] Fertig. Deine Karte wird ab jetzt bei jedem Start entsperrt.\r\n"
      L"Der PC startet in 3 Sekunden neu. SCHALTE IHN DABEI NICHT AUS.\r\n"
      L"Zieh den USB-Stick ab, sobald Windows l" L"\x00E4" L"uft.\r\n",
+  },
+  /* INST_PART_OK: like INST_ESP_OK, but no USB stick was used */
+  {
+     L"\r\n"
+     L"[OK] Done. Your card will be unlocked at every start.\r\n"
+     L"The PC restarts in 3 seconds. DO NOT SWITCH IT OFF during this restart.\r\n",
+     L"\r\n"
+     L"[OK] " L"\x5B8C" L"\x6210" L"\x3002" L"\x4E4B" L"\x540E" L"\x6BCF" L"\x6B21" L"\x5F00" L"\x673A" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L"\x3002" L"\r\n"
+     L"3 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"\xFF0C" L"\x91CD" L"\x542F" L"\x65F6" L"\x4E0D" L"\x53EF" L"\x5173" L"\x673A" L"!\r\n",
+     L"\r\n"
+     L"[OK] Fertig. Deine Karte wird ab jetzt bei jedem Start entsperrt.\r\n"
+     L"Der PC startet in 3 Sekunden neu. SCHALTE IHN DABEI NICHT AUS.\r\n",
   },
   /* INST_USB_OK */
   {

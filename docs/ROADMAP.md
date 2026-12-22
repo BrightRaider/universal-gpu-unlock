@@ -19,7 +19,10 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **`> 32 GB` USB stick split + trilingual restore tool** (`Setup-AdaUnlock.ps1` `1 GB` FAT32 + exFAT split with clear erase warning & typed confirmation, plus `tools\Restore-USB-Stick.bat/.ps1` with `-DryRun` and `same`-drive guard — live disk-write test still needed on a real `> 32 GB` stick).
 - **Mixed-architecture `[I]`, multi-GPU display reconnect & Secure Boot `db` check (`#47` / PR `#48`):** PR `#48` integrated with `alt_gsp_path` deduplication (~80 MiB saved on Ada + Ampere), deferred CSM VBIOS GOP release, UEFI `db` certificate check, RTX 4070 threshold adjustment (`68 -> 72`), and `#47` dual-GPU benchmark; signed test build live on `origin/test/issue-47`.
 
+- **Setup without a USB stick** (`gpu-unlock.exe install internal`, new choice in `Setup.bat [1]`): boot menu on the internal `GPU_UNLOCK` partition, started once through `BootNext`.
+
 ### Remaining for `v2.7.0`
+0. **Live test of the setup without a USB stick:** first on my RTX 4090 PC, then on MSI and ASRock boards, which are known to ignore some UEFI entries. After that, update `README*.md` and the project page, which still describe the USB stick only.
 *(Already moved into `v2.6.0`: ZIP-preview warning, Dashboard Remove Auto-Unlock button, motherboard boot-key auto-detection, prefilled phone URL, smart `[1]` update detection while keeping `[1..5]`, support bundle ZIP + clipboard in `[5]`, traffic-light readiness tags, Windows Security / Protection History hints, gentle efficiency tip after `UNLOCKED`, and BrightRaider logo / `og-preview.png` / sibling links.)*
 1. **Live hardware test of `> 32 GB` USB split & `Restore-USB-Stick.bat`** on a real `> 32 GB` USB drive before shipping.
 2. **Finish BrightRaider logo/icon integration:**

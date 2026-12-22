@@ -835,6 +835,57 @@ int main(void) {
     MockAdaAssets = MockAmpereAssets = MockTuringAssets = NULL;
   }
 
+  /* Setup without a USB stick: the menu runs from the internal GPU_UNLOCK partition. */
+  {
+    static GU_ARCH_ASSETS big;
+    memset(&big, 0, sizeof(big));
+    big.arch_name = "Ada";
+    big.entries[0].path = L"\\TU102-ASSETS\\booter_load_tu102.bin";
+    big.entries[0].name = "big asset";
+    big.entries[0].bytes = 84277400U;
+
+    /* a. Registered in place, although the ESP has room. Only the driver is written, and the
+     *    assets that are already there do not count as missing space. */
+    reset();
+    esp_present = 1; unlock_present = 1;
+    MockArchAssets = &big;
+    Loaded.DeviceHandle = UNLOCK_HANDLE;
+    UnlockVol.files[0] = L"\\EFI\\BOOT\\AdaUnlockDxe.efi";
+    UnlockVol.tu_dir_present = 1; UnlockVol.tu_asset_present = 1; UnlockVol.tu_asset_bytes = 84277400U;
+    UnlockVol.free_space = 10ULL * 1024 * 1024;
+    CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
+    CHECK(GuDriverInstalledOnEsp() && GuDriverInstalledInPlace());
+    CHECK(Esp.total_writes == 0 && UnlockVol.total_writes == 1 && UnlockVol.written == FILE_BYTES);
+    CHECK(entry_on(L"Driver0000", &UnlockVol) && order_count() == 1);
+
+    /* b. Update: the active older driver is kept, the staged new one gets its own file. */
+    UnlockVol.written = 1000;
+    CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS);
+    CHECK(GuDriverInstalledInPlace() && Esp.total_writes == 0);
+    CHECK(UnlockVol.written == 1000 && UnlockVol.update_bytes[0] == FILE_BYTES);
+    CHECK(entry_on(L"Driver0000", &UnlockVol) && order_count() == 1 && find(L"Driver0001") == NULL);
+
+    /* c. An installation on the ESP is updated there and does not move. */
+    reset();
+    esp_present = 1; unlock_present = 1;
+    Loaded.DeviceHandle = USB_HANDLE;
+    CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS && entry_on(L"Driver0000", &Esp));
+    CHECK(!GuDriverInstalledInPlace());
+    Loaded.DeviceHandle = UNLOCK_HANDLE;
+    UnlockVol.files[0] = L"\\EFI\\BOOT\\AdaUnlockDxe.efi";
+    CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS && entry_on(L"Driver0000", &Esp));
+    CHECK(GuDriverInstalledOnEsp() && !GuDriverInstalledInPlace() && UnlockVol.total_writes == 0);
+
+    /* d. Without a staged copy, \EFI\Drivers is the source, and the file is not rewritten. */
+    reset();
+    unlock_present = 1;
+    UnlockVol.files[0] = L"\\EFI\\Drivers\\AdaUnlockDxe.efi";
+    UnlockVol.driver_present = 1; UnlockVol.written = FILE_BYTES;
+    CHECK(GuInstallDriverOption(image, &St) == EFI_SUCCESS && GuDriverInstalledInPlace());
+    CHECK(UnlockVol.total_writes == 0 && entry_on(L"Driver0000", &UnlockVol));
+    Loaded.DeviceHandle = USB_HANDLE;
+  }
+
   if (failures) printf("test_driver_nvram: %d FAILED\n", failures);
   else printf("test_driver_nvram: all checks passed\n");
   return failures != 0;

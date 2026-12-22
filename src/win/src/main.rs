@@ -1,4 +1,5 @@
 mod install;
+mod internal_boot;
 mod logs;
 mod model;
 mod nvml;
@@ -1104,7 +1105,21 @@ fn cmd_install(
                 Err(e) => emit_err(&e, json_mode, 1),
             }
         }
-        other => emit_err(&format!("Unknown install target '{other}' (expected usb|partition)."), json_mode, 2),
+        "internal" => {
+            let repo = flag_value(raw_args, "--repo").map(PathBuf::from);
+            match internal_boot::install_internal(repo.as_deref(), assume_yes, dry_run) {
+                Ok(rep) => {
+                    if json_mode {
+                        print_json(&rep);
+                    } else {
+                        println!("{}", rep.message);
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => emit_err(&e, json_mode, 1),
+            }
+        }
+        other => emit_err(&format!("Unknown install target '{other}' (expected usb|partition|internal)."), json_mode, 2),
     }
 }
 
@@ -1375,6 +1390,7 @@ SUBCOMMANDS:
   topology <folder> [--json]               Parse GPU-TOPOLOGY-DIAGNOSTIC.TXT capture
   install usb [--drive X:] [OPTIONS]       Transactional USB deployment (--hide-s3, --format --yes, --dry-run, --json)
   install partition [OPTIONS]              512 MB hidden GPU_UNLOCK FAT32 partition (--target-drive C, --visible, --yes, --dry-run, --json)
+  install internal [OPTIONS]               Setup without a USB stick: boot menu on GPU_UNLOCK, started once at the next restart (--yes, --dry-run, --json)
   uninstall [OPTIONS]                      Transactional removal of NVRAM Driver#### & internal GPU_UNLOCK/ESP artifacts (--include-esp, --clean-windows, --dry-run, --json)
   tweak <area> <action> [OPTIONS]          Windows tweaks: gsp|idle-guard|sleep-button|hibernate|wake-task (--dry-run, --json)
   verify [OPTIONS]                         Native hardware/boot/NVML check + optional PyTorch Tensor/FMLA32 benchmark (--gpu, --bench, --no-bench, --repo, --json)

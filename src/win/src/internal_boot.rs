@@ -1,0 +1,557 @@
+//! Setup without a USB stick: puts the boot menu on the internal GPU_UNLOCK partition and asks
+//! the firmware to start it once (BootNext). Windows stays first in BootOrder, so the start
+//! after that is a normal one again, even if nothing was installed.
+use crate::install::{
+    build_usb_manifest, compute_net_required_bytes, discover_repo_root, format_rollback_details,
+    resolve_boot_lang_preset, ManifestEntry, TxJournal,
+};
+use crate::win32::{self, EFI_GLOBAL_VARIABLE_GUID};
+use serde::Serialize;
+use std::collections::BTreeSet;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+/// Not \EFI\BOOT\BOOTX64.EFI: firmware starts that name by itself, this one only on request.
+pub const APP_DESTINATION: &str = "EFI\\GPU-UNLOCK\\GpuUnlock.efi";
+const APP_FILE_PATH: &str = "\\EFI\\GPU-UNLOCK\\GpuUnlock.efi";
+const STAGED_DRIVER: &str = "EFI\\BOOT\\AdaUnlockDxe.efi";
+const ENTRY_NAME: &str = "GPU Unlock Setup";
+const BOOT_SCAN_SLOTS: u16 = 256;
+/// Non-volatile, boot service and runtime access.
+const BOOT_VAR_ATTRS: u32 = 7;
+const FREE_SPACE_MARGIN: u64 = 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct InternalSetupReport {
+    pub ok: bool,
+    pub dry_run: bool,
+    pub volume: String,
+    pub total_files: usize,
+    pub total_bytes: u64,
+    pub boot_entry: Option<String>,
+    pub boot_next_set: bool,
+    pub message: String,
+}
+
+/// UEFI variables, so that the tests can use a plain map instead of the real firmware.
+pub trait EfiVars {
+    fn get(&self, name: &str) -> Result<Option<Vec<u8>>, String>;
+    /// Empty data deletes the variable.
+    fn set(&mut self, name: &str, data: &[u8]) -> Result<(), String>;
+}
+
+struct FirmwareVars<'a>(&'a win32::SystemEnvPrivilege);
+
+impl EfiVars for FirmwareVars<'_> {
+    fn get(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(win32::read_efi_variable(self.0, EFI_GLOBAL_VARIABLE_GUID, name)?.map(|(data, _)| data))
+    }
+    fn set(&mut self, name: &str, data: &[u8]) -> Result<(), String> {
+        win32::write_efi_variable(self.0, EFI_GLOBAL_VARIABLE_GUID, name, BOOT_VAR_ATTRS, data)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GptPartition {
+    pub number: u32,
+    pub first_lba: u64,
+    pub sectors: u64,
+    pub guid: [u8; 16],
+}
+
+fn le_u32(b: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
+}
+
+fn le_u64(b: &[u8], at: usize) -> Option<u64> {
+    Some(u64::from_le_bytes(b.get(at..at + 8)?.try_into().ok()?))
+}
+
+/// Finds the GPT entry that starts at `offset`. The firmware wants the position in the table as
+/// the partition number, which is not always the number that Windows shows.
+pub fn find_gpt_partition<R: Read + Seek>(disk: &mut R, offset: u64) -> Result<GptPartition, String> {
+    let io = |e: std::io::Error| format!("Cannot read the partition table: {e}");
+    let mut head = vec![0u8; 8192];
+    disk.seek(SeekFrom::Start(0)).map_err(io)?;
+    disk.read_exact(&mut head).map_err(io)?;
+    let sector = [512usize, 4096]
+        .into_iter()
+        .find(|&s| head[s..].starts_with(b"EFI PART"))
+        .ok_or("The disk has no GPT partition table.")?;
+    let header = &head[sector..];
+    let bad = || "The GPT partition table is not readable.".to_string();
+    let table_lba = le_u64(header, 72).ok_or_else(bad)?;
+    let count = le_u32(header, 80).ok_or_else(bad)? as usize;
+    let entry_size = le_u32(header, 84).ok_or_else(bad)? as usize;
+    if table_lba < 2 || count == 0 || count > 1024 || !(128..=4096).contains(&entry_size) {
+        return Err(bad());
+    }
+    // Raw disks can only be read in whole sectors.
+    let mut table = vec![0u8; (count * entry_size).div_ceil(sector) * sector];
+    let table_at = table_lba.checked_mul(sector as u64).ok_or_else(bad)?;
+    disk.seek(SeekFrom::Start(table_at)).map_err(io)?;
+    disk.read_exact(&mut table).map_err(io)?;
+    for (index, entry) in table.chunks_exact(entry_size).take(count).enumerate() {
+        if entry[..16].iter().all(|&b| b == 0) {
+            continue;
+        }
+        let first = le_u64(entry, 32).ok_or_else(bad)?;
+        let last = le_u64(entry, 40).ok_or_else(bad)?;
+        if first.checked_mul(sector as u64) == Some(offset) && last >= first {
+            return Ok(GptPartition {
+                number: index as u32 + 1,
+                first_lba: first,
+                sectors: last - first + 1,
+                guid: entry[16..32].try_into().map_err(|_| bad())?,
+            });
+        }
+    }
+    Err("The GPU_UNLOCK partition was not found in the partition table.".to_string())
+}
+
+/// EFI_LOAD_OPTION with the short HD(...)/File(...) path that every UEFI firmware must accept.
+pub fn build_load_option(part: &GptPartition) -> Vec<u8> {
+    let utf16 = |s: &str| -> Vec<u8> {
+        s.encode_utf16().chain(std::iter::once(0)).flat_map(u16::to_le_bytes).collect()
+    };
+    let mut path = vec![0x04, 0x01, 42, 0]; // media device path, hard drive
+    path.extend_from_slice(&part.number.to_le_bytes());
+    path.extend_from_slice(&part.first_lba.to_le_bytes());
+    path.extend_from_slice(&part.sectors.to_le_bytes());
+    path.extend_from_slice(&part.guid);
+    path.extend_from_slice(&[2, 2]); // GPT, signature is the partition GUID
+    let file = utf16(APP_FILE_PATH);
+    path.extend_from_slice(&[0x04, 0x04]); // media device path, file path
+    path.extend_from_slice(&(file.len() as u16 + 4).to_le_bytes());
+    path.extend_from_slice(&file);
+    path.extend_from_slice(&[0x7f, 0xff, 4, 0]);
+
+    let mut option = 1u32.to_le_bytes().to_vec(); // LOAD_OPTION_ACTIVE
+    option.extend_from_slice(&(path.len() as u16).to_le_bytes());
+    option.extend_from_slice(&utf16(ENTRY_NAME));
+    option.extend_from_slice(&path);
+    option
+}
+
+fn is_own_entry(option: &[u8]) -> bool {
+    win32::parse_efi_load_option(option).is_some_and(|o| {
+        o.description == ENTRY_NAME && o.file_path.eq_ignore_ascii_case(APP_FILE_PATH)
+    })
+}
+
+fn entry_name(slot: u16) -> String {
+    format!("Boot{slot:04X}")
+}
+
+fn parse_order(raw: &[u8]) -> Vec<u16> {
+    raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect()
+}
+
+fn order_bytes(order: &[u16]) -> Vec<u8> {
+    order.iter().flat_map(|s| s.to_le_bytes()).collect()
+}
+
+/// Our own entries and the first free slot. A read error stops the scan: a slot that cannot be
+/// read must never count as free.
+fn scan_entries(vars: &dyn EfiVars, order: &[u16]) -> Result<(Vec<u16>, Option<u16>), String> {
+    let slots: BTreeSet<u16> = (0..BOOT_SCAN_SLOTS).chain(order.iter().copied()).collect();
+    let (mut own, mut free) = (Vec::new(), None);
+    for slot in slots {
+        match vars.get(&entry_name(slot))? {
+            Some(data) if is_own_entry(&data) => own.push(slot),
+            Some(_) => {}
+            None if free.is_none() && slot < BOOT_SCAN_SLOTS && !order.contains(&slot) => free = Some(slot),
+            None => {}
+        }
+    }
+    Ok((own, free))
+}
+
+/// Writes a variable and reads it back, because some firmware reports success without saving.
+fn set_verified(vars: &mut dyn EfiVars, name: &str, data: &[u8]) -> Result<(), String> {
+    vars.set(name, data)?;
+    if vars.get(name)?.unwrap_or_default() != data {
+        return Err(format!("The mainboard did not save the UEFI variable {name}."));
+    }
+    Ok(())
+}
+
+/// Creates or updates our Boot#### entry and sets BootNext to it. The entry goes to the END of
+/// BootOrder, because some firmware ignores or deletes entries that are not listed there.
+/// If one step fails, every variable gets its old value back.
+pub fn register_boot_once(vars: &mut dyn EfiVars, option: &[u8]) -> Result<String, String> {
+    let old_order = vars.get("BootOrder")?.unwrap_or_default();
+    let order = parse_order(&old_order);
+    let (own, free) = scan_entries(vars, &order)?;
+    let slot = own.first().copied().or(free).ok_or("There is no free UEFI boot entry.")?;
+    let name = entry_name(slot);
+
+    let mut wanted = vec![(name.clone(), option.to_vec())];
+    if !order.contains(&slot) {
+        let mut new_order = order;
+        new_order.push(slot);
+        wanted.push(("BootOrder".to_string(), order_bytes(&new_order)));
+    }
+    wanted.push(("BootNext".to_string(), slot.to_le_bytes().to_vec()));
+
+    let mut undo: Vec<(String, Vec<u8>)> = Vec::new();
+    for (var, data) in &wanted {
+        let old = vars.get(var)?.unwrap_or_default();
+        if old == *data {
+            continue;
+        }
+        undo.push((var.clone(), old));
+        if let Err(e) = set_verified(vars, var, data) {
+            let mut stuck = Vec::new();
+            for (var, old) in undo.iter().rev() {
+                let unchanged = vars.get(var).map(Option::unwrap_or_default).as_ref() == Ok(old);
+                if !unchanged && set_verified(vars, var, old).is_err() {
+                    stuck.push(var.as_str());
+                }
+            }
+            return Err(if stuck.is_empty() {
+                format!("{e} Nothing was changed.")
+            } else {
+                format!("{e} Could not restore: {}.", stuck.join(", "))
+            });
+        }
+    }
+    Ok(name)
+}
+
+/// Removes our Boot#### entries again, first from BootNext and BootOrder. Returns their names.
+pub fn remove_boot_entries(vars: &mut dyn EfiVars, dry_run: bool) -> Result<Vec<String>, String> {
+    let raw_order = vars.get("BootOrder")?.unwrap_or_default();
+    let order = parse_order(&raw_order);
+    let (own, _) = scan_entries(vars, &order)?;
+    if !dry_run && !own.is_empty() {
+        let next = vars.get("BootNext")?.map(|raw| parse_order(&raw)).unwrap_or_default();
+        if next.first().is_some_and(|slot| own.contains(slot)) {
+            vars.set("BootNext", &[])?;
+        }
+        let kept: Vec<u16> = order.iter().copied().filter(|slot| !own.contains(slot)).collect();
+        if kept != order {
+            set_verified(vars, "BootOrder", &order_bytes(&kept))?;
+        }
+        for &slot in &own {
+            vars.set(&entry_name(slot), &[])?;
+        }
+    }
+    Ok(own.into_iter().map(entry_name).collect())
+}
+
+pub fn uninstall_boot_entries(privilege: &win32::SystemEnvPrivilege, dry_run: bool) -> Result<Vec<String>, String> {
+    remove_boot_entries(&mut FirmwareVars(privilege), dry_run)
+}
+
+/// Only what the boot menu needs. The new driver is staged next to it and not in \EFI\Drivers,
+/// so an automatic unlock that is already installed keeps its file until the user confirms [I].
+fn internal_manifest(usb: Vec<ManifestEntry>) -> Vec<ManifestEntry> {
+    usb.into_iter()
+        .filter_map(|mut entry| {
+            if entry.destination.eq_ignore_ascii_case("EFI\\BOOT\\BOOTX64.EFI") {
+                entry.destination = APP_DESTINATION.to_string();
+            } else if entry.destination != STAGED_DRIVER && !entry.destination.contains("-ASSETS\\") {
+                return None;
+            }
+            Some(entry)
+        })
+        .collect()
+}
+
+fn deploy(root: &Path, manifest: &[ManifestEntry], lang: &str) -> Result<(), String> {
+    let mut tx = TxJournal::new_with_root("internal", Some(root.to_path_buf()))?;
+    let result = manifest
+        .iter()
+        .filter(|e| !e.matches(&root.join(&e.destination)))
+        .try_for_each(|e| tx.stage_verified_copy(&e.source_path, &e.sha256, &root.join(&e.destination)))
+        .and_then(|()| tx.write_text_file(&root.join("EFI\\BOOT\\lang.cfg"), &format!("{lang}\n")));
+    if let Err(e) = result {
+        let rollback = tx.rollback();
+        return Err(format_rollback_details(&e, &rollback));
+    }
+    tx.commit();
+    Ok(())
+}
+
+/// The one internal FAT32 volume named GPU_UNLOCK. USB sticks have the same name and never count.
+fn find_unlock_volume(volumes: Vec<win32::VolumeRoot>) -> Result<String, String> {
+    let mut found: Vec<String> = volumes
+        .into_iter()
+        .filter(|v| {
+            matches!(v.volume_label.trim().to_ascii_uppercase().as_str(), "GPU_UNLOCK" | "UNLOCK_ESP")
+                && v.filesystem.eq_ignore_ascii_case("FAT32")
+                && v.drive_type == win32::DRIVE_FIXED_TYPE
+                && v.bus_type.is_some_and(|bus| bus != win32::BUS_TYPE_USB)
+        })
+        .map(|v| v.root_path)
+        .collect();
+    match found.len() {
+        1 => Ok(found.remove(0)),
+        // The setup looks for the first words to know that it has to create the partition.
+        0 => Err("No internal GPU_UNLOCK partition found. Create it first: gpu-unlock.exe install partition --yes".into()),
+        n => Err(format!("Found {n} internal partitions named GPU_UNLOCK. Please keep only one.")),
+    }
+}
+
+pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool) -> Result<InternalSetupReport, String> {
+    if !win32::get_firmware_mode().is_uefi {
+        return Err("Windows runs in legacy BIOS mode (CSM). Setup without a USB stick needs UEFI.".into());
+    }
+    let manifest = internal_manifest(build_usb_manifest(&discover_repo_root(repo)?)?);
+    let total_bytes = manifest.iter().map(|e| e.size_bytes).sum();
+    let volume = find_unlock_volume(win32::enumerate_log_roots())?;
+    let root = PathBuf::from(&volume);
+    let needed = compute_net_required_bytes(&root, &manifest) + FREE_SPACE_MARGIN;
+    let free = win32::query_free_bytes(&volume).ok_or("Cannot read the free space of the GPU_UNLOCK partition.")?;
+    if free < needed {
+        return Err(format!(
+            "Not enough free space on the GPU_UNLOCK partition (need {} MB, free {} MB).",
+            needed.div_ceil(1024 * 1024),
+            free / (1024 * 1024)
+        ));
+    }
+    let report = |boot_entry: Option<String>, message: String| InternalSetupReport {
+        ok: true,
+        dry_run,
+        volume: volume.clone(),
+        total_files: manifest.len(),
+        total_bytes,
+        boot_next_set: boot_entry.is_some(),
+        boot_entry,
+        message,
+    };
+    if dry_run {
+        return Ok(report(None, format!(
+            "Dry-run: would copy {} files ({} MB) to {volume} and start the boot menu once at the next restart.",
+            manifest.len(),
+            total_bytes / (1024 * 1024)
+        )));
+    }
+    if !assume_yes {
+        return Err("Setting up the internal partition requires --yes.".into());
+    }
+    if !win32::is_elevated() {
+        return Err("Setting up the internal partition requires Administrator privileges.".into());
+    }
+
+    // Everything that can fail without a change comes first.
+    let privilege = win32::SystemEnvPrivilege::acquire()?;
+    if win32::get_secure_boot_enabled() == Some(true)
+        && win32::check_adaunlock_cert_in_secure_boot_db(&privilege) == Some(false)
+    {
+        return Err("Secure Boot is on and does not know the key AdaUnlock_SecureBoot.cer, so the boot menu could not start. Add the key in the BIOS or switch Secure Boot off.".into());
+    }
+    let (disk, offset) = win32::query_volume_disk_offset(&volume)
+        .ok_or("Cannot find the disk of the GPU_UNLOCK partition.")?;
+    let mut raw = std::fs::File::open(format!(r"\\.\PhysicalDrive{disk}"))
+        .map_err(|e| format!("Cannot read disk {disk}: {e}"))?;
+    let option = build_load_option(&find_gpt_partition(&mut raw, offset)?);
+    drop(raw);
+
+    deploy(&root, &manifest, resolve_boot_lang_preset())?;
+    let entry = register_boot_once(&mut FirmwareVars(&privilege), &option)?;
+    let message = format!(
+        "Copied {} files to the internal GPU_UNLOCK partition. The boot menu ({entry}) starts once at the next restart.",
+        manifest.len()
+    );
+    Ok(report(Some(entry), message))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+    use std::io::Cursor;
+
+    #[derive(Default, Clone)]
+    struct Mock {
+        vars: BTreeMap<String, Vec<u8>>,
+        /// Reports success for this name but does not save it.
+        ignore: Option<&'static str>,
+        unreadable: Option<&'static str>,
+    }
+
+    impl EfiVars for Mock {
+        fn get(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+            if self.unreadable == Some(name) {
+                return Err("read error".into());
+            }
+            Ok(self.vars.get(name).cloned())
+        }
+        fn set(&mut self, name: &str, data: &[u8]) -> Result<(), String> {
+            if self.ignore == Some(name) {
+                return Ok(());
+            }
+            if data.is_empty() {
+                self.vars.remove(name);
+            } else {
+                self.vars.insert(name.into(), data.to_vec());
+            }
+            Ok(())
+        }
+    }
+
+    fn part() -> GptPartition {
+        GptPartition { number: 4, first_lba: 2048, sectors: 1_048_576, guid: [7; 16] }
+    }
+
+    fn windows_pc() -> Mock {
+        let mut mock = Mock::default();
+        mock.vars.insert("Boot0000".into(), vec![1, 0, 0, 0, 4, 0, b'W', 0, 0, 0, 0x7f, 0xff, 4, 0]);
+        mock.vars.insert("Boot0002".into(), vec![1, 0, 0, 0, 4, 0, b'P', 0, 0, 0, 0x7f, 0xff, 4, 0]);
+        mock.vars.insert("BootOrder".into(), order_bytes(&[0, 2]));
+        mock
+    }
+
+    fn disk_image(sector: usize, entries: &[(usize, u64, u64, u8)]) -> Cursor<Vec<u8>> {
+        let mut image = vec![0u8; sector * 2 + 128 * 128 + 8192];
+        image[sector..sector + 8].copy_from_slice(b"EFI PART");
+        image[sector + 72..sector + 80].copy_from_slice(&2u64.to_le_bytes());
+        image[sector + 80..sector + 84].copy_from_slice(&128u32.to_le_bytes());
+        image[sector + 84..sector + 88].copy_from_slice(&128u32.to_le_bytes());
+        for &(index, first, last, guid) in entries {
+            let at = sector * 2 + index * 128;
+            image[at..at + 16].fill(0xeb);
+            image[at + 16..at + 32].fill(guid);
+            image[at + 32..at + 40].copy_from_slice(&first.to_le_bytes());
+            image[at + 40..at + 48].copy_from_slice(&last.to_le_bytes());
+        }
+        Cursor::new(image)
+    }
+
+    #[test]
+    fn finds_the_gpt_position_even_with_gaps_and_4k_sectors() {
+        for sector in [512usize, 4096] {
+            // Table position 6, although it is only the second partition on the disk.
+            let mut disk = disk_image(sector, &[(0, 2048, 4095, 1), (5, 8192, 16383, 9)]);
+            let found = find_gpt_partition(&mut disk, 8192 * sector as u64).unwrap();
+            assert_eq!(found, GptPartition { number: 6, first_lba: 8192, sectors: 8192, guid: [9; 16] });
+            assert!(find_gpt_partition(&mut disk, 12345 * sector as u64).is_err());
+        }
+        assert!(find_gpt_partition(&mut Cursor::new(vec![0u8; 65536]), 0).is_err());
+    }
+
+    #[test]
+    fn load_option_has_the_exact_uefi_layout() {
+        let option = build_load_option(&part());
+        let parsed = win32::parse_efi_load_option(&option).unwrap();
+        assert_eq!((parsed.attributes, parsed.description.as_str()), (1, ENTRY_NAME));
+        assert_eq!(parsed.file_path, APP_FILE_PATH);
+        let path_at = 6 + (ENTRY_NAME.len() + 1) * 2;
+        assert_eq!(u16::from_le_bytes([option[4], option[5]]) as usize, option.len() - path_at);
+        let hd = &option[path_at..path_at + 42];
+        assert_eq!(hd[..8], [4, 1, 42, 0, 4, 0, 0, 0]);
+        assert_eq!(hd[8..16], 2048u64.to_le_bytes());
+        assert_eq!(hd[16..24], 1_048_576u64.to_le_bytes());
+        assert_eq!(hd[24..40], [7; 16]);
+        assert_eq!(hd[40..], [2, 2]);
+        assert!(option.ends_with(&[0x7f, 0xff, 4, 0]));
+        assert!(is_own_entry(&option));
+    }
+
+    #[test]
+    fn windows_stays_first_and_a_second_run_reuses_the_entry() {
+        let mut pc = windows_pc();
+        assert_eq!(register_boot_once(&mut pc, &build_load_option(&part())).unwrap(), "Boot0001");
+        assert_eq!(parse_order(&pc.vars["BootOrder"]), [0, 2, 1]);
+        assert_eq!(pc.vars["BootNext"], [1, 0]);
+
+        // The firmware deletes BootNext at the start. The partition was made anew since then.
+        pc.vars.remove("BootNext");
+        let moved = build_load_option(&GptPartition { first_lba: 4096, ..part() });
+        assert_eq!(register_boot_once(&mut pc, &moved).unwrap(), "Boot0001");
+        assert_eq!(parse_order(&pc.vars["BootOrder"]), [0, 2, 1]);
+        assert_eq!((pc.vars["Boot0001"].clone(), pc.vars["BootNext"].clone()), (moved, vec![1, 0]));
+    }
+
+    #[test]
+    fn a_failed_step_restores_everything() {
+        for broken in ["Boot0001", "BootOrder", "BootNext"] {
+            let before = windows_pc();
+            let mut pc = Mock { ignore: Some(broken), ..before.clone() };
+            let err = register_boot_once(&mut pc, &build_load_option(&part())).unwrap_err();
+            assert!(err.contains("Nothing was changed"), "{broken}: {err}");
+            assert_eq!(pc.vars, before.vars, "{broken}");
+        }
+        let mut pc = Mock { unreadable: Some("Boot0001"), ..windows_pc() };
+        assert!(register_boot_once(&mut pc, &build_load_option(&part())).is_err());
+        assert_eq!(pc.vars, windows_pc().vars);
+    }
+
+    #[test]
+    fn removal_takes_only_our_entry() {
+        let mut pc = windows_pc();
+        register_boot_once(&mut pc, &build_load_option(&part())).unwrap();
+        let installed = pc.vars.clone();
+        assert_eq!(remove_boot_entries(&mut pc, true).unwrap(), ["Boot0001"]);
+        assert_eq!(pc.vars, installed);
+        assert_eq!(remove_boot_entries(&mut pc, false).unwrap(), ["Boot0001"]);
+        assert_eq!(pc.vars, windows_pc().vars);
+
+        // Somebody else's BootNext stays.
+        register_boot_once(&mut pc, &build_load_option(&part())).unwrap();
+        pc.vars.insert("BootNext".into(), vec![2, 0]);
+        remove_boot_entries(&mut pc, false).unwrap();
+        assert_eq!(pc.vars["BootNext"], [2, 0]);
+        assert!(remove_boot_entries(&mut pc, false).unwrap().is_empty());
+    }
+
+    #[test]
+    fn only_an_internal_gpu_unlock_partition_counts() {
+        let volume = |label: &str, drive_type, bus, fs: &str| win32::VolumeRoot {
+            root_path: format!("{label}:{bus:?}"),
+            volume_label: label.into(),
+            filesystem: fs.into(),
+            is_hidden: true,
+            drive_type,
+            bus_type: bus,
+        };
+        let fixed = win32::DRIVE_FIXED_TYPE;
+        let good = volume("GPU_UNLOCK", fixed, Some(17), "FAT32");
+        let others = vec![
+            volume("GPU_UNLOCK", fixed, Some(win32::BUS_TYPE_USB), "FAT32"),
+            volume("GPU_UNLOCK", 2, Some(17), "FAT32"),
+            volume("GPU_UNLOCK", fixed, None, "FAT32"),
+            volume("GPU_UNLOCK", fixed, Some(17), "exFAT"),
+            volume("DATA", fixed, Some(17), "FAT32"),
+        ];
+        assert!(find_unlock_volume(others.clone()).is_err());
+        let mut all = others;
+        all.push(good.clone());
+        assert_eq!(find_unlock_volume(all.clone()).unwrap(), good.root_path);
+        all.push(good);
+        assert!(find_unlock_volume(all).unwrap_err().contains("Found 2"));
+    }
+
+    #[test]
+    fn copies_only_the_boot_files_and_leaves_the_active_driver_alone() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+        let manifest = internal_manifest(build_usb_manifest(&repo).unwrap());
+        assert_eq!(manifest.last().unwrap().destination, APP_DESTINATION);
+        assert!(manifest.iter().any(|e| e.destination == STAGED_DRIVER));
+        assert!(!manifest.iter().any(|e| e.destination.starts_with("EFI\\Drivers")
+            || e.destination.eq_ignore_ascii_case("EFI\\BOOT\\BOOTX64.EFI")
+            || e.destination == "Setup.bat"));
+
+        let root = std::env::temp_dir().join(format!("gu-internal-{}", std::process::id()));
+        let active = root.join("EFI").join("Drivers").join("AdaUnlockDxe.efi");
+        std::fs::create_dir_all(active.parent().unwrap()).unwrap();
+        std::fs::write(&active, b"older driver").unwrap();
+        let small: Vec<ManifestEntry> = manifest.into_iter().filter(|e| e.size_bytes < 4 << 20).collect();
+        deploy(&root, &small, "de").unwrap();
+        deploy(&root, &small, "de").unwrap();
+        assert!(small.iter().all(|e| e.matches(&root.join(&e.destination))));
+        assert_eq!(std::fs::read(&active).unwrap(), b"older driver");
+        assert_eq!(std::fs::read_to_string(root.join("EFI\\BOOT\\lang.cfg")).unwrap(), "de\n");
+
+        // A wrong checksum takes back what this run copied.
+        let fresh = root.join("fresh");
+        std::fs::create_dir_all(&fresh).unwrap();
+        let mut broken = small;
+        broken.last_mut().unwrap().sha256 = "0".repeat(64);
+        assert!(deploy(&fresh, &broken, "de").is_err());
+        assert!(!fresh.join(STAGED_DRIVER).exists() && !fresh.join(APP_DESTINATION).exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}

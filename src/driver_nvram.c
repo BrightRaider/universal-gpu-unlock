@@ -98,7 +98,9 @@ static UINTN GetDevicePathSize(const EFI_DEVICE_PATH_PROTOCOL *dp) {
 }
 
 static BOOLEAN LastInstallOnEsp = FALSE;
+static BOOLEAN LastInstallInPlace = FALSE;
 BOOLEAN GuDriverInstalledOnEsp(VOID) { return LastInstallOnEsp; }
+BOOLEAN GuDriverInstalledInPlace(VOID) { return LastInstallOnEsp && LastInstallInPlace; }
 
 static VOID SetDriverSlot(CHAR16 name[11], UINTN slot) {
   static const CHAR16 hex[] = L"0123456789ABCDEF";
@@ -743,6 +745,10 @@ static UINTN CollectInternalInstallCandidates(EFI_BOOT_SERVICES *bs,
                                             UINTN out_cap) {
   UINTN total = 0;
   EFI_HANDLE primary_esp = LocateInternalEspVolume(bs);
+  /* Setup without a USB stick: the menu runs from an internal partition that already holds
+   * every file, so that partition is the first choice. */
+  BOOLEAN src_internal = IsInternalNonUsbFsHandle(bs, src_vol);
+  if (src_internal) AddCandidateUnique(out_list, &total, out_cap, src_vol);
   if (primary_esp && primary_esp != src_vol) {
     AddCandidateUnique(out_list, &total, out_cap, primary_esp);
   }
@@ -759,7 +765,7 @@ static UINTN CollectInternalInstallCandidates(EFI_BOOT_SERVICES *bs,
 
   for (UINTN i = 0; i < fs_count; i++) {
     EFI_HANDLE cand = h[i];
-    if (!cand || cand == src_vol) continue;
+    if (!cand || (cand == src_vol && !src_internal)) continue;
     if (!IsInternalNonUsbFsHandle(bs, cand)) continue;
 
     EFI_DEVICE_PATH_PROTOCOL *path = NULL;
@@ -777,7 +783,7 @@ static UINTN CollectInternalInstallCandidates(EFI_BOOT_SERVICES *bs,
         return 1;
       }
     }
-    if (cand == primary_esp) continue;
+    if (cand == primary_esp || cand == src_vol) continue;
     BOOLEAN ro = FALSE;
     UINT64 vol_sz = 0, free_sz = 0;
     CHAR16 label[64];
@@ -807,15 +813,20 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   EFI_RUNTIME_SERVICES *rs = t->RuntimeServices;
 
   LastInstallOnEsp = FALSE;
+  LastInstallInPlace = FALSE;
   EFI_LOADED_IMAGE_PROTOCOL *loaded = NULL;
   EFI_STATUS s = bs->HandleProtocol(image, &LoadedGuid, (VOID **)&loaded);
   if (s != EFI_SUCCESS || !loaded || !loaded->DeviceHandle) return EFI_UNSUPPORTED;
 
   /* Verify source driver file exists on the boot medium */
-  const CHAR16 *src_driver_path = DriverFile;
+  /* On an internal partition, \\EFI\\Drivers may hold the older driver that is active right now.
+   * The new one is staged in \\EFI\\BOOT, so that copy comes first there. */
+  static const CHAR16 StagedDriverFile[] = L"\\EFI\\BOOT\\AdaUnlockDxe.efi";
+  BOOLEAN src_internal = IsInternalNonUsbFsHandle(bs, loaded->DeviceHandle);
+  const CHAR16 *src_driver_path = src_internal ? StagedDriverFile : DriverFile;
   s = DriverFilePresentOnVolume(bs, loaded->DeviceHandle, src_driver_path);
   if (s != EFI_SUCCESS) {
-    src_driver_path = L"\\EFI\\BOOT\\AdaUnlockDxe.efi";
+    src_driver_path = src_internal ? DriverFile : StagedDriverFile;
     s = DriverFilePresentOnVolume(bs, loaded->DeviceHandle, src_driver_path);
     if (s != EFI_SUCCESS) return s;
   }
@@ -874,7 +885,7 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     BOOLEAN fs_ok = GetVolumeFsStats(bs, cand, &ro, &vol_sz, &free_sz, label, 64);
     BOOLEAN existing_driver = matched_previous_volume || HasAnyOwnDriverOnVolume(bs, cand);
     if ((existing_driver || reinstall) && fs_ok && ro) return EFI_WRITE_PROTECTED;
-    UINT64 required_free = (!reinstall && !existing_driver)
+    UINT64 required_free = (cand == loaded->DeviceHandle || (!reinstall && !existing_driver))
                                ? CalcNetAdditionalBytes(bs, cand, needed_bytes)
                                : needed_bytes;
     if (!existing_driver && fs_ok && (ro || free_sz < required_free)) {
@@ -901,6 +912,7 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
       if (s == EFI_SUCCESS) {
         install_vol = cand;
         is_internal = TRUE;
+        LastInstallInPlace = cand == loaded->DeviceHandle;
         GuLog("GuInstallDriverOption: Successfully deployed AdaUnlockDxe.efi and assets to internal volume #%u (label=%ls)\n",
               (unsigned)ci, (fs_ok && label[0]) ? label : L"(ESP)");
         break;

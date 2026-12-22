@@ -76,7 +76,8 @@ static EFI_STATUS RunInstall(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
 
   if (s == EFI_SUCCESS && GuDriverInstalledOnEsp()) {
     GuLog("DXE Driver installed to the internal ESP (Driver#### / DriverOrder)\n");
-    GuBootSay(GuBootUiStr(GU_STR_INST_ESP_OK));
+    GuBootSay(GuBootUiStr(GuDriverInstalledInPlace() ? GU_STR_INST_PART_OK
+                                                     : GU_STR_INST_ESP_OK));
   } else if (s == EFI_SUCCESS) {
     GuLog("DXE Driver registered on the USB drive (Driver#### / DriverOrder)\n");
     GuBootSay(GuBootUiStr(GU_STR_INST_USB_OK));

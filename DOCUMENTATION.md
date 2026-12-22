@@ -8,6 +8,14 @@
 ---
 
 ### `v2.7.0` development branch (`feat/v2.7.0`, unreleased)
+- **Setup without a USB stick (`gpu-unlock.exe install internal`, `Setup.bat [1]`):**
+  - **Files:** the assets, `\EFI\BOOT\AdaUnlockDxe.efi`, `\EFI\BOOT\lang.cfg` and, last, the boot menu as `\EFI\GPU-UNLOCK\GpuUnlock.efi` go to the internal FAT32 volume `GPU_UNLOCK` (about 189 MB, SHA-256 checked, rolled back on error). The menu is not named `BOOTX64.EFI`, so the firmware never starts it by itself. A driver that is already active in `\EFI\Drivers` is not touched until `[I]` is confirmed.
+  - **Start:** one `Boot####` entry named `GPU Unlock Setup` (short `HD()` + file path, values read from the GPT) is added at the end of `BootOrder`, and `BootNext` points to it once. Windows stays first. Every variable is read back; if one step fails, all of them get their old values again.
+  - **Refused when:** Windows runs in legacy BIOS mode, Secure Boot is on without `AdaUnlock_SecureBoot.cer` in `db`, there is no internal `GPU_UNLOCK` volume or more than one, or space is short. `--dry-run` works without administrator rights.
+  - **`[I]` from the internal partition (`src/driver_nvram.c`):** the source partition is now a valid target and comes first, the staged driver in `\EFI\BOOT` is preferred over the active one, and files that are already there do not count as missing space. An installation on another internal volume is still updated in its place.
+  - **Removal:** `gpu-unlock.exe uninstall --include-esp` also removes the boot entry, its place in `BootOrder`, a matching `BootNext` and `GpuUnlock.efi`.
+  - **Tests:** GPT parsing (512 and 4096 byte sectors), the load option layout, rollback of every variable, removal, and four `[I]` cases with mocked volumes. **Not tested yet:** a real `BootNext` start. Some boards may ignore it; the setup then points to the boot-key menu and the USB stick.
+- **1 MB alignment of the `GPU_UNLOCK` partition:** the source volume gives up 512 MB plus the odd rest above the last 1 MB boundary, because `New-Partition` can reject an unaligned offset.
 - **Per-GPU breakdown in `gpu-unlock.exe status [--json]` (`src/win/src/main.rs`):**
   - Added additive `gpus` array (`StatusGpuEntry`) to `StatusChecklist` JSON output and compact per-GPU lines in text mode showing model, architecture, PCI ID, VRAM, `ReBAR` state/BAR1 size, `CM_POWER_DATA` current state (`D0..D3`), `WakeFromD3`, parent Root Port `S3` mapping, Turing GSP state, and `Idle Guard`. Falls back to `display_adapters` when NVML is unavailable.
 - **`> 32 GB` USB stick support with warning & restore tool (`tools/Deploy-UsbCommon.ps1`, `tools/Setup-AdaUnlock.ps1`, `tools/Restore-USB-Stick.bat/.ps1`):**

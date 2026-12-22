@@ -1,8 +1,9 @@
 ﻿<#
 .SYNOPSIS
-    Prepares a USB stick for Universal GPU Unlock.
+    Sets up Universal GPU Unlock, with or without a USB stick.
 .DESCRIPTION
-    Checks this PC and shows only what needs attention, then copies the files to a FAT32 stick.
+    Checks this PC and shows only what needs attention, then copies the files to a FAT32 stick
+    or to the small internal GPU_UNLOCK partition, which starts the boot menu once by itself.
     Texts: English, German and Chinese, chosen by the Windows display language. This file holds
     all setup texts; Create-Unlock-Partition.ps1 loads them from here.
 .PARAMETER Menu
@@ -20,9 +21,24 @@ param([switch]$LoadOnly, [switch]$Menu, [switch]$Update, [switch]$SaveLog, [stri
 
 $GuSetupTexts = @{
     en = @{
-        title = 'UNIVERSAL GPU UNLOCK {0} - Prepare a USB stick'
+        title = 'UNIVERSAL GPU UNLOCK {0} - Set up the unlock'
         admin = 'Windows will ask for permission. Please click Yes.'
         s1 = 'Step 1 of 3: Checking your PC'
+        how = 'How do you want to set it up?'
+        how1 = 'Without a USB stick (new). The files go to a small extra partition on this PC.'
+        how2 = 'With a USB stick. Choose this for another PC, or if the first way does not work.'
+        how_ask = 'Enter 1 or 2 (or Q to stop)'
+        int_sb = 'To set it up without a USB stick, first switch Secure Boot off or add my key. Then start Setup again.'
+        int_s2 = 'Step 2 of 3: The extra partition on this PC'
+        int_have = 'The extra partition is already there.'
+        int_why = 'You do not need a USB stick. The files go to a small extra partition on this PC.'
+        int_none = 'The extra partition is not there yet, so nothing was set up. You can start Setup again or use a USB stick.'
+        int_s3 = 'Step 3 of 3: Copying the files. Please wait...'
+        int_done = 'DONE. The unlock menu opens by itself at the next restart, just this once.'
+        int_n1 = '1. Restart the PC. The menu appears before Windows.'
+        int_n2 = '2. Press I, type INSTALL and press Enter. The PC restarts by itself. Keep it switched on until Windows is up.'
+        int_back = 'Does Windows start without the menu? Restart, tap {0} and choose "GPU Unlock Setup". If it is not listed, use a USB stick.'
+        int_wait = 'If you press nothing in the menu, Windows starts as usual.'
         s2 = 'Step 2 of 3: Your USB stick'
         s3 = 'Step 3 of 3: Copying the files. Please wait and leave the stick plugged in...'
         gpu_ok = 'Your card works: {0}'
@@ -80,7 +96,7 @@ $GuSetupTexts = @{
         restart_ask = 'Save your work first. Restart now? (y/N)'
         bye = 'Press Enter to close this window'
         menu_title = 'UNIVERSAL GPU UNLOCK {0} - Setup'
-        m1 = 'Prepare a USB stick   (start here)'
+        m1 = 'Set up the unlock     (start here)'
         m2 = 'Update a stick you already use'
         m3 = 'Make room on this PC  (only if the boot menu asks for it)'
         m4 = 'Open the Dashboard'
@@ -125,9 +141,24 @@ $GuSetupTexts = @{
         p_next2 = '2. The PC restarts by itself. Keep it switched on until Windows is up, then remove the stick.'
     }
     de = @{
-        title = 'UNIVERSAL GPU UNLOCK {0} - USB-Stick vorbereiten'
+        title = 'UNIVERSAL GPU UNLOCK {0} - Unlock einrichten'
         admin = 'Windows fragt gleich nach einer Erlaubnis. Klicke bitte auf Ja.'
         s1 = 'Schritt 1 von 3: Dein PC wird geprüft'
+        how = 'Wie möchtest du es einrichten?'
+        how1 = 'Ohne USB-Stick (neu). Die Dateien kommen auf eine kleine Extra-Partition auf diesem PC.'
+        how2 = 'Mit USB-Stick. Nimm das für einen anderen PC oder wenn der erste Weg nicht klappt.'
+        how_ask = 'Gib 1 oder 2 ein (oder Q zum Abbrechen)'
+        int_sb = 'Für die Einrichtung ohne USB-Stick schalte zuerst Secure Boot aus oder füge meinen Schlüssel hinzu. Starte dann das Setup neu.'
+        int_s2 = 'Schritt 2 von 3: Die Extra-Partition auf diesem PC'
+        int_have = 'Die Extra-Partition ist schon da.'
+        int_why = 'Du brauchst keinen USB-Stick. Die Dateien kommen auf eine kleine Extra-Partition auf diesem PC.'
+        int_none = 'Die Extra-Partition gibt es noch nicht, deshalb wurde nichts eingerichtet. Starte das Setup neu oder nimm einen USB-Stick.'
+        int_s3 = 'Schritt 3 von 3: Dateien werden kopiert. Bitte warten...'
+        int_done = 'FERTIG. Beim nächsten Neustart öffnet sich das Unlock-Menü einmal von selbst.'
+        int_n1 = '1. Starte den PC neu. Das Menü erscheint vor Windows.'
+        int_n2 = '2. Drücke I, tippe INSTALL und drücke Enter. Der PC startet von selbst neu. Lass ihn an, bis Windows da ist.'
+        int_back = 'Windows startet ohne das Menü? Starte neu, drücke mehrmals {0} und wähle "GPU Unlock Setup". Steht es dort nicht, nimm einen USB-Stick.'
+        int_wait = 'Wenn du im Menü nichts drückst, startet Windows ganz normal.'
         s2 = 'Schritt 2 von 3: Dein USB-Stick'
         s3 = 'Schritt 3 von 3: Dateien werden kopiert. Bitte warten und den Stick stecken lassen...'
         gpu_ok = 'Mit deiner Karte klappt es: {0}'
@@ -185,7 +216,7 @@ $GuSetupTexts = @{
         restart_ask = 'Speichere vorher deine Arbeit. Jetzt neu starten? (j/N)'
         bye = 'Drücke Enter, um das Fenster zu schließen'
         menu_title = 'UNIVERSAL GPU UNLOCK {0} - Setup'
-        m1 = 'USB-Stick vorbereiten      (hier anfangen)'
+        m1 = 'Unlock einrichten          (hier anfangen)'
         m2 = 'Vorhandenen Stick aktualisieren'
         m3 = 'Platz auf dem PC schaffen  (nur wenn das Boot-Menü danach fragt)'
         m4 = 'Dashboard öffnen'
@@ -230,9 +261,24 @@ $GuSetupTexts = @{
         p_next2 = '2. Der PC startet von selbst neu. Lass ihn an, bis Windows da ist, und zieh dann den Stick ab.'
     }
     zh = @{
-        title = 'UNIVERSAL GPU UNLOCK {0} - 准备 U 盘'
+        title = 'UNIVERSAL GPU UNLOCK {0} - 设置解锁'
         admin = 'Windows 会请求权限，请点击“是”。'
         s1 = '第 1 步（共 3 步）：检查电脑'
+        how = '你想怎样设置？'
+        how1 = '不用 U 盘（新）。文件会放到这台电脑上的一个小型额外分区。'
+        how2 = '使用 U 盘。适合为其他电脑设置，或第一种方法不成功时使用。'
+        how_ask = '请输入 1 或 2（输入 Q 取消）'
+        int_sb = '如果不想用 U 盘，请先关闭安全启动（Secure Boot）或添加我的密钥，然后重新运行设置。'
+        int_s2 = '第 2 步（共 3 步）：这台电脑上的额外分区'
+        int_have = '额外分区已经存在。'
+        int_why = '不需要 U 盘。文件会放到这台电脑上的一个小型额外分区。'
+        int_none = '还没有额外分区，因此没有进行设置。你可以重新运行设置，或使用 U 盘。'
+        int_s3 = '第 3 步（共 3 步）：正在复制文件，请稍候...'
+        int_done = '完成。下次重启时，解锁菜单会自动打开一次。'
+        int_n1 = '1. 重启电脑。菜单会在 Windows 启动之前出现。'
+        int_n2 = '2. 按 I，输入 INSTALL，然后按 Enter。电脑会自动重启。请保持开机直到进入 Windows。'
+        int_back = 'Windows 直接启动，没有出现菜单？请重启并连续按 {0}，选择 "GPU Unlock Setup"。如果没有这一项，请使用 U 盘。'
+        int_wait = '如果在菜单中不按任何键，Windows 会照常启动。'
         s2 = '第 2 步（共 3 步）：选择 U 盘'
         s3 = '第 3 步（共 3 步）：正在复制文件，请稍候，不要拔出 U 盘...'
         gpu_ok = '你的显卡支持：{0}'
@@ -290,7 +336,7 @@ $GuSetupTexts = @{
         restart_ask = '请先保存工作。现在重启吗？(y/N)'
         bye = '按 Enter 关闭窗口'
         menu_title = 'UNIVERSAL GPU UNLOCK {0} - 安装程序'
-        m1 = '制作 U 盘（从这里开始）'
+        m1 = '设置解锁（从这里开始）'
         m2 = '更新已有的 U 盘'
         m3 = '在电脑上腾出空间（仅在启动菜单提示时需要）'
         m4 = '打开控制面板'
@@ -381,6 +427,15 @@ function Get-GuSetupFindings($Preflight, [hashtable]$SupportedIds) {
     if ($Preflight.internal_esp.esp_too_small -eq $true) {
         [pscustomobject]@{ Level = 'warn'; Key = 'esp_small'; Value = $Preflight.internal_esp.esp_free_mib }
     }
+}
+
+# Setup without a USB stick needs a supported card in this PC and a firmware that may start the
+# menu: 'yes', 'secure_boot' (the key is missing) or 'no'.
+function Get-GuInternalChoice($Preflight, [hashtable]$SupportedIds) {
+    $card = @($Preflight.display_adapters | Where-Object { $_ -and $SupportedIds.ContainsKey(('{0:x4}' -f [int]$_.pci_device_id)) })
+    if (-not $card.Count -or $Preflight.firmware.is_uefi -ne $true) { return 'no' }
+    if ($Preflight.secure_boot_enabled -eq $true -and $Preflight.secure_boot_cert_in_db -eq $false) { return 'secure_boot' }
+    return 'yes'
 }
 
 function Test-GuNewerVersion([string]$Current, [string]$Latest) {
@@ -581,6 +636,58 @@ if (-not $Update) {
             $null = & $cli tweak gsp enable
             if ($LASTEXITCODE -eq 0) { Write-Host "       $(Get-GuText 'gsp_ok')" -ForegroundColor Green }
             else { Write-Host "       $(Get-GuText 'gsp_bad')" -ForegroundColor Yellow }
+        }
+    }
+}
+
+# --- Without a USB stick: files on the internal partition, menu starts once ---
+# Returns the error text, or nothing if it worked.
+function Invoke-GuInternalInstall([string]$Mode) {
+    $output = @(& $cli install internal $Mode --repo $repoRoot 2>&1 | ForEach-Object { "$_" })
+    if ($LASTEXITCODE -ne 0) { "$(($output | Where-Object { $_ -and $_ -ne 'System.Management.Automation.RemoteException' }) -join ' ') ($LASTEXITCODE)" }
+}
+if (-not $Update) {
+    $internal = Get-GuInternalChoice $preflight (Get-GuSupportedGpuIds $repoRoot)
+    if ($internal -eq 'secure_boot') {
+        Write-Host "  [!]  $(Get-GuText 'int_sb')" -ForegroundColor Yellow
+    } elseif ($internal -eq 'yes') {
+        Write-Host ''
+        Write-Host (Get-GuText 'how') -ForegroundColor Cyan
+        foreach ($n in 1..2) { Write-Host "  [$n] $(Get-GuText "how$n")" }
+        do {
+            $answer = Read-Host "  $(Get-GuText 'how_ask')"
+            if ($null -eq $answer -or $answer -match '^\s*[qQ]') { Stop-GuSetup (Get-GuText 'stopped') 0 }
+        } until ($answer -match '^\s*([12])\s*$')
+        if ($Matches[1] -eq '1') {
+            Write-Host ''
+            Write-Host (Get-GuText 'int_s2') -ForegroundColor Cyan
+            $problem = Invoke-GuInternalInstall '--dry-run'
+            if ($problem -match 'No internal GPU_UNLOCK partition') {
+                & (Join-Path $toolsDir 'Create-Unlock-Partition.ps1') -Hidden -FromSetup
+                $problem = Invoke-GuInternalInstall '--dry-run'
+                if ($problem -match 'No internal GPU_UNLOCK partition') { Stop-GuSetup (Get-GuText 'int_none') 0 }
+            } elseif (-not $problem) {
+                Write-Host "  $(Get-GuText 'int_have')" -ForegroundColor Green
+            }
+            if ($problem) { Stop-GuSetup (Get-GuText 'failed' $problem) }
+            Write-Host ''
+            Write-Host (Get-GuText 'int_s3') -ForegroundColor Cyan
+            $problem = Invoke-GuInternalInstall '--yes'
+            if ($problem) { Stop-GuSetup (Get-GuText 'failed' $problem) }
+            Write-Host ''
+            Write-Host "  $(Get-GuText 'int_done')" -ForegroundColor Green
+            Write-Host ''
+            foreach ($key in 'int_n1', 'int_n2', 'n3') { Write-Host "  $(Get-GuText $key)" }
+            Write-Host ''
+            Write-Host "  $(Get-GuText 'int_wait')"
+            $boardHint = Get-GuBoardBootHint
+            $bootKey = if ($boardHint) { $boardHint.Key } else { 'F8 / F11 / F12' }
+            Write-Host "  $(Get-GuText 'int_back' $bootKey)" -ForegroundColor Yellow
+            Write-Host ''
+            if ((Read-Host "  $(Get-GuText 'restart_ask')") -match '^\s*[yYjJ]') {
+                & "$env:SystemRoot\System32\shutdown.exe" /r /t 3
+            }
+            exit 0
         }
     }
 }
