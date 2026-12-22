@@ -23,7 +23,13 @@ const GROUPS: u32 = 1024;
 const RUNS: usize = 7;
 const RUN_SECONDS: f64 = 0.06;
 /// The fastest size depends on the card (cache, shared memory), so each one is tried briefly.
-const TILES: [Tile; 3] = [Tile { m: 256, n: 128, k: 64 }, Tile { m: 256, n: 128, k: 32 }, Tile { m: 128, n: 128, k: 64 }];
+const TILES: [Tile; 4] = [
+    Tile { m: 256, n: 128, k: 64 },
+    Tile { m: 256, n: 128, k: 32 },
+    Tile { m: 128, n: 128, k: 64 },
+    // The best one on a locked RTX 4090.
+    Tile { m: 128, n: 64, k: 32 },
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct GpuSpeed {

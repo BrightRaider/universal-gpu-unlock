@@ -28,7 +28,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Undo everything** (`Setup.bat [7]`), including the partition.
 - **BIOS `Fast Boot` hint (`#27`, `#37`):** new result code `FAST_BOOT` from Kernel-Boot event 30, shown by the check, the Dashboard and the `DriverOrder` diagnostics.
 
-- **Speed test without Python** (`gpu-unlock.exe speed`, `verify --builtin`), one result per card.
+- **Speed test without Python** (`gpu-unlock.exe speed`, `verify --builtin`), one result per card. Checked on my RTX 4090 with and without the unlock (99% and 49%).
 - **Error numbers `E01` to `E22`** in the boot menu, the check, the setup and the result window, explained on the project page.
 - **Setup help:** Secure Boot steps, offer to make room for the automatic unlock, `Setup.bat [6]` for the restore tool.
 - **Dashboard:** remembers the locked speed by itself, *Copy Result* shows before and after.
@@ -37,8 +37,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 
 ### Remaining before `v3.0.0`
 1. **Setup without a USB stick on more PCs:** the update, the countdown, the result window and S3 sleep work on my PC (MSI MEG X570 ACE, RTX 4090, 2026-12-22). Still open: a first setup that has to create the partition, and other MSI and ASRock boards, which are known to ignore some UEFI entries. Then update `README*.md` and the project page, which still describe the USB stick only.
-2. **One start without the unlock** (`tools\Toggle-DXE-Bypass.bat`, or `[S]` if no automatic unlock is installed) to measure a locked card with the built-in speed test. Its limits for a locked card come from NVIDIA's figures so far.
-3. **Public beta** as a pre-release. It should also bring speed values with and without PyTorch from other cards, because I could only compare the two on my RTX 4090. I do not own a `> 32 GB` stick, so the split and `Setup.bat [6]` need a volunteer with an empty one.
+2. **Public beta** as a pre-release. It should also bring speed values with and without PyTorch from other cards, because I could only compare the two on my RTX 4090. I do not own a `> 32 GB` stick, so the split and `Setup.bat [6]` need a volunteer with an empty one.
 
 ### After `v3.0.0`
 - **Live test of the update** (needs a release newer than `v3.0.0`) and of *Undo everything* on a real PC.
