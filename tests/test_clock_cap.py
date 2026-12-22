@@ -995,48 +995,13 @@ class ClockCapTests(unittest.TestCase):
                 mock.patch.object(gu_cli, "run_cli_json", return_value=(0, {"boot_result": skipped})):
             self.assertEqual(gu_boot_logs.get_boot_result(), skipped)
 
-    @unittest.skipUnless(os.name == "nt", "batch files")
-    def test_start_scripts_work_without_python(self):
-        """No Python, or only the Microsoft Store placeholder: the check must still give an answer."""
-        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with tempfile.TemporaryDirectory() as tmp:
-            os.makedirs(os.path.join(tmp, "a b", "bin"))
-            os.makedirs(os.path.join(tmp, "a b", "tools"))
-            shutil.copy(os.path.join(repo, "Setup.bat"), os.path.join(tmp, "a b"))
-            shutil.copytree(os.path.join(repo, "src"), os.path.join(tmp, "a b", "src"),
-                            ignore=lambda folder, names: [n for n in names if n != "version.h"])
-            open(os.path.join(tmp, "a b", "tools", "quick_check.py"), "w").close()
-            open(os.path.join(tmp, "a b", "tools", "gpu_dashboard.py"), "w").close()
-            for name in ("Setup-AdaUnlock.ps1", "Deploy-UsbCommon.ps1"):
-                shutil.copy(os.path.join(repo, "tools", name), os.path.join(tmp, "a b", "tools"))
-            # Stand-in for gpu-unlock.exe: where.exe ends with an error code and prints a line.
-            shutil.copy(os.path.join(os.environ["SystemRoot"], "System32", "where.exe"),
-                        os.path.join(tmp, "a b", "bin", "gpu-unlock.exe"))
-            stub = os.path.join(tmp, "stub")
-            os.makedirs(stub)
-            with open(os.path.join(stub, "python.bat"), "w") as f:
-                f.write("@exit /b 9009\n")
-            system32 = os.path.join(os.environ["SystemRoot"], "System32")
-            env = dict(os.environ, PATH=";".join((system32, os.path.join(system32, "WindowsPowerShell", "v1.0"), stub)),
-                       USERPROFILE=tmp, CONDA_PREFIX="")
-            def setup(argument):
-                return subprocess.run(["cmd", "/c", os.path.join(tmp, "a b", "Setup.bat"), argument], input="\n",
-                                      capture_output=True, text=True, errors="replace", env=env, timeout=60)
-            run = setup("--check")
-            self.assertIn("RESULT", run.stdout)  # "The line RESULT above ...", in the language of Windows
-            self.assertNotIn("quick_check", run.stdout + run.stderr)
-            stand_in = subprocess.run([os.path.join(system32, "where.exe"), "verify", "--builtin"], capture_output=True)
-            self.assertEqual(run.returncode, stand_in.returncode, "the exit code of the speed test must arrive")
-            # The Dashboard explains how to get Python.
-            self.assertIn("https://www.python.org/downloads/", setup("--dashboard").stdout)
-
     def test_every_python_tool_is_deployed_to_usb(self):
         """The tools import each other, so one file missing on the stick breaks all of them."""
         tools = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")
-        with open(os.path.join(tools, "Deploy-UsbCommon.ps1"), encoding="utf-8-sig") as f:
+        with open(os.path.join(os.path.dirname(tools), "src", "win", "src", "install.rs"), encoding="utf-8") as f:
             src = f.read()
-        body = src[src.index("function Get-GuUsbToolFiles"):]
-        listed = set(re.findall(r"'([\w-]+\.py)'", body[:body.index("\n}")]))
+        body = src[src.index("const TOOL_FILES"):]
+        listed = set(re.findall(r'"([\w-]+\.py)"', body[:body.index("];")]))
         self.assertEqual(listed, {fn for fn in os.listdir(tools) if fn.endswith(".py")})
 
     def test_batch2_hardening_guards(self):

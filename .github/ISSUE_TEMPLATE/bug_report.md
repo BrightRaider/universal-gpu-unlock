@@ -6,10 +6,10 @@ labels: ["bug"]
 assignees: []
 ---
 
-## ⚠️ Before submitting: save your log with `Setup.bat` **`[5]`**
+## ⚠️ Before submitting: save your log with `Universal-GPU-Unlock.exe`
 
 **Attach the newest `RUNxxxx.TXT` from the affected boot (or paste its full contents below).**
-- Easiest way: open **`Setup.bat`** and pick **`[5]`** (*Save log for help*). It finds the latest log from your USB stick or built-in partition automatically.
+- Easiest way: open **`Universal-GPU-Unlock.exe`** and click **Save log**. It finds the newest logs on your USB stick or your PC, puts them into one ZIP file and shows it to you. Drag that file into this form.
 - If the affected run created no log, write **“No log generated”** and describe which boot option you pressed and what appeared on screen.
 
 ### 🖥️ Hardware & Setup Info
@@ -21,7 +21,7 @@ assignees: []
 - **Firmware Settings:** Secure Boot `ON/OFF`, CSM `OFF/ON`, Resizable BAR `ON/OFF`
 - **How did you start it?**
   - Mode: `[U]` USB once / `[P]` USB + Sleep / `[I]` Automatic (no USB)
-  - Set up without a USB stick (Enter in `Setup.bat`) or with one (`[1]`)
+  - Set up without a USB stick (**Set up**) or with one (**Prepare a USB stick**)
   - Boot selection: BIOS boot menu (`F8`/`F11`/`F12`) / Automatic (`BootOrder`) / UEFI Shell
 
 ---
@@ -41,11 +41,11 @@ A short, simple description of what you saw (e.g. stuck on a message, restart lo
 Attach the file here or replace the placeholder with the full log.
 
 ```text
-PASTE THE FULL RUNxxxx.TXT HERE, OR ATTACH THE FILE (FROM Setup.bat [5]).
+PASTE THE FULL RUNxxxx.TXT HERE, OR ATTACH THE FILE FROM "SAVE LOG".
 ```
 
 ---
 
 ### 🚀 Optional: Result Once Fixed
 > [!TIP]
-> Once everything works, feel free to share your **speed test** result (`Setup.bat`, then `T`) (or a ComfyUI / FLUX / LLM speedup) — it helps others with the same hardware!
+> Once everything works, feel free to share your **speed test** result (**Test the speed** in the program, or a ComfyUI / FLUX / LLM speedup) — it helps others with the same hardware!

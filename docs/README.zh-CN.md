@@ -22,7 +22,7 @@
 
 ---
 
-我是一名 PC 玩家，同时也在同一台电脑上跑本地 AI。NVIDIA 限制了 GeForce 显卡的 AI 矩阵计算性能（`FP16/BF16 -> FP32`），但游戏性能完全保持原样。这个工具会在 Windows 启动之前恢复完整的 AI 算力：**不刷写 VBIOS**、**安装后不再需要 U 盘**、**不对显卡做永久改动**，游戏表现和以前完全一样。
+我是一名 PC 玩家，同时也在同一台电脑上跑本地 AI。NVIDIA 限制了 GeForce 显卡的 AI 矩阵计算性能（`FP16/BF16 -> FP32`），但游戏性能完全保持原样。这个工具会在 Windows 启动之前恢复完整的 AI 算力：**不刷写 VBIOS**、**无需 U 盘**、**不对显卡做永久改动**，游戏表现和以前完全一样。
 
 - **Windows 睡眠（S3）后仍保持解锁：** 据我所知，这是 Windows 上唯一能做到这一点的解锁工具。电脑唤醒时会重新解锁显卡。在我的 RTX 4090 上：启动后 `224.5 TFLOPS`，睡眠唤醒后 `221.2 TFLOPS`。
 - **实际 AI 提速：** RTX 4090 上 **FLUX.1-dev +64%**（`25.0s -> 15.2s`）、**MiniMax-H3 视频 +36%**（`304s -> 223s`），RTX 3060 上 **ComfyUI 提速约 45%**（[#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)），RTX 2080 Ti 上 **SDXL `42s -> 33s`**（[#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)），RTX 3070 上 **LLM Prefill 高达 `1,376.5 tok/s`**（[#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)）。
@@ -30,11 +30,11 @@
 
 ## 60 秒快速上手
 
-1. **制作启动盘（`Setup.bat`）：** 下载并解压 **[最新的 ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，插入 FAT32 格式 U 盘并运行 **`Setup.bat`**：
-   - `[1]` **全新制作启动 U 盘** / `[2]` **更新现有启动 U 盘** *（会先检查你的电脑）*
-   - `[3]` **创建隐藏的 `512 MB` 分区** *（可选，适用于 Windows 引导分区空间不足以安装 `[I]` 时）*
-   - `[4]` **打开控制面板** / `[5]` **导出启动日志**
-2. **开机引导与解锁（`F8` / `F11` / `F12`）：** 从 U 盘启动并按键。`[L]` 切换语言，`[空格]` 暂停：
+1. **设置（`Universal-GPU-Unlock.exe`）：** **[下载程序](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**，打开后点击**开始设置**。它会检查你的电脑，从 GitHub 获取文件并完成全部设置。不需要 U 盘：
+   - **重启一次：** 解锁菜单会打开，倒数 10 秒后自动安装。*（请保持开机直到进入 Windows。）* 之后每次开机都会自动解锁。
+   - **想用 U 盘？** 点击**制作 U 盘**，然后继续第 2 步。适合多台电脑，或者想先试一次。
+   - **电脑没有联网？** 在另一台电脑上下载 **[ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，解压后打开其中的程序。
+2. **仅限 U 盘方式：开机引导与解锁（`F8` / `F11` / `F12`）：** 从 U 盘启动并按键。`[L]` 切换语言，`[空格]` 暂停：
    - `[U]` **单次解锁：** 本次开机期间有效，直到关机。
    - `[P]` **解锁 + 睡眠：** Windows 睡眠后也保持解锁 *（RTX 30/40）*。
    - `[I]` **免 U 盘自动解锁：** 安装一个小型启动驱动。每次开机自动解锁，RTX 30/40 在睡眠后也保持解锁。输入 `INSTALL` 确认。*（之后电脑会自动重启，请保持开机直到进入 Windows。）*
@@ -46,14 +46,14 @@
    <img src="images/uefi-boot-menu-zh.png" alt="预览：UEFI 启动菜单" width="760" />
    </details>
 
-3. **在 Windows 中验证与调优：** 再次运行 **`Setup.bat`**，它会告诉你显卡是否已解锁。按 `T` 测速，按 `D` 打开控制面板，查看睡眠状态、功耗上限与频率限制。
+3. **在 Windows 中验证与调优：** 再次打开程序，它会告诉你显卡是否已解锁，可以测速，也可以打开控制面板，查看睡眠状态、功耗上限与频率限制。
    - *Python：* 只有控制面板需要 64 位 Python（`3.10–3.13`）。测速不需要 Python。
 
 > [!IMPORTANT]
 > **首次启动检查项：**
 > - **BIOS：** 设置 **CSM = Disabled**（纯 UEFI），这是正常显示画面和驱动正常启动的前提。**Above 4G Decoding** 与 **Resizable BAR** 为可选项，可以提速。
 > - **Secure Boot：** 关闭，或者[添加我的密钥](#安全启动与反作弊)。使用 BitLocker 时请准备好恢复密钥。
-> - **RTX 20：** 请确认 `Setup.bat` 提示的额外设置。需要睡眠时请使用**休眠**（运行 `Setup.bat`，按 `M`，再按 `4`）。
+> - **RTX 20：** 设置时会自动开启这类显卡所需的额外设置。使用 U 盘时，请先在程序中开启它。需要睡眠时请使用**休眠**（程序可以在桌面上放一个休眠按钮）。
 
 ---
 
@@ -102,7 +102,7 @@
 | **RTX 2060 (`10DE:1F08`)** | ASUS TUF GAMING X570-PLUS（`5950X`, GSP, `172 W`） | 26.4 -> **40.01 TFLOPS** | **+51.6%** | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 > [!TIP]
-> 除非另有说明，均使用 **`Setup.bat`** 的测速功能以 `FP16` 测得。欢迎在 [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) 或 [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) 分享你的结果，我会加进来！
+> 除非另有说明，均使用本工具的测速功能以 `FP16` 测得。欢迎在 [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) 或 [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) 分享你的结果，我会加进来！
 
 </details>
 
@@ -129,7 +129,7 @@
 ## 安全模式与反作弊
 
 - **纯内存修改（0 VBIOS 刷写）：** 不会向显卡写入任何永久数据，关机后 100% 恢复出厂状态。
-- **启动保护：** 如果启动被中断，下一次会跳过一次解锁。使用自动解锁（`[I]`）时，开机按 `ESC` 可跳过一次，连续 3 次未完成会自动关闭，也可在 Windows 中暂停或恢复（运行 `Setup.bat`，按 `M`，再按 `4`）。运行 `bin\gpu-unlock.exe status` 可查看完整只读状态清单。
+- **启动保护：** 如果启动被中断，下一次会跳过一次解锁。使用自动解锁（`[I]`）时，开机按 `ESC` 可跳过一次，连续 3 次未完成会自动关闭，也可在 Windows 中暂停或恢复（程序中的**自动解锁**开关）。运行 `bin\gpu-unlock.exe status` 可查看完整只读状态清单。
 - **官方原版驱动：** 使用未修改的 NVIDIA Game Ready / Studio 驱动。
 - **笔记本使用电池时：** 在控制面板中关闭 **Idle Guard**，可获得最长续航。
 
@@ -145,7 +145,7 @@
 
 - **文档：** [技术细节](DETAILS.zh-CN.md) · [睡眠与自动启动](OPERATIONS_AND_PERSISTENCE.md) · [Linux / 双系统](LINUX.md) · [完整手册](../DOCUMENTATION.md) · [更新日志](../CHANGELOG.md) · [自行编译](DETAILS.zh-CN.md#编译测试与文档)
 - **快速帮助：** [黑屏、U 盘、睡眠](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#help)
-- **有问题？** 运行 `Setup.bat` ➔ `[5]`，把日志附到 [Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose)，我会查看。
+- **有问题？** 在程序中点击**保存日志**，把文件附到 [Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose)，我会查看。
 - **须知：** 这是我的个人项目，使用风险由你自己承担。
 
 ---

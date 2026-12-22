@@ -1,0 +1,223 @@
+//! Small helpers around Windows: start programs, open pages, restart, clipboard.
+use gpu_unlock::win32::{is_elevated, known_folder, to_wide_null, trusted_windows_exe, CREATE_NO_WINDOW};
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::ptr::{null, null_mut};
+use windows_sys::Win32::Foundation::{HANDLE, HWND, WAIT_OBJECT_0};
+use windows_sys::Win32::Security::{
+    DuplicateTokenEx, SecurityImpersonation, TokenPrimary, TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID,
+    TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_QUERY,
+};
+use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
+use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+use windows_sys::Win32::System::Threading::{
+    CreateProcessWithTokenW, GetExitCodeProcess, OpenProcess, OpenProcessToken, WaitForSingleObject, PROCESS_INFORMATION,
+    PROCESS_QUERY_LIMITED_INFORMATION, STARTUPINFOW,
+};
+use windows_sys::Win32::UI::Shell::{
+    FOLDERID_Downloads, ShellExecuteExW, ShellExecuteW, SEE_MASK_NOASYNC,
+    SHELLEXECUTEINFOW,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetShellWindow, GetWindowThreadProcessId, MessageBoxW, MB_ICONERROR, SW_SHOWNORMAL,
+};
+
+const CF_UNICODETEXT: u32 = 13;
+
+/// Quotes an argument the way Windows programs take it apart again.
+pub fn quote(arg: &str) -> String {
+    let mut out = String::from("\"");
+    let mut slashes = 0;
+    for c in arg.chars() {
+        if c == '\\' {
+            slashes += 1;
+            continue;
+        }
+        let repeat = if c == '"' { slashes * 2 + 1 } else { slashes };
+        out.push_str(&"\\".repeat(repeat));
+        slashes = 0;
+        out.push(c);
+    }
+    out.push_str(&"\\".repeat(slashes * 2));
+    out.push('"');
+    out
+}
+
+/// Runs a program as the signed-in user, although this one may run as administrator.
+/// Browsers and Python must not get administrator rights just because the setup has them.
+pub fn start_as_user(exe: &Path, args: &str, folder: Option<&Path>) -> Option<OwnedHandle> {
+    if is_elevated() {
+        if let Some(process) = start_with_shell_token(exe, args, folder) {
+            return Some(process);
+        }
+    }
+    let mut cmd = Command::new(exe);
+    cmd.raw_arg(args).creation_flags(CREATE_NO_WINDOW);
+    if let Some(folder) = folder {
+        cmd.current_dir(folder);
+    }
+    cmd.spawn().ok().map(OwnedHandle::from)
+}
+
+/// The exit code, or None if it takes too long.
+pub fn wait(process: &OwnedHandle, timeout_ms: u32) -> Option<u32> {
+    let mut code = 1;
+    unsafe {
+        let handle = process.as_raw_handle();
+        (WaitForSingleObject(handle, timeout_ms) == WAIT_OBJECT_0 && GetExitCodeProcess(handle, &mut code) != 0).then_some(code)
+    }
+}
+
+fn start_with_shell_token(exe: &Path, args: &str, folder: Option<&Path>) -> Option<OwnedHandle> {
+    unsafe fn owned(handle: HANDLE) -> Option<OwnedHandle> {
+        (!handle.is_null()).then(|| OwnedHandle::from_raw_handle(handle))
+    }
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(GetShellWindow(), &mut pid);
+        let shell = owned(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid))?;
+        let mut token = null_mut();
+        OpenProcessToken(shell.as_raw_handle(), TOKEN_DUPLICATE, &mut token);
+        let token = owned(token)?;
+        let rights = TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID;
+        let mut primary = null_mut();
+        DuplicateTokenEx(token.as_raw_handle(), rights, null(), SecurityImpersonation, TokenPrimary, &mut primary);
+        let primary = owned(primary)?;
+        let app = to_wide_null(&exe.to_string_lossy());
+        let mut line = to_wide_null(&format!("{} {args}", quote(&exe.to_string_lossy())));
+        let dir = folder.map(|f| to_wide_null(&f.to_string_lossy()));
+        let dir = dir.as_ref().map_or(null(), |d| d.as_ptr());
+        let mut start: STARTUPINFOW = std::mem::zeroed();
+        start.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
+        let mut info: PROCESS_INFORMATION = std::mem::zeroed();
+        CreateProcessWithTokenW(primary.as_raw_handle(), 0, app.as_ptr(), line.as_mut_ptr(), CREATE_NO_WINDOW, null(), dir, &start, &mut info);
+        owned(info.hThread);
+        owned(info.hProcess)
+    }
+}
+
+/// Opens a page in the browser of the user.
+pub fn open_page(url: &str) {
+    if !url.starts_with("https://") {
+        return;
+    }
+    if is_elevated() {
+        if let Some(rundll) = trusted_windows_exe("rundll32.exe") {
+            if start_as_user(&rundll, &format!("url.dll,FileProtocolHandler {url}"), None).is_some() {
+                return;
+            }
+        }
+    }
+    let (verb, url) = (to_wide_null("open"), to_wide_null(url));
+    unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), url.as_ptr(), null(), null(), SW_SHOWNORMAL) };
+}
+
+pub fn show_file(path: &Path) {
+    if let Some(windows) = std::env::var_os("SystemRoot") {
+        start_as_user(&PathBuf::from(windows).join("explorer.exe"), &format!("/select,{}", quote(&path.to_string_lossy())), None);
+    }
+}
+
+/// Starts this program again with administrator rights. False if the user said no.
+pub fn start_as_admin(window: HWND, args: &str) -> bool {
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let (verb, file, args) = (to_wide_null("runas"), to_wide_null(&exe.to_string_lossy()), to_wide_null(args));
+    unsafe {
+        let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+        info.fMask = SEE_MASK_NOASYNC;
+        info.hwnd = window;
+        info.lpVerb = verb.as_ptr();
+        info.lpFile = file.as_ptr();
+        info.lpParameters = args.as_ptr();
+        info.nShow = SW_SHOWNORMAL;
+        ShellExecuteExW(&mut info) != 0
+    }
+}
+
+/// `how`: nothing for a normal restart, /o for the start menu of Windows, /fw for the BIOS.
+pub fn restart(how: &str) -> bool {
+    let Some(shutdown) = trusted_windows_exe("shutdown.exe") else { return false };
+    let mut cmd = Command::new(shutdown);
+    cmd.arg("/r").args(Some(how).filter(|h| !h.is_empty())).args(["/t", "3"]).creation_flags(CREATE_NO_WINDOW);
+    cmd.output().is_ok_and(|out| out.status.success())
+}
+
+pub fn show_error(text: &str) {
+    let (text, title) = (to_wide_null(text), to_wide_null("Universal GPU Unlock"));
+    unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_ICONERROR) };
+}
+
+pub fn copy_text(window: HWND, text: &str) -> bool {
+    let wide = to_wide_null(text);
+    unsafe {
+        if OpenClipboard(window) == 0 {
+            return false;
+        }
+        EmptyClipboard();
+        let memory = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2);
+        let target = GlobalLock(memory) as *mut u16;
+        let mut done = false;
+        if !target.is_null() {
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), target, wide.len());
+            GlobalUnlock(memory);
+            done = !SetClipboardData(CF_UNICODETEXT, memory).is_null();
+        }
+        CloseClipboard();
+        done
+    }
+}
+
+pub fn downloads() -> Option<PathBuf> {
+    known_folder(&FOLDERID_Downloads)
+}
+
+/// A folder on a fixed drive where this program may create files.
+pub fn is_good_place(folder: &Path) -> bool {
+    let root: PathBuf = folder.components().take(2).collect();
+    let root = to_wide_null(&root.to_string_lossy());
+    let fixed = unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(root.as_ptr()) } == gpu_unlock::win32::DRIVE_FIXED_TYPE;
+    fixed && can_write(folder)
+}
+
+pub fn can_write(folder: &Path) -> bool {
+    let probe = folder.join(format!("gu-{}.tmp", std::process::id()));
+    std::fs::write(&probe, b"").is_ok() && std::fs::remove_file(&probe).is_ok()
+}
+
+/// The local time for a file name, for example 20261222-184041.
+pub fn timestamp() -> String {
+    let mut t = unsafe { std::mem::zeroed() };
+    unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t) };
+    format!("{:04}{:02}{:02}-{:02}{:02}{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arguments_survive_spaces_quotes_and_slashes() {
+        assert_eq!(quote(r"C:\A B\file.py"), r#""C:\A B\file.py""#);
+        assert_eq!(quote(r#"a"b"#), r#""a\"b""#);
+        assert_eq!(quote(r"C:\A B\"), r#""C:\A B\\""#);
+        assert!(downloads().is_some_and(|d| d.is_absolute()));
+        assert!(!is_good_place(Path::new(r"Q:\does\not\exist")));
+    }
+
+    #[test]
+    fn a_program_runs_without_administrator_rights() {
+        // whoami lists the group S-1-16-12288 (high) only for an elevated process.
+        let folder = std::env::temp_dir();
+        let out = folder.join(format!("gu-user-{}.txt", std::process::id()));
+        let args = format!("/c whoami /groups > {}", quote(&out.to_string_lossy()));
+        let cmd = trusted_windows_exe("cmd.exe").unwrap();
+        let process = start_as_user(&cmd, &args, Some(&folder)).expect("started");
+        assert_eq!(wait(&process, 20_000), Some(0));
+        let groups = String::from_utf8_lossy(&std::fs::read(&out).unwrap()).into_owned();
+        std::fs::remove_file(&out).unwrap();
+        assert!(!groups.contains("S-1-16-12288"), "{groups}");
+    }
+}

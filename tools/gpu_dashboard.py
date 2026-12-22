@@ -322,7 +322,7 @@ class GpuUnlockApp(tk.Tk):
             bg=self.c_bg,
             cursor="hand2",
         )
-        self.lbl_update_notice.bind("<Button-1>", lambda _event: self.launch_script("tools/Update-Release.ps1"))
+        self.lbl_update_notice.bind("<Button-1>", lambda _event: self.open_program())
 
         # Compact Top-Right Language Switcher (EN / 简体中文 / DE)
         lang_frame = tk.Frame(header, bg=self.c_bg)
@@ -772,7 +772,7 @@ class GpuUnlockApp(tk.Tk):
         self.btn_settings = tk.Button(
             self.tools_box, text=self._t("btn_settings"), font=self._font(9),
             bg="#242424", fg=self.c_text_bright, activebackground="#333333", relief="flat", padx=6, pady=5,
-            command=lambda: self.launch_script("tools/Setup-AdaUnlock.ps1", "-Settings"),
+            command=self.open_program,
         )
         self.btn_settings.pack(side="left", padx=3)
 
@@ -786,7 +786,7 @@ class GpuUnlockApp(tk.Tk):
         self.btn_usb_setup = tk.Button(
             self.tools_box, text=self._t("btn_usb_setup"), font=self._font(9, "bold"),
             bg="#1565C0", fg="#FFFFFF", activebackground="#1E88E5", relief="flat", padx=8, pady=5,
-            command=lambda: self.launch_script("Setup.bat"),
+            command=self.open_program,
         )
         self.btn_usb_setup.pack(side="right", padx=3)
 
@@ -1491,19 +1491,14 @@ class GpuUnlockApp(tk.Tk):
         extra = f"\n{guard_line}" if guard_line else ""
         return f"{csm}{wake}\n{s3_detail}{extra}"
 
-    def launch_script(self, rel_path, *args):
-        """Opens a .bat/.cmd/.ps1 from the repository in its own console window."""
-        script = self.get_repo_path(rel_path)
-        if not os.path.exists(script):
-            self.lbl_log.config(text=self._t("log_not_found", rel_path=rel_path), fg=self.c_red)
+    def open_program(self):
+        """The window for setup, switches, USB stick and new versions."""
+        name = "Universal-GPU-Unlock.exe"
+        program = self.get_repo_path(name)
+        if not os.path.exists(program):
+            self.lbl_log.config(text=self._t("log_not_found", rel_path=name), fg=self.c_red)
             return
-        if os.name == "nt":
-            shell = ["cmd.exe", "/c", script, *args]
-            if script.lower().endswith(".ps1"):
-                shell = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, *args]
-            subprocess.Popen(shell, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
-        else:
-            subprocess.Popen([script, *args])
+        os.startfile(program)
 
     def export_boot_log_clicked(self):
         if getattr(self, "_export_busy", False):

@@ -931,7 +931,7 @@ EFI_STATUS GuInstallDriverOption(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     }
   }
   if (!is_internal && cand_count > 0) {
-    GuLog("GuInstallDriverOption: Refusing silent USB fallback because an internal volume exists (status=%#llx). Run Setup.bat [3] in Windows to prepare a GPU_UNLOCK partition.\n",
+    GuLog("GuInstallDriverOption: Refusing silent USB fallback because an internal volume exists (status=%#llx). Run Universal-GPU-Unlock.exe in Windows to prepare a GPU_UNLOCK partition.\n",
           (unsigned long long)last_internal_err);
     return last_internal_err;
   }

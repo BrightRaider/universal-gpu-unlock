@@ -1,0 +1,575 @@
+//! The work behind the buttons. Runs in the background and reports with events.
+use crate::app::{Cmd, Event, Job, Release, Stick, StickAction, UndoPlan};
+use crate::plan::{is_newer, make_plan, Pc, Step, Switch};
+use crate::release::{self, LoadError, EXE};
+use crate::texts::{fill, text, Lang, T};
+use crate::{pc, sys, zip};
+use gpu_unlock::model::VERSION_TAG;
+use gpu_unlock::win32::{self, UsbTargetInfo, CREATE_NO_WINDOW};
+use gpu_unlock::{disks, gpu_speed, install, internal_boot, logs, tweak};
+use std::io::Write;
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+/// What the work needs to know from the window.
+pub struct Context {
+    pub lang: Lang,
+    pub files: Option<PathBuf>,
+    /// For a newer version that takes over.
+    pub arguments: Vec<String>,
+}
+
+pub fn exe_folder() -> PathBuf {
+    std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)).unwrap_or_default()
+}
+
+pub fn run(job: Job, ctx: &Context, send: &dyn Fn(Event)) {
+    let result = match job {
+        Job::LookAtPc => Ok(Event::Pc(Box::new(pc::look(ctx.files.as_deref())))),
+        Job::LookForRelease => Ok(Event::Release(release::find_latest(10_000).ok().flatten())),
+        Job::Setup { drive, release } => {
+            set_up(&ThisPc, drive.as_deref(), ctx, send, &mut || get_files(release.clone(), ctx, send))
+        }
+        Job::Measure => Ok(Event::Speed(gpu_speed::run_isolated())),
+        Job::Dashboard => Ok(open_dashboard(ctx)),
+        Job::Sticks => Ok(Event::Sticks(find_sticks(ctx))),
+        Job::WriteStick(stick) => write_stick(&stick, ctx, send),
+        Job::JoinStick(stick) => join_stick(&stick, ctx),
+        Job::SaveLog => save_log(ctx),
+        Job::UndoPlan => undo_plan().map(Event::UndoPlan).map_err(|e| failed(e, "E22")),
+        Job::Undo(plan) => undo(&plan).map(|()| Event::UndoDone).map_err(|e| failed(e, "E22")),
+        Job::Toggle(switch, on) => toggle(switch, on).map_err(|e| failed(e, "")),
+        Job::Load { release, .. } => get_files(release, ctx, send).map(|f| f.map_or(Event::Leave, Event::Loaded)),
+        // Some boards refuse the first try.
+        Job::BiosNow => Ok(if sys::restart("/fw") || sys::restart("/fw") { Event::Leave } else { Event::BiosFailed }),
+    };
+    send(result.unwrap_or_else(|problem| problem));
+}
+
+fn failed(message: String, number: &'static str) -> Event {
+    Event::Failed { message, number, hint: None }
+}
+
+/// The setup or the stick did not work, or files of the program are missing.
+fn copy_failed(message: String) -> Event {
+    let files = ["Invalid source file", "Firmware asset", "Could not locate"].iter().any(|start| message.starts_with(start));
+    failed(message, if files { "E15" } else { "E14" })
+}
+
+// --- Files of this version ----------------------------------------------------
+
+/// Downloads the files. None if they are newer, then their program has already taken over.
+fn get_files(known: Option<Release>, ctx: &Context, send: &dyn Fn(Event)) -> Result<Option<PathBuf>, Event> {
+    let problem = |e: LoadError| {
+        let message = match e {
+            LoadError::NoConnection(code) => fill(T::NoGitHub, ctx.lang, &[&code.to_string()]),
+            LoadError::Other(text) => text,
+        };
+        Event::Failed { message, number: "E21", hint: Some(T::LoadFailed) }
+    };
+    let found = match known {
+        Some(release) => Some(release),
+        None => release::find_latest(15_000).map_err(problem)?,
+    };
+    let Some(found) = found else {
+        return Err(problem(LoadError::Other(text(T::NotOnGitHub, ctx.lang).into())));
+    };
+    let folder = release::load(&found, Some(&exe_folder()), &mut |head, percent| send(Event::Progress(head, percent))).map_err(problem)?;
+    if !is_newer(VERSION_TAG, &found.tag) {
+        return Ok(Some(folder));
+    }
+    match Command::new(folder.join(EXE)).args(&ctx.arguments).current_dir(&folder).spawn() {
+        Ok(_) => Ok(None),
+        Err(e) => Err(problem(LoadError::Other(format!("{}: {e}", folder.join(EXE).display())))),
+    }
+}
+
+// --- Setup ---------------------------------------------------------------------
+
+/// The steps that change this PC, so that the tests can use a stand-in.
+trait Machine {
+    fn look(&self, files: Option<&Path>) -> Pc;
+    fn gsp(&self) -> Result<(), String>;
+    fn resume(&self) -> Result<(), String>;
+    fn partition(&self, drive: &str) -> Result<(), String>;
+    fn check(&self, files: &Path) -> Result<(), String>;
+    fn remove(&self) -> Result<(), String>;
+    /// True if the unlock menu goes on by itself after the restart.
+    fn install(&self, files: &Path) -> Result<bool, String>;
+}
+
+struct ThisPc;
+
+impl Machine for ThisPc {
+    fn look(&self, files: Option<&Path>) -> Pc {
+        pc::look(files)
+    }
+    fn gsp(&self) -> Result<(), String> {
+        tweak::tweak_gsp("enable", false).map(|_| ())
+    }
+    fn resume(&self) -> Result<(), String> {
+        logs::auto_unlock().resume(false).map(|_| ())
+    }
+    fn partition(&self, drive: &str) -> Result<(), String> {
+        disk("partition", &[("GU_DISK_DRIVE", drive)]).map(|_| ())
+    }
+    fn check(&self, files: &Path) -> Result<(), String> {
+        internal_boot::install_internal(Some(files), false, true).map(|_| ())
+    }
+    fn remove(&self) -> Result<(), String> {
+        uninstall(false)
+    }
+    fn install(&self, files: &Path) -> Result<bool, String> {
+        internal_boot::install_internal(Some(files), true, false).map(|r| r.auto_install)
+    }
+}
+
+fn uninstall(clean_windows: bool) -> Result<(), String> {
+    let report = install::uninstall(true, clean_windows, false)?;
+    if report.ok { Ok(()) } else { Err(report.message) }
+}
+
+fn set_up(
+    machine: &dyn Machine,
+    drive: Option<&str>,
+    ctx: &Context,
+    send: &dyn Fn(Event),
+    get_files: &mut dyn FnMut() -> Result<Option<PathBuf>, Event>,
+) -> Result<Event, Event> {
+    let mut files = ctx.files.clone();
+    let mut pc = machine.look(files.as_deref());
+    let mut plan = make_plan(&pc);
+    if plan.steps.contains(&Step::Install) && files.is_none() {
+        let Some(folder) = get_files()? else { return Ok(Event::Leave) };
+        send(Event::Files(folder.clone()));
+        send(Event::Progress(T::Working, None));
+        // With the files the check knows more about an unlock that is already there.
+        pc = machine.look(Some(&folder));
+        plan = make_plan(&pc);
+        files = Some(folder);
+    }
+    let needs = |step| plan.steps.contains(&step);
+    if plan.steps.is_empty() {
+        return Ok(Event::LookAgain(Box::new(pc)));
+    }
+    // Only a drive that the user has seen may be changed.
+    let drive = drive.filter(|d| pc.drives.iter().any(|known| known.letter == **d));
+    if needs(Step::Partition) && drive.is_none() {
+        return Ok(Event::DrivesChanged(Box::new(pc)));
+    }
+
+    let gsp_failed = needs(Step::Gsp) && machine.gsp().is_err();
+    if needs(Step::Unpause) {
+        machine.resume().map_err(copy_failed)?;
+    }
+    if let Some(drive) = drive.filter(|_| needs(Step::Partition)) {
+        send(Event::Progress(T::DoPartition, None));
+        machine.partition(drive).map_err(|e| {
+            let full = e == "NO_SHRINK";
+            let message = if full { fill(T::NoShrink, ctx.lang, &[&format!("{drive}:")]) } else { e };
+            Event::Failed { message, number: "E20", hint: (!full).then_some(T::LookAtDrive) }
+        })?;
+    }
+    let mut by_itself = false;
+    if let Some(files) = files.filter(|_| needs(Step::Install)) {
+        send(Event::Progress(T::DoCheck, None));
+        // Before an older unlock is removed, everything that can be checked must be fine.
+        machine.check(&files).map_err(copy_failed)?;
+        if needs(Step::Remove) {
+            send(Event::Progress(T::DoRemove, None));
+            machine.remove().map_err(copy_failed)?;
+        }
+        send(Event::Progress(T::DoCopy, None));
+        by_itself = machine.install(&files).map_err(copy_failed)?;
+    }
+    Ok(Event::SetupDone { installed: needs(Step::Install), by_itself, gsp_failed })
+}
+
+fn toggle(switch: Switch, on: bool) -> Result<Event, String> {
+    let tweak = |report: Result<tweak::TweakReport, String>| report.map(|_| ());
+    match (switch, on) {
+        (Switch::Unlock, true) => ThisPc.resume()?,
+        (Switch::Unlock, false) => logs::auto_unlock().pause(false).map(|_| ())?,
+        (Switch::Hibernate, true) => tweak(tweak::tweak_hibernate("enable", true, false))?,
+        (Switch::Hibernate, false) => tweak(tweak::tweak_hibernate("disable", false, false))?,
+        (Switch::Awake, _) => tweak(tweak::tweak_idle_guard(if on { "enable" } else { "disable" }, false))?,
+        (Switch::Sleep, _) => tweak(tweak::tweak_sleep_button(if on { "hide" } else { "show" }, false, false))?,
+        (Switch::Gsp, _) => tweak(tweak::tweak_gsp(if on { "enable" } else { "disable" }, false))?,
+    }
+    let turing = win32::enumerate_nvidia_display_adapters().iter().any(|a| a.arch_family.as_deref() == Some("Turing"));
+    Ok(Event::Toggled(switch, pc::switches(turing)))
+}
+
+// --- Partitions ------------------------------------------------------------------
+
+/// Runs disk.ps1 with one action. The script comes through stdin, so no file is left behind.
+fn disk<V: AsRef<std::ffi::OsStr>>(action: &str, values: &[(&str, V)]) -> Result<serde_json::Value, String> {
+    let powershell = win32::trusted_windows_exe(r"WindowsPowerShell\v1.0\powershell.exe").ok_or("powershell.exe not found.")?;
+    let mut child = Command::new(powershell)
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"])
+        .arg("& ([scriptblock]::Create([Console]::In.ReadToEnd()))")
+        .env("GU_DISK_ACTION", action)
+        .envs(values.iter().map(|(k, v)| (k, v)))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| format!("powershell.exe: {e}"))?;
+    if let Some(mut input) = child.stdin.take() {
+        input.write_all(include_bytes!("disk.ps1")).map_err(|e| format!("powershell.exe: {e}"))?;
+    }
+    let out = child.wait_with_output().map_err(|e| format!("powershell.exe: {e}"))?;
+    read_answer(&String::from_utf8_lossy(&out.stdout))
+        .unwrap_or_else(|| Err(format!("PowerShell gave no answer. {}", String::from_utf8_lossy(&out.stderr).trim())))
+}
+
+/// The last line that starts with GU-RESULT.
+fn read_answer(output: &str) -> Option<Result<serde_json::Value, String>> {
+    let answer: serde_json::Value = output.lines().rev().find_map(|l| serde_json::from_str(l.strip_prefix("GU-RESULT ")?).ok())?;
+    if answer["ok"] == true {
+        return Some(Ok(answer));
+    }
+    Some(Err(answer["error"].as_str().filter(|e| !e.is_empty()).unwrap_or("Unknown error.").to_string()))
+}
+
+fn undo_plan() -> Result<UndoPlan, String> {
+    let answer = disk::<&str>("undo-plan", &[])?;
+    serde_json::from_value(answer["plan"].clone()).map_err(|e| e.to_string())
+}
+
+fn undo(plan: &UndoPlan) -> Result<(), String> {
+    uninstall(true)?;
+    if plan.action == "delete" {
+        disk("undo", &[("GU_DISK_IDENTITY", &plan.identity)])?;
+    }
+    Ok(())
+}
+
+// --- USB sticks --------------------------------------------------------------------
+
+fn find_sticks(ctx: &Context) -> Vec<Stick> {
+    let found = win32::enumerate_usb_targets();
+    let folders = [Some(exe_folder()), ctx.files.clone()];
+    let mut sticks = Vec::new();
+    for target in &found {
+        let disk = disks::stick_disk(target, &found);
+        let sibling = |label: &str| {
+            found.iter().any(|o| o.disk_number.is_some() && o.disk_number == target.disk_number && o.letter != target.letter && o.label == label)
+        };
+        // The large half of a split stick only holds files, the small one is the stick to update.
+        if target.label == "USB_DATA" && sibling("GPU_UNLOCK") {
+            continue;
+        }
+        let root = Path::new(&target.root);
+        let prepared = ["EFI\\BOOT\\AdaUnlockDxe.efi", "src\\version.h", "AD102-UNLOCK", "GPU-UNLOCK"].iter().any(|f| root.join(f).exists());
+        let mut stick = describe_stick(target, disk.as_ref());
+        stick.prepared = prepared && stick.action == StickAction::Copy;
+        stick.is_split = target.label == "GPU_UNLOCK" && sibling("USB_DATA");
+        stick.is_own = folders.iter().flatten().any(|f| install::path_is_on_drive_root(f, &target.root));
+        sticks.push(stick);
+    }
+    sticks
+}
+
+const GIB: u64 = 1 << 30;
+
+fn describe_stick(target: &UsbTargetInfo, disk: Option<&disks::StickDisk>) -> Stick {
+    let size = target.partition_bytes.max(target.total_bytes);
+    let action = if target.filesystem.eq_ignore_ascii_case("FAT32") {
+        StickAction::Copy
+    } else if size > 32 * GIB {
+        StickAction::Split
+    } else {
+        StickAction::Format
+    };
+    // Splitting deletes the whole disk, so it must be known and hold only this one partition.
+    let (bytes, partitions) = match (action, disk) {
+        (StickAction::Split, None) => (size, Some("?".to_string())),
+        (StickAction::Split, Some(disk)) => (disk.total_bytes, (disk.data_partitions != 1).then(|| disk.letters.join(", "))),
+        _ => (size, None),
+    };
+    Stick {
+        letter: target.letter.clone(),
+        label: target.label.clone(),
+        size_gb: bytes as f64 / GIB as f64,
+        action,
+        prepared: false,
+        is_own: false,
+        partitions,
+        looks_external: disk.is_some_and(|d| d.looks_external),
+        is_split: false,
+        identity: target.identity.clone(),
+        disk_bytes: disk.map_or(0, |d| d.total_bytes),
+    }
+}
+
+/// The same stick as the one on the page, seen right now.
+fn same_stick(shown: &Stick, ctx: &Context) -> Result<Stick, Event> {
+    let now = find_sticks(ctx).into_iter().find(|s| s.letter == shown.letter);
+    now.filter(|s| s == shown).ok_or_else(|| failed(text(T::StickGone, ctx.lang).into(), ""))
+}
+
+fn write_stick(shown: &Stick, ctx: &Context, send: &dyn Fn(Event)) -> Result<Event, Event> {
+    let stick = same_stick(shown, ctx)?;
+    let mut letter = stick.letter.clone();
+    if stick.action == StickAction::Split {
+        let answer = disk("split", &disk_values(&stick)).map_err(copy_failed)?;
+        letter = format!("{}:", answer["drive"].as_str().unwrap_or_default());
+        send(Event::Progress(T::DoStick, None));
+    }
+    let format = stick.action == StickAction::Format;
+    let report = install::install_usb(Some(&letter), ctx.files.as_deref(), false, format, true, false).map_err(copy_failed)?;
+    if report.ok { Ok(Event::StickDone) } else { Err(copy_failed(report.message)) }
+}
+
+fn join_stick(shown: &Stick, ctx: &Context) -> Result<Event, Event> {
+    let stick = same_stick(shown, ctx)?;
+    disk("join", &disk_values(&stick)).map(|_| Event::StickJoined).map_err(copy_failed)
+}
+
+fn disk_values(stick: &Stick) -> [(&'static str, String); 2] {
+    [("GU_DISK_DRIVE", stick.letter.trim_end_matches(':').to_string()), ("GU_DISK_BYTES", stick.disk_bytes.to_string())]
+}
+
+// --- Log and Dashboard ----------------------------------------------------------------
+
+fn save_log(ctx: &Context) -> Result<Event, Event> {
+    let places = [ctx.files.clone(), Some(exe_folder()), sys::downloads()];
+    let place = places.into_iter().flatten().find(|p| sys::can_write(p)).ok_or_else(|| failed("There is no folder for the log.".into(), ""))?;
+    let folder = place.join("Boot-Logs");
+    let admin = win32::is_elevated();
+    let report = logs::export_boot_logs(&folder, 10, admin, false);
+    if !report.ok {
+        // The log may be on the boot partition of Windows, which only an administrator can read.
+        return Ok(if admin { Event::LogNone } else { Event::NeedsAdmin(Cmd::SaveLog) });
+    }
+    bundle_log(&folder, &report.exported_files, &sys::timestamp()).map_err(|e| failed(e, ""))
+}
+
+/// One ZIP file with all logs in the folder, ready for a question on GitHub.
+fn bundle_log(folder: &Path, exported: &[String], stamp: &str) -> Result<Event, String> {
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(folder).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).collect();
+    paths.retain(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt")));
+    paths.sort();
+    let name = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let files = paths.iter().map(|p| Ok((name(p), std::fs::read(p)?))).collect::<std::io::Result<Vec<_>>>().map_err(|e| e.to_string())?;
+    let bundle = folder.join(format!("Support_Bundle_{stamp}.zip"));
+    std::fs::write(&bundle, zip::pack(&files)).map_err(|e| format!("{}: {e}", bundle.display()))?;
+    let latest = exported.first().map(|p| name(Path::new(p))).unwrap_or_default();
+    let clipboard = format!("Universal GPU Unlock {VERSION_TAG}\r\nLatest log: {latest}\r\nLog bundle: {}", name(&bundle));
+    Ok(Event::LogDone { path: bundle, clipboard })
+}
+
+fn open_dashboard(ctx: &Context) -> Event {
+    let Some(files) = &ctx.files else { return failed("The Dashboard is missing.".into(), "E15") };
+    let script = files.join("tools\\gpu_dashboard.py");
+    let started = find_python().and_then(|python| sys::start_as_user(&python, &sys::quote(&script.to_string_lossy()), Some(files)));
+    if started.is_some() { Event::DashboardOpen } else { Event::PythonMissing }
+}
+
+/// A Python that really runs and can open windows. A new Windows has a python.exe that only opens the Microsoft Store.
+fn find_python() -> Option<PathBuf> {
+    let var = |name| std::env::var_os(name).map(PathBuf::from);
+    let mut folders = Vec::new();
+    folders.extend(var("USERPROFILE").map(|p| p.join(r".unsloth\studio\unsloth_studio\Scripts")));
+    folders.extend(var("CONDA_PREFIX"));
+    folders.extend(var("VIRTUAL_ENV").map(|p| p.join("Scripts")));
+    let on_path: Vec<PathBuf> = std::env::var_os("PATH").iter().flat_map(std::env::split_paths).collect();
+    let names = ["pythonw.exe", "pyw.exe", "python.exe"];
+    let own = folders.iter().flat_map(|f| names.map(|n| f.join(n)));
+    let other = names.iter().flat_map(|n| on_path.iter().map(move |f| f.join(n)));
+    own.chain(other).filter(|p| p.metadata().is_ok_and(|m| m.is_file() && m.len() > 0)).find(|python| {
+        let process = sys::start_as_user(python, "-c \"import tkinter\"", None);
+        process.is_some_and(|p| sys::wait(&p, 20_000) == Some(0))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plan::sample_pc;
+    use std::cell::RefCell;
+
+    #[derive(Default)]
+    struct Mock {
+        pc: Pc,
+        done: RefCell<Vec<String>>,
+        broken: &'static str,
+    }
+
+    impl Mock {
+        fn step(&self, name: &str) -> Result<(), String> {
+            self.done.borrow_mut().push(name.into());
+            match self.broken == name {
+                true if name.starts_with("partition") => Err("NO_SHRINK".into()),
+                true => Err(format!("{name} broke")),
+                false => Ok(()),
+            }
+        }
+    }
+
+    impl Machine for Mock {
+        fn look(&self, files: Option<&Path>) -> Pc {
+            let mut pc = self.pc.clone();
+            if files.is_none() && pc.status == "reinstall_via_remove_recommended" {
+                pc.status = "in_place_ok".into();
+            }
+            pc
+        }
+        fn gsp(&self) -> Result<(), String> {
+            self.step("gsp")
+        }
+        fn resume(&self) -> Result<(), String> {
+            self.step("resume")
+        }
+        fn partition(&self, drive: &str) -> Result<(), String> {
+            self.step(&format!("partition {drive}"))
+        }
+        fn check(&self, _: &Path) -> Result<(), String> {
+            self.step("check")
+        }
+        fn remove(&self) -> Result<(), String> {
+            self.step("remove")
+        }
+        fn install(&self, _: &Path) -> Result<bool, String> {
+            self.step("install").map(|()| true)
+        }
+    }
+
+    fn go(mock: &Mock, drive: Option<&str>, files: Option<&str>) -> (Vec<String>, Event) {
+        let ctx = Context { lang: Lang::De, files: files.map(PathBuf::from), arguments: Vec::new() };
+        let mut load = || {
+            mock.done.borrow_mut().push("load".into());
+            Ok(Some(PathBuf::from("C:/new")))
+        };
+        let event = set_up(mock, drive, &ctx, &|_| (), &mut load).unwrap_or_else(|e| e);
+        (mock.done.take(), event)
+    }
+
+    fn with(change: impl Fn(&mut Pc)) -> Mock {
+        let mut pc = sample_pc();
+        change(&mut pc);
+        Mock { pc, ..Mock::default() }
+    }
+
+    #[test]
+    fn a_new_pc_is_set_up_in_the_right_order() {
+        let mut mock = with(|p| p.cards[0].needs_gsp = true);
+        let (done, event) = go(&mock, Some("D"), Some("C:/files"));
+        assert_eq!(done, ["gsp", "partition D", "check", "install"]);
+        assert!(matches!(event, Event::SetupDone { installed: true, by_itself: true, gsp_failed: false }));
+
+        // The setting for RTX 20 cards can also be made later, so it does not stop the setup.
+        mock.broken = "gsp";
+        assert!(matches!(go(&mock, Some("D"), Some("C:/files")).1, Event::SetupDone { gsp_failed: true, .. }));
+    }
+
+    #[test]
+    fn nothing_changes_if_the_pc_is_different_now() {
+        let mock = with(|_| ());
+        for drive in [None, Some("E")] {
+            let (done, event) = go(&mock, drive, Some("C:/files"));
+            assert!(done.is_empty() && matches!(event, Event::DrivesChanged(_)));
+        }
+        let (done, event) = go(&with(|p| p.key_missing = true), Some("D"), Some("C:/files"));
+        assert!(done.is_empty() && matches!(event, Event::LookAgain(_)));
+    }
+
+    #[test]
+    fn an_older_unlock_is_only_removed_after_the_check() {
+        let mut mock = with(|p| {
+            p.has_partition = true;
+            p.paused = true;
+            p.status = "reinstall_via_remove_recommended".into();
+        });
+        // Without the files the version alone says "older". After the download the check knows better.
+        assert_eq!(go(&mock, None, None).0, ["load", "resume", "check", "remove", "install"]);
+        mock.broken = "check";
+        let (done, event) = go(&mock, None, Some("C:/files"));
+        assert_eq!(done, ["resume", "check"]);
+        assert!(matches!(event, Event::Failed { number: "E14", .. }));
+    }
+
+    #[test]
+    fn a_pause_ends_without_a_download() {
+        let mock = with(|p| {
+            p.has_partition = true;
+            p.paused = true;
+            p.status = "up_to_date".into();
+        });
+        let (done, event) = go(&mock, None, None);
+        assert_eq!(done, ["resume"]);
+        assert!(matches!(event, Event::SetupDone { installed: false, .. }));
+    }
+
+    #[test]
+    fn a_full_drive_is_explained() {
+        let mut mock = with(|_| ());
+        mock.broken = "partition D";
+        let (done, event) = go(&mock, Some("D"), Some("C:/files"));
+        assert_eq!(done, ["partition D"]);
+        assert!(matches!(event, Event::Failed { number: "E20", hint: None, ref message } if message.contains("D:")));
+    }
+
+    #[test]
+    fn a_stick_is_split_only_if_it_is_the_only_partition() {
+        let target = |filesystem: &str, gib: u64| UsbTargetInfo {
+            letter: "F:".into(),
+            root: "F:\\".into(),
+            label: "MUSIK".into(),
+            filesystem: filesystem.into(),
+            read_only: false,
+            total_bytes: gib * GIB - 4096,
+            partition_bytes: gib * GIB,
+            free_bytes: 0,
+            bus_type: 7,
+            disk_number: Some(3),
+            identity: "disk-3|1|2".into(),
+        };
+        let disk = |data_partitions| disks::StickDisk { total_bytes: 58 * GIB, data_partitions, letters: vec!["F:".into(), "G:".into()], looks_external: false };
+        assert_eq!(describe_stick(&target("FAT32", 29), Some(&disk(2))).action, StickAction::Copy);
+        assert_eq!(describe_stick(&target("NTFS", 32), Some(&disk(1))).action, StickAction::Format);
+        assert_eq!(describe_stick(&target("RAW/Unformatted", 16), None).action, StickAction::Format);
+        let one = describe_stick(&target("exFAT", 57), Some(&disk(1)));
+        assert!(one.action == StickAction::Split && one.partitions.is_none() && one.can_write() && one.size_gb == 58.0);
+        let two = describe_stick(&target("exFAT", 40), Some(&disk(2)));
+        assert!(two.partitions.as_deref() == Some("F:, G:") && !two.can_write());
+        assert!(!describe_stick(&target("exFAT", 57), None).can_write());
+    }
+
+    #[test]
+    fn the_answer_of_the_partition_script_is_read() {
+        let good = read_answer("noise\r\nGU-RESULT {\"ok\":true,\"drive\":\"G\"}\r\n").unwrap().unwrap();
+        assert_eq!(good["drive"], "G");
+        assert_eq!(read_answer("GU-RESULT {\"ok\":false,\"error\":\"L\\u00e4uft nicht\"}").unwrap().unwrap_err(), "Läuft nicht");
+        assert_eq!(read_answer("GU-RESULT {\"ok\":false,\"error\":\"\"}").unwrap().unwrap_err(), "Unknown error.");
+        assert!(read_answer("something else").is_none());
+        // Only a word that means nothing. The real actions are tested with stand-ins in tests/Run-WindowsHostTests.ps1.
+        assert_eq!(disk::<&str>("nonsense", &[]).unwrap_err(), "Unexpected action.");
+    }
+
+    #[test]
+    fn the_log_bundle_has_all_text_files() {
+        let folder = std::env::temp_dir().join(format!("gu-log-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for (name, content) in [("RUN0002.TXT", "two"), ("RUN0001.TXT", "one"), ("BOOT_LOG_INFO.txt", "info"), ("old.zip", "x")] {
+            std::fs::write(folder.join(name), content).unwrap();
+        }
+        let Ok(Event::LogDone { path, clipboard }) = bundle_log(&folder, &["X:/a/RUN0002.TXT".into()], "20261222-120000") else { panic!() };
+        assert!(path.ends_with("Support_Bundle_20261222-120000.zip") && clipboard.contains("Latest log: RUN0002.TXT"));
+        let target = folder.join("out");
+        zip::unpack(&std::fs::read(&path).unwrap(), &target).unwrap();
+        assert_eq!(std::fs::read_dir(&target).unwrap().count(), 3);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// Looks for Python, for sticks and at the extra partition of this PC. Only reads.
+    #[test]
+    #[ignore]
+    fn this_pc() {
+        let ctx = Context { lang: Lang::De, files: None, arguments: Vec::new() };
+        println!("{:?}\n{:#?}\n{:?}", find_python(), find_sticks(&ctx), undo_plan());
+    }
+}

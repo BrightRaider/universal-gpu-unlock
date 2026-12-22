@@ -1,0 +1,183 @@
+//! Which drives can give up space and what is on a USB stick. Only reads, works without administrator rights.
+use crate::win32::{self, UsbTargetInfo};
+use std::ffi::c_void;
+use std::ptr::{null, null_mut};
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Storage::FileSystem::{
+    BusTypeAta, BusTypeMmc, BusTypeNvme, BusTypeRAID, BusTypeSCM, BusTypeSas, BusTypeSata, BusTypeScsi, BusTypeUfs,
+    CreateFileW, GetDiskFreeSpaceExW, GetDriveTypeW, GetVolumeInformationW, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    OPEN_EXISTING,
+};
+use windows_sys::Win32::System::Ioctl::{
+    DISK_GEOMETRY_EX, DRIVE_LAYOUT_INFORMATION_EX, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, IOCTL_DISK_GET_DRIVE_LAYOUT_EX,
+    IOCTL_DISK_GET_PARTITION_INFO_EX, PARTITION_INFORMATION_EX, PARTITION_STYLE_GPT, PARTITION_STYLE_MBR,
+};
+use windows_sys::Win32::System::IO::DeviceIoControl;
+
+const BASIC_DATA: u128 = 0xebd0a0a2_b9e5_4433_87c0_68b6b72699c7;
+const RESERVED: u128 = 0xe3c9e316_0b5c_4db8_817d_f92df00215ae;
+const GIB: u64 = 1 << 30;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct InternalDrive {
+    pub letter: char,
+    pub label: String,
+    pub free_bytes: u64,
+    pub total_bytes: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct StickDisk {
+    pub total_bytes: u64,
+    /// Partitions that can hold files of the user.
+    pub data_partitions: usize,
+    /// Drive letters of the same disk.
+    pub letters: Vec<String>,
+    /// More like an external hard drive than like a stick.
+    pub looks_external: bool,
+}
+
+struct Device(HANDLE);
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
+impl Device {
+    fn open(path: &str) -> Option<Device> {
+        let path = win32::to_wide_null(path);
+        let share = FILE_SHARE_READ | FILE_SHARE_WRITE;
+        let handle = unsafe { CreateFileW(path.as_ptr(), 0, share, null(), OPEN_EXISTING, 0, null_mut()) };
+        (handle != INVALID_HANDLE_VALUE && !handle.is_null()).then_some(Device(handle))
+    }
+
+    /// Asks the driver into `out`. Returns how many bytes it has written.
+    fn ask(&self, code: u32, out: &mut [u64]) -> Option<usize> {
+        let mut got = 0u32;
+        let size = std::mem::size_of_val(out) as u32;
+        let ok = unsafe { DeviceIoControl(self.0, code, null(), 0, out.as_mut_ptr() as *mut c_void, size, &mut got, null_mut()) };
+        (ok != 0).then_some(got as usize)
+    }
+}
+
+fn guid(g: &windows_sys::core::GUID) -> u128 {
+    let mut low = 0u64;
+    for b in g.data4 {
+        low = (low << 8) | b as u64;
+    }
+    ((g.data1 as u128) << 96) | ((g.data2 as u128) << 80) | ((g.data3 as u128) << 64) | low as u128
+}
+
+/// A normal data partition on a GPT disk.
+fn is_basic_gpt(letter: char) -> bool {
+    let mut buffer = [0u64; 32];
+    let Some(got) = Device::open(&format!(r"\\.\{letter}:")).and_then(|d| d.ask(IOCTL_DISK_GET_PARTITION_INFO_EX, &mut buffer)) else {
+        return false;
+    };
+    if got < std::mem::size_of::<PARTITION_INFORMATION_EX>() {
+        return false;
+    }
+    let info = unsafe { &*(buffer.as_ptr() as *const PARTITION_INFORMATION_EX) };
+    info.PartitionStyle == PARTITION_STYLE_GPT && guid(unsafe { &info.Anonymous.Gpt.PartitionType }) == BASIC_DATA
+}
+
+/// Drives that can give up 512 MB, the best one first. The same rules as New-GuUnlockPartition in disk.ps1.
+pub fn drives_with_space() -> Vec<InternalDrive> {
+    let internal = [BusTypeScsi, BusTypeAta, BusTypeRAID, BusTypeSas, BusTypeSata, BusTypeMmc, BusTypeNvme, BusTypeSCM, BusTypeUfs];
+    let mut found = Vec::new();
+    for root in win32::enumerate_drive_roots() {
+        let Some(letter) = root.chars().next().map(|c| c.to_ascii_uppercase()) else { continue };
+        if !win32::query_volume_bus_type(&root).is_some_and(|bus| internal.contains(&bus)) || !is_basic_gpt(letter) {
+            continue;
+        }
+        let wide = win32::to_wide_null(&root);
+        let (mut label, mut system) = ([0u16; 256], [0u16; 64]);
+        let (mut free, mut total) = (0u64, 0u64);
+        let known = unsafe {
+            GetDriveTypeW(wide.as_ptr()) == win32::DRIVE_FIXED_TYPE
+                && GetVolumeInformationW(wide.as_ptr(), label.as_mut_ptr(), 256, null_mut(), null_mut(), null_mut(), system.as_mut_ptr(), 64) != 0
+                && GetDiskFreeSpaceExW(wide.as_ptr(), null_mut(), &mut total, &mut free) != 0
+        };
+        if known && win32::from_wide_slice(&system) == "NTFS" && free >= GIB {
+            found.push(InternalDrive { letter, label: win32::from_wide_slice(&label), free_bytes: free, total_bytes: total });
+        }
+    }
+    sort_drives(&mut found, win32::system_drive_letter());
+    found
+}
+
+/// The Windows drive comes last, otherwise the one with the most space first.
+fn sort_drives(drives: &mut [InternalDrive], system: Option<char>) {
+    drives.sort_by_key(|d| (Some(d.letter) == system, std::cmp::Reverse(d.free_bytes)));
+}
+
+/// Kind and size of the partitions of a disk: (GPT type or MBR type, bytes).
+fn count_data_partitions(partitions: &[(Result<u128, u8>, i64)]) -> usize {
+    let holds_files = |kind: &Result<u128, u8>, bytes: i64| match kind {
+        Ok(gpt) => *gpt != 0 && *gpt != RESERVED,
+        // 0 is an empty entry, 5 and 15 only contain other partitions.
+        Err(0 | 5 | 15) => false,
+        Err(_) => bytes >= 16 << 20,
+    };
+    partitions.iter().filter(|(kind, bytes)| holds_files(kind, *bytes)).count()
+}
+
+/// The whole disk of a stick. `all` are the sticks of this PC.
+pub fn stick_disk(stick: &UsbTargetInfo, all: &[UsbTargetInfo]) -> Option<StickDisk> {
+    let number = stick.disk_number?;
+    let device = Device::open(&format!(r"\\.\PhysicalDrive{number}"))?;
+    let mut buffer = vec![0u64; 4096];
+    device.ask(IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, &mut buffer)?;
+    let total_bytes = unsafe { (*(buffer.as_ptr() as *const DISK_GEOMETRY_EX)).DiskSize } as u64;
+
+    let got = device.ask(IOCTL_DISK_GET_DRIVE_LAYOUT_EX, &mut buffer)?;
+    let layout = buffer.as_ptr() as *const DRIVE_LAYOUT_INFORMATION_EX;
+    let entry = std::mem::size_of::<PARTITION_INFORMATION_EX>();
+    let first = std::mem::offset_of!(DRIVE_LAYOUT_INFORMATION_EX, PartitionEntry);
+    let count = (unsafe { (*layout).PartitionCount } as usize).min(got.saturating_sub(first) / entry);
+    let partitions: Vec<_> = (0..count)
+        .map(|i| unsafe {
+            let p = &*((buffer.as_ptr() as *const u8).add(first + i * entry) as *const PARTITION_INFORMATION_EX);
+            let kind = match p.PartitionStyle {
+                PARTITION_STYLE_GPT => Ok(guid(&p.Anonymous.Gpt.PartitionType)),
+                PARTITION_STYLE_MBR => Err(p.Anonymous.Mbr.PartitionType),
+                _ => Err(0),
+            };
+            (kind, p.PartitionLength)
+        })
+        .collect();
+    let root = win32::to_wide_null(&stick.root);
+    let fixed = unsafe { GetDriveTypeW(root.as_ptr()) } == win32::DRIVE_FIXED_TYPE;
+    Some(StickDisk {
+        total_bytes,
+        data_partitions: count_data_partitions(&partitions),
+        letters: all.iter().filter(|s| s.disk_number == Some(number)).map(|s| s.letter.clone()).collect(),
+        looks_external: fixed || total_bytes > 256 * GIB,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_windows_drive_is_the_last_choice() {
+        let drive = |letter, free| InternalDrive { letter, label: String::new(), free_bytes: free * GIB, total_bytes: 1000 * GIB };
+        let mut drives = vec![drive('C', 900), drive('D', 20), drive('E', 300)];
+        sort_drives(&mut drives, Some('C'));
+        assert_eq!(drives.iter().map(|d| d.letter).collect::<String>(), "EDC");
+    }
+
+    #[test]
+    fn only_partitions_with_files_count() {
+        let gb = GIB as i64;
+        assert_eq!(count_data_partitions(&[(Err(7), 60 * gb), (Err(0), 0), (Err(0), 0)]), 1);
+        assert_eq!(count_data_partitions(&[(Ok(RESERVED), 16 << 20), (Ok(BASIC_DATA), gb), (Ok(BASIC_DATA), 57 * gb)]), 2);
+        // An unknown type may be Linux, so it counts too.
+        assert_eq!(count_data_partitions(&[(Err(0x83), 20 * gb), (Err(12), 30 * gb), (Err(5), 9 * gb), (Err(0xef), 4 << 20)]), 2);
+        let g = windows_sys::core::GUID::from_u128(BASIC_DATA);
+        assert_eq!(guid(&g), BASIC_DATA);
+    }
+}

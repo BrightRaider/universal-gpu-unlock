@@ -13,20 +13,19 @@
 
 ## 60 秒快速上手
 
-1. **制作启动盘（`Setup.bat`）：** 下载并解压 **[Universal_GPU_Unlock_v&lt;VERSION&gt;.zip](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，然后运行 **`Setup.bat`**。它会检查你的电脑，并只显示一件要做的事：
-   - **Enter** **不用 U 盘设置（`v3.0.0`）：** 从一个驱动器划出 512 MB 创建小型隐藏分区，之后电脑会自动重启一到两次，Windows 中会有窗口告诉你显卡是否已解锁。按 Enter 也可以更新旧版本。
-   - 其他功能都在 `[M]`（更多）中，也可以直接按数字：
-   - `[1]` **制作启动 U 盘（FAT32）** / `[2]` **更新现有启动 U 盘** *（写入前自动完成 BitLocker、Secure Boot、睡眠与 BIOS 预检）*
-   - `[3]` **创建隐藏的 `512 MB` `GPU_UNLOCK` 分区** *（可选——即使 Windows 引导分区只有 `100 MB`，也能实现免 U 盘启动）*
-   - `[4]` **打开控制面板** / `[5]` **导出最新启动日志** *（复制 `RUN*.TXT` 到 `Boot-Logs\`）*
-   - `[6]` **恢复分区过的大容量 U 盘** *（恢复为一个完整的磁盘，U 盘内容会被清除）*
-   - `[7]` **全部撤销** *（移除解锁和小型分区，并归还空间）* / `[8]` **重启进入 BIOS** / `[U]` **获取新版本**
+1. **设置（`Universal-GPU-Unlock.exe`，`v3.0.0`）：** **[下载程序](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**（不到 1 MB）并打开。它会检查你的电脑，并只显示一件要做的事。在你点击之前，不会更改任何内容。ZIP 中的程序与其他文件放在一起，因此不需要再下载：
+   - **开始设置：** 下载同一版本的文件（约 88 MB）并检查，从一个驱动器划出 512 MB 作为小型隐藏分区，然后把文件复制进去。点击**立即重启**后，电脑会重启一到两次，之后每次开机都会自动解锁。同一个按钮也用于更新旧版本、结束暂停，或替换造成冲突的旧版解锁。
+   - **制作 U 盘（FAT32）：** U 盘里的文件会保留。大于 32 GB 的 U 盘需要清空并分成两部分；程序会先用红字提示，以后也可以恢复为一个完整的驱动器。
+   - **保存日志：** 把最新的启动日志打包成 `Boot-Logs\` 中的一个 ZIP 文件，方便在 GitHub 提问。
+   - **进入 BIOS：** 让电脑直接重启进入 BIOS，并显示二维码，方便用手机查看步骤。
+   - **全部撤销：** 移除解锁、Windows 设置和小型分区，并归还空间。
+   - **获取新版本：** 有新版本时才会出现，不会自动更新。
 2. **开机引导与解锁（`F8` / `F11` / `F12`）：** 大字版 UEFI 菜单在启动时实时检测 **CSM 与 Resizable BAR**（按 **`[L]`** 切换 `EN` / `简体中文` / `DE`，按 **`[Space]`** 暂停倒计时）：
    - `[U]` **单次解锁：** 仅在本次开机期间有效 *（完全关机断电后自动恢复原厂状态）*。
    - `[P]` **解锁 + Windows 睡眠：** 在 Windows 睡眠唤醒（`ACPI S3`）后保持解锁 *（支持全系 RTX 30/40 单卡与多卡；RTX 20 请改用 `[U]` 或 `[I]` + 休眠）*。
    - `[I]` **免 U 盘自动解锁（`Stickless`）：** 安装一个小巧的 UEFI 引导驱动，之后每次开机无需插 U 盘即可自动解锁，并在 **RTX 30/40** 上同步启用睡眠保持 *（输入 `INSTALL` + Enter 确认）*。
    - `[R]` **卸载驱动**（输入 `REMOVE` + Enter） / `[S]` **原厂模式启动 Windows**。
-   - *升级现有免 U 盘 `[I]`？* 运行新版 `Setup.bat` 并按 Enter。使用 U 盘：从新版 U 盘启动并选择 `[I]` 即可——若旧版本需要先执行 `[R]` -> 重启 -> `[I]`，`Setup.bat` 会提前明确提示。
+   - *升级现有免 U 盘 `[I]`？* 打开新版程序，点击**更新**或**替换**。使用 U 盘：从新版 U 盘启动并选择 `[I]` 即可。如果菜单因旧版本而拒绝（`E16`），请先执行 `[R]` -> 重启 -> `[I]`。
 
    <a id="demo--画面预览"></a>
    <details>
@@ -37,14 +36,14 @@
    <sub><i>演示与视频锚点（<code>#demo--画面预览</code>）：完整交互式对比与安装向导见 <a href="https://brightraider.github.io/universal-gpu-unlock/technical.html#demo-preview">GitHub Pages 展示页</a>。</i></sub>
    </details>
 
-3. **在 Windows 中验证与调优：** 运行 **`Setup.bat`**，它会告诉你显卡是否已解锁。按 `T` 测速，按 `D` 打开控制面板（实时算力测速、睡眠状态、1 W 功耗上限与锁频节能）。
-   - *可选 AI 跑分环境准备：* `Setup.bat` → `T` 不需要 Python 也能测速。如需更多数值（BF16、TF32），请安装 **64 位 Python（`3.10–3.13`）** + CUDA 版 PyTorch（`pip install torch --index-url https://download.pytorch.org/whl/cu128`，避开旧版 `cu121`）。
+3. **在 Windows 中验证与调优：** 再次打开程序，它会告诉你显卡是否已解锁。点击**测速**可以测量速度，点击 **Dashboard** 打开控制面板（实时算力测速、睡眠状态、1 W 功耗上限与锁频节能）。
+   - *可选 AI 跑分环境准备：* 程序不需要 Python 也能测速。如需在控制面板中查看更多数值（BF16、TF32），请安装 **64 位 Python（`3.10–3.13`）** + CUDA 版 PyTorch（`pip install torch --index-url https://download.pytorch.org/whl/cu128`，避开旧版 `cu121`）。
 
 > [!IMPORTANT]
 > **首次启动 BIOS 与 RTX 20（Turing）检查项：**
 > - 务必在 BIOS 中设置 **CSM = Disabled（纯 UEFI）**，否则可能黑屏或报 Error Code 43。**Above 4G Decoding** 与 **Resizable BAR** 属于可选加速项（+10–15% 带宽），关闭也不会阻止解锁。
-> - **RTX 20 / `CMP 40HX`（Turing）：** 请在 `Setup.bat` → `M` → `4` 中开启 RTX 20 设置并重启，否则 Windows 驱动会报 **Error Code 43**（见 [#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)）。
-> - **RTX 20 / Turing 睡眠：** 传统 Windows 睡眠会重置 RTX 20 显卡寄存器（仅含 RTX 20 的机器会在菜单中自动隐藏 `[P]`）。如需跨休眠保持解锁，请使用**重启**或**休眠（`[I]` + `Setup.bat` → `M` → `4` 中的休眠按钮）**（见 [#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)）。
+> - **RTX 20 / `CMP 40HX`（Turing）：** **开始设置**会自动开启 RTX 20 所需的设置。使用 U 盘时，请先在程序中开启它并重启，否则 Windows 驱动会报 **Error Code 43**（见 [#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)）。
+> - **RTX 20 / Turing 睡眠：** 传统 Windows 睡眠会重置 RTX 20 显卡寄存器（仅含 RTX 20 的机器会在菜单中自动隐藏 `[P]`）。如需跨休眠保持解锁，请使用**重启**或**休眠（`[I]` + 程序提供的休眠按钮）**（见 [#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)）。
 
 ---
 
@@ -52,12 +51,12 @@
 
 | 世代 | 架构 | 支持显卡型号 | 免 U 盘 `[I]` ESP / 备注 |
 | :--- | :--- | :--- | :--- |
-| **RTX 40 系列** | **Ada Lovelace** | RTX 4090 / 4090D、RTX 4080 / SUPER、RTX 4070 Ti SUPER / Ti / SUPER / 4070、RTX 4060 Ti (8GB/16GB) / 4060、RTX 4090–4050 笔记本 | 约 85 MB ESP *（`100 MB` ESP 请用 `Setup.bat [3]`；支持单卡与多卡 ACPI S3 睡眠）* |
-| **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / Laptop、RTX 3080 / Laptop、RTX 3070 Ti / 3070 / Laptop、RTX 3060 Ti / 3060、RTX 3050 Ti / 3050 / Laptop、RTX 2050 Mobile、CMP 90HX | 约 85 MB ESP *（`100 MB` ESP 请用 `Setup.bat [3]`；支持单卡与多卡 ACPI S3 睡眠）* |
+| **RTX 40 系列** | **Ada Lovelace** | RTX 4090 / 4090D、RTX 4080 / SUPER、RTX 4070 Ti SUPER / Ti / SUPER / 4070、RTX 4060 Ti (8GB/16GB) / 4060、RTX 4090–4050 笔记本 | 约 85 MB ESP *（`100 MB` ESP 由设置程序腾出空间；支持单卡与多卡 ACPI S3 睡眠）* |
+| **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / Laptop、RTX 3080 / Laptop、RTX 3070 Ti / 3070 / Laptop、RTX 3060 Ti / 3060、RTX 3050 Ti / 3050 / Laptop、RTX 2050 Mobile、CMP 90HX | 约 85 MB ESP *（`100 MB` ESP 由设置程序腾出空间；支持单卡与多卡 ACPI S3 睡眠）* |
 | **RTX 20 系列** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile & Max-Q、CMP 50HX / 40HX、Quadro RTX | 约 28 MB ESP *（可放入 `100 MB` ESP；需开启 GSP；不支持 ACPI S3 睡眠——请用重启或 S4 休眠）* |
 
 - **平台与多卡支持：** 适配 Founders Edition 与非公卡、Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)、多硬盘 / VeraCrypt 系统，以及**无头计算与多 GPU 混插**（核显输出画面，独显专注 AI 计算，支持全系 RTX 30/40 单卡与多卡 S3 睡眠保持）。
-- **硬件限制与笔记本提示：** 不支持 **RTX 50（Blackwell）**、**GTX 16 系列** 与 **USB4 / 雷电外置显卡坞**。**笔记本电脑**如支持 **独显直连（MUX）** 请优先在 BIOS 中开启，否则请在控制面板中开启 **Idle Guard**，或在 `Setup.bat` → `M` → `4` 中开启**保持显卡唤醒**（同一个开关），避免空闲节能重置解锁状态。
+- **硬件限制与笔记本提示：** 不支持 **RTX 50（Blackwell）**、**GTX 16 系列** 与 **USB4 / 雷电外置显卡坞**。**笔记本电脑**如支持 **独显直连（MUX）** 请优先在 BIOS 中开启，否则请在控制面板中开启 **Idle Guard**，或在程序中开启**保持显卡唤醒**（同一个开关），避免空闲节能重置解锁状态。
 
 <details>
 <summary><b>完整 PCI 设备 ID 列表与技术限制说明</b></summary>
@@ -118,7 +117,7 @@
 > **其他 `v2.1.5` 之前的 Turing 记录（`CMP 40HX` / `TU104-150`）：** **RTX 2060** 现已在 `v2.3.4` + GSP 模式下实测解锁验证（[Discussion #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38)）；而早期 `v1.8.x` 对 **CMP 40HX（`0x1F0B`，[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18) / [#29](https://github.com/BrightRaider/universal-gpu-unlock/issues/29)）** 与 **RTX 2060 `TU104-150`（`0x1E89`，[#20](https://github.com/BrightRaider/universal-gpu-unlock/issues/20)）** 仅测试了 `v2.1.5` 解锁修复前的预引导识别，目前仍在 [#15](https://github.com/BrightRaider/universal-gpu-unlock/issues/15) 等待配合 `EnableGpuFirmware=1` 的复测数据。
 
 > [!TIP]
-> 以上数据均在 Windows 下使用本工具的测速功能（**`Setup.bat` → `T`**，`v3.0.0` 之前为 `Check-GPU-Unlock.bat`）实测获得，目前的结果来自 PyTorch。从 `v3.0.0` 起，没有 Python 也能测速。它完成相同的计算任务，因此其 TFLOPS 可与此表比较（目前仅在 RTX 4090 上对比过）。欢迎在 Discussions 或 Issues 分享新设备实测记录。
+> 以上数据均在 Windows 下使用本工具的测速功能（`v3.0.0` 之前为 `Check-GPU-Unlock.bat`）实测获得，目前的结果来自 PyTorch。从 `v3.0.0` 起，没有 Python 也能测速。它完成相同的计算任务，因此其 TFLOPS 可与此表比较（目前仅在 RTX 4090 上对比过）。欢迎在 Discussions 或 Issues 分享新设备实测记录。
 
 </details>
 
@@ -136,7 +135,7 @@
 | **VRAM 显存拷贝带宽** | 733.4 GB/s | **707.2 GB/s** | **原厂持平** |
 
 - **为什么 AI 明显提速（而游戏性能不变）：** NVIDIA 仅在固件中限制了现代 AI 训练与图像/视频生成常用的混合精度矩阵累加（`FP16/BF16 -> FP32`），传统游戏使用的 `FP32` 着色器与显存带宽保持原厂不变。*（开启 `torch.backends.cudnn.benchmark = True` 或 ComfyUI 自动调优通常还能额外带来 **+15% 至 +35%** 提速。）*
-- **更省电也更快的能效甜点（锁频 + 降压优于砍功耗墙）：** 相比单纯拉低功耗上限，在**控制面板**（`Setup.bat` → `D`）中点击 **平衡** 或 **最省电**（目标 `2450` / `2300 MHz`，按 15 MHz 步进对齐到 RTX 4090 的 `2445` / `2295 MHz` 等档位）限制最高加速频率，并配合温和的 **降压（Undervolt，约 `975 mV`）**，能明显提高每瓦效率。实测在 RTX 4090 长时视频渲染中，**平衡** 比 `70%` 功耗墙快 **66 秒**，而 **最省电** 仍快 **34.6 秒** 且总耗电量更低；玩游戏前点击 **游戏 / 默认** 即可恢复。*（完整技术记录见 [DOCUMENTATION.md](../DOCUMENTATION.md#1353-ada-rtx-4090-efficiency-sweetspot--clock-capping-vs-power-limiting)。）*
+- **更省电也更快的能效甜点（锁频 + 降压优于砍功耗墙）：** 相比单纯拉低功耗上限，在**控制面板**中点击 **平衡** 或 **最省电**（目标 `2450` / `2300 MHz`，按 15 MHz 步进对齐到 RTX 4090 的 `2445` / `2295 MHz` 等档位）限制最高加速频率，并配合温和的 **降压（Undervolt，约 `975 mV`）**，能明显提高每瓦效率。实测在 RTX 4090 长时视频渲染中，**平衡** 比 `70%` 功耗墙快 **66 秒**，而 **最省电** 仍快 **34.6 秒** 且总耗电量更低；玩游戏前点击 **游戏 / 默认** 即可恢复。*（完整技术记录见 [DOCUMENTATION.md](../DOCUMENTATION.md#1353-ada-rtx-4090-efficiency-sweetspot--clock-capping-vs-power-limiting)。）*
 
 <details>
 <summary><b>RTX 4090 能效实测对比表：锁 SM 频率 vs. 砍功耗墙（MiniMax-H3，约 <code>975 mV</code> 降压 + <code>+600 MHz</code> 显存）</b></summary>
@@ -170,7 +169,7 @@
 
 - **纯内存修改（`0` VBIOS 刷写）：** 不会对显卡写入任何永久改动，完全断电关机即恢复出厂状态；内置启动标记（`ATTEMPT.FLG`）会在异常中断后自动回退，防止卡死重启。
 - **官方原版驱动：** 直接兼容未修改的 NVIDIA Game Ready / Studio 驱动。控制面板与命令行会自动检测后台 GPU 负载（`> 15%`），避免误报。
-- **休眠与笔记本辅助：** 通过 **Idle Guard**（控制面板或 `Setup.bat` → `M` → `4`）可配置 Windows **S4 休眠**（休眠功耗 `0 W`）并阻止混合模式笔记本在空闲时重置解锁（同一页面可在开始菜单中隐藏睡眠）。*（注意：在笔记本上保持 Idle Guard 开启会阻止独立显卡进入 `D3cold` `0 W` 断电状态，从而增加纯电池空载耗电——外出使用电池时可在控制面板中一键关闭。）*
+- **休眠与笔记本辅助：** 程序中的开关可以在桌面上放置 Windows **S4 休眠**按钮（休眠功耗 `0 W`）、在开始菜单中隐藏睡眠，并保持显卡唤醒（**Idle Guard**，控制面板中也有），防止混合模式笔记本在空闲时重置解锁。*（注意：在笔记本上保持 Idle Guard 开启会阻止独立显卡进入 `D3cold` `0 W` 断电状态，从而增加纯电池空载耗电——外出使用电池时可在控制面板中一键关闭。）*
 
 ### 安全启动与反作弊
 
@@ -181,7 +180,7 @@
 <details>
 <summary><b>Vanguard、睡眠底层与架构补充说明</b></summary>
 
-- **S4 休眠与第三方 `ReBarDxe` 注意事项：** 纯寄存器解锁配合 S4 休眠（休眠状态 `0 W`）安全稳定，但若同时加载第三方 pre-boot `ReBarDxe` 补丁（`0x610`/`0xBC0`）再使用 S4 休眠可能触发 `Kernel-Power 41`。Idle Guard 仅对交流电源关闭 PCIe ASPM（`ASPM=0`），但会在注册表中全局写入 `RMDisableRtd3=1` 及移动端母 PCIe Root Port `D3cold` 禁用（`D3ColdSupported=0`、`D3ColdEnabled=0`、`PnPCapabilities=24`）——需要最长电池续航时可通过控制面板或 `Setup.bat` → `M` → `4` 一键关闭。
+- **S4 休眠与第三方 `ReBarDxe` 注意事项：** 纯寄存器解锁配合 S4 休眠（休眠状态 `0 W`）安全稳定，但若同时加载第三方 pre-boot `ReBarDxe` 补丁（`0x610`/`0xBC0`）再使用 S4 休眠可能触发 `Kernel-Power 41`。Idle Guard 仅对交流电源关闭 PCIe ASPM（`ASPM=0`），但会在注册表中全局写入 `RMDisableRtd3=1` 及移动端母 PCIe Root Port `D3cold` 禁用（`D3ColdSupported=0`、`D3ColdEnabled=0`、`PnPCapabilities=24`）——需要最长电池续航时可在控制面板或程序中一键关闭。
 - **S3 睡眠 + Vanguard：** 在 **Secure Boot 开启**（`Confirm-SecureBootUEFI: True`）且 `vgk` / `vgtray` / Riot Client 运行下，免 U 盘重启（**224.52 TFLOPS**）与 ACPI S3 唤醒（**221.19 TFLOPS**）均已验证通过。稳定保持需 BIOS 开启经典 **ACPI S3**；**现代待机（`S0ix`）** 仅取决于单次周期电源策略的随机运气（建议改用 **ACPI S3**、**Idle Guard** 或 **S4 休眠**）。
 - **快速启动（Fast Startup）：** 若意外断电触发 `0xC00000D4` 导致 `vgk.sys` 暂停，执行一次正常 Windows **重启（Restart）**（跳过 `hiberfil.sys`）即可。
 - **架构文档：** [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md) · [DOCUMENTATION.md](../DOCUMENTATION.md)
@@ -198,15 +197,15 @@
 | :--- | :--- |
 | `src\Build-Experimental-MSVC.ps1` / `src\Build-Dxe-Driver.ps1` | 编译 `BOOTX64.EFI` 与 `AdaUnlockDxe.efi`（有维护者签名密钥时自动更新 `bin\`）。 |
 | `src\Build-Gpu-Topology-Diagnostic.ps1` | 编译只读 PCIe 拓扑诊断 EFI。 |
-| `src\Build-Gpu-Unlock-Cli.ps1` | 运行 `src\win` Rust 单元测试并编译更新 `bin\gpu-unlock.exe`（`preflight`、`status`、`telemetry`、`power`、`speed`、`verify`、`logs`、`topology`、`install`、`uninstall`、`tweak`、`qr`）。 |
+| `src\Build-Gpu-Unlock-Cli.ps1` | 运行 `src\win` Rust 单元测试并编译更新 `bin\gpu-unlock.exe`（`preflight`、`status`、`telemetry`、`power`、`speed`、`verify`、`logs`、`topology`、`install`、`uninstall`、`tweak`、`qr`）以及 `Universal-GPU-Unlock.exe`（窗口程序）。 |
 | `tests\Run-MsvcHostTests.ps1` | 运行全部 **15** 套 MSVC 主机单元测试（UEFI NVRAM、DXE、CSM、发现、S3、BAR0 保护、Turing DMACTL/解锁）。 |
-| `tests\Run-WindowsHostTests.ps1` | 运行部署、设置、分区、更新与撤销的 PowerShell 模拟测试，以及原生 `gpu-unlock.exe` CLI 回归测试。 |
+| `tests\Run-WindowsHostTests.ps1` | 运行分区、U 盘与撤销的 PowerShell 模拟测试，以及原生 `gpu-unlock.exe` CLI 回归测试。 |
 | `python -m unittest discover -s tests -p "test_*.py" -v` | 运行控制台与日志对比单元测试（`-lgc`、`CARD_PROFILES`、唤醒重设、PLM、三语 i18n、`compare_run_logs.py`）。 |
 | `python tests\check_docs.py` | 检查文档中的失效本地链接、缺失的标题以及没有说明的错误编号。 |
 
-- **DXE 安全开关与排查工具（`v2.6.0`）：** `AdaUnlockDxe.efi` 支持持久化开关 `\GPU-UNLOCK\DISABLE.FLG`、开机早期按 `ESC` 单次跳过，以及连续 3 次未完成启动后通过 `\GPU-UNLOCK\DXE_PEND.CNT` 自动停用。可在 Windows 下通过 `Setup.bat` → `M` → `4` 或 `gpu-unlock.exe tweak auto-unlock pause|resume` 暂停和重新开启自动解锁，运行 `bin\gpu-unlock.exe status [--json]` 查看只读状态清单，并用 `tools\compare_run_logs.py` 对比两份 `RUN*.TXT` 日志。
+- **DXE 安全开关与排查工具（`v2.6.0`）：** `AdaUnlockDxe.efi` 支持持久化开关 `\GPU-UNLOCK\DISABLE.FLG`、开机早期按 `ESC` 单次跳过，以及连续 3 次未完成启动后通过 `\GPU-UNLOCK\DXE_PEND.CNT` 自动停用。可在 Windows 下通过程序中的**自动解锁**开关或 `gpu-unlock.exe tweak auto-unlock pause|resume` 暂停和重新开启自动解锁，运行 `bin\gpu-unlock.exe status [--json]` 查看只读状态清单，并用 `tools\compare_run_logs.py` 对比两份 `RUN*.TXT` 日志。
 - **错误编号（`v3.0.0`）：** 需要处理问题时，启动菜单、检查程序和安装程序会显示 `E01` 到 `E22`。**[项目页面](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#help)** 对每个编号都有说明。
-- **后台不运行任何程序（`v3.0.0`）：** 设置完成后，Windows 中不会留下本工具的程序或开机启动项。想知道显卡是否已解锁，运行 `Setup.bat` 即可。只有“睡眠后重新应用”会添加一个计划任务，而且仅在你开启时。
+- **后台不运行任何程序（`v3.0.0`）：** 设置完成后，Windows 中不会留下本工具的程序或开机启动项。想知道显卡是否已解锁，打开程序即可。只有“睡眠后重新应用”会添加一个计划任务，而且仅在你开启时。
 - **文档与版本：** **[DOCUMENTATION.md](../DOCUMENTATION.md)**（英文完整技术文档）· **[CHANGELOG.md](../CHANGELOG.md)** · **[ROADMAP.md](ROADMAP.md)**（[GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)）· CI：`.github/workflows/gpu-topology-diagnostic.yml`。
 
 <details>
@@ -218,8 +217,8 @@
 ├── src/                         <- C/汇编固件、src\win\ Rust CLI、编译及 Build-Release-Zip.ps1 脚本
 ├── tests/                       <- 模拟 UEFI 的 C 主机测试、PowerShell 与 Python 单元测试
 ├── docs/                        <- 多语言 README、白皮书、归档与截图
-├── Setup.bat                    <- 统一启动器（Enter: 不用 U 盘设置; 1: 制作 U 盘, 2: 更新, T: 测速, D: 面板, 3: 隐藏分区, 4: 设置, 5: 导出日志, 6: 恢复 U 盘, 7: 全部撤销, 8: BIOS）
-├── tools/                       <- PowerShell 与 Python 安装及诊断工具
+├── Universal-GPU-Unlock.exe     <- 唯一需要打开的文件：设置、U 盘、测速、开关、日志、撤销
+├── tools/                       <- 控制面板与诊断工具（Python）
 ├── AdaUnlock_SecureBoot.cer     <- Secure Boot db 签名导入证书
 ├── DOCUMENTATION.md             <- 英文完整技术文档
 └── CHANGELOG.md                 <- 近期更新记录（早期归档见 docs/CHANGELOG_ARCHIVE.md）

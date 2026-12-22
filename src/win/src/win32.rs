@@ -2,6 +2,7 @@ use crate::model::{lookup_gpu_device, parse_pci_device_id};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::ffi::c_void;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::ptr::{null, null_mut};
@@ -88,7 +89,7 @@ const FILE_READ_ONLY_VOLUME_FLAG: u32 = 0x0008_0000;
 const ADA_UNLOCK_BOOT_PHASE_GUID: &str = "{454a4dea-df8b-4766-8a38-2e12ab24a2d0}";
 pub const EFI_GLOBAL_VARIABLE_GUID: &str = "{8be4df61-93ca-11d2-aa0d-00e098032b8c}";
 pub const EFI_IMAGE_SECURITY_DATABASE_GUID: &str = "{d719b2cb-3d3a-4596-a3bc-dad00e67656f}";
-const ADAUNLOCK_SECURE_BOOT_CERT_DER: &[u8] =
+pub const ADAUNLOCK_SECURE_BOOT_CERT_DER: &[u8] =
     include_bytes!("../../../AdaUnlock_SecureBoot.cer");
 pub const NVIDIA_DISPLAY_CLASS_KEY: &str =
     r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
@@ -1950,7 +1951,7 @@ pub fn get_os_ui_language() -> &'static str {
     }
 }
 
-fn known_folder(id: &GUID) -> Option<PathBuf> {
+pub fn known_folder(id: &GUID) -> Option<PathBuf> {
     unsafe {
         let mut raw_ptr: *mut u16 = null_mut();
         let hr = SHGetKnownFolderPath(id, 0, null_mut(), &mut raw_ptr);
@@ -2624,6 +2625,7 @@ impl Drop for MountedEspGuard {
     fn drop(&mut self) {
         let _ = Command::new(&self.mountvol_exe)
             .args([&self.drive, "/D"])
+            .creation_flags(CREATE_NO_WINDOW)
             .output();
     }
 }
@@ -2653,6 +2655,7 @@ pub fn mount_windows_esp() -> Result<MountedEspGuard, String> {
         .ok_or_else(|| "System32\\mountvol.exe not found.".to_string())?;
     let out = Command::new(&mountvol)
         .args([&drive, "/S"])
+        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| format!("Failed to invoke mountvol.exe /S: {e}"))?;
     if !out.status.success() {
@@ -2700,7 +2703,6 @@ pub fn run_powershell_encoded_with_env(
     script: &str,
     extra_env: &[(&str, &str)],
 ) -> Result<String, String> {
-    use std::os::windows::process::CommandExt;
     let ps = trusted_windows_exe(r"WindowsPowerShell\v1.0\powershell.exe")
         .unwrap_or_else(|| PathBuf::from("powershell.exe"));
     let encoded = encode_utf16le_base64(script);

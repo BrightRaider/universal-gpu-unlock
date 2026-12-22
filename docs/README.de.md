@@ -22,7 +22,7 @@ Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & R
 
 ---
 
-Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lokale KI laufen lässt. NVIDIA drosselt auf GeForce-Karten die KI-Matrixrechnung (`FP16/BF16 -> FP32`), während die Gaming-Performance unberührt bleibt. Dieses Programm schaltet die volle KI-Leistung frei, noch bevor Windows startet: **kein VBIOS-Flash**, **kein USB-Stick nach der Einrichtung**, **keine dauerhaften Änderungen an der Karte**, und deine Spiele laufen genau wie vorher.
+Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lokale KI laufen lässt. NVIDIA drosselt auf GeForce-Karten die KI-Matrixrechnung (`FP16/BF16 -> FP32`), während die Gaming-Performance unberührt bleibt. Dieses Programm schaltet die volle KI-Leistung frei, noch bevor Windows startet: **kein VBIOS-Flash**, **kein USB-Stick nötig**, **keine dauerhaften Änderungen an der Karte**, und deine Spiele laufen genau wie vorher.
 
 - **Übersteht den Windows-Standby (S3):** Soweit ich weiß, kann das kein anderer Unlock für Windows. Die Karte wird beim Aufwachen des PCs wieder entsperrt. Auf meiner RTX 4090: `224,5 TFLOPS` nach dem Start, `221,2 TFLOPS` nach dem Standby.
 - **Echte KI-Praxiswerte:** **FLUX.1-dev +64 %** (`25.0s -> 15.2s`) und **MiniMax-H3-Video +36 %** (`304s -> 223s`) auf RTX 4090, **ComfyUI ~45 % schneller** auf RTX 3060 ([#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)), **SDXL `42s -> 33s`** auf RTX 2080 Ti ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)) und bis zu **`1.376,5 tok/s` LLM-Prefill** auf RTX 3070 ([#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)).
@@ -30,11 +30,11 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 
 ## 60-Sekunden-Schnellstart
 
-1. **Vorbereiten (`Setup.bat`):** Das **[neueste ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** herunterladen und entpacken, FAT32-USB-Stick einstecken und **`Setup.bat`** starten:
-   - `[1]` **USB-Stick neu einrichten** / `[2]` **Vorhandenen USB-Stick aktualisieren** *(prüft vorher deinen PC)*
-   - `[3]` **Versteckte `512 MB`-Partition anlegen** *(optional, falls deine Windows-Boot-Partition für `[I]` zu klein ist)*
-   - `[4]` **Dashboard öffnen** / `[5]` **Boot-Log exportieren**
-2. **Booten & Entsperren (`F8` / `F11` / `F12`):** Vom USB-Stick starten und eine Taste drücken. `[L]` wechselt die Sprache, `[Leertaste]` pausiert:
+1. **Einrichten (`Universal-GPU-Unlock.exe`):** **[Programm herunterladen](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**, öffnen und auf **Einrichten** klicken. Es prüft deinen PC, holt die Dateien von GitHub und richtet alles ein. Einen USB-Stick brauchst du nicht:
+   - **Einmal neu starten:** Das Unlock-Menü öffnet sich, zählt 10 Sekunden herunter und installiert sich selbst. *(Lass den PC an, bis Windows da ist.)* Ab dann entsperrt jeder Start automatisch.
+   - **Lieber mit USB-Stick?** Auf **USB-Stick vorbereiten** klicken und mit Schritt 2 weitermachen. Das ist gut für mehrere PCs, oder wenn du es erst einmal ausprobieren willst.
+   - **PC ohne Internet?** Das **[ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** an einem anderen PC herunterladen, entpacken und das Programm darin öffnen.
+2. **Nur mit USB-Stick: Booten & Entsperren (`F8` / `F11` / `F12`):** Vom USB-Stick starten und eine Taste drücken. `[L]` wechselt die Sprache, `[Leertaste]` pausiert:
    - `[U]` **Einmalig entsperren:** Für diese Sitzung, bis du den PC ausschaltest.
    - `[P]` **Unlock + Standby:** Bleibt auch nach dem Windows-Standby aktiv *(RTX 30/40)*.
    - `[I]` **Auto-Unlock ohne USB-Stick:** Installiert einen kleinen Starttreiber. Jeder Start entsperrt automatisch, und RTX 30/40 bleiben auch nach dem Standby entsperrt. Mit `INSTALL` bestätigen. *(Der PC startet dann von selbst neu. Lass ihn an, bis Windows da ist.)*
@@ -46,14 +46,14 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
    <img src="images/uefi-boot-menu-de.png" alt="Vorschau: UEFI-Bootmenü" width="760" />
    </details>
 
-3. **Unter Windows prüfen & optimieren:** Noch einmal **`Setup.bat`** starten. Dort steht, ob deine Karte entsperrt ist. `T` misst das Tempo, `D` öffnet das Dashboard mit Standby-Status, Power-Limit und Taktgrenzen.
+3. **Unter Windows prüfen & optimieren:** Das Programm noch einmal öffnen. Es sagt dir, ob deine Karte entsperrt ist, misst das Tempo und öffnet das Dashboard mit Standby-Status, Power-Limit und Taktgrenzen.
    - *Python:* Nur das Dashboard braucht 64-Bit-Python (`3.10–3.13`). Der Tempo-Test läuft ohne.
 
 > [!IMPORTANT]
 > **Checkliste vor dem ersten Start:**
 > - **BIOS:** **CSM = Disabled** einstellen (Pure UEFI). Das ist nötig für ein Bild und einen sauberen Treiberstart. **Above 4G Decoding** + **Resizable BAR** sind optional und bringen Tempo.
 > - **Secure Boot:** Ausschalten oder [meinen Schlüssel hinzufügen](#secure-boot--anti-cheat). Mit BitLocker den Wiederherstellungsschlüssel bereithalten.
-> - **RTX 20:** Die Extra-Einstellung bestätigen, die `Setup.bat` anbietet. Für den Standby den **Ruhezustand** nutzen (`Setup.bat`, dann `M` und `4`).
+> - **RTX 20:** Die Extra-Einstellung für diese Karten schaltet das Einrichten von selbst ein. Mit USB-Stick schaltest du sie vorher im Programm ein. Für den Standby den **Ruhezustand** nutzen (das Programm legt dir auf Wunsch einen Knopf dafür auf den Desktop).
 
 ---
 
@@ -102,7 +102,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **RTX 2060 (`10DE:1F08`)** | ASUS TUF GAMING X570-PLUS (`5950X`, GSP, `172 W`) | 26,4 -> **40,01 TFLOPS** | **+51,6 %** | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 > [!TIP]
-> Gemessen mit dem Tempo-Test in **`Setup.bat`**, in `FP16`, sofern nichts anderes dabeisteht. Teile dein eigenes Ergebnis in den [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) oder [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues), ich trage es ein!
+> Gemessen mit dem Tempo-Test dieses Tools, in `FP16`, sofern nichts anderes dabeisteht. Teile dein eigenes Ergebnis in den [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) oder [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues), ich trage es ein!
 
 </details>
 
@@ -129,7 +129,7 @@ Mehr in den [technischen Details](DETAILS.de.md).
 ## Sicherheit & Anti-Cheat
 
 - **Nur im RAM (0 VBIOS-Schreibzugriffe):** Auf die Grafikkarte wird nie etwas dauerhaft geschrieben. Nach dem Ausschalten ist sie zu 100 % im Werkszustand.
-- **Boot-Schutz:** Wird ein Start unterbrochen, überspringt der nächste den Unlock einmal. Beim automatischen Unlock (`[I]`) überspringt `ESC` beim Start einmalig, 3 abgebrochene Starts schalten ihn selbst ab, und unter Windows kannst du ihn pausieren (`Setup.bat`, dann `M` und `4`). Eine Komplett-Übersicht liefert `bin\gpu-unlock.exe status`.
+- **Boot-Schutz:** Wird ein Start unterbrochen, überspringt der nächste den Unlock einmal. Beim automatischen Unlock (`[I]`) überspringt `ESC` beim Start einmalig, 3 abgebrochene Starts schalten ihn selbst ab, und unter Windows kannst du ihn pausieren (Schalter **Automatische Entsperrung** im Programm). Eine Komplett-Übersicht liefert `bin\gpu-unlock.exe status`.
 - **Offizielle NVIDIA-Treiber:** Läuft mit unveränderten Game-Ready- und Studio-Treibern.
 - **Laptop im Akkubetrieb:** Für maximale Laufzeit **Idle Guard** im Dashboard ausschalten.
 
@@ -145,7 +145,7 @@ Mehr in den [technischen Details](DETAILS.de.md).
 
 - **Doku:** [Technische Details](DETAILS.de.md) · [Standby & Auto-Boot](OPERATIONS_AND_PERSISTENCE.md) · [Linux / Multi-Boot](LINUX.md) · [Handbuch](../DOCUMENTATION.md) · [Changelog](../CHANGELOG.md) · [Selbst bauen](DETAILS.de.md#build-tests--dokumentation)
 - **Schnelle Hilfe:** [Schwarzer Bildschirm, Stick, Standby](https://brightraider.github.io/universal-gpu-unlock/?lang=de#help)
-- **Fragen?** `Setup.bat` ➔ `[5]` starten und das Log an ein [Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose) hängen. Ich schaue es mir an.
+- **Fragen?** Im Programm auf **Log speichern** klicken und die Datei an ein [Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose) hängen. Ich schaue es mir an.
 - **Gut zu wissen:** Das ist mein privates Projekt. Du nutzt es auf eigenes Risiko.
 
 ---

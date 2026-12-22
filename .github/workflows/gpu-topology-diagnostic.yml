@@ -6,7 +6,6 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'tools/**'
-      - '*.bat'
       - 'assets/**'
       - 'docs/**'
       - 'README.md'
@@ -19,7 +18,6 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'tools/**'
-      - '*.bat'
       - 'assets/**'
       - 'docs/**'
       - 'README.md'
@@ -136,12 +134,12 @@ jobs:
             if (-not (Test-Path -LiteralPath $file)) { throw "Build output missing: $file" }
             Get-FileHash -LiteralPath $file -Algorithm SHA256 | Format-List | Out-String
           }
-      - name: Build and test Windows CLI core (gpu-unlock.exe)
+      - name: Build and test the Windows programs
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           & .\src\Build-Gpu-Unlock-Cli.ps1
-          if (-not (Test-Path '.\bin\gpu-unlock.exe')) { throw 'gpu-unlock.exe missing' }
+          foreach ($file in '.\bin\gpu-unlock.exe', '.\Universal-GPU-Unlock.exe') { if (-not (Test-Path $file)) { throw "$file missing" } }
       - name: Run MSVC host tests (all 15 suites)
         shell: pwsh
         run: '& .\tests\Run-MsvcHostTests.ps1 -OutDir "$env:RUNNER_TEMP\msvc-host-tests"'
@@ -169,4 +167,5 @@ jobs:
             src/build/AD102-EXPERIMENTAL.EFI
             src/build_dxe/AdaUnlockDxe.efi
             src/win/target/release/gpu-unlock.exe
+            src/win/target/release/Universal-GPU-Unlock.exe
           if-no-files-found: error

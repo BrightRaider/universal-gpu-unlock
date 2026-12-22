@@ -9,35 +9,35 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - Active open issues: **`#41`** (awaiting `@ArinMn`'s `v2.5.0` ESP log) and **`#47` / PR `#48`** (awaiting `@ECR-S`'s test of the signed `feat/v2.7.0` overlay on `origin/test/issue-47`).
 
 ## Trigger: Right after the public `v2.6.0` release
-- **30-second demo GIF / short walkthrough video:** Capture a real reboot (`Setup.bat` -> `[U]`/`[I]` -> `Setup.bat` → `T` with `RESULT: UNLOCKED` + simplified Dashboard with the *Advanced* toggle) and embed it in `README.md` and `docs/index.html`.
+- **30-second demo GIF / short walkthrough video:** Capture a real setup (`Universal-GPU-Unlock.exe`: **Set up**, restart, countdown, "Your card is unlocked" with the speed bars) and embed it in `README.md` and `docs/index.html`.
 
 ## `v3.0.0` (planned as `v2.7.0`, branch `feat/v2.7.0`)
 
 ### Built, not released yet
 - **Per-GPU breakdown in `gpu-unlock.exe status [--json]`** (`StatusGpuEntry` + `display_adapters` fallback).
 - **Standalone Linux / Multi-Boot guide** (`docs/LINUX.md`, linked from `README*.md`).
-- **`> 32 GB` USB stick split + trilingual restore tool** (`Setup-AdaUnlock.ps1` `1 GB` FAT32 + exFAT split with clear erase warning & typed confirmation, plus `tools\Restore-USB-Stick.ps1` with `-DryRun` and `same`-drive guard — live disk-write test still needed on a real `> 32 GB` stick).
+- **`> 32 GB` USB stick split and joining it again** (`1 GB` FAT32 + exFAT, clear warning in red, one click that names the drive — live disk-write test still needed on a real `> 32 GB` stick).
 - **Mixed-architecture `[I]`, multi-GPU display reconnect & Secure Boot `db` check (`#47` / PR `#48`):** PR `#48` integrated with `alt_gsp_path` deduplication (~80 MiB saved on Ada + Ampere), deferred CSM VBIOS GOP release, UEFI `db` certificate check, RTX 4070 threshold adjustment (`68 -> 72`), and `#47` dual-GPU benchmark; signed test build live on `origin/test/issue-47`.
 
 - **Setup without a USB stick** (`gpu-unlock.exe install internal`): boot menu on the internal `GPU_UNLOCK` partition, started once through `BootNext`.
-- **One button:** `Setup.bat` checks the PC and offers one thing to do. Everything else is under *More*.
+- **One program with a window instead of batch files and PowerShell windows** (`Universal-GPU-Unlock.exe`, less than 1 MB): it checks the PC, offers one thing to do on one green button and shows everything else on the same page. It gets the files of its release from GitHub on a click, or uses the ones next to it.
 - **No `I` and no `INSTALL`** after a confirmed setup: the boot menu installs by itself after 10 seconds, once.
-- **Nothing stays behind in Windows:** no program, no autostart entry and no window that opens by itself. `Setup.bat` shows the result when you start it.
+- **Nothing stays behind in Windows:** no program, no autostart entry and no window that opens by itself. The program shows the result when you open it.
 - **Straight into the BIOS**, with the steps and a QR code for the phone.
-- **Update with one click** from the Dashboard or with `U` in the setup.
-- **Undo everything** (`Setup.bat [7]`), including the partition.
+- **Update with one click** in the program. It never updates by itself.
+- **Undo everything**, including the partition.
 - **BIOS `Fast Boot` hint (`#27`, `#37`):** new result code `FAST_BOOT` from Kernel-Boot event 30, shown by the check, the Dashboard and the `DriverOrder` diagnostics.
 
 - **Speed test without Python** (`gpu-unlock.exe speed`, `verify --builtin`), one result per card. Checked on my RTX 4090 with and without the unlock (99% and 49%).
 - **Error numbers `E01` to `E22`** in the boot menu, the check and the setup, explained on the project page.
-- **Setup help:** Secure Boot steps, offer to make room for the automatic unlock, `Setup.bat [6]` for the restore tool.
+- **Setup help:** Secure Boot steps with the menu names of ASUS and ASRock, another drive for the partition, or a USB stick instead.
 - **Dashboard:** remembers the locked speed by itself, *Copy Result* shows before and after.
-- **Logo and icon** in the Dashboard, `gpu-unlock.exe` and `docs/technical.html`.
+- **Logo and icon** in both programs, the Dashboard and `docs/technical.html`, and links to my other projects in the program.
 - **Document test** `tests/check_docs.py` for links, headings, old project names and error numbers.
 
 ### Remaining before `v3.0.0`
-1. **Setup without a USB stick on more PCs:** the update, the countdown and S3 sleep work on my PC (MSI MEG X570 ACE, RTX 4090, 2026-12-22). Still open: a first setup that has to create the partition, and other MSI and ASRock boards, which are known to ignore some UEFI entries. Then update `README*.md` and the project page, which still describe the USB stick only.
-2. **Public beta** as a pre-release. It should also bring speed values with and without PyTorch from other cards, because I could only compare the two on my RTX 4090. I do not own a `> 32 GB` stick, so the split and `Setup.bat [6]` need a volunteer with an empty one.
+1. **Setup without a USB stick on more PCs:** the update, the countdown and S3 sleep worked on my PC (MSI MEG X570 ACE, RTX 4090, 2026-12-22) with an earlier build. Still open: the same test with `Universal-GPU-Unlock.exe` and the final EFI files, a first setup that has to create the partition, and other MSI and ASRock boards, which are known to ignore some UEFI entries.
+2. **Public beta** as a pre-release. It should also bring speed values with and without PyTorch from other cards, because I could only compare the two on my RTX 4090. I do not own a `> 32 GB` stick, so splitting and joining need a volunteer with an empty one.
 
 ### After `v3.0.0`
 - **Live test of the update** (needs a release newer than `v3.0.0`) and of *Undo everything* on a real PC.
@@ -52,7 +52,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 ### Optional Candidates (only as real need arises)
 - **S0ix / Modern Standby exploration:** Revisit only when real laptop testers without classic S3 are available to validate logs end-to-end.
 - **Opportunistic splits for `src/win/src/install.rs` (~2,700 lines) and `tools/gpu_dashboard.py` (~1,700 lines):** Refactor only alongside real feature work, not purely for style.
-- **Optional code signing / package manager distribution** for `gpu-unlock.exe` to reduce Windows SmartScreen prompts (if justified for a free private project).
+- **Optional code signing / package manager distribution** for `Universal-GPU-Unlock.exe` to avoid the Windows SmartScreen warning at the first start (if justified for a free private project).
 
 ## Trigger: Only with real tester hardware & logs
 - **Additional PCI IDs (`GTX 16` / `TU11x` or unlisted variants):** Never enable untested device IDs blindly; require a confirmed user hardware report and full `RUN*.TXT` capture first.

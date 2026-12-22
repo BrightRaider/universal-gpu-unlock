@@ -569,7 +569,7 @@ mod tests {
         assert!(manifest.iter().any(|e| e.destination == STAGED_DRIVER));
         assert!(!manifest.iter().any(|e| e.destination.starts_with("EFI\\Drivers")
             || e.destination.eq_ignore_ascii_case("EFI\\BOOT\\BOOTX64.EFI")
-            || e.destination == "Setup.bat"));
+            || e.destination == "Universal-GPU-Unlock.exe"));
 
         let root = std::env::temp_dir().join(format!("gu-internal-{}", std::process::id()));
         let active = root.join("EFI").join("Drivers").join("AdaUnlockDxe.efi");

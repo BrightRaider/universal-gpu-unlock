@@ -1,6 +1,6 @@
 use crate::internal_boot;
 use crate::logs::{self, normalize_lang_code};
-use crate::model::{load_user_config, FIRMWARE_ASSETS, USB_TOOL_FILES, VERSION_TAG};
+use crate::model::{load_user_config, FIRMWARE_ASSETS, VERSION_TAG};
 use crate::tweak;
 use crate::win32::{self, EFI_GLOBAL_VARIABLE_GUID};
 use serde::Serialize;
@@ -497,12 +497,39 @@ pub fn sha256_file(path: &Path) -> Result<(String, u64), String> {
     Ok((hex, total))
 }
 
-/// On sticks up to v2.6.0. Setup.bat does all of this now.
-const OLD_STICK_FILES: [&str; 12] = [
+/// The program with the window, in the main folder of the release and of the stick.
+const PROGRAM: &str = "Universal-GPU-Unlock.exe";
+
+/// The Dashboard and the check, which need Python.
+const TOOL_FILES: [&str; 14] = [
+    "quick_check.py",
+    "gpu_dashboard.py",
+    "dashboard_i18n.py",
+    "gu_benchmark.py",
+    "gu_boot_logs.py",
+    "gu_cli.py",
+    "gu_config.py",
+    "gu_gpu.py",
+    "gu_idle_guard.py",
+    "gu_system_info.py",
+    "gu_tuning.py",
+    "compare_run_logs.py",
+    "brightraider-logo-24.png",
+    "brightraider.ico",
+];
+
+/// On sticks up to v2.6.0. Universal-GPU-Unlock.exe does all of this now.
+const OLD_STICK_FILES: [&str; 19] = [
+    "Setup.bat",
     "Launch-Dashboard.bat",
     "Check-GPU-Unlock.bat",
     "tools\\Create-Unlock-Partition.bat",
+    "tools\\Create-Unlock-Partition.ps1",
+    "tools\\Deploy-UsbCommon.ps1",
+    "tools\\Export-Boot-Log.ps1",
     "tools\\Restore-USB-Stick.bat",
+    "tools\\Restore-USB-Stick.ps1",
+    "tools\\Setup-AdaUnlock.ps1",
     "tools\\Setup-FastResume.bat",
     "tools\\Toggle-DXE-Bypass.bat",
     "tools\\Toggle-DXE-Bypass.ps1",
@@ -510,6 +537,7 @@ const OLD_STICK_FILES: [&str; 12] = [
     "tools\\Toggle-Sleep-Button.ps1",
     "tools\\Toggle-Turing-GSP.bat",
     "tools\\Toggle-Turing-GSP.ps1",
+    "tools\\Undo-Everything.ps1",
     "tools\\Update-USB.bat",
 ];
 
@@ -518,14 +546,14 @@ pub fn build_usb_manifest(repo_root: &Path) -> Result<Vec<ManifestEntry>, String
         ("EFI\\Drivers\\AdaUnlockDxe.efi".into(), "bin\\AdaUnlockDxe.efi".into()),
         ("EFI\\BOOT\\AdaUnlockDxe.efi".into(), "bin\\AdaUnlockDxe.efi".into()),
         ("bin\\gpu-unlock.exe".into(), "bin\\gpu-unlock.exe".into()),
-        ("Setup.bat".into(), "Setup.bat".into()),
+        (PROGRAM.into(), PROGRAM.into()),
         ("AdaUnlock_SecureBoot.cer".into(), "AdaUnlock_SecureBoot.cer".into()),
         ("src\\version.h".into(), "src\\version.h".into()),
         ("src\\gpu_device_ids.h".into(), "src\\gpu_device_ids.h".into()),
         ("src\\profile.c".into(), "src\\profile.c".into()),
     ];
 
-    for tool_name in USB_TOOL_FILES {
+    for tool_name in TOOL_FILES {
         pairs.push((format!("tools\\{tool_name}"), format!("tools\\{tool_name}")));
     }
 
@@ -1032,14 +1060,13 @@ fn build_usb_readme(hide_s3: bool) -> String {
 {p_line}   - [I] Always unlock automatically, without the stick (type INSTALL and press Enter)
    - [R] Remove the automatic unlock (type REMOVE and press Enter)
    - [S] Start Windows normally, without unlocking
-4. In Windows, start Setup.bat. It says if your card is unlocked.
+4. In Windows, start Universal-GPU-Unlock.exe. It says if your card is unlocked.
    For a full read-only checklist, run: bin\\gpu-unlock.exe status
 
 ## Emergency bypass (auto-unlock [I])
 - Tap ESC early during startup to skip auto-unlock once.
 - After 3 incomplete starts, auto-unlock turns itself off automatically.
-- In Windows, start Setup.bat, press M and then 4 to pause auto-unlock or
-  switch it on again.
+- In Windows, Universal-GPU-Unlock.exe has a switch to pause auto-unlock.
 
 Help with pictures: https://brightraider.github.io/universal-gpu-unlock/
 "
@@ -1571,7 +1598,8 @@ pub fn should_include_uninstall_volume(vol: &win32::VolumeRoot, root_path: &Path
     if !matches!(vol.bus_type, Some(bus) if bus != win32::BUS_TYPE_USB) {
         return false;
     }
-    if root_path.join("Setup.bat").is_file() {
+    // Only a stick has the program in its main folder.
+    if [PROGRAM, "Setup.bat"].iter().any(|name| root_path.join(name).is_file()) {
         return false;
     }
     true
@@ -1772,7 +1800,7 @@ pub fn evaluate_firmware_boot_diagnostic_with_sb(
 /// Will Secure Boot stop my boot files? A missing key alone does not prove it: many MSI boards come with
 /// "Image Execution Policy: Always Execute" and start files with an unknown key as well. If a file with my
 /// key already ran at this start, this PC lets it through too.
-/// If an MSI board does stop them, Windows starts as usual and Setup.bat shows E17.
+/// If an MSI board does stop them, Windows starts as usual and the program shows E17.
 fn secure_boot_blocks(cert_in_db: Option<bool>, ran_this_start: bool, msi_board: bool) -> bool {
     cert_in_db == Some(false) && !ran_this_start && !msi_board
 }
@@ -1972,7 +2000,7 @@ pub fn evaluate_stickless_upgrade_roots(
         (
             "reinstall_via_remove_recommended".to_string(),
             Some(
-                "Stickless [I] installation uses legacy/full DXE slots or differing assets. Run Setup.bat and press Enter, which replaces it. With a USB stick: press [R] -> reboot -> [I] instead of direct [I]."
+                "Stickless [I] installation uses legacy/full DXE slots or differing assets. Run Universal-GPU-Unlock.exe and click the green button, which replaces it. With a USB stick: press [R] -> reboot -> [I] instead of direct [I]."
                     .to_string(),
             ),
         )
@@ -1982,7 +2010,7 @@ pub fn evaluate_stickless_upgrade_roots(
         (
             "installed_not_in_driver_order".to_string(),
             Some(
-                "AdaUnlockDxe.efi is on the internal ESP but not in DriverOrder, so it does not run (it disables itself after a failed unlock). Run Setup.bat and press Enter to enable it again. With a USB stick: press [I] to enable it, or [R] to remove it."
+                "AdaUnlockDxe.efi is on the internal ESP but not in DriverOrder, so it does not run (it disables itself after a failed unlock). Run Universal-GPU-Unlock.exe and click the green button to enable it again. With a USB stick: press [I] to enable it, or [R] to remove it."
                     .to_string(),
             ),
         )
@@ -1996,7 +2024,7 @@ pub fn evaluate_stickless_upgrade_roots(
         (
             "in_place_ok".to_string(),
             Some(
-                "Stickless [I] update available: run Setup.bat and press Enter, or boot the updated USB and choose [I]."
+                "Stickless [I] update available: run Universal-GPU-Unlock.exe and click the green button, or boot the updated USB and choose [I]."
                     .to_string(),
             ),
         )
@@ -2019,6 +2047,7 @@ pub fn evaluate_stickless_upgrade_roots(
     }
 }
 
+/// `repo_root` holds the files of this version. Without it the status is "unknown" if something is installed.
 pub fn inspect_stickless_upgrade_status(
     repo_root: Option<&Path>,
     driver_order: &DriverOrderStatus,
@@ -2032,13 +2061,10 @@ pub fn inspect_stickless_upgrade_status(
         })
         .map(|v| PathBuf::from(v.root_path))
         .collect();
-    let owned_repo = repo_root
-        .map(PathBuf::from)
-        .or_else(|| discover_repo_root(None).ok());
     let active_driver_paths = read_adaunlock_driver_paths(driver_order);
     evaluate_stickless_upgrade_roots(
         &internal_roots,
-        owned_repo.as_deref(),
+        repo_root,
         driver_order,
         &active_driver_paths,
     )
@@ -2262,13 +2288,13 @@ mod tests {
         assert!(!usb_dir.join("sub").join("b.bin").exists());
         assert!(!usb_dir.join("a.bin.gu-new").exists());
 
-        // Succeed on normal commit. The files that Setup.bat has replaced go, files of the user stay.
+        // Succeed on normal commit. The files that the program has replaced go, files of the user stay.
         fs::create_dir_all(usb_dir.join("tools")).unwrap();
-        for name in ["Check-GPU-Unlock.bat", "tools\\Update-USB.bat", "tools\\mine.bat"] {
+        for name in ["Setup.bat", "tools\\Update-USB.bat", "tools\\mine.bat"] {
             fs::write(usb_dir.join(name), b"old").unwrap();
         }
         deploy_manifest_transactional(&usb_dir, &manifest, true, "de", None, None).unwrap();
-        assert!(!usb_dir.join("Check-GPU-Unlock.bat").exists() && !usb_dir.join("tools\\Update-USB.bat").exists());
+        assert!(!usb_dir.join("Setup.bat").exists() && !usb_dir.join("tools\\Update-USB.bat").exists());
         assert!(usb_dir.join("tools\\mine.bat").exists());
         assert_eq!(fs::read(usb_dir.join("a.bin")).unwrap(), b"new-content-a");
         assert_eq!(
@@ -2353,7 +2379,7 @@ mod tests {
         let setup_dir = base.join("usb_setup");
         fs::create_dir_all(&clean_dir).unwrap();
         fs::create_dir_all(&setup_dir).unwrap();
-        fs::write(setup_dir.join("Setup.bat"), b"@echo off\r\n").unwrap();
+        fs::write(setup_dir.join(PROGRAM), b"x").unwrap();
 
         let usb_stick = win32::VolumeRoot {
             root_path: "F:\\".into(),
@@ -2541,7 +2567,7 @@ mod tests {
         .unwrap_err();
         assert!(err_free.contains("Insufficient free space"));
 
-        // Non-format self-update from temp exe (Setup.bat on the stick) with repo on target drive succeeds
+        // Non-format self-update from temp exe (a program that was copied from the stick) with repo on target drive succeeds
         assert!(validate_usb_install_preflight(
             &win32::UsbTargetInfo {
                 filesystem: "FAT32".into(),

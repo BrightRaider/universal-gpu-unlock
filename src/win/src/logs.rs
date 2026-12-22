@@ -297,24 +297,24 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("skipped", "de") => "NOT UNLOCKED. Der letzte Start wurde unterbrochen, deshalb wurde die Entsperrung zur Sicherheit einmal übersprungen. Starte den PC neu.",
         ("skipped", "zh") => "NOT UNLOCKED. 上次启动被中断，为了安全，这次跳过了解锁。请重启电脑。",
         ("skipped", _) => "NOT UNLOCKED. The last start was interrupted, so the unlock was skipped once to be safe. Restart the PC.",
-        ("auto_disabled", "de") => "NOT UNLOCKED. Der automatische Start wurde nach 3 abgebrochenen Starts zur Sicherheit deaktiviert. Speichere mit Setup.bat [5] das Log. Starte dann Setup.bat noch einmal und drücke Enter, um ihn wieder einzuschalten.",
-        ("auto_disabled", "zh") => "NOT UNLOCKED. 连续 3 次未完成启动后，自动解锁已自动停用。请先用 Setup.bat [5] 保存日志，然后再次运行 Setup.bat 并按 Enter 重新启用。",
-        ("auto_disabled", _) => "NOT UNLOCKED. Auto-unlock disabled itself after 3 incomplete starts to keep your PC safe. Save logs with Setup.bat [5]. Then run Setup.bat again and press Enter to turn it back on.",
-        ("dxe_bypassed", "de") => "NOT UNLOCKED. Die automatische Entsperrung macht Pause. Starte Setup.bat und drücke Enter, um sie wieder einzuschalten. Hast du beim Start Esc gedrückt, starte den PC einfach neu.",
-        ("dxe_bypassed", "zh") => "NOT UNLOCKED. 自动解锁已暂停。请运行 Setup.bat 并按 Enter 重新开启。如果启动时按了 Esc，重启电脑即可。",
-        ("dxe_bypassed", _) => "NOT UNLOCKED. The automatic unlock is paused. Run Setup.bat and press Enter to switch it on again. If you pressed Esc at the start, just restart the PC.",
+        ("auto_disabled", "de") => "NOT UNLOCKED. Der automatische Start wurde nach 3 abgebrochenen Starts zur Sicherheit deaktiviert. Öffne Universal-GPU-Unlock.exe, speichere dort zuerst das Log und klicke dann auf den grünen Knopf, um ihn wieder einzuschalten.",
+        ("auto_disabled", "zh") => "NOT UNLOCKED. 连续 3 次未完成启动后，自动解锁已自动停用。请打开 Universal-GPU-Unlock.exe，先保存日志，再点击绿色按钮重新启用。",
+        ("auto_disabled", _) => "NOT UNLOCKED. Auto-unlock disabled itself after 3 incomplete starts to keep your PC safe. Open Universal-GPU-Unlock.exe, save the log there first, then click the green button to turn it back on.",
+        ("dxe_bypassed", "de") => "NOT UNLOCKED. Die automatische Entsperrung macht Pause. Öffne Universal-GPU-Unlock.exe und klicke auf den grünen Knopf, um sie wieder einzuschalten. Hast du beim Start Esc gedrückt, starte den PC einfach neu.",
+        ("dxe_bypassed", "zh") => "NOT UNLOCKED. 自动解锁已暂停。请打开 Universal-GPU-Unlock.exe 并点击绿色按钮重新开启。如果启动时按了 Esc，重启电脑即可。",
+        ("dxe_bypassed", _) => "NOT UNLOCKED. The automatic unlock is paused. Open Universal-GPU-Unlock.exe and click the green button to switch it on again. If you pressed Esc at the start, just restart the PC.",
         ("slept", "de") => "NOT SURE. Deine Karte wurde bei diesem Start entsperrt, aber der PC war seitdem im Standby. Starte den PC zur Sicherheit neu.",
         ("slept", "zh") => "NOT SURE. 这次启动时显卡已解锁，但之后电脑进入过睡眠。为保险起见，请重启电脑。",
         ("slept", _) => "NOT SURE. Your card was unlocked at this start, but the PC was in sleep mode since then. Restart the PC to be safe.",
         ("unlocked", "de") => "UNLOCKED. Deine Karte wurde bei diesem Start entsperrt.",
         ("unlocked", "zh") => "UNLOCKED. 这次启动时显卡已解锁。",
         ("unlocked", _) => "UNLOCKED. Your card was unlocked at this start.",
-        ("stock", "de") => "NOT UNLOCKED. Dieser Start war ohne Entsperrung. Starte Setup.bat und drücke Enter, oder starte vom USB-Stick und drücke U.",
-        ("stock", "zh") => "NOT UNLOCKED. 这次启动没有解锁。请运行 Setup.bat 并按 Enter，或从 U 盘启动并按 U。",
-        ("stock", _) => "NOT UNLOCKED. This start was without the unlock. Run Setup.bat and press Enter, or start from the USB stick and press U.",
-        ("stock_speed", "de") => "NOT UNLOCKED. Der Geschwindigkeitstest zeigt das normale Werkstempo. Starte Setup.bat und drücke Enter, oder starte vom USB-Stick und drücke U.",
-        ("stock_speed", "zh") => "NOT UNLOCKED. 速度测试显示为原厂速度。请运行 Setup.bat 并按 Enter，或从 U 盘启动并按 U。",
-        ("stock_speed", _) => "NOT UNLOCKED. The speed test shows normal factory speed. Run Setup.bat and press Enter, or start from the USB stick and press U.",
+        ("stock", "de") => "NOT UNLOCKED. Dieser Start war ohne Entsperrung. Öffne Universal-GPU-Unlock.exe und klicke auf den grünen Knopf, oder starte vom USB-Stick und drücke U.",
+        ("stock", "zh") => "NOT UNLOCKED. 这次启动没有解锁。请打开 Universal-GPU-Unlock.exe 并点击绿色按钮，或从 U 盘启动并按 U。",
+        ("stock", _) => "NOT UNLOCKED. This start was without the unlock. Open Universal-GPU-Unlock.exe and click the green button, or start from the USB stick and press U.",
+        ("stock_speed", "de") => "NOT UNLOCKED. Der Geschwindigkeitstest zeigt das normale Werkstempo. Öffne Universal-GPU-Unlock.exe und klicke auf den grünen Knopf, oder starte vom USB-Stick und drücke U.",
+        ("stock_speed", "zh") => "NOT UNLOCKED. 速度测试显示为原厂速度。请打开 Universal-GPU-Unlock.exe 并点击绿色按钮，或从 U 盘启动并按 U。",
+        ("stock_speed", _) => "NOT UNLOCKED. The speed test shows normal factory speed. Open Universal-GPU-Unlock.exe and click the green button, or start from the USB stick and press U.",
         ("stock_fast_boot", "de") => "NOT UNLOCKED. Der Geschwindigkeitstest zeigt das normale Werkstempo. Nutzt du den automatischen Unlock, hat ihn vermutlich Fast Boot im BIOS übersprungen: Schalte Fast Boot im BIOS aus und starte den PC neu.",
         ("stock_fast_boot", "zh") => "NOT UNLOCKED. 速度测试显示为原厂速度。如果你使用自动解锁，可能是 BIOS 中的 Fast Boot 跳过了它：请在 BIOS 中关闭 Fast Boot，然后重启电脑。",
         ("stock_fast_boot", _) => "NOT UNLOCKED. The speed test shows normal factory speed. If you use auto-unlock, Fast Boot in the BIOS probably skipped it: turn Fast Boot off in the BIOS and restart the PC.",
@@ -324,9 +324,9 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("speed_test", "de") => "UNLOCKED. Der Geschwindigkeitstest bestätigt es.",
         ("speed_test", "zh") => "UNLOCKED. 速度测试已确认。",
         ("speed_test", _) => "UNLOCKED. The speed test confirms it.",
-        (_, "de") => "NOT UNLOCKED. Die Entsperrung wurde bei diesem Start nicht fertig. Starte Setup.bat und drücke 5, um das Log für eine Hilfeanfrage zu speichern.",
-        (_, "zh") => "NOT UNLOCKED. 这次启动时解锁没有完成。请运行 Setup.bat 并按 5 保存日志，以便求助。",
-        _ => "NOT UNLOCKED. The unlock did not finish at this start. Run Setup.bat and press 5 to save the log for a help request.",
+        (_, "de") => "NOT UNLOCKED. Die Entsperrung wurde bei diesem Start nicht fertig. Öffne Universal-GPU-Unlock.exe und speichere dort das Log für eine Hilfeanfrage.",
+        (_, "zh") => "NOT UNLOCKED. 这次启动时解锁没有完成。请打开 Universal-GPU-Unlock.exe 保存日志，以便求助。",
+        _ => "NOT UNLOCKED. The unlock did not finish at this start. Open Universal-GPU-Unlock.exe and save the log there for a help request.",
     }
 }
 
@@ -1430,7 +1430,7 @@ TRANSACTION OK PLM=0xffffffff\n";
                 "auto_disabled ({lang}) needs the setup, not the pause switch: {txt}"
             );
             assert!(
-                txt.contains("Setup.bat [5]") && txt.contains("Enter"),
+                txt.contains("Universal-GPU-Unlock.exe"),
                 "auto_disabled ({lang}) must name the log and the way to turn it on again: {txt}"
             );
         }

@@ -11,12 +11,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-. (Join-Path $repoRoot 'tools\Deploy-UsbCommon.ps1')
 
-$ver = Get-GuVersion -RepoRoot $repoRoot
-if (-not $ver -or $ver -eq 'unknown') {
-    throw "Could not resolve version from src\version.h"
-}
+$ver = if ((Get-Content -LiteralPath (Join-Path $repoRoot 'src\version.h') -Raw) -match 'GU_VERSION_TAG\s+"([^"]+)"') { $matches[1] } else { throw 'Could not resolve version from src\version.h' }
 
 if (-not $OutPath) {
     $OutPath = Join-Path $repoRoot ("Universal_GPU_Unlock_${ver}.zip")
@@ -33,11 +29,9 @@ try {
     }
 
     # Verify bin/ binaries and co-located docs match root before archiving
-    foreach ($binFile in @('bin\BOOTX64.EFI', 'bin\AdaUnlockDxe.efi', 'bin\gpu-unlock.exe')) {
+    foreach ($binFile in @('bin\BOOTX64.EFI', 'bin\AdaUnlockDxe.efi', 'bin\gpu-unlock.exe', 'Universal-GPU-Unlock.exe')) {
         if (-not (Test-Path -LiteralPath $binFile)) { throw "Missing binary: $binFile" }
         $hit = Select-String -Path $binFile -Pattern ([regex]::Escape($ver)) -Quiet
-        # The small starter prints nothing, so its version is only in the file properties.
-        if (-not $hit) { $hit = ('v' + (Get-Item -LiteralPath $binFile).VersionInfo.ProductVersion) -eq $ver }
         if (-not $hit) { throw "$binFile does not contain version string '$ver'" }
     }
     foreach ($pair in @(

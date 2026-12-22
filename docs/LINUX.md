@@ -12,10 +12,10 @@ Universal GPU Unlock runs entirely in **UEFI before any operating system starts*
 You only need **any FAT32-formatted USB stick** (`1–32 GB`, or a `> 32 GB` stick with a `1 GB` FAT32 partition):
 
 1. Download the latest release ZIP from [Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases) and extract it.
-2. Copy the UEFI bootloader (`bin/BOOTX64.EFI` -> `<USB>/EFI/BOOT/BOOTX64.EFI`), `bin/AdaUnlockDxe.efi` (if using `[I]`), and the required firmware asset folders (`ADA-ASSETS/`, `AMPERE-ASSETS/`, `TURING-ASSETS/`) to the root of the FAT32 USB stick, matching the layout expected by `src/profile.c`.
+2. Copy the UEFI bootloader (`bin/BOOTX64.EFI` -> `<USB>/EFI/BOOT/BOOTX64.EFI`), `bin/AdaUnlockDxe.efi` (if using `[I]`), and the required firmware asset folders (`AD102-ASSETS/` for RTX 40, `GA102-ASSETS/` for RTX 30, `TU102-ASSETS/` for RTX 20) to the root of the FAT32 USB stick, matching the layout expected by `src/profile.c`.
 3. Optionally create `<USB>/EFI/BOOT/lang.cfg` containing `en`, `de`, or `zh`.
 
-> **Tip:** If you have a Windows PC (or VM with USB passthrough) available, running `Setup.bat [1]` handles layout, SHA-256 verification, and asset copying automatically.
+> **Tip:** If you have a Windows PC (or VM with USB passthrough) available, **Prepare a USB stick** in `Universal-GPU-Unlock.exe` handles layout, SHA-256 verification, and asset copying automatically.
 
 ---
 

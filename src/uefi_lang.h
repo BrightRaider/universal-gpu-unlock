@@ -719,17 +719,17 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
   {
      L"\r\n"
      L"[ERROR] The installation failed. Nothing was changed.\r\n"
-     L"Update the USB stick with Setup.bat in Windows and try again.\r\n"
+     L"Update the USB stick with Universal-GPU-Unlock.exe and try again.\r\n"
      GU_HELP(L"E03")
      L"The PC restarts in 5 seconds...\r\n",
      L"\r\n"
      L"[ERROR] " L"\x5B89" L"\x88C5" L"\x5931" L"\x8D25" L"\xFF0C" L"\x672A" L"\x4F5C" L"\x66F4" L"\x6539" L"\x3002" L"\r\n"
-     L"\x8BF7" L"\x5728" L" Windows " L"\x4E2D" L"\x7528" L" Setup.bat " L"\x91CD" L"\x5199" L" U " L"\x76D8" L"\x3002" L"\r\n"
+     L"\x8BF7" L"\x5728" L" Windows " L"\x4E2D" L"\x7528" L" Universal-GPU-Unlock.exe " L"\x91CD" L"\x5199" L" U " L"\x76D8" L"\x3002" L"\r\n"
      GU_HELP(L"E03")
      L"5 " L"\x79D2" L"\x540E" L"\x91CD" L"\x542F" L"...\r\n",
      L"\r\n"
      L"[ERROR] Die Installation hat nicht geklappt. Nichts wurde ge" L"\x00E4" L"ndert.\r\n"
-     L"Aktualisiere den USB-Stick in Windows mit Setup.bat und versuch es nochmal.\r\n"
+     L"Schreibe den USB-Stick in Windows mit Universal-GPU-Unlock.exe neu.\r\n"
      GU_HELP(L"E03")
      L"Der PC startet in 5 Sekunden neu...\r\n",
   },
@@ -752,16 +752,16 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
   {
      L"\r\n"
      L"[!] Not enough free space on the internal boot partition.\r\n"
-     L"Run Setup.bat [3] in Windows to prepare a GPU_UNLOCK partition.\r\n"
+     L"Start Universal-GPU-Unlock.exe in Windows. It makes room for the unlock.\r\n"
      GU_HELP(L"E04")
      L"Any existing installation was kept.\r\n",
      L"\r\n"
      L"[!] " L"\x5206" L"\x533A" L"\x7A7A" L"\x95F4" L"\x4E0D" L"\x8DB3" L"\xFF0C" L"\x65E0" L"\x6CD5" L"\x5B89" L"\x88C5" L"\x3002" L"\x539F" L"\x6587" L"\x4EF6" L"\x5DF2" L"\x4FDD" L"\x7559" L"\x3002" L"\r\n"
      GU_HELP(L"E04")
-     L"\x8BF7" L"\x5728" L" Windows " L"\x4E2D" L"\x7528" L" Setup.bat [3] " L"\x51C6" L"\x5907" L" GPU_UNLOCK " L"\x5206" L"\x533A" L"\x3002" L"\r\n",
+     L"\x8BF7" L"\x5728" L" Windows " L"\x4E2D" L"\x7528" L" Universal-GPU-Unlock.exe " L"\x51C6" L"\x5907" L" GPU_UNLOCK " L"\x5206" L"\x533A" L"\x3002" L"\r\n",
      L"\r\n"
      L"[!] Auf der internen Startpartition ist zu wenig Platz.\r\n"
-     L"Starte in Windows Setup.bat [3] f" L"\x00FC" L"r eine GPU_UNLOCK-Partition.\r\n"
+     L"Starte in Windows Universal-GPU-Unlock.exe. Es schafft den Platz daf" L"\x00FC" L"r.\r\n"
      GU_HELP(L"E04")
      L"Eine vorhandene Installation bleibt erhalten.\r\n",
   },

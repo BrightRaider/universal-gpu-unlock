@@ -787,8 +787,21 @@ static BOOLEAN DecodeMask(const UINT32 c[64],UINT64 *mask) {
 static EFI_STATUS ClaimRestore(VOID) {
   EFI_BOOT_SERVICES *b=Plan.table->BootServices;EFI_PCI_IO_PROTOCOL *io=NULL;
   UINT32 c[64];UINT64 mask=0,attrs=0,supported=0;
-  EFI_STATUS s=ReadConfig(c);if(s==EFI_SUCCESS&&!DecodeMask(c,&mask))s=EFI_NOT_READY;
+  EFI_STATUS s=ReadConfig(c);
+  BOOLEAN pre_read_ok = (s==EFI_SUCCESS);
+  BOOLEAN pre_decode_ok = pre_read_ok && DecodeMask(c,&mask);
+  if(pre_read_ok&&!pre_decode_ok)s=EFI_NOT_READY;
   GuLog("Decode restore intent: status=%#llx IO_MEM_mask=%#llx\n",(unsigned long long)s,(unsigned long long)mask);
+  if(!pre_read_ok) {
+    EFI_PCI_IO_PROTOCOL *chk_io=NULL;
+    EFI_STATUS if_s=Interface(Plan.pci,&PciGuid,(VOID **)&chk_io);
+    GuLog("ClaimRestore pre-check: ReadConfig failed status=%#llx if_s=%#llx io=%p gu_pci=%p\n",
+          (unsigned long long)s,(unsigned long long)if_s,(void *)chk_io,(void *)Gu.pci);
+  } else if(!pre_decode_ok) {
+    GuLog("ClaimRestore pre-check: DecodeMask failed plan_cmd=%#x cur_cmd=%#x\n",Plan.config[1],c[1]);
+    for(UINTN i=0;i<64;i++)if(c[i]!=Plan.config[i])
+      GuLog("  cfg diff: c[%u] (off %#x) was=%#x now=%#x\n",(unsigned)i,(unsigned)(i*4),Plan.config[i],c[i]);
+  }
   UINT32 fail_reason = 0U;
   UINT64 log_attrs = 0, log_exp = 0, log_sup = 0, log_mask = 0, log_enable_mask = 0;
   BOOLEAN have_log_attrs = FALSE;
@@ -806,8 +819,10 @@ static EFI_STATUS ClaimRestore(VOID) {
     need_diff_pre = TRUE;
     s=EFI_NOT_READY;
   }
-  if(s==EFI_SUCCESS)s=b->OpenProtocol(Plan.pci,&PciGuid,(VOID **)&io,Plan.self,NULL,EFI_OPEN_PROTOCOL_EXCLUSIVE);
-  if(s!=EFI_SUCCESS && fail_reason==0U){ fail_reason = 3U; log_err = s; }
+  if(s==EFI_SUCCESS) {
+    s=b->OpenProtocol(Plan.pci,&PciGuid,(VOID **)&io,Plan.self,NULL,EFI_OPEN_PROTOCOL_EXCLUSIVE);
+    if(s!=EFI_SUCCESS){ fail_reason = 3U; log_err = s; }
+  }
   if(s==EFI_SUCCESS){Plan.claimed=TRUE;Gu.owned=TRUE;if(io!=Gu.pci){fail_reason = 4U;s=EFI_COMPROMISED_DATA;}}
   if(s==EFI_SUCCESS)s=io->Attributes(io,EfiPciIoAttributeOperationGet,0,&attrs);
   if(s==EFI_SUCCESS) {

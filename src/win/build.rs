@@ -12,12 +12,10 @@ fn main() {
     let version_path = src_dir.join("version.h");
     let ids_path = src_dir.join("gpu_device_ids.h");
     let profile_path = src_dir.join("profile.c");
-    let deploy_common_path = repo_dir.join("tools").join("Deploy-UsbCommon.ps1");
 
     println!("cargo:rerun-if-changed={}", version_path.display());
     println!("cargo:rerun-if-changed={}", ids_path.display());
     println!("cargo:rerun-if-changed={}", profile_path.display());
-    println!("cargo:rerun-if-changed={}", deploy_common_path.display());
 
     // 1. Parse src/version.h
     let version_txt = fs::read_to_string(&version_path).expect("read src/version.h");
@@ -33,34 +31,38 @@ fn main() {
     let generated_ids = generate_device_ids(&ids_txt);
     fs::write(out_dir.join("generated_ids.rs"), generated_ids).expect("write generated_ids.rs");
 
-    // 3. Parse src/profile.c + tools/Deploy-UsbCommon.ps1 -> generated_assets.rs
+    // 3. Parse src/profile.c -> generated_assets.rs
     let profile_txt = fs::read_to_string(&profile_path).expect("read src/profile.c");
-    let deploy_txt =
-        fs::read_to_string(&deploy_common_path).expect("read tools/Deploy-UsbCommon.ps1");
-    let mut generated_assets = generate_assets_manifest(&profile_txt);
-    generated_assets.push_str(&generate_usb_tool_files(&deploy_txt));
-    fs::write(out_dir.join("generated_assets.rs"), generated_assets)
+    fs::write(out_dir.join("generated_assets.rs"), generate_assets_manifest(&profile_txt))
         .expect("write generated_assets.rs");
 
-    // 4. Icon and version of gpu-unlock.exe
-    embed_resources(&repo_dir.join("tools").join("brightraider.ico"), &ver_str, &out_dir);
+    // 4. Icon and version of both programs
+    let icon = repo_dir.join("tools").join("brightraider.ico");
+    println!("cargo:rerun-if-changed={}", icon.display());
+    println!("cargo:rerun-if-changed=src/app/app.manifest");
+    let manifest = manifest_dir.join("src/app/app.manifest");
+    embed_resources("gpu-unlock", &icon, None, &ver_str, &out_dir);
+    embed_resources("Universal-GPU-Unlock", &icon, Some(&manifest), &ver_str, &out_dir);
 }
 
 /// Needs rc.exe of the Windows SDK, which is there wherever the MSVC linker is. Without it the
 /// program works the same and only shows the default icon.
-fn embed_resources(icon: &Path, version: &str, out_dir: &Path) {
-    println!("cargo:rerun-if-changed={}", icon.display());
+fn embed_resources(program: &str, icon: &Path, manifest: Option<&Path>, version: &str, out_dir: &Path) {
     if env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
         return;
     }
     let Some(rc_exe) = find_rc_exe() else {
-        println!("cargo:warning=rc.exe not found: gpu-unlock.exe gets no icon.");
+        println!("cargo:warning=rc.exe not found: {program}.exe gets no icon.");
         return;
     };
     let numbers = version.replace('.', ",");
-    let icon_path = icon.display().to_string().replace('\\', "/");
+    let slashes = |path: &Path| path.display().to_string().replace('\\', "/");
+    let icon_path = slashes(icon);
+    // 1 24 is the manifest of a program.
+    let manifest_line = manifest.map_or(String::new(), |m| format!("1 24 \"{}\"", slashes(m)));
     let script = format!(
         r#"1 ICON "{icon_path}"
+{manifest_line}
 1 VERSIONINFO
 FILEVERSION {numbers},0
 PRODUCTVERSION {numbers},0
@@ -74,7 +76,7 @@ FILETYPE 1
       VALUE "FileDescription", "Universal GPU Unlock"
       VALUE "FileVersion", "{version}"
       VALUE "LegalCopyright", "GPL-2.0-only"
-      VALUE "OriginalFilename", "gpu-unlock.exe"
+      VALUE "OriginalFilename", "{program}.exe"
       VALUE "ProductName", "Universal GPU Unlock"
       VALUE "ProductVersion", "{version}"
     }}
@@ -86,8 +88,8 @@ FILETYPE 1
 }}
 "#
     );
-    let (rc_file, res_file) = (out_dir.join("app.rc"), out_dir.join("app.res"));
-    fs::write(&rc_file, script).expect("write app.rc");
+    let (rc_file, res_file) = (out_dir.join(format!("{program}.rc")), out_dir.join(format!("{program}.res")));
+    fs::write(&rc_file, script).expect("write the .rc file");
     let status = Command::new(rc_exe)
         .args(["/nologo", "/fo"])
         .arg(&res_file)
@@ -95,7 +97,7 @@ FILETYPE 1
         .status()
         .expect("run rc.exe");
     assert!(status.success(), "rc.exe failed");
-    println!("cargo:rustc-link-arg-bins={}", res_file.display());
+    println!("cargo:rustc-link-arg-bin={program}={}", res_file.display());
 }
 
 /// The newest rc.exe of the installed Windows SDKs.
@@ -281,45 +283,6 @@ fn generate_assets_manifest(src: &str) -> String {
         out.push_str(&format!(
             "    FirmwareAssetSpec {{ relative_path: \"{rel_esc}\", logical_name: \"{name}\", sha256: \"{sha}\", size_bytes: {size} }},\n"
         ));
-    }
-    out.push_str("];\n");
-    out
-}
-
-fn generate_usb_tool_files(src: &str) -> String {
-    let mut tools: Vec<String> = Vec::new();
-    let mut in_fn = false;
-    for raw_line in src.lines() {
-        let trimmed = raw_line.trim();
-        if trimmed.starts_with("function Get-GuUsbToolFiles") {
-            in_fn = true;
-            continue;
-        }
-        if in_fn {
-            if trimmed == ")" {
-                break;
-            }
-            if let Some(q1) = trimmed.find('\'') {
-                let rest = &trimmed[q1 + 1..];
-                if let Some(q2) = rest.find('\'') {
-                    let name = rest[..q2].trim();
-                    if !name.is_empty() {
-                        tools.push(name.to_string());
-                    }
-                }
-            }
-        }
-    }
-    assert!(
-        tools.len() >= 10,
-        "Expected >= 10 entries in Get-GuUsbToolFiles, found {}",
-        tools.len()
-    );
-    let mut out = String::new();
-    out.push_str("\n#[allow(dead_code)]\n");
-    out.push_str("pub const USB_TOOL_FILES: &[&str] = &[\n");
-    for t in &tools {
-        out.push_str(&format!("    \"{t}\",\n"));
     }
     out.push_str("];\n");
     out

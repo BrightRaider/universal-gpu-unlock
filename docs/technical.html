@@ -255,7 +255,7 @@
 
       <div class="frame-card">
         <img src="images/dashboard.png" alt="Universal GPU Unlock Windows Dashboard showing live S3 ARMED status and power/clock tuning" />
-        <div class="frame-cap">Native Windows Cockpit (<code>Setup.bat</code>, <code>D</code>): Live TFLOPS check, S3 status, 1-W PL &amp; clock cap presets.</div>
+        <div class="frame-cap">Native Windows Cockpit (<strong>Dashboard</strong> in <code>Universal-GPU-Unlock.exe</code>): Live TFLOPS check, S3 status, 1-W PL &amp; clock cap presets.</div>
       </div>
     </div>
 
@@ -435,7 +435,7 @@
       </div>
       <div class="frame-card">
         <img src="images/dashboard.png" alt="Universal GPU Unlock Dashboard with live benchmark, S3 Armed badge, Power Limit slider, and clock lock buttons" />
-        <div class="frame-cap">Windows Dashboard (<code>Setup.bat</code>, <code>D</code>): quick TFLOPS check, Balanced presets &amp; Idle Guard.</div>
+        <div class="frame-cap">Windows Dashboard (opened from <code>Universal-GPU-Unlock.exe</code>): quick TFLOPS check, Balanced presets &amp; Idle Guard.</div>
       </div>
     </div>
   </section>
@@ -542,16 +542,16 @@
       var steps = [];
       steps.push("<strong>UEFI Prerequisite:</strong> Ensure <strong>BIOS CSM = Disabled (Pure UEFI)</strong>. Optional <em>Above 4G Decoding</em> &amp; <em>Resizable BAR</em> boost transfer speed (+10–15%) without blocking the unlock.");
       if (isTuring) {
-        steps.push("<strong>Required for RTX 20 (Turing):</strong> Start <code>Setup.bat</code> in Windows, press <code>M</code> and <code>4</code> and switch the RTX 20 setting on (sets <code>EnableGpuFirmware=1</code>) and reboot to avoid Error Code 43.");
+        steps.push("<strong>Required for RTX 20 (Turing):</strong> <strong>Set up</strong> in <code>Universal-GPU-Unlock.exe</code> switches the RTX 20 setting on by itself (<code>EnableGpuFirmware=1</code>). If you use a USB drive, switch it on there first and reboot to avoid Error Code 43.");
       }
 
       if (state.security === "small_esp" && !isTuring) {
-        steps.push("<strong>Free Windows Boot Partition Space:</strong> Run <code>Setup.bat</code> &rarr; <code>[3]</code> first to safely create a hidden <code>512 MB</code> <code>GPU_UNLOCK</code> FAT32 partition (needed because Ada/Ampere assets take ~85 MB).");
+        steps.push("<strong>Free Windows Boot Partition Space:</strong> <strong>Set up</strong> in <code>Universal-GPU-Unlock.exe</code> creates a hidden <code>512 MB</code> <code>GPU_UNLOCK</code> FAT32 partition by itself (needed because Ada/Ampere assets take ~85 MB).");
       } else if (state.security === "small_esp" && isTuring) {
-        steps.push("<strong>Small ESP Check:</strong> Turing assets need only ~28 MB, so they usually fit directly inside a 100 MB ESP; if yours is fuller, run <code>Setup.bat</code> &rarr; <code>[3]</code> for a dedicated <code>GPU_UNLOCK</code> partition.");
+        steps.push("<strong>Small ESP Check:</strong> Turing assets need only ~28 MB, so they usually fit directly inside a 100 MB ESP; if yours is fuller, <strong>Set up</strong> in <code>Universal-GPU-Unlock.exe</code> creates a dedicated <code>GPU_UNLOCK</code> partition.");
       }
 
-      steps.push("<strong>Prepare &amp; Boot USB:</strong> Run <code>Setup.bat</code> &rarr; <code>[1]</code> on a FAT32 flash drive, reboot via BIOS boot menu (<code>F8</code>/<code>F11</code>/<code>F12</code>), and pick <strong>" + keyBadge + "</strong>.");
+      steps.push("<strong>Prepare &amp; Boot USB:</strong> Click <strong>Prepare a USB stick</strong> in <code>Universal-GPU-Unlock.exe</code>, reboot via BIOS boot menu (<code>F8</code>/<code>F11</code>/<code>F12</code>), and pick <strong>" + keyBadge + "</strong>.");
 
       if (state.security === "vanguard") {
         steps.push("<strong>Secure Boot + Riot Vanguard:</strong> Use <strong>Stickless <code>[I]</code></strong>, remove the USB stick, and boot normally via <strong>Windows Boot Manager</strong>. In BIOS Secure Boot Key Management &rarr; <code>db</code>, choose <strong>Append</strong> (never replace OEM keys!) and select <code>AdaUnlock_SecureBoot.cer</code> if blocked.");
@@ -560,18 +560,18 @@
       }
 
       if (state.mode === "laptop") {
-        steps.push("<strong>Laptop Hybrid Power &amp; Idle Guard:</strong> If your notebook has a BIOS MUX switch, prefer <strong>dGPU-Direct</strong>. On Hybrid/Optimus laptops, turn on <strong>Idle Guard</strong> in the Dashboard (<code>Setup.bat</code>, <code>D</code>; sets <code>RMDisableRtd3=1</code> and suppresses parent PCIe Root-Port <code>D3cold</code>).");
+        steps.push("<strong>Laptop Hybrid Power &amp; Idle Guard:</strong> If your notebook has a BIOS MUX switch, prefer <strong>dGPU-Direct</strong>. On Hybrid/Optimus laptops, turn on <strong>Idle Guard</strong> in the Dashboard (sets <code>RMDisableRtd3=1</code> and suppresses parent PCIe Root-Port <code>D3cold</code>).");
       } else if (isTuring) {
-        steps.push("<strong>Sleep Persistence on RTX 20:</strong> Classic Windows Sleep (<code>[P]</code>) resets Turing cards and is intentionally hidden when only RTX 20 GPUs are present. Use a cold restart or <strong>S4 Hibernate</strong> (<code>Setup.bat</code>, <code>M</code>, <code>4</code>).");
+        steps.push("<strong>Sleep Persistence on RTX 20:</strong> Classic Windows Sleep (<code>[P]</code>) resets Turing cards and is intentionally hidden when only RTX 20 GPUs are present. Use a cold restart or <strong>S4 Hibernate</strong> (hibernate button of <code>Universal-GPU-Unlock.exe</code>).");
       } else if (state.mode === "auto_sleep") {
-        steps.push("<strong>Windows Sleep Persistence:</strong> Stickless <code>[I]</code> (and USB <code>[P]</code>) arms Tier-2 ACPI <code>ShadowFACS</code> automatically across single and multi-GPU RTX 30/40 setups (requires classic <strong>ACPI S3</strong> in BIOS; on <strong>Modern Standby S0ix</strong> boards, use <strong>S4 Hibernate</strong> via <code>Setup.bat</code>, <code>M</code>, <code>4</code>).");
+        steps.push("<strong>Windows Sleep Persistence:</strong> Stickless <code>[I]</code> (and USB <code>[P]</code>) arms Tier-2 ACPI <code>ShadowFACS</code> automatically across single and multi-GPU RTX 30/40 setups (requires classic <strong>ACPI S3</strong> in BIOS; on <strong>Modern Standby S0ix</strong> boards, use <strong>S4 Hibernate</strong> with the hibernate button of <code>Universal-GPU-Unlock.exe</code>).");
       }
 
-      steps.push("<strong>Verify &amp; Tune:</strong> Start <code>Setup.bat</code> in Windows: <code>T</code> measures the TFLOPS, and in the Dashboard (<code>D</code>) you can pick <strong>Balanced</strong> or <strong>Economical</strong> clock caps.");
+      steps.push("<strong>Verify &amp; Tune:</strong> Open <code>Universal-GPU-Unlock.exe</code> in Windows: <strong>Test the speed</strong> measures the TFLOPS, and in the Dashboard you can pick <strong>Balanced</strong> or <strong>Economical</strong> clock caps.");
 
       var alerts = "";
       if (state.mode === "laptop") {
-        alerts += '<div class="alert-box"><strong>Laptop Battery Warning:</strong> Active <strong>Idle Guard</strong> keeps the dGPU out of <code>0 W</code> <code>D3cold</code> power-off on both AC and battery power (the Dashboard shows an amber <code>IDLE GUARD: ON (BATTERY!)</code> alert). Turn Idle Guard off in the Dashboard (<code>Setup.bat</code>, <code>D</code>) before going unplugged for maximum battery life.</div>';
+        alerts += '<div class="alert-box"><strong>Laptop Battery Warning:</strong> Active <strong>Idle Guard</strong> keeps the dGPU out of <code>0 W</code> <code>D3cold</code> power-off on both AC and battery power (the Dashboard shows an amber <code>IDLE GUARD: ON (BATTERY!)</code> alert). Turn Idle Guard off in the Dashboard before going unplugged for maximum battery life.</div>';
       }
       if (state.mode === "one_shot") {
         alerts += '<div class="alert-box info"><strong>RAM-Only Reset:</strong> Option <code>[U]</code> leaves zero NVRAM entries and zero internal partition writes. A full shutdown reverts the GPU cleanly to factory stock.</div>';

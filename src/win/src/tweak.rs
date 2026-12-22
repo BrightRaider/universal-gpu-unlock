@@ -7,6 +7,7 @@ use crate::win32::{self, DisplayAdapterInfo, ParentRootPortTarget, NVIDIA_DISPLA
 use serde::Serialize;
 use std::env;
 use std::fs;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -836,6 +837,7 @@ pub fn tweak_wake_task(
         .ok_or_else(|| "System32\\schtasks.exe not found.".to_string())?;
     let active_now = Command::new(&schtasks)
         .args(["/Query", "/TN", WAKE_TASK_NAME])
+        .creation_flags(win32::CREATE_NO_WINDOW)
         .output()
         .map(|o| o.status.success())
         .unwrap_or(false);
@@ -1157,7 +1159,6 @@ fn set_pcie_aspm_ac(value: u32) -> Result<(), String> {
 }
 
 fn run_checked(exe: &PathBuf, args: &[&str]) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
     let out = Command::new(exe)
         .args(args)
         .creation_flags(win32::CREATE_NO_WINDOW)

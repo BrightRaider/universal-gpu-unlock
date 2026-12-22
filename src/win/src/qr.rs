@@ -3,7 +3,7 @@
 
 const EC_AND_DATA: [(usize, usize); 5] = [(7, 19), (10, 34), (15, 55), (20, 80), (26, 108)];
 
-type Grid = Vec<Vec<bool>>;
+pub type Grid = Vec<Vec<bool>>;
 
 /// Multiplication in GF(256) with the QR polynomial 0x11D.
 fn gf_mul(a: u8, b: u8) -> u8 {

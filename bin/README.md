@@ -22,7 +22,7 @@ Pre-boot UEFI Tensor Core unlocker for NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RT
 
 ---
 
-I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine. NVIDIA slows down AI matrix math (`FP16/BF16 -> FP32`) on GeForce cards and leaves gaming performance untouched. This tool brings back the full AI speed before Windows starts: **no VBIOS flashing**, **no USB stick after setup**, **no permanent changes to the card**, and your games run exactly as before.
+I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine. NVIDIA slows down AI matrix math (`FP16/BF16 -> FP32`) on GeForce cards and leaves gaming performance untouched. This tool brings back the full AI speed before Windows starts: **no VBIOS flashing**, **no USB stick needed**, **no permanent changes to the card**, and your games run exactly as before.
 
 - **Survives Windows Sleep (S3):** As far as I know, this is the only unlock for Windows that does. It unlocks the card again while the PC wakes up. On my RTX 4090: `224.5 TFLOPS` after a start, `221.2 TFLOPS` after sleep.
 - **Real AI Gains:** **FLUX.1-dev +64%** (`25.0s -> 15.2s`) and **MiniMax-H3 Video +36%** (`304s -> 223s`) on RTX 4090, **ComfyUI ~45% faster** on RTX 3060 ([#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)), **SDXL `42s -> 33s`** on RTX 2080 Ti ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)), and up to **`1,376.5 tok/s` LLM prefill** on RTX 3070 ([#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)).
@@ -30,11 +30,11 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 
 ## 60-Second Quick Start
 
-1. **Prepare (`Setup.bat`):** Download and extract the **[latest ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**, plug in a FAT32 USB drive, and run **`Setup.bat`**:
-   - `[1]` **New USB setup** / `[2]` **Update existing USB** *(checks your PC first)*
-   - `[3]` **Create hidden `512 MB` partition** *(optional, if your Windows boot partition is too small for `[I]`)*
-   - `[4]` **Open Dashboard** / `[5]` **Export boot log**
-2. **Boot & Unlock (`F8` / `F11` / `F12`):** Start from the USB drive and press a key. `[L]` switches the language, `[Space]` pauses:
+1. **Set up (`Universal-GPU-Unlock.exe`):** **[Download the program](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**, open it and click **Set up**. It checks your PC, gets the files from GitHub and sets everything up. You do not need a USB stick:
+   - **Restart once:** The unlock menu opens, counts down 10 seconds and installs itself. *(Keep the PC switched on until Windows is up.)* From then on, every start unlocks automatically.
+   - **Rather with a USB stick?** Click **Prepare a USB stick** and go on with step 2. That is good for several PCs, or if you want to try it once first.
+   - **PC without internet?** Get the **[ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** on another PC, extract it and open the program in it.
+2. **Only With a USB Stick: Boot & Unlock (`F8` / `F11` / `F12`):** Start from the USB drive and press a key. `[L]` switches the language, `[Space]` pauses:
    - `[U]` **Unlock Once:** Unlocked for this session, until you shut the PC down.
    - `[P]` **Unlock + Sleep:** Also stays unlocked after Windows Sleep *(RTX 30/40)*.
    - `[I]` **Auto-Unlock Without USB:** Installs a small boot driver. Every start unlocks automatically, and RTX 30/40 stay unlocked after sleep. Type `INSTALL` to confirm. *(The PC then restarts by itself. Keep it switched on until Windows is up.)*
@@ -46,14 +46,14 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
    <img src="docs/images/uefi-boot-menu.png" alt="Preview: UEFI Boot Menu" width="760" />
    </details>
 
-3. **Verify & Tune in Windows:** Start **`Setup.bat`** again. It says if your card is unlocked. Press `T` to test the speed or `D` for the Dashboard with Sleep status, Power Limit and Clock Caps.
+3. **Verify & Tune in Windows:** Open the program again. It says if your card is unlocked, tests the speed and opens the Dashboard with Sleep status, Power Limit and Clock Caps.
    - *Python:* Only the Dashboard needs 64-bit Python (`3.10–3.13`). The speed test works without it.
 
 > [!IMPORTANT]
 > **First-Boot Checklist:**
 > - **BIOS:** Set **CSM = Disabled** (Pure UEFI). This is required for a picture and a clean driver start. **Above 4G Decoding** + **Resizable BAR** are optional and add speed.
 > - **Secure Boot:** Switch it off or [add my key](#secure-boot--anti-cheat). With BitLocker, keep your recovery key at hand.
-> - **RTX 20:** Confirm the extra setting that `Setup.bat` offers. For sleep, use **Hibernate** (`Setup.bat`, then `M` and `4`).
+> - **RTX 20:** The setup switches on the extra setting for these cards by itself. With a USB stick, switch it on in the program first. For sleep, use **Hibernate** (the program can put a button for it on the desktop).
 
 ---
 
@@ -102,7 +102,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 | **RTX 2060 (`10DE:1F08`)** | ASUS TUF GAMING X570-PLUS (`5950X`, GSP, `172 W`) | 26.4 -> **40.01 TFLOPS** | **+51.6%** | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 > [!TIP]
-> Measured with the speed test in **`Setup.bat`** in `FP16` unless noted. Share your own result in the [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) or [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) and I will add it!
+> Measured with the speed test of this tool in `FP16` unless noted. Share your own result in the [Discussions](https://github.com/BrightRaider/universal-gpu-unlock/discussions) or [Issues](https://github.com/BrightRaider/universal-gpu-unlock/issues) and I will add it!
 
 </details>
 
@@ -129,7 +129,7 @@ More in the [technical details](docs/DETAILS.md).
 ## Safety & Anti-Cheat
 
 - **RAM-only (0 VBIOS writes):** Nothing is ever permanently written to your GPU. Shutting down restores 100% factory stock.
-- **Boot protection:** If a start is interrupted, the next one skips unlock once. For automatic unlock (`[I]`), tap `ESC` at startup to skip once, let 3 incomplete starts auto-disable it, or pause it in Windows (`Setup.bat`, then `M` and `4`). Run `bin\gpu-unlock.exe status` for a full read-only checklist.
+- **Boot protection:** If a start is interrupted, the next one skips unlock once. For automatic unlock (`[I]`), tap `ESC` at startup to skip once, let 3 incomplete starts auto-disable it, or pause it in Windows (switch **Automatic unlock** in the program). Run `bin\gpu-unlock.exe status` for a full read-only checklist.
 - **Official NVIDIA Drivers:** Uses unmodified Game Ready / Studio drivers.
 - **Laptop on battery:** Turn **Idle Guard** off in the Dashboard for maximum battery life.
 
@@ -145,7 +145,7 @@ More in the [technical details](docs/DETAILS.md).
 
 - **Docs:** [Technical details](docs/DETAILS.md) · [Sleep & auto-boot](docs/OPERATIONS_AND_PERSISTENCE.md) · [Linux / Multi-Boot](docs/LINUX.md) · [Full manual](DOCUMENTATION.md) · [Changelog](CHANGELOG.md) · [Build it yourself](docs/DETAILS.md#build-tests--documentation)
 - **Quick help:** [Black screen, stick, sleep mode](https://brightraider.github.io/universal-gpu-unlock/#help)
-- **Questions?** Run `Setup.bat` ➔ `[5]` and attach the log to an [issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose). I will take a look.
+- **Questions?** Click **Save log** in the program and attach the file to an [issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose). I will take a look.
 - **Good to know:** This is my private project. You use it at your own risk.
 
 ---
