@@ -36,6 +36,8 @@ try {
     foreach ($binFile in @('bin\BOOTX64.EFI', 'bin\AdaUnlockDxe.efi', 'bin\gpu-unlock.exe', 'bin\gpu-unlock-start.exe')) {
         if (-not (Test-Path -LiteralPath $binFile)) { throw "Missing binary: $binFile" }
         $hit = Select-String -Path $binFile -Pattern ([regex]::Escape($ver)) -Quiet
+        # The small starter prints nothing, so its version is only in the file properties.
+        if (-not $hit) { $hit = ('v' + (Get-Item -LiteralPath $binFile).VersionInfo.ProductVersion) -eq $ver }
         if (-not $hit) { throw "$binFile does not contain version string '$ver'" }
     }
     foreach ($pair in @(
