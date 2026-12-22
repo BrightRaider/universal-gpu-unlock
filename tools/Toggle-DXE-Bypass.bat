@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title Universal GPU Unlock - DXE Safety Bypass Toggle
+title Universal GPU Unlock - Pause or Switch On Again
 color 0F
 
 set "PS_SCRIPT=%~dp0Toggle-DXE-Bypass.ps1"

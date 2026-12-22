@@ -653,6 +653,41 @@ try {
     ))
     Assert ($merged.Count -eq 2 -and $merged[0].Path -eq 'Z:\GPU-UNLOCK' -and $merged[1].IsHidden) 'Toggle-DXE-Bypass root deduplication failed.'
 
+    # The pause window picks the drive itself: the one with the installed driver, never the stick next to it.
+    $pauseTemp = Join-Path ([IO.Path]::GetTempPath()) ('gu-pause-' + [guid]::NewGuid().ToString('N'))
+    try {
+        foreach ($folder in 'stick\GPU-UNLOCK', 'pc\GPU-UNLOCK', 'pc\EFI\Drivers') { $null = New-Item -ItemType Directory -Force -Path (Join-Path $pauseTemp $folder) }
+        Set-Content -LiteralPath (Join-Path $pauseTemp 'pc\EFI\Drivers\AdaUnlockDxe5.efi') 'x'
+        $stick = [pscustomobject]@{ Path = "$pauseTemp\stick\GPU-UNLOCK"; Source = 'F:\' }
+        $pc = [pscustomobject]@{ Path = "$pauseTemp\pc\GPU-UNLOCK"; Source = 'GPU_UNLOCK (hidden)' }
+        $box = @{ Answers = [Collections.Queue]::new(); Text = '' }
+        function Read-Host { param($Prompt) $box.Text += "$Prompt`n"; $box.Answers.Dequeue() }
+        function Write-Host { param($Object, $ForegroundColor) $box.Text += "$Object`n" }
+        function Clear-Host { }
+        function Invoke-Pause([string[]]$Answers, $Roots = @($stick, $pc)) {
+            $box.Text = ''; $box.Answers.Clear(); foreach ($answer in $Answers) { $box.Answers.Enqueue($answer) }
+            $result = Show-GuPauseMenu $Roots
+            Assert ($box.Answers.Count -eq 0) "The pause window did not ask as expected:`n$($box.Text)"
+            $result
+        }
+        foreach ($code in 'en', 'de', 'zh') {
+            $T = $Texts[$code]
+            Assert ((($T.Keys | Sort-Object) -join ',') -eq (($Texts.en.Keys | Sort-Object) -join ',')) "Pause window: missing text in $code."
+            Assert ((Invoke-Pause '1', 'n') -eq $false -and $box.Text.Contains($T.now_on) -and $box.Text.Contains($T.did_on) -and -not $box.Text.Contains($T.m2)) "Pause ($code) failed."
+            Assert ((Test-Path "$($pc.Path)\DISABLE.FLG") -and -not (Test-Path "$($stick.Path)\DISABLE.FLG")) 'The pause must be set on the drive with the driver only.'
+            Set-Content -LiteralPath "$($stick.Path)\DISABLE.FLG" 'x'
+            Assert ((Invoke-Pause '2', 'y') -eq $true -and $box.Text.Contains($T.now_off) -and $box.Text.Contains($T.did_off) -and -not $box.Text.Contains($T.stick)) "Switching on again ($code) failed."
+            Assert (-not (Test-Path "$($pc.Path)\DISABLE.FLG") -and -not (Test-Path "$($stick.Path)\DISABLE.FLG")) 'Switching on again must leave no pause behind.'
+        }
+        foreach ($answer in 'q', '') { Assert ((Invoke-Pause $answer) -eq $false -and -not (Test-Path "$($pc.Path)\DISABLE.FLG")) 'Closing the pause window must change nothing.' }
+        Set-Content -LiteralPath "$($pc.Path)\DXE_PEND.CNT" '2'
+        Assert ((Invoke-Pause '3', '') -eq $false -and $box.Text.Contains('2') -and -not (Test-Path "$($pc.Path)\DXE_PEND.CNT")) 'Resetting the start counter failed.'
+        Assert ((Invoke-Pause 'q' @($stick)) -eq $false -and $box.Text.Contains($T.stick)) 'Only a stick: the hint is missing.'
+    } finally {
+        Remove-Item Function:Read-Host, Function:Write-Host, Function:Clear-Host -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $pauseTemp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
     # Verify Setup-FastResume.bat delayed expansion (#9), Restore-USB-Stick.bat arg forwarding (#10), Setup.bat pause (#13)
     $frBat = Get-Content -LiteralPath (Join-Path $root 'tools\Setup-FastResume.bat') -Raw
     Assert (-not ($frBat.Contains('set "RC1=%ERRORLEVEL%"') -or $frBat.Contains('set "RCR=%ERRORLEVEL%"'))) 'Setup-FastResume.bat must use !ERRORLEVEL! inside parenthesized blocks.'

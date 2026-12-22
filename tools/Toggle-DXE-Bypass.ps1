@@ -4,55 +4,61 @@ $ErrorActionPreference = 'Stop'
 
 $Texts = @{
     en = @{
-        title = 'UNIVERSAL GPU UNLOCK - DXE Safety Bypass'
-        none1 = 'No GPU-UNLOCK folder found on any mounted drive or EFI partition.'
-        none2 = 'Insert your USB stick or run Setup.bat first.'
-        bye = 'Press Enter to exit'
-        flag_on = 'ON (auto-unlock skipped)'
-        flag_off = 'OFF (auto-unlock active)'
-        m1 = 'Turn DISABLE.FLG ON  (skip DXE auto-unlock safely)'
-        m2 = 'Turn DISABLE.FLG OFF (re-enable DXE auto-unlock)'
-        m3 = 'Clear DXE_PEND.CNT   (reset incomplete-boot counter)'
-        mq = 'Quit'
-        ask = 'Select an option'
-        which = 'Which folder [1-{0}]?'
-        did_on = 'Enabled DISABLE.FLG on {0}'
-        did_off = 'Removed DISABLE.FLG from {0}'
-        did_clr = 'Cleared DXE_PEND.CNT from {0}'
+        title = 'PAUSE THE AUTOMATIC UNLOCK'
+        none1 = 'I found no automatic unlock on this PC, so there is nothing to pause.'
+        none2 = 'Does it start from your USB stick? Then plug it in and open this window again.'
+        bye = 'Press Enter to close this window'
+        now_on = 'Right now: ON. Your card is unlocked at every start.'
+        now_off = 'Right now: PAUSED. Your card starts without the unlock, as from the factory.'
+        stick = 'The automatic unlock is not installed on this PC. The pause only counts if it starts from the USB stick.'
+        m1 = 'Pause'
+        m2 = 'Switch on again'
+        m3 = 'Reset the counter for interrupted starts ({0} of 3)'
+        mq = 'Close, change nothing'
+        ask = 'Your choice'
+        did_on = 'DONE. From the next start, the unlock is paused. Everything stays installed.'
+        did_off = 'DONE. From the next start, your card is unlocked again.'
+        did_clr = 'DONE. The counter is back to 0.'
+        failed = 'That did not work: {0}'
+        restart = 'Save your work first. Restart now? (y/N)'
     }
     de = @{
-        title = 'UNIVERSAL GPU UNLOCK - DXE-Schutzschalter'
-        none1 = 'Kein GPU-UNLOCK-Ordner auf einem Laufwerk oder der EFI-Partition gefunden.'
-        none2 = 'Stecke deinen USB-Stick ein oder starte zuerst Setup.bat.'
-        bye = 'Drücke Enter zum Beenden'
-        flag_on = 'AN (Auto-Unlock pausiert)'
-        flag_off = 'AUS (Auto-Unlock aktiv)'
-        m1 = 'DISABLE.FLG AN  (Auto-Unlock sicher pausieren)'
-        m2 = 'DISABLE.FLG AUS (Auto-Unlock wieder einschalten)'
-        m3 = 'DXE_PEND.CNT löschen (Fehlerzähler zurücksetzen)'
-        mq = 'Beenden'
-        ask = 'Auswahl eingeben'
-        which = 'Welcher Ordner [1-{0}]?'
-        did_on = 'DISABLE.FLG aktiviert in {0}'
-        did_off = 'DISABLE.FLG entfernt aus {0}'
-        did_clr = 'DXE_PEND.CNT gelöscht aus {0}'
+        title = 'AUTOMATISCHE ENTSPERRUNG PAUSIEREN'
+        none1 = 'Auf diesem PC ist keine automatische Entsperrung. Es gibt also nichts zu pausieren.'
+        none2 = 'Startet sie von deinem USB-Stick? Dann stecke ihn ein und öffne dieses Fenster noch einmal.'
+        bye = 'Drücke Enter, um das Fenster zu schließen'
+        now_on = 'Zurzeit: AN. Deine Karte wird bei jedem Start entsperrt.'
+        now_off = 'Zurzeit: PAUSIERT. Deine Karte startet ohne Entsperrung, wie ab Werk.'
+        stick = 'Auf diesem PC ist die automatische Entsperrung nicht eingerichtet. Die Pause zählt nur, wenn sie vom USB-Stick startet.'
+        m1 = 'Pausieren'
+        m2 = 'Wieder einschalten'
+        m3 = 'Zähler für abgebrochene Starts zurücksetzen ({0} von 3)'
+        mq = 'Schließen, nichts ändern'
+        ask = 'Deine Wahl'
+        did_on = 'FERTIG. Ab dem nächsten Start ist die Entsperrung pausiert. Eingerichtet bleibt alles.'
+        did_off = 'FERTIG. Ab dem nächsten Start wird deine Karte wieder entsperrt.'
+        did_clr = 'FERTIG. Der Zähler steht wieder auf 0.'
+        failed = 'Das hat nicht geklappt: {0}'
+        restart = 'Speichere vorher deine Arbeit. Jetzt neu starten? (j/N)'
     }
     zh = @{
-        title = 'UNIVERSAL GPU UNLOCK - DXE 安全开关'
-        none1 = '未在任何已挂载磁盘或 EFI 分区中找到 GPU-UNLOCK 文件夹。'
-        none2 = '请先插入 U 盘或运行 Setup.bat。'
-        bye = '按 Enter 退出'
-        flag_on = '已开启（跳过自动解锁）'
-        flag_off = '已关闭（自动解锁生效）'
-        m1 = '开启 DISABLE.FLG（安全暂停自动解锁）'
-        m2 = '关闭 DISABLE.FLG（重新开启自动解锁）'
-        m3 = '清除 DXE_PEND.CNT（重置未完成启动计数）'
-        mq = '退出'
-        ask = '请输入选项'
-        which = '选择哪个文件夹 [1-{0}]？'
-        did_on = '已在 {0} 启用 DISABLE.FLG'
-        did_off = '已从 {0} 移除 DISABLE.FLG'
-        did_clr = '已从 {0} 清除 DXE_PEND.CNT'
+        title = '暂停自动解锁'
+        none1 = '这台电脑上没有自动解锁，所以没有什么可以暂停。'
+        none2 = '它是从 U 盘启动的吗？请插入 U 盘，然后重新打开此窗口。'
+        bye = '按 Enter 关闭窗口'
+        now_on = '当前：已开启。每次启动都会解锁显卡。'
+        now_off = '当前：已暂停。显卡启动时不解锁，与出厂状态相同。'
+        stick = '这台电脑上没有安装自动解锁。只有从 U 盘启动时，暂停才有效。'
+        m1 = '暂停'
+        m2 = '重新开启'
+        m3 = '重置未完成启动的计数（{0}/3）'
+        mq = '关闭，不做更改'
+        ask = '请选择'
+        did_on = '完成。从下次启动起，解锁会暂停。已安装的内容不变。'
+        did_off = '完成。从下次启动起，会重新解锁显卡。'
+        did_clr = '完成。计数已归零。'
+        failed = '没有成功：{0}'
+        restart = '请先保存工作。现在重启吗？(y/N)'
     }
 }
 $two = [Globalization.CultureInfo]::CurrentUICulture.Name.Split('-')[0].ToLowerInvariant()
@@ -141,8 +147,82 @@ function Get-GuUnlockRoots([string]$MountedEspDrive = '', [string]$MountedEspGui
     return @(Merge-GuUnlockRoots $candidates)
 }
 
+# The driver only looks at the drive it starts from. That is the one with the driver in EFI\Drivers.
+# Without one, it can only start from the USB stick.
+function Get-GuPauseTargets($Roots) {
+    $installed = @($Roots | Where-Object {
+        $drivers = $_.Path.Substring(0, $_.Path.TrimEnd('\').LastIndexOf('\')) + '\EFI\Drivers'
+        [IO.Directory]::Exists($drivers) -and [IO.Directory]::GetFiles($drivers, 'AdaUnlockDx*.efi').Count
+    })
+    [pscustomobject]@{ Installed = [bool]$installed.Count; Roots = $(if ($installed.Count) { $installed } else { @($Roots) }) }
+}
+
+function Get-GuPauseState($Roots) {
+    $starts = 0
+    foreach ($root in $Roots) {
+        $file = $root.Path.TrimEnd('\') + '\DXE_PEND.CNT'
+        $number = 0
+        if ([IO.File]::Exists($file) -and [int]::TryParse([IO.File]::ReadAllText($file).Trim(), [ref]$number)) { $starts = [Math]::Max($starts, $number) }
+    }
+    [pscustomobject]@{
+        Paused = [bool]@($Roots | Where-Object { [IO.File]::Exists($_.Path.TrimEnd('\') + '\DISABLE.FLG') }).Count
+        Starts = $starts
+    }
+}
+
+function Remove-GuUnlockFile($Roots, [string]$Name) {
+    foreach ($root in $Roots) {
+        $file = $root.Path.TrimEnd('\') + '\' + $Name
+        if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }
+    }
+}
+
+# Returns $true if the PC should restart.
+function Show-GuPauseMenu($Roots) {
+    $target = Get-GuPauseTargets $Roots
+    while ($true) {
+        $state = Get-GuPauseState $target.Roots
+        Clear-Host
+        Write-Host ('=' * 74) -ForegroundColor DarkGray
+        Write-Host "  $($T.title)" -ForegroundColor White
+        Write-Host ('=' * 74) -ForegroundColor DarkGray
+        Write-Host ''
+        if ($state.Paused) { Write-Host "  $($T.now_off)" -ForegroundColor Yellow } else { Write-Host "  $($T.now_on)" -ForegroundColor Green }
+        if (-not $target.Installed) { Write-Host "  $($T.stick)" -ForegroundColor Yellow }
+        Write-Host ''
+        # Only what makes sense now. Both numbers always work.
+        if ($state.Paused) { Write-Host "  [2] $($T.m2)" } else { Write-Host "  [1] $($T.m1)" }
+        if ($state.Starts) { Write-Host "  [3] $($T.m3 -f $state.Starts)" }
+        Write-Host "  [Q] $($T.mq)"
+        Write-Host ''
+        Write-Host "  DISABLE.FLG: $(($target.Roots | ForEach-Object { $_.Source }) -join ', ')" -ForegroundColor DarkGray
+        Write-Host ''
+        $choice = "$(Read-Host "  $($T.ask)")".Trim()
+        if (-not $choice -or $choice -match '^[qQ]') { return $false }
+        if ($choice -notin '1', '2', '3') { continue }
+        Write-Host ''
+        try {
+            switch ($choice) {
+                '1' { foreach ($root in $target.Roots) { [IO.File]::WriteAllText($root.Path.TrimEnd('\') + '\DISABLE.FLG', "GPU_UNLOCK_DISABLED`r`n", [Text.Encoding]::ASCII) } }
+                # Every drive, so that no forgotten pause is left on a stick.
+                '2' { Remove-GuUnlockFile $Roots 'DISABLE.FLG' }
+                '3' { Remove-GuUnlockFile $Roots 'DXE_PEND.CNT' }
+            }
+        } catch {
+            Write-Host "  $($T.failed -f $_.Exception.Message)" -ForegroundColor Red
+            $null = Read-Host "  $($T.bye)"
+            return $false
+        }
+        Write-Host "  $($T[@{ '1' = 'did_on'; '2' = 'did_off'; '3' = 'did_clr' }[$choice]])" -ForegroundColor Green
+        Write-Host ''
+        if ($choice -eq '3') { $null = Read-Host "  $($T.bye)"; return $false }
+        return "$(Read-Host "  $($T.restart)")" -match '^\s*[yYjJ]'
+    }
+}
+
 if ($args -contains '-LoadOnly') { return }
 
+$restart = $false
 $mountedTemp = $null
 $mountedEspGuid = ''
 try {
@@ -169,65 +249,10 @@ try {
         exit 1
     }
 
-    while ($true) {
-        Clear-Host
-        Write-Host '====================================================================' -ForegroundColor DarkGray
-        Write-Host "  $($T.title)" -ForegroundColor White
-        Write-Host '====================================================================' -ForegroundColor DarkGray
-        Write-Host ''
-        for ($i = 0; $i -lt $roots.Count; $i++) {
-            $p = $roots[$i].Path
-            $dis = [IO.File]::Exists($p.TrimEnd('\') + '\DISABLE.FLG')
-            $cntFile = $p.TrimEnd('\') + '\DXE_PEND.CNT'
-            $cnt = if ([IO.File]::Exists($cntFile)) {
-                try {
-                    $raw = [IO.File]::ReadAllText($cntFile, [Text.Encoding]::ASCII)
-                    if ($null -ne $raw -and $raw.Trim()) { $raw.Trim() } else { '0' }
-                } catch { '0' }
-            } else { '0' }
-            $display = if ($roots[$i].IsHidden) { "$($roots[$i].Source) -> $p" } else { "$p [$($roots[$i].Source)]" }
-            Write-Host ('  [{0}] {1}' -f ($i + 1), $display) -ForegroundColor Cyan
-            Write-Host ('      DISABLE.FLG : {0}' -f $(if ($dis) { $T.flag_on } else { $T.flag_off })) -ForegroundColor $(if ($dis) { 'Yellow' } else { 'Green' })
-            Write-Host ('      DXE_PEND.CNT: {0}' -f $cnt)
-        }
-        Write-Host ''
-        Write-Host "  [1] $($T.m1)"
-        Write-Host "  [2] $($T.m2)"
-        Write-Host "  [3] $($T.m3)"
-        Write-Host "  [Q] $($T.mq)"
-        Write-Host ''
-        $choice = (Read-Host "  $($T.ask)").Trim()
-        if ($choice -match '^[qQ]') { break }
-        if ($choice -notin '1', '2', '3') { continue }
-
-        $target = $roots[0]
-        if ($roots.Count -gt 1) {
-            $idxRaw = (Read-Host ('  ' + ($T.which -f $roots.Count))).Trim()
-            if ($idxRaw -notmatch '^\d+$' -or [int]$idxRaw -lt 1 -or [int]$idxRaw -gt $roots.Count) { continue }
-            $target = $roots[[int]$idxRaw - 1]
-        }
-        $flagPath = $target.Path.TrimEnd('\') + '\DISABLE.FLG'
-        $cntPath = $target.Path.TrimEnd('\') + '\DXE_PEND.CNT'
-        switch ($choice) {
-            '1' {
-                [IO.File]::WriteAllText($flagPath, "GPU_UNLOCK_DISABLED`r`n", [Text.Encoding]::ASCII)
-                Write-Host ('  ' + ($T.did_on -f $target.Path)) -ForegroundColor Yellow
-                Start-Sleep -Seconds 1
-            }
-            '2' {
-                if ([IO.File]::Exists($flagPath)) { [IO.File]::Delete($flagPath) }
-                Write-Host ('  ' + ($T.did_off -f $target.Path)) -ForegroundColor Green
-                Start-Sleep -Seconds 1
-            }
-            '3' {
-                if ([IO.File]::Exists($cntPath)) { [IO.File]::Delete($cntPath) }
-                Write-Host ('  ' + ($T.did_clr -f $target.Path)) -ForegroundColor Green
-                Start-Sleep -Seconds 1
-            }
-        }
-    }
+    $restart = Show-GuPauseMenu $roots
 } finally {
     if ($mountedTemp) {
         $null = & mountvol.exe $mountedTemp /D 2>$null
     }
 }
+if ($restart) { & "$env:SystemRoot\System32\shutdown.exe" /r /t 3 }
