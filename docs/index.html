@@ -224,7 +224,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
     <li><span class="num" aria-hidden="true">4</span><div class="panel">
       <h3 data-t="s4_h">Check if it worked</h3>
       <p data-t="s4">Double-click <code>Check-GPU-Unlock.bat</code>. The line <code>RESULT</code> tells you in one sentence if your card is unlocked, and what to do if it is not.</p>
-      <p class="small" data-t="s4b">It also measures the speed. You do not need Python for that.</p>
+      <p class="small" data-t="s4b">It also measures the speed, in percent: about 50% from the factory, clearly more when unlocked. You do not need Python for that. The TFLOPS values on this page were measured with Python and PyTorch.</p>
     </div></li>
 
     <li><span class="num" aria-hidden="true">5</span><div class="panel">
@@ -372,7 +372,7 @@ s1:"<ol><li>Lade die ZIP-Datei herunter und entpacke sie: Rechtsklick, dann „A
 s2_h:"PC vom Stick starten",s2:"Am Ende kann das Setup den PC für dich neu starten. Wähle im blauen Menü „Ein Gerät verwenden“ und dann deinen Stick. Steht er dort nicht? Dann starte neu und drücke von Anfang an immer wieder diese Taste:",other:"Andere oder unbekannt",
 s3_h:"Drücke U",s3:"Das war es schon. Die Karte wird entsperrt und Windows startet von selbst. Wenn du 30 Sekunden nichts drückst, startet Windows ohne Entsperrung.",
 keys_h:"Was machen die anderen Tasten?",k_u:"Einmal ausprobieren. Beim Ausschalten ist alles wieder weg.",k_p:"Wie U, die Karte bleibt aber auch nach dem Standby entsperrt (RTX 30 und 40).",k_i:"Bei jedem Start automatisch entsperren, ohne Stick.",k_r:"Die automatische Entsperrung wieder entfernen.",k_s:"Windows normal starten, ohne Entsperrung.",
-s4_h:"Prüfen, ob es geklappt hat",s4:"Doppelklicke auf <code>Check-GPU-Unlock.bat</code>. Steht in der Zeile <code>RESULT</code> das Wort <code>UNLOCKED</code>, ist deine Karte entsperrt. Sonst steht dort, was du tun sollst.",s4b:"Dabei wird auch die Geschwindigkeit gemessen. Python brauchst du dafür nicht.",
+s4_h:"Prüfen, ob es geklappt hat",s4:"Doppelklicke auf <code>Check-GPU-Unlock.bat</code>. Steht in der Zeile <code>RESULT</code> das Wort <code>UNLOCKED</code>, ist deine Karte entsperrt. Sonst steht dort, was du tun sollst.",s4b:"Dabei wird auch die Geschwindigkeit gemessen, in Prozent: ab Werk etwa 50 %, entsperrt deutlich mehr. Python brauchst du dafür nicht. Die TFLOPS-Werte auf dieser Seite wurden mit Python und PyTorch gemessen.",
 s5_h:"Zufrieden? Dann dauerhaft einrichten",s5:"<ol><li>Starte noch einmal vom Stick und drücke <kbd>I</kbd>.</li><li>Tippe <code>INSTALL</code> und drücke <kbd>Enter</kbd>.</li><li>Der PC startet von selbst neu. <strong>Schalte ihn dabei nicht aus.</strong></li><li>Sobald Windows läuft, ziehst du den Stick ab. Ab jetzt ist die Karte bei jedem Start entsperrt.</li></ol>",
 s5b:"Steht dort, dass der USB-Stick stecken bleiben muss? Dann ist auf deiner Windows-Startpartition zu wenig Platz. Starte <code>Setup.bat</code>, drücke <kbd>3</kbd> und wiederhole danach diesen Schritt.",
 n_turing:"RTX 20: Nach dem Standby ist die Entsperrung weg. Starte den PC dann neu oder nimm den Ruhezustand statt Standby.",
@@ -451,7 +451,7 @@ s1:"<ol><li>下载 ZIP 文件并解压：右键点击，选择“全部解压缩
 s2_h:"从 U 盘启动电脑",s2:"最后，安装程序可以帮你重启电脑。在蓝色菜单中选择“使用设备”，再选择你的 U 盘。如果没有列出 U 盘，请重启并从一开始就反复按这个键：",other:"其他或不清楚",
 s3_h:"按 U",s3:"这样就完成了。显卡会被解锁，Windows 自动启动。如果 30 秒内没有按键，Windows 会在未解锁的状态下启动。",
 keys_h:"其他按键有什么用？",k_u:"试用一次，关机后自动恢复。",k_p:"和 U 一样，但睡眠后仍保持解锁（RTX 30 和 40）。",k_i:"每次开机自动解锁，不需要 U 盘。",k_r:"移除自动解锁。",k_s:"正常启动 Windows，不解锁。",
-s4_h:"检查是否成功",s4:"双击 <code>Check-GPU-Unlock.bat</code>。如果 <code>RESULT</code> 一行显示 <code>UNLOCKED</code>，说明显卡已解锁；否则会提示下一步。",s4b:"检查时也会测速，不需要 Python。",
+s4_h:"检查是否成功",s4:"双击 <code>Check-GPU-Unlock.bat</code>。如果 <code>RESULT</code> 一行显示 <code>UNLOCKED</code>，说明显卡已解锁；否则会提示下一步。",s4b:"检查时也会测速，以百分比显示：出厂状态约为 50%，解锁后明显更高。不需要 Python。本页面的 TFLOPS 数值是用 Python 和 PyTorch 测得的。",
 s5_h:"满意吗？设为永久生效",s5:"<ol><li>再次从 U 盘启动，按 <kbd>I</kbd>。</li><li>输入 <code>INSTALL</code>，按 <kbd>Enter</kbd>。</li><li>电脑会自动重启。<strong>重启过程中不要关机。</strong></li><li>进入 Windows 后拔掉 U 盘。以后每次开机都会自动解锁。</li></ol>",
 s5b:"如果提示必须保持 U 盘连接，说明 Windows 启动分区空间不足。运行 <code>Setup.bat</code>，按 <kbd>3</kbd>，然后重复这一步。",
 n_turing:"RTX 20：睡眠后解锁会失效。请重启电脑，或者用休眠代替睡眠。",

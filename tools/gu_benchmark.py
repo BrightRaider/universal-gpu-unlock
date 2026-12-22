@@ -428,7 +428,7 @@ QUICK_CHECK_BADGE_TAGS = {
 def run_builtin_speed_test(pci_bus_id=None):
     """Speed test of gpu-unlock.exe, which needs no PyTorch. pci_bus_id selects the card ("00000000:2D:00.0").
 
-    Its values are higher than those of PyTorch, so the two must never be compared with each other.
+    Its TFLOPS are higher than those of PyTorch, so programs show only percent_of_peak.
     """
     _, report = gu_cli.run_cli_json(["speed"], timeout=90)
     report = report or {}

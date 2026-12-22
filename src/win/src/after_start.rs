@@ -284,12 +284,12 @@ mod tests {
     #[test]
     fn window_has_no_english_prefix_and_offers_help_only_for_problems() {
         for lang in ["en", "de", "zh"] {
-            let good = window_text(lang, Some(true), true, "UNLOCKED. x", &["318 TFLOPS".into()]);
-            assert!(good.contains("318 TFLOPS") && !good.contains("UNLOCKED"));
+            let good = window_text(lang, Some(true), true, "UNLOCKED. x", &["98 %".into()]);
+            assert!(good.contains("98 %") && !good.contains("UNLOCKED"));
             assert_ne!(good, window_text(lang, Some(true), false, "", &[]));
             for key in ["stock", "fast_boot", "menu_not_started", "auto_disabled"] {
-                let bad = window_text(lang, Some(false), true, logs::result_text(key, lang), &["1 TFLOPS".into()]);
-                assert!(!bad.contains("NOT UNLOCKED") && !bad.contains("NOT SURE") && !bad.contains("TFLOPS"));
+                let bad = window_text(lang, Some(false), true, logs::result_text(key, lang), &["50 %".into()]);
+                assert!(!bad.contains("NOT UNLOCKED") && !bad.contains("NOT SURE") && !bad.contains("50 %"));
             }
         }
     }

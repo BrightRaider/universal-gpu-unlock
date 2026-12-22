@@ -655,7 +655,8 @@ pub fn build_verify_summary_badge(
         // Not comparable with the PyTorch values, so the badge says how it was measured.
         let speed_gpu = speed.and_then(|s| s.gpus.first());
         let speed_str = speed_gpu
-            .map(|s| format!(" {:.0} TFLOPS peak, {:.0}% (built-in test) |", s.tensor_tflops, s.percent_of_peak.unwrap_or(0.0)))
+            .and_then(|s| s.percent_of_peak)
+            .map(|p| format!(" {:.0}% of peak AI speed (built-in test) |", p.min(100.0)))
             .unwrap_or_default();
         let boot_tag = match &log_scan.latest {
             _ if speed_gpu.is_some_and(|s| s.verdict != "UNSURE") => speed_gpu.map_or("", |s| s.verdict.as_str()),
@@ -1011,15 +1012,21 @@ pub fn print_speed_line(g: &GpuSpeed) {
     println!("  {}", speed_text(g, win32::get_os_ui_language()));
 }
 
+/// Shows percent and no TFLOPS: this test measures higher values than PyTorch on the same card
+/// (about 310 instead of 247 on my RTX 4090), and all published results come from PyTorch.
 pub fn speed_text(g: &GpuSpeed, lang: &str) -> String {
-    let (name, tflops) = (&g.name, g.tensor_tflops);
+    let name = &g.name;
     let Some(percent) = g.percent_of_peak.map(|p| p.min(100.0)) else {
-        return format!("{name}: {tflops:.0} TFLOPS");
+        return match lang {
+            "de" => format!("{name}: Das Tempo ließ sich nicht einordnen."),
+            "zh" => format!("{name}：无法判断速度。"),
+            _ => format!("{name}: the speed could not be rated."),
+        };
     };
     match lang {
-        "de" => format!("{name}: {tflops:.0} TFLOPS. Das sind {percent:.0} % vom Höchsttempo der KI-Kerne (ab Werk etwa 50 %)."),
-        "zh" => format!("{name}：{tflops:.0} TFLOPS，达到 AI 核心最高速度的 {percent:.0}%（出厂状态约为 50%）。"),
-        _ => format!("{name}: {tflops:.0} TFLOPS. That is {percent:.0} % of the top speed of its AI cores (about 50 % from the factory)."),
+        "de" => format!("{name}: {percent:.0} % vom Höchsttempo der KI-Kerne (ab Werk etwa 50 %)."),
+        "zh" => format!("{name}：达到 AI 核心最高速度的 {percent:.0}%（出厂状态约为 50%）。"),
+        _ => format!("{name}: {percent:.0} % of the top speed of its AI cores (about 50 % from the factory)."),
     }
 }
 
@@ -1053,12 +1060,12 @@ mod tests {
             name: "RTX 4090".into(), pci_bus: 0x2d, pci_device_id: 0x2684, sm_count: 128, sm_clock_mhz: Some(2445), tensor_tflops: 316.2,
             tensor_fp16_sum_tflops: None, shader_fp32_tflops: 63.0, percent_of_peak: Some(100.4), verdict: "UNLOCKED".into(),
         };
-        assert!(speed_text(&g, "en").starts_with("RTX 4090: 316 TFLOPS. That is 100 %"));
+        assert!(speed_text(&g, "en").starts_with("RTX 4090: 100 % of the top speed"));
         for lang in ["de", "zh"] {
-            assert!(speed_text(&g, lang).contains("100"));
+            assert!(speed_text(&g, lang).contains("100") && !speed_text(&g, lang).contains("TFLOPS"));
         }
         g.percent_of_peak = None;
-        assert_eq!(speed_text(&g, "de"), "RTX 4090: 316 TFLOPS");
+        assert_eq!(speed_text(&g, "de"), "RTX 4090: Das Tempo ließ sich nicht einordnen.");
         assert_eq!(pci_bus_number("00000000:2D:00.0"), Some(0x2d));
         assert_eq!(pci_bus_number("?"), None);
     }

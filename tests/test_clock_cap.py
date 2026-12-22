@@ -1152,10 +1152,10 @@ class ClockCapTests(unittest.TestCase):
     def test_results_of_different_speed_tests_are_never_compared(self):
         import gpu_dashboard
 
-        app = mock.Mock(gpu_info={"smi_id": "GPU-1"}, last_metrics={"fp16": 318.0, "test": "builtin", "stock": False})
+        app = mock.Mock(gpu_info={"smi_id": "GPU-1"}, last_metrics={"fp16": 98.0, "test": "builtin", "stock": False})
         matching = gpu_dashboard.GpuUnlockApp._matching_baseline
         for test, expected in (("builtin", True), ("pytorch", False), (None, False)):
-            base = {"fp16": 158.0, "stock": True}
+            base = {"fp16": 50.0, "stock": True}
             if test:
                 base["test"] = test
             with mock.patch.object(gpu_dashboard, "load_benchmark_baseline", return_value=base):
@@ -1164,7 +1164,7 @@ class ClockCapTests(unittest.TestCase):
                     app._matching_baseline.return_value = base
                     app._gpu_display_name.return_value = "RTX 4090"
                     gpu_dashboard.GpuUnlockApp.copy_result_clicked(app)
-                    self.assertIn("Stock 158.0 -> Unlocked 318.0 TFLOPS FP16 (+101%)", app.clipboard_append.call_args[0][0])
+                    self.assertIn("Stock 50% -> Unlocked 98% of peak AI speed (+96%)", app.clipboard_append.call_args[0][0])
 
 
 if __name__ == "__main__":

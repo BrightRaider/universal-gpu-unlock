@@ -129,6 +129,11 @@ def read_gpu_state(smi_id, gpu_name):
     }
 
 
+def speed_value(value, test):
+    """The built-in test stores percent of the peak speed, PyTorch stores TFLOPS."""
+    return f"{value:.0f}%" if test == "builtin" else f"{value:.1f} TFLOPS"
+
+
 class GpuUnlockApp(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -856,18 +861,17 @@ class GpuUnlockApp(tk.Tk):
         name = self._gpu_display_name()
         fp16 = self.last_metrics.get("fp16", 0.0)
         bf16 = self.last_metrics.get("bf16", 0.0)
-        stock_now = self.last_metrics["stock"]
+        stock_now, test = self.last_metrics["stock"], self.last_metrics["test"]
+        unit = " of peak AI speed" if test == "builtin" else " FP16"
         base = self._matching_baseline()
         if base and not stock_now:
             pct = ((fp16 - base["fp16"]) / base["fp16"]) * 100.0
             before, after = ("Stock ", "Unlocked ") if base.get("stock") else ("", "")
-            perf = f"{before}{base['fp16']:.1f} -> {after}{fp16:.1f} TFLOPS FP16 ({pct:+.0f}%)"
+            perf = f"{before}{speed_value(base['fp16'], test)} -> {after}{speed_value(fp16, test)}{unit} ({pct:+.0f}%)"
         elif bf16 > 0 and self.last_benchmark_args and self.last_benchmark_args[8].get("unlocked_via") == "bf16":
             perf = f"{bf16:.2f} TFLOPS BF16"
         else:
-            perf = f"{'Stock ' if stock_now else ''}{fp16:.1f} TFLOPS FP16"
-        if self.last_metrics["test"] == "builtin":
-            perf += " (built-in test, not comparable with PyTorch)"
+            perf = f"{'Stock ' if stock_now else ''}{speed_value(fp16, test)}{unit}"
         snippet = (
             f"{name}: {perf} | Universal GPU Unlock by BrightRaider\n"
             f"https://brightraider.github.io/universal-gpu-unlock/"
@@ -1459,12 +1463,12 @@ class GpuUnlockApp(tk.Tk):
             sign = "+" if delta_pct >= 0 else ""
             return self._t(
                 "baseline_compared",
-                base16=base["fp16"],
+                value=speed_value(base["fp16"], base.get("test")),
                 ts=base["saved_at"],
                 sign=sign,
                 delta=delta_pct,
             )
-        return self._t("baseline_saved_only", base16=base["fp16"], ts=base["saved_at"])
+        return self._t("baseline_saved_only", value=speed_value(base["fp16"], base.get("test")), ts=base["saved_at"])
 
     def save_current_baseline(self):
         if not self.last_metrics or not self.gpu_info.get("smi_id"):
@@ -1855,24 +1859,27 @@ class GpuUnlockApp(tk.Tk):
         self._benchmark_finished()
 
     def display_builtin_speed(self, speed):
-        """Show the result of the speed test of gpu-unlock.exe."""
+        """Show the result of the speed test of gpu-unlock.exe, in percent.
+
+        Its TFLOPS are higher than those of PyTorch on the same card, and all published results come from PyTorch."""
         self.last_speed = speed
         self.last_benchmark_args = None
         verdict = speed["verdict"]
-        tensor, shader = speed["tensor_tflops"], speed["shader_fp32_tflops"]
         percent = min(speed.get("percent_of_peak") or 0.0, 100.0)
-        self._remember_metrics({"fp16": tensor, "fp32": shader, "test": "builtin"}, verdict == "STOCK")
+        value = speed_value(percent, "builtin") if percent else self._t("na_value")
+        self.last_metrics = None
+        if percent:
+            self._remember_metrics({"fp16": percent, "test": "builtin"}, verdict == "STOCK")
         badge, badge_bg, badge_fg, text_key, color = {
             "UNLOCKED": ("badge_status_unlocked", "#00C853", "#FFFFFF", "speed_unlocked", self.c_green),
             "STOCK": ("badge_status_rate_limited", "#D50000", "#FFFFFF", "speed_stock", self.c_red),
         }.get(verdict, ("badge_status_bf16_unverified", "#FFAB00", "#121212", "speed_unsure", self.c_yellow))
         self.lbl_status_badge.config(text=self._t(badge), bg=badge_bg, fg=badge_fg)
-        self.lbl_tflops_big.config(text=f"{tensor:.0f} TFLOPS", fg=color)
-        subtitle = self._t("speed_subtitle", percent=percent) if percent else self._t("bench_tflops_default_sub")
+        self.lbl_tflops_big.config(text=value, fg=color)
+        subtitle = self._t("speed_subtitle") if percent else self._t("bench_tflops_default_sub")
         self.lbl_tflops_subtitle.config(text=subtitle)
-        self.lbl_m_fp16.config(text=self._t("metric_tflops", val=tensor))
-        self.lbl_m_fp32.config(text=self._t("metric_tflops", val=shader))
-        for label in (self.lbl_m_bf16, self.lbl_m_tf32):
+        self.lbl_m_fp16.config(text=value)
+        for label in (self.lbl_m_bf16, self.lbl_m_tf32, self.lbl_m_fp32):
             label.config(text=self._t("na_value"))
         self.lbl_baseline_delta.config(text=self.baseline_summary_text(), fg="#82B1FF")
         self.lbl_log.config(text=self._t(text_key, percent=percent), fg=color)
