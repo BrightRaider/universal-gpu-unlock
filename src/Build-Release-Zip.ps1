@@ -77,6 +77,8 @@ try {
     & git @archiveArgs
     if ($LASTEXITCODE -ne 0) { throw "git archive failed with exit code $LASTEXITCODE" }
 
+    # Windows PowerShell 5.1 needs both: ZipArchiveMode lives in the first one.
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [System.IO.Compression.ZipFile]::Open($OutPath, [System.IO.Compression.ZipArchiveMode]::Update)
     try {
