@@ -203,7 +203,7 @@ fn preflight_findings(r: &PreflightReport) -> (Vec<String>, Vec<String>) {
         let mib = r.internal_esp.esp_free_mib.unwrap_or(0);
         let req = r.internal_esp.required_mib.unwrap_or(85);
         warnings.push(format!(
-            "Internal EFI partition only has {mib} MiB free (< {req} MiB) and no GPU_UNLOCK partition exists. Click \"Set up\" in Universal-GPU-Unlock.exe, it makes room for the automatic unlock."
+            "Internal EFI partition only has {mib} MiB free (< {req} MiB) and no GPU_UNLOCK partition exists. Click \"Unlock my card\" in Universal-GPU-Unlock.exe, it makes room for the automatic unlock."
         ));
     }
     if r.dxe_safety.disable_flag_present {

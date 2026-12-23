@@ -129,6 +129,13 @@ mod pictures {
             p.paused = true;
             p.switches[0].1 = false;
         };
+        let turing_laptop = |p: &mut Pc| {
+            installed(p);
+            p.cards[0].name = "NVIDIA GeForce RTX 2070 Laptop GPU".into();
+            p.laptop = true;
+            p.switches.push((Switch::Gsp, true));
+        };
+        let by_stick = |p: &mut Pc| p.boot = "UNLOCKED";
         let undo = UndoPlan { action: "delete".into(), size_mb: 512, grow: "D".into(), ..UndoPlan::default() };
         let fail = Page::Failed { message: "The connection to github.com failed (12007).".into(), number: "E21", hint: Some(T::LoadFailed) };
         let sticks = vec![stick(StickAction::Copy), stick(StickAction::Split)];
@@ -139,6 +146,9 @@ mod pictures {
             ("03_hinweise", notes),
             ("04_langsam", slow),
             ("05_pause", at(&paused, Page::Start)),
+            ("05b_laptop_rtx20", at(&turing_laptop, Page::Start)),
+            ("05c_vom_stick", at(&by_stick, Page::Start)),
+            ("05d_karte_passt_nicht", at(&|p: &mut Pc| p.cards[0].supported = false, Page::Start)),
             ("06_secureboot", at(&no_key, Page::Start)),
             ("07_bios", at(&no_key, Page::Bios(Topic::SecureBoot))),
             ("08_laden", at(&new, Page::Working(T::DoLoad, None, Some(0.4)))),

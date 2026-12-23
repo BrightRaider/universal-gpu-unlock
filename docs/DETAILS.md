@@ -14,11 +14,11 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 ## 60-Second Quick Start
 
 1. **Set up (`Universal-GPU-Unlock.exe`, `v3.0.0`):** **[Download the program](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)** (less than 1 MB) and open it. It checks your PC and shows one thing to do. Until you click, it changes nothing. In the ZIP it lies next to the other files, then nothing is downloaded:
-   - **Set up:** Downloads the files of the same release (about 88 MB), checks them, takes 512 MB from a drive for a small hidden partition and copies the files there. After a click on **Restart now**, the PC restarts once or twice and unlocks from then on. The same button also updates an older version, ends a pause or replaces an old unlock that is in the way.
+   - **Unlock my card:** Downloads the files of the same release (about 88 MB), checks them, takes 512 MB from a drive for a small hidden partition and copies the files there. After a click on **Restart now**, the PC restarts once or twice and unlocks from then on. The same button also updates an older version, ends a pause or replaces an old unlock that is in the way.
    - **Prepare a USB stick (FAT32):** Your files on the stick stay. A stick over 32 GB has to be erased and split; the program says so in red first and can turn it back into one full-size drive later.
    - **Save log:** Puts the newest boot logs into one ZIP file in `Boot-Logs\`, ready for a question on GitHub.
-   - **Into the BIOS:** Restarts the PC straight into the BIOS, with a QR code so that you can read along on your phone.
-   - **Undo everything:** Removes the unlock, the Windows settings and the small partition and gives the space back.
+   - **Restart into the BIOS:** Appears only if something has to be changed there. A QR code lets you read along on your phone.
+   - **Remove the unlock:** Removes everything that the program has set up: the unlock, its Windows settings and the small partition. The drive gets its space back.
    - **Get the new version:** Appears when there is one. Nothing is updated by itself.
 2. **Boot & Unlock (`F8` / `F11` / `F12`):** The scaled UEFI menu checks **CSM & Resizable BAR** live on boot (press **`[L]`** to switch language `EN` / `简体中文` / `DE`, or **`[Space]`** to pause):
    - `[U]` **Unlock Once:** Unlocks for this session *(resets when you shut the PC down)*.
@@ -42,7 +42,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 > [!IMPORTANT]
 > **First-Boot BIOS & RTX 20 (Turing) Checklist:**
 > - **BIOS CSM = Disabled (Pure UEFI)** is **required** to avoid blank screens or Error Code 43. **Above 4G Decoding** + **Resizable BAR** add optional speed (+10–15%) and won't block the unlock if disabled.
-> - **RTX 20 / `CMP 40HX` (Turing):** **Set up** switches the RTX 20 setting on by itself. If you use a USB drive, switch it on in the program first (and reboot) so Windows does not hit **Error Code 43** ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
+> - **RTX 20 / `CMP 40HX` (Turing):** **Unlock my card** switches the RTX 20 setting on by itself. If you use a USB drive, switch it on in the program first (and reboot) so Windows does not hit **Error Code 43** ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
 > - **RTX 20 / Turing Sleep:** Standard Windows Sleep resets RTX 20 cards (`[P]` is hidden in the menu when only RTX 20 cards are present). Use **Restart** or **Hibernate (`[I]` + the hibernate button of the program)** if you need sleep persistence ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
 
 ---
@@ -169,7 +169,7 @@ Full ID definitions live in [src/gpu_device_ids.h](../src/gpu_device_ids.h):
 
 - **RAM-only (0 VBIOS writes):** Nothing is ever permanently written to your GPU. Shutting down restores 100% factory stock, and a temporary boot flag (`ATTEMPT.FLG`) automatically reverts if a boot fails midway.
 - **Official NVIDIA Drivers:** Uses unmodified Game Ready / Studio drivers. The Dashboard and CLI check background GPU load (`> 15%`) so running apps don't trigger false stock warnings.
-- **Sleep, Hibernate & Laptop Helpers:** The switches of the program put a button for Windows **S4 Hibernate** (`0 W` when asleep) on the desktop, hide *Sleep* in the Start menu, and keep the card awake (**Idle Guard**, also in the Dashboard), so that hybrid laptops do not reset the unlock while idle. *(On laptops, leaving Idle Guard on prevents `D3cold` `0 W` power-off and uses more idle battery — switch it off in the Dashboard when running unplugged for maximum battery life.)*
+- **Sleep, Hibernate & Laptop Helpers:** The switches of the program put a button for Windows **S4 Hibernate** (`0 W` when asleep) on the desktop, hide *Sleep* in the Start menu, and keep the card awake (**Idle Guard**, also in the Dashboard), so that hybrid laptops do not reset the unlock while idle. The program shows each switch only on PCs where it helps. *(On laptops, leaving Idle Guard on prevents `D3cold` `0 W` power-off and uses more idle battery — switch it off in the Dashboard when running unplugged for maximum battery life.)*
 
 ### Secure Boot & Anti-Cheat
 
@@ -203,7 +203,7 @@ Requires Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps1
 | `python -m unittest discover -s tests -p "test_*.py" -v` | Runs cockpit and log-comparison unit tests (`-lgc`, `CARD_PROFILES`, S3 reapply, PLM, trilingual i18n, `compare_run_logs.py`). |
 | `python tests\check_docs.py` | Checks the documents for dead local links, missing headings, and error numbers without an explanation. |
 
-- **DXE Safety & Support Helpers (`v2.6.0`):** `AdaUnlockDxe.efi` supports persistent `\GPU-UNLOCK\DISABLE.FLG` bypass, one-shot `ESC` skip at DXE entry, and 3-strike `\GPU-UNLOCK\DXE_PEND.CNT` auto-disable. Pause and resume the automatic unlock in Windows with the switch **Automatic unlock** in the program or with `gpu-unlock.exe tweak auto-unlock pause|resume`, inspect everything read-only via `bin\gpu-unlock.exe status [--json]`, and diff two `RUN*.TXT` logs via `tools\compare_run_logs.py`.
+- **DXE Safety & Support Helpers (`v2.6.0`):** `AdaUnlockDxe.efi` supports persistent `\GPU-UNLOCK\DISABLE.FLG` bypass, one-shot `ESC` skip at DXE entry, and 3-strike `\GPU-UNLOCK\DXE_PEND.CNT` auto-disable. Pause and resume the automatic unlock in Windows with the switch **Unlock at every start** in the program or with `gpu-unlock.exe tweak auto-unlock pause|resume`, inspect everything read-only via `bin\gpu-unlock.exe status [--json]`, and diff two `RUN*.TXT` logs via `tools\compare_run_logs.py`.
 - **Error Numbers (`v3.0.0`):** The boot menu, the check and the setup show `E01` to `E22` when something needs attention. The **[project page](https://brightraider.github.io/universal-gpu-unlock/#help)** explains each number.
 - **Nothing Runs in the Background (`v3.0.0`):** After the setup, no program and no autostart entry of this tool stays in Windows. Open the program to see whether your card is unlocked. Only the re-apply after sleep adds a scheduled task, and only if you switch it on.
 - **Documentation & Releases:** **[DOCUMENTATION.md](../DOCUMENTATION.md)** (full technical manual) · **[CHANGELOG.md](../CHANGELOG.md)** · **[ROADMAP.md](ROADMAP.md)** ([GitHub Releases](https://github.com/BrightRaider/universal-gpu-unlock/releases)) · CI workflow: `.github/workflows/gpu-topology-diagnostic.yml`.

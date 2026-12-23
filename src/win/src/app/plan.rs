@@ -100,6 +100,7 @@ pub struct Pc {
     pub fast_boot: bool,
     pub bitlocker: bool,
     pub modern_standby: bool,
+    pub laptop: bool,
     pub has_partition: bool,
     pub drives: Vec<Drive>,
     pub switches: Vec<(Switch, bool)>,
@@ -111,6 +112,23 @@ pub struct Pc {
 impl Pc {
     pub fn unlocked(&self) -> bool {
         self.boot == "UNLOCKED"
+    }
+
+    /// Here the card is locked again after sleep: RTX 20, Modern Standby, or a start from the stick.
+    fn sleep_locks(&self) -> bool {
+        self.modern_standby || !self.installed || self.switches.iter().any(|(s, _)| *s == Switch::Gsp)
+    }
+
+    /// Only the switches that are of use on this PC, and those that are already on.
+    pub fn useful_switches(&self) -> impl Iterator<Item = (Switch, bool)> + '_ {
+        let in_use = self.installed || self.unlocked();
+        self.switches.iter().copied().filter(move |&(switch, on)| match switch {
+            Switch::Unlock => self.installed,
+            // The setup switches it on by itself, and the removal switches it off again.
+            Switch::Gsp => !(on && self.installed),
+            Switch::Awake => on || in_use && self.laptop,
+            Switch::Hibernate | Switch::Sleep => on || in_use && self.sleep_locks(),
+        })
     }
 }
 
@@ -260,6 +278,26 @@ mod tests {
         );
         assert_eq!(installed("up_to_date", true), Plan { offer: Offer::Paused, steps: vec![Step::Unpause] });
         assert_eq!(installed("up_to_date", false), Plan::only(Offer::Done));
+    }
+
+    #[test]
+    fn a_switch_is_only_shown_where_it_helps() {
+        use Switch::*;
+        let shown = |change: fn(&mut Pc)| {
+            let mut pc = Pc { installed: true, switches: Switch::ALL[..4].iter().map(|&s| (s, s == Unlock)).collect(), ..sample_pc() };
+            change(&mut pc);
+            pc.useful_switches().map(|(s, _)| s).collect::<Vec<_>>()
+        };
+        assert_eq!(shown(|_| ()), [Unlock]);
+        assert_eq!(shown(|p| p.laptop = true), [Unlock, Awake]);
+        assert_eq!(shown(|p| p.modern_standby = true), [Unlock, Hibernate, Sleep]);
+        assert_eq!(shown(|p| p.switches.push((Gsp, true))), [Unlock, Hibernate, Sleep]);
+        assert_eq!(shown(|p| p.switches.push((Gsp, false))), [Unlock, Hibernate, Sleep, Gsp]);
+        // What is on can always be switched off again.
+        assert_eq!(shown(|p| p.switches[3].1 = true), [Unlock, Sleep]);
+        assert_eq!(shown(|p| p.installed = false), []);
+        // Unlocked by the stick.
+        assert_eq!(shown(|p| (p.installed, p.boot) = (false, "UNLOCKED")), [Hibernate, Sleep]);
     }
 
     #[test]

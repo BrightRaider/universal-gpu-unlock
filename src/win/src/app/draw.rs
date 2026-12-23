@@ -284,6 +284,7 @@ impl Builder<'_> {
             Look::Link => (self.pen.width(&b.text, NORMAL) + p(12.0), p(40.0)),
             Look::Language(_) => (self.pen.width(&b.text, SMALL) + p(22.0), p(28.0)),
             Look::Switch(_) => (p(106.0), p(34.0)),
+            Look::Tile(_) => ((self.out.width - 2 * p(PAD) - p(8.0)) / 2, p(58.0)),
             Look::Project => {
                 let w = self.pen.width(&b.text, bold(15)).max(self.pen.width(&b.small, SMALL));
                 (w + p(12.0), p(46.0))
@@ -336,6 +337,9 @@ impl Builder<'_> {
             self.place(Rect { x: right, y: top, w, h }, b, WINDOW);
             right -= self.px(4.0);
         }
+        let (w, h) = self.button_size(&view.help);
+        right -= self.px(10.0) + w;
+        self.place(Rect { x: right, y: top, w, h }, &view.help, WINDOW);
         self.y = top + self.px(12.0);
         self.y += self.text(left, right - left, "Universal GPU Unlock", bold(23), TEXT);
         self.text(left, right - left, &view.by, NORMAL, DIM);
@@ -617,6 +621,13 @@ pub fn paint_button(hdc: HDC, placed: &Placed, lang: Lang, scale: f32, state: Bu
             let text = Rect { w: area.w - pen.px(4.0), ..area };
             pen.draw(&b.small, text, NORMAL, SOFT, Align::Right, true);
         }
+        Look::Tile(takes_away) => {
+            pen.fill(area, shade(PLAIN));
+            let x = pen.px(14.0);
+            let line = |y: f32, h: f32| Rect { x, y: pen.px(y), w: area.w - 2 * x, h: pen.px(h) };
+            pen.draw(&b.text, line(8.0, 22.0), NORMAL, if takes_away { BAD_TEXT } else { TEXT }, Align::Left, true);
+            pen.draw(&b.small, line(30.0, 19.0), SMALL, DIM, Align::Left, true);
+        }
         Look::Project => {
             pen.fill(area, placed.back);
             let color = if state.hot { TEXT } else { LINK };
@@ -629,8 +640,7 @@ pub fn paint_button(hdc: HDC, placed: &Placed, lang: Lang, scale: f32, state: Bu
             let (back, color, f) = match look {
                 Look::Main => (shade(GREEN), 0x04210f, bold(18)),
                 Look::Blue => (shade(BLUE), 0xffffff, NORMAL),
-                Look::Danger if placed.back == CARD => (shade(ERASE), 0xffffff, NORMAL),
-                Look::Danger => (shade(PLAIN), BAD_TEXT, NORMAL),
+                Look::Danger => (shade(ERASE), 0xffffff, NORMAL),
                 Look::Link => (placed.back, if state.hot { TEXT } else { LINK }, NORMAL),
                 Look::Language(true) => (shade(0x1976d2), 0xffffff, SMALL),
                 Look::Language(false) => (shade(0x262626), 0xbbbbbb, SMALL),

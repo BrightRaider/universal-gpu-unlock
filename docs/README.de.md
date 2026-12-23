@@ -41,7 +41,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 
 ## 60-Sekunden-Schnellstart
 
-1. **Einrichten (`Universal-GPU-Unlock.exe`):** **[Programm herunterladen](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**, öffnen und auf **Einrichten** klicken. Es prüft deinen PC, holt die Dateien von GitHub und richtet alles ein. Einen USB-Stick brauchst du nicht:
+1. **Einrichten (`Universal-GPU-Unlock.exe`):** **[Programm herunterladen](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**, öffnen und auf **Karte entsperren** klicken. Es prüft deinen PC, holt die Dateien von GitHub und richtet alles ein. Einen USB-Stick brauchst du nicht:
    - **Einmal neu starten:** Das Unlock-Menü öffnet sich, zählt 10 Sekunden herunter und installiert sich selbst. *(Lass den PC an, bis Windows da ist.)* Ab dann entsperrt jeder Start automatisch.
    - **Lieber mit USB-Stick?** Auf **USB-Stick vorbereiten** klicken und mit Schritt 2 weitermachen. Das ist gut für mehrere PCs, oder wenn du es erst einmal ausprobieren willst.
    - **PC ohne Internet?** Das **[ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** an einem anderen PC herunterladen, entpacken und das Programm darin öffnen.
@@ -140,7 +140,7 @@ Mehr in den [technischen Details](DETAILS.de.md).
 ## Sicherheit & Anti-Cheat
 
 - **Nur im RAM (0 VBIOS-Schreibzugriffe):** Auf die Grafikkarte wird nie etwas dauerhaft geschrieben. Nach dem Ausschalten ist sie zu 100 % im Werkszustand.
-- **Boot-Schutz:** Wird ein Start unterbrochen, überspringt der nächste den Unlock einmal. Beim automatischen Unlock (`[I]`) überspringt `ESC` beim Start einmalig, 3 abgebrochene Starts schalten ihn selbst ab, und unter Windows kannst du ihn pausieren (Schalter **Automatische Entsperrung** im Programm). Eine Komplett-Übersicht liefert `bin\gpu-unlock.exe status`.
+- **Boot-Schutz:** Wird ein Start unterbrochen, überspringt der nächste den Unlock einmal. Beim automatischen Unlock (`[I]`) überspringt `ESC` beim Start einmalig, 3 abgebrochene Starts schalten ihn selbst ab, und unter Windows kannst du ihn pausieren (Schalter **Bei jedem Start entsperren** im Programm). Eine Komplett-Übersicht liefert `bin\gpu-unlock.exe status`.
 - **Offizielle NVIDIA-Treiber:** Läuft mit unveränderten Game-Ready- und Studio-Treibern.
 - **Laptop im Akkubetrieb:** Für maximale Laufzeit **Idle Guard** im Dashboard ausschalten.
 

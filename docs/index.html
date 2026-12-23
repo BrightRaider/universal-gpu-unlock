@@ -199,9 +199,9 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
     </div></li>
 
     <li><span class="num" aria-hidden="true">2</span><div class="panel">
-      <h3 data-t="s2_h">Click "Set up"</h3>
+      <h3 data-t="s2_h">Click "Unlock my card"</h3>
       <p data-t="s2">The program checks your PC first. If something has to be changed before, it shows you how. When Windows asks for permission, click "Yes".</p>
-      <div class="shotbox" style="max-width:660px"><img class="shot" id="prog" src="images/program.png" width="1140" height="900" alt="Universal GPU Unlock with the button Set up"></div>
+      <div class="shotbox" style="max-width:660px"><img class="shot" id="prog" src="images/program.png" width="1140" height="900" alt="Universal GPU Unlock with the button Unlock my card"></div>
       <p class="small" style="margin-top:14px" data-t="s2b">It takes 512 MB from a drive for a small hidden partition. Your files stay where they are.</p>
     </div></li>
 
@@ -257,8 +257,8 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
 
     <li><span class="num" aria-hidden="true">4</span><div class="panel">
       <h3 data-t="u4_h">Happy? Then keep it</h3>
-      <p data-t="u4">Open the program in Windows and click "Set up". After that you do not need the stick any more.</p>
-      <p class="small" data-t="u4b">It also works from the stick: press <kbd>I</kbd>, type <code>INSTALL</code> and press <kbd>Enter</kbd>. If you read "Keep USB connected" there, the boot partition of Windows is too small. "Set up" in the program makes room for it.</p>
+      <p data-t="u4">Open the program in Windows and click "Unlock at every start". After that you do not need the stick any more.</p>
+      <p class="small" data-t="u4b">It also works from the stick: press <kbd>I</kbd>, type <code>INSTALL</code> and press <kbd>Enter</kbd>. If you read "Keep USB connected" there, the boot partition of Windows is too small. "Unlock my card" in the program makes room for it.</p>
     </div></li>
   </ol>
 </section>
@@ -286,7 +286,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
   <h2 data-t="faq_h">Good to know</h2>
   <details><summary data-t="f1">Do my games run faster?</summary><div data-t="b1"><p>No. Games do not use the part of the card that NVIDIA slows down. They do not run slower either.</p></div></details>
   <details><summary data-t="f2">Is it safe for my card?</summary><div data-t="b2"><p>Nothing is written permanently to the card. When the PC is off, the card is back to normal. What can happen is a black screen at the first try.</p><p>This is my private project, and it is free. I cannot give a guarantee. You use it at your own risk.</p></div></details>
-  <details><summary data-t="f3">How do I get rid of it?</summary><div data-t="b3"><p>Open the program and click "Undo everything". Your own files stay.</p><p>If you only used <kbd>U</kbd>: switch the PC off. That is all.</p><p>It also works from the stick: press <kbd>R</kbd>, type <code>REMOVE</code> and press <kbd>Enter</kbd>.</p></div></details>
+  <details><summary data-t="f3">How do I get rid of it?</summary><div data-t="b3"><p>Open the program and click "Remove the unlock". Your own files stay.</p><p>If you only used <kbd>U</kbd>: switch the PC off. That is all.</p><p>It also works from the stick: press <kbd>R</kbd>, type <code>REMOVE</code> and press <kbd>Enter</kbd>.</p></div></details>
   <details><summary data-t="f4">Does it work with anti-cheat software?</summary><div data-t="b4"><p>It was tested with Riot Vanguard (Valorant, League of Legends), with Secure Boot switched on and the automatic unlock <kbd>I</kbd>. EAC, BattlEye and Ricochet have not been tested properly.</p></div></details>
   <details><summary data-t="f5">Windows warns me about an unknown publisher</summary><div data-t="b5"><p>The program has no paid certificate, so this warning can appear. Click "More info" and then "Run anyway". Only use files from my GitHub page. On the release page you find checksums to verify your download.</p></div></details>
 </section>
@@ -351,17 +351,17 @@ other_t:"Only the cards in this list are supported. If yours is an RTX 20, 30 or
 dl:"Download ({v})",go:"Show me the steps",det:"This PC has an {c}. Your browser checks this, nothing is sent.",
 press:"Press {k}",often:"Often {k}",sec:"{n} s",case1:"One AI image (FLUX)",case2:"One AI video (MiniMax-H3)",case3:"One AI image (SDXL)",with:"with {c}",
 err_l:"Do you see a number such as E05? Enter it here:",err_no:"I do not know this number. Numbers go from E01 to E22.",
-errors:[["The safety check stopped the unlock","Your card was not changed.",["Switch off CSM in the BIOS and start again.","Prepare the stick again with the newest version (\"USB stick\" in the program).","On a laptop, try the normal graphics mode instead of \"Ultimate\" or \"Discrete\"."]],
+errors:[["The safety check stopped the unlock","Your card was not changed.",["Switch off CSM in the BIOS and start again.","Prepare the stick again with the newest version (\"Prepare a USB stick\" in the program).","On a laptop, try the normal graphics mode instead of \"Ultimate\" or \"Discrete\"."]],
 ["The unlock stopped halfway","A restart resets your card.",["Restart the PC and try again.","If it happens every time, click \"Save log\" in the program and send me the file."]],
-["The automatic unlock could not be installed","Nothing was changed.",["Open the program in Windows and click \"Set up\". After the restart it installs itself.","If you use the stick, update it in the program first, so all files are new. Then press <kbd>I</kbd> in the boot menu and type <code>INSTALL</code>."]],
-["Not enough space on the PC","The boot partition of Windows is too small for all files.",["Open the program in Windows and click \"Set up\". It makes room and sets everything up.","Until then, leave the stick plugged in."]],
+["The automatic unlock could not be installed","Nothing was changed.",["Open the program in Windows and click \"Unlock my card\". After the restart it installs itself.","If you use the stick, update it in the program first, so all files are new. Then press <kbd>I</kbd> in the boot menu and type <code>INSTALL</code>."]],
+["Not enough space on the PC","The boot partition of Windows is too small for all files.",["Open the program in Windows and click \"Unlock my card\". It makes room and sets everything up.","Until then, leave the stick plugged in."]],
 ["The last start was interrupted","To be safe, the unlock was skipped this one time.",["Restart the PC once more.","Do not switch it off before Windows is up."]],
-["The automatic unlock could not be removed","",["Start the boot menu again and press <kbd>R</kbd>.","Or open the program in Windows and click \"Undo everything\"."]],
+["The automatic unlock could not be removed","",["Start the boot menu again and press <kbd>R</kbd>.","Or open the program in Windows and click \"Remove the unlock\"."]],
 ["The unlock will not survive sleep mode","Your card is unlocked now.",["Restart the PC after sleep mode, or use Hibernate.","Many new laptops do not have the classic sleep mode (S3) that this needs."]],
 ["The automatic unlock switched itself off","This happens after three starts that did not reach Windows.",["Open the program and click \"Save log\" first.","Then click \"Switch on\" there."]],
 ["The automatic unlock is paused","It was skipped with <kbd>Esc</kbd> or paused in Windows.",["If you pressed <kbd>Esc</kbd>, just restart.","Otherwise open the program and click \"Switch on\"."]],
 ["Fast Boot probably skipped the unlock","Some boards leave out extra steps when Fast Boot is on.",["Switch off Fast Boot in the BIOS.","Restart the PC and check again."]],
-["Your card is not unlocked","This start was without the unlock.",["Open the program. If it offers \"Set up\", click it. Then the card is unlocked at every start.","Or start from the stick and press <kbd>U</kbd> for just one time."]],
+["Your card is not unlocked","This start was without the unlock.",["Open the program. If it offers \"Unlock my card\", click it. Then the card is unlocked at every start.","Or start from the stick and press <kbd>U</kbd> for just one time."]],
 ["There is no log from this start","So the check cannot tell what happened.",["If you use the stick, leave it plugged in and check again.","If the card is slow, restart and press <kbd>U</kbd> in the boot menu."]],
 ["The PC was in sleep mode","Your card was unlocked at the start, but it may be locked again.",["Restart the PC."]],
 ["A step in the setup did not work","",["Restart the PC and open the program again.","If you use a stick, try another USB port or another stick.","If it happens again, click \"Save log\" in the program and send me the file."]],
@@ -372,12 +372,12 @@ errors:[["The safety check stopped the unlock","Your card was not changed.",["Sw
 ["Secure Boot does not know my key","So the PC would not start the unlock.",["Open the program and click \"Show me how\". It can restart the PC into the BIOS.","Set Secure Boot to \"Disabled\" and save with <kbd>F10</kbd>. Then open the program again.","Do you need Secure Boot, for example for a game? Click \"Prepare a USB stick\" in the program. At the end it shows you how to add my key."]],
 ["There is no room for the extra partition","The setup needs 512 MB on a drive that has at least 1 GB of free space.",["Delete files you do not need and open the program again.","Or click \"Use another drive\" there.","Or <a href=\"#stick\">use a USB stick</a>."]],
 ["The new version could not be downloaded","Nothing was changed.",["Check your internet connection. A firewall may block the program.","Or <a href=\"https://github.com/BrightRaider/universal-gpu-unlock/releases/latest\">download the ZIP file yourself</a>, unpack it and open the program in it."]],
-["Not everything could be undone","The window says how far it got.",["Restart the PC and click \"Undo everything\" again.","If only the partition GPU_UNLOCK is left, you can delete it in Windows Disk Management."]]],
+["The unlock could not be removed completely","The window says how far it got.",["Restart the PC and click \"Remove the unlock\" again.","If only the partition GPU_UNLOCK is left, you can delete it in Windows Disk Management."]]],
 lotse_p:"Pick what happened for the fastest fix:",lotse_b1:"Black screen / no signal",lotse_b2:"USB stick not in boot menu",lotse_b3:"Slow again after sleep",lotse_b4:"Restart loop / turn off",
 lotse_black:"<strong>Black screen / no signal</strong><ol><li>Wait 2 minutes, then hold the power button until the PC is off and turn it back on.</li><li>Switch off <strong>CSM</strong> in the BIOS.</li><li>If it happened after sleep (S3), tap <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> first.</li></ol>",
 lotse_nousb:"<strong>USB stick not in boot menu</strong><ol><li>Use a FAT32 stick (1–32 GB) and try another USB port.</li><li>Switch off <strong>Secure Boot</strong> in the BIOS (or add <code>AdaUnlock_SecureBoot.cer</code>).</li><li>Restart and tap <kbd>F8</kbd> (ASUS), <kbd>F11</kbd> (MSI/ASRock) or <kbd>F12</kbd> (Gigabyte).</li></ol>",
 lotse_sleep:"<strong>Slow again after sleep</strong><ol><li>Restart the PC once to unlock again.</li><li>For RTX 30/40, use <kbd>P</kbd> or <kbd>I</kbd> (classic S3 sleep only).</li><li>On laptops or RTX 20, use <strong>Hibernate</strong> instead of Sleep (or turn on Idle Guard on AC power).</li></ol>",
-lotse_loop:"<strong>Restart loop / turn off</strong><ol><li>Tap <kbd>ESC</kbd> early at startup to skip once.</li><li>After 3 failed starts, auto-unlock turns itself off automatically.</li><li>In Windows, open the program and switch \"Automatic unlock\" off, or boot USB and press <kbd>R</kbd>.</li></ol>"
+lotse_loop:"<strong>Restart loop / turn off</strong><ol><li>Tap <kbd>ESC</kbd> early at startup to skip once.</li><li>After 3 failed starts, auto-unlock turns itself off automatically.</li><li>In Windows, open the program and switch \"Unlock at every start\" off, or boot USB and press <kbd>R</kbd>.</li></ol>"
 };
 var DE={
 h1:"Mach deine GeForce‑Karte schneller für KI",
@@ -396,7 +396,7 @@ qr:"Dein PC startet zwischendurch neu. Scanne den Code, dann hast du die Anleitu
 board0:"Welches Mainboard?",steps_h:"Schritt für Schritt",s1_h:"Programm holen",
 s1:"Lade es herunter und öffne es. Windows meldet „Der Computer wurde durch Windows geschützt“? Klicke auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“. Das kommt, weil mein Programm kein gekauftes Zertifikat hat.",
 s1b:"PC ohne Internet? Lade die <a href=\"{z}\">ZIP-Datei mit allem</a> ({m} MB) an einem anderen PC herunter, entpacke sie und öffne das Programm darin.",
-s2_h:"Auf „Einrichten“ klicken",s2:"Das Programm prüft zuerst deinen PC. Ist vorher etwas zu ändern, zeigt es dir, wie das geht. Fragt Windows nach einer Erlaubnis, klicke auf „Ja“.",
+s2_h:"Auf „Karte entsperren“ klicken",s2:"Das Programm prüft zuerst deinen PC. Ist vorher etwas zu ändern, zeigt es dir, wie das geht. Fragt Windows nach einer Erlaubnis, klicke auf „Ja“.",
 s2b:"Es nimmt 512 MB von einem Laufwerk für eine kleine versteckte Partition. Deine Dateien bleiben, wo sie sind.",
 s3_h:"Einmal neu starten",s3:"Klicke auf „Jetzt neu starten“. Das Unlock-Menü zählt 10 Sekunden herunter und richtet sich selbst ein. Danach startet der PC noch einmal neu. <strong>Lass ihn an, bis Windows da ist.</strong>",
 s3b:"Windows ist ohne das Menü gestartet? <a href=\"#E17\">Das hilft</a>.",
@@ -408,8 +408,8 @@ n_gsp:"RTX 20: Schalte im Programm auch die „Einstellung für RTX-20-Karten“
 u2_h:"PC vom Stick starten",u2:"Klicke auf „Jetzt neu starten“. Wähle im blauen Menü „Ein Gerät verwenden“ und dann deinen Stick. Steht er dort nicht? Dann starte neu und drücke von Anfang an immer wieder diese Taste:",other:"Andere oder unbekannt",
 u3_h:"Drücke U",u3:"Das war es schon. Die Karte wird entsperrt und Windows startet von selbst. Wenn du 30 Sekunden nichts drückst, startet Windows ohne Entsperrung.",
 keys_h:"Was machen die anderen Tasten?",k_u:"Einmal ausprobieren. Beim Ausschalten ist alles wieder weg.",k_p:"Wie U, die Karte bleibt aber auch nach dem Standby entsperrt (RTX 30 und 40).",k_i:"Bei jedem Start automatisch entsperren, ohne Stick.",k_r:"Die automatische Entsperrung wieder entfernen.",k_s:"Windows normal starten, ohne Entsperrung.",
-u4_h:"Zufrieden? Dann dauerhaft einrichten",u4:"Öffne in Windows das Programm und klicke auf „Einrichten“. Danach brauchst du den Stick nicht mehr.",
-u4b:"Es geht auch vom Stick: Drücke <kbd>I</kbd>, tippe <code>INSTALL</code> und drücke <kbd>Enter</kbd>. Steht dort, dass der USB-Stick stecken bleiben muss, ist die Startpartition von Windows zu klein. „Einrichten“ im Programm schafft den Platz.",
+u4_h:"Zufrieden? Dann dauerhaft einrichten",u4:"Öffne in Windows das Programm und klicke auf „Bei jedem Start entsperren“. Danach brauchst du den Stick nicht mehr.",
+u4b:"Es geht auch vom Stick: Drücke <kbd>I</kbd>, tippe <code>INSTALL</code> und drücke <kbd>Enter</kbd>. Steht dort, dass der USB-Stick stecken bleiben muss, ist die Startpartition von Windows zu klein. „Karte entsperren“ im Programm schafft den Platz.",
 n_turing:"RTX 20: Nach dem Standby ist die Entsperrung weg. Starte den PC dann neu oder nimm den Ruhezustand statt Standby.",
 n_laptop:"Laptop: Wenn dein BIOS „Nur dedizierte Grafik“ anbietet, wähle das aus. Sonst schalte im Programm „Karte wach halten“ ein. Im Akkubetrieb schaltest du es wieder aus, weil es mehr Strom braucht.",
 help_h:"Schnelle Hilfe",
@@ -421,7 +421,7 @@ q5:"Frag mich",a5:"<p>Klicke im Programm auf „Log speichern“. Dann liegt all
 faq_h:"Gut zu wissen",
 f1:"Laufen meine Spiele schneller?",b1:"<p>Nein. Spiele nutzen den Teil der Karte nicht, den NVIDIA ausbremst. Sie laufen aber auch nicht langsamer.</p>",
 f2:"Ist das sicher für meine Karte?",b2:"<p>An der Karte wird nichts dauerhaft gespeichert. Ist der PC aus, ist sie wieder im Originalzustand. Passieren kann, dass der Bildschirm beim ersten Versuch schwarz bleibt.</p><p>Das ist mein privates Projekt, und es ist kostenlos. Eine Garantie kann ich nicht geben. Du nutzt es auf eigenes Risiko.</p>",
-f3:"Wie werde ich es wieder los?",b3:"<p>Öffne das Programm und klicke auf „Alles rückgängig machen“. Deine eigenen Dateien bleiben.</p><p>Du hast nur <kbd>U</kbd> benutzt: Schalte den PC aus, das reicht.</p><p>Es geht auch vom Stick: Drücke <kbd>R</kbd>, tippe <code>REMOVE</code> und drücke <kbd>Enter</kbd>.</p>",
+f3:"Wie werde ich es wieder los?",b3:"<p>Öffne das Programm und klicke auf „Entsperrung entfernen“. Deine eigenen Dateien bleiben.</p><p>Du hast nur <kbd>U</kbd> benutzt: Schalte den PC aus, das reicht.</p><p>Es geht auch vom Stick: Drücke <kbd>R</kbd>, tippe <code>REMOVE</code> und drücke <kbd>Enter</kbd>.</p>",
 f4:"Verträgt es sich mit Anti-Cheat-Programmen?",b4:"<p>Getestet ist es mit Riot Vanguard (Valorant, League of Legends), mit eingeschaltetem Secure Boot und der automatischen Entsperrung <kbd>I</kbd>. EAC, BattlEye und Ricochet sind nicht richtig getestet.</p>",
 f5:"Windows warnt vor einem unbekannten Herausgeber",b5:"<p>Das Programm hat kein gekauftes Zertifikat, deshalb kann diese Warnung kommen. Klicke auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“. Nimm nur Dateien von meiner GitHub-Seite. Dort stehen auch Prüfsummen, mit denen du den Download kontrollieren kannst.</p>",
 tech:"Alle Messwerte und technischen Details",issues:"Problem melden",kofi:"Projekt unterstützen",foot:"Kostenlos und quelloffen (GPL-2.0). Keine Verbindung zu NVIDIA.",
@@ -438,17 +438,17 @@ other_t:"Es funktionieren nur die Karten in dieser Liste. Hast du eine RTX 20, 3
 dl:"Herunterladen ({v})",go:"Zeig mir die Schritte",det:"In diesem PC steckt eine {c}. Das prüft dein Browser, es wird nichts gesendet.",
 press:"Drücke {k}",often:"Oft {k}",sec:"{n} s",case1:"Ein KI-Bild (FLUX)",case2:"Ein KI-Video (MiniMax-H3)",case3:"Ein KI-Bild (SDXL)",with:"mit {c}",
 err_l:"Siehst du eine Nummer wie E05? Gib sie hier ein:",err_no:"Diese Nummer kenne ich nicht. Es gibt E01 bis E22.",
-errors:[["Die Sicherheitsprüfung hat gestoppt","Deine Karte wurde nicht verändert.",["Schalte CSM im BIOS aus und starte noch einmal.","Bereite den Stick mit der neuesten Version neu vor („USB-Stick“ im Programm).","Nimm bei einem Laptop den normalen Grafikmodus statt „Ultimate“ oder „Discrete“."]],
+errors:[["Die Sicherheitsprüfung hat gestoppt","Deine Karte wurde nicht verändert.",["Schalte CSM im BIOS aus und starte noch einmal.","Bereite den Stick mit der neuesten Version neu vor („USB-Stick vorbereiten“ im Programm).","Nimm bei einem Laptop den normalen Grafikmodus statt „Ultimate“ oder „Discrete“."]],
 ["Die Entsperrung ist mittendrin stehen geblieben","Ein Neustart setzt deine Karte zurück.",["Starte den PC neu und versuch es noch einmal.","Passiert es jedes Mal, klicke im Programm auf „Log speichern“ und schick mir die Datei."]],
-["Die automatische Entsperrung ließ sich nicht installieren","Es wurde nichts verändert.",["Öffne in Windows das Programm und klicke auf „Einrichten“. Nach dem Neustart installiert es sich von selbst.","Nutzt du den Stick, aktualisiere ihn vorher im Programm, damit alle Dateien neu sind. Drücke dann im Boot-Menü <kbd>I</kbd> und tippe <code>INSTALL</code>."]],
-["Zu wenig Platz auf dem PC","Die Startpartition von Windows ist zu klein für alle Dateien.",["Öffne in Windows das Programm und klicke auf „Einrichten“. Es schafft Platz und richtet alles ein.","Lass den Stick bis dahin stecken."]],
+["Die automatische Entsperrung ließ sich nicht installieren","Es wurde nichts verändert.",["Öffne in Windows das Programm und klicke auf „Karte entsperren“. Nach dem Neustart installiert es sich von selbst.","Nutzt du den Stick, aktualisiere ihn vorher im Programm, damit alle Dateien neu sind. Drücke dann im Boot-Menü <kbd>I</kbd> und tippe <code>INSTALL</code>."]],
+["Zu wenig Platz auf dem PC","Die Startpartition von Windows ist zu klein für alle Dateien.",["Öffne in Windows das Programm und klicke auf „Karte entsperren“. Es schafft Platz und richtet alles ein.","Lass den Stick bis dahin stecken."]],
 ["Der letzte Start wurde unterbrochen","Zur Sicherheit wurde die Entsperrung dieses eine Mal übersprungen.",["Starte den PC noch einmal neu.","Schalte ihn nicht aus, bevor Windows da ist."]],
-["Die automatische Entsperrung ließ sich nicht entfernen","",["Öffne das Boot-Menü noch einmal und drücke <kbd>R</kbd>.","Oder öffne in Windows das Programm und klicke auf „Alles rückgängig machen“."]],
+["Die automatische Entsperrung ließ sich nicht entfernen","",["Öffne das Boot-Menü noch einmal und drücke <kbd>R</kbd>.","Oder öffne in Windows das Programm und klicke auf „Entsperrung entfernen“."]],
 ["Die Entsperrung übersteht den Standby nicht","Deine Karte ist jetzt entsperrt.",["Starte den PC nach dem Standby neu, oder nimm den Ruhezustand.","Viele neue Laptops haben den klassischen Standby (S3) nicht, der dafür nötig ist."]],
 ["Die automatische Entsperrung hat sich ausgeschaltet","Das passiert nach drei Starts, die nicht bis Windows gekommen sind.",["Öffne das Programm und klicke zuerst auf „Log speichern“.","Klicke dort dann auf „Einschalten“."]],
 ["Die automatische Entsperrung macht Pause","Sie wurde mit <kbd>Esc</kbd> übersprungen oder in Windows pausiert.",["Hast du <kbd>Esc</kbd> gedrückt, starte einfach neu.","Sonst öffne das Programm und klicke auf „Einschalten“."]],
 ["Fast Boot hat die Entsperrung vermutlich übersprungen","Manche Boards lassen mit Fast Boot zusätzliche Schritte weg.",["Schalte Fast Boot im BIOS aus.","Starte den PC neu und prüfe noch einmal."]],
-["Deine Karte ist nicht entsperrt","Dieser Start war ohne Entsperrung.",["Öffne das Programm. Steht dort „Einrichten“, klicke darauf. Dann ist die Karte bei jedem Start entsperrt.","Oder starte vom Stick und drücke <kbd>U</kbd>, wenn es nur für dieses eine Mal sein soll."]],
+["Deine Karte ist nicht entsperrt","Dieser Start war ohne Entsperrung.",["Öffne das Programm. Steht dort „Karte entsperren“, klicke darauf. Dann ist die Karte bei jedem Start entsperrt.","Oder starte vom Stick und drücke <kbd>U</kbd>, wenn es nur für dieses eine Mal sein soll."]],
 ["Es gibt kein Log von diesem Start","Deshalb weiß die Prüfung nicht, was passiert ist.",["Benutzt du den Stick, lass ihn stecken und prüfe noch einmal.","Ist die Karte langsam, starte neu und drücke im Boot-Menü <kbd>U</kbd>."]],
 ["Der PC war im Standby","Deine Karte war beim Start entsperrt, kann jetzt aber wieder gebremst sein.",["Starte den PC neu."]],
 ["Ein Schritt im Setup hat nicht geklappt","",["Starte den PC neu und öffne das Programm noch einmal.","Nutzt du einen Stick, nimm einen anderen USB-Anschluss oder einen anderen Stick.","Passiert es wieder, klicke im Programm auf „Log speichern“ und schick mir die Datei."]],
@@ -459,12 +459,12 @@ errors:[["Die Sicherheitsprüfung hat gestoppt","Deine Karte wurde nicht veränd
 ["Secure Boot kennt meinen Schlüssel nicht","Deshalb würde der PC die Entsperrung nicht starten.",["Öffne das Programm und klicke auf „Zeig mir, wie“. Es kann den PC direkt ins BIOS starten.","Stelle Secure Boot auf „Disabled“ und speichere mit <kbd>F10</kbd>. Öffne dann das Programm noch einmal.","Brauchst du Secure Boot, zum Beispiel für ein Spiel? Klicke im Programm auf „USB-Stick vorbereiten“. Am Ende steht dort, wie du meinen Schlüssel hinzufügst."]],
 ["Für die Extra-Partition ist kein Platz","Das Einrichten braucht 512 MB auf einem Laufwerk, das mindestens 1 GB frei hat.",["Lösche Dateien, die du nicht brauchst, und öffne das Programm noch einmal.","Oder klicke dort auf „Anderes Laufwerk nehmen“.","Oder <a href=\"#stick\">nimm einen USB-Stick</a>."]],
 ["Die neue Version ließ sich nicht laden","Es wurde nichts verändert.",["Prüfe deine Internetverbindung. Vielleicht blockiert eine Firewall das Programm.","Oder <a href=\"https://github.com/BrightRaider/universal-gpu-unlock/releases/latest\">lade die ZIP-Datei selbst</a>, entpacke sie und öffne das Programm darin."]],
-["Es ließ sich nicht alles rückgängig machen","Im Fenster steht, wie weit es gekommen ist.",["Starte den PC neu und klicke noch einmal auf „Alles rückgängig machen“.","Ist nur noch die Partition GPU_UNLOCK übrig, kannst du sie in der Windows-Datenträgerverwaltung löschen."]]],
+["Die Entsperrung ließ sich nicht ganz entfernen","Im Fenster steht, wie weit es gekommen ist.",["Starte den PC neu und klicke noch einmal auf „Entsperrung entfernen“.","Ist nur noch die Partition GPU_UNLOCK übrig, kannst du sie in der Windows-Datenträgerverwaltung löschen."]]],
 lotse_p:"Wähle kurz, was passiert ist:",lotse_b1:"Schwarzer Bildschirm / kein Signal",lotse_b2:"USB-Stick fehlt im Boot-Menü",lotse_b3:"Nach dem Standby wieder langsam",lotse_b4:"Startschleife / abschalten",
 lotse_black:"<strong>Schwarzer Bildschirm / kein Signal</strong><ol><li>Warte 2 Minuten, halte dann den Einschaltknopf gedrückt, bis der PC aus ist, und schalte ihn wieder ein.</li><li>Schalte <strong>CSM</strong> im BIOS aus.</li><li>Passiert es nach dem Standby (S3), drücke zuerst <kbd>Win</kbd>+<kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>B</kbd>.</li></ol>",
 lotse_nousb:"<strong>USB-Stick fehlt im Boot-Menü</strong><ol><li>Nutze einen FAT32-Stick (1–32 GB) und probiere einen anderen USB-Anschluss.</li><li>Schalte <strong>Secure Boot</strong> im BIOS aus (oder füge <code>AdaUnlock_SecureBoot.cer</code> hinzu).</li><li>Starte neu und drücke <kbd>F8</kbd> (ASUS), <kbd>F11</kbd> (MSI/ASRock) oder <kbd>F12</kbd> (Gigabyte).</li></ol>",
 lotse_sleep:"<strong>Nach dem Standby wieder langsam</strong><ol><li>Starte den PC einmal neu, dann ist die Karte wieder entsperrt.</li><li>Bei RTX 30/40 nutze <kbd>P</kbd> oder <kbd>I</kbd> (nur klassisches S3).</li><li>Auf Laptops oder RTX 20 nutze den <strong>Ruhezustand</strong> statt Standby (oder Idle Guard am Netzteil).</li></ol>",
-lotse_loop:"<strong>Startschleife / abschalten</strong><ol><li>Drücke beim Start früh <kbd>ESC</kbd>, um einmal zu überspringen.</li><li>Nach 3 fehlgeschlagenen Starts schaltet sich der Auto-Unlock selbst ab.</li><li>In Windows kannst du im Programm die „Automatische Entsperrung“ ausschalten oder sie per USB mit <kbd>R</kbd> entfernen.</li></ol>"
+lotse_loop:"<strong>Startschleife / abschalten</strong><ol><li>Drücke beim Start früh <kbd>ESC</kbd>, um einmal zu überspringen.</li><li>Nach 3 fehlgeschlagenen Starts schaltet sich der Auto-Unlock selbst ab.</li><li>In Windows kannst du im Programm „Bei jedem Start entsperren“ ausschalten oder sie per USB mit <kbd>R</kbd> entfernen.</li></ol>"
 };
 var ZH={
 h1:"让你的 GeForce 显卡跑 AI 更快",
@@ -482,7 +482,7 @@ qr:"中途电脑会重启。用手机扫码，就能继续看步骤。",
 board0:"哪个品牌的主板？",steps_h:"一步一步来",s1_h:"获取程序",
 s1:"下载并打开它。Windows 显示“Windows 已保护你的电脑”？点击“更多信息”，再点击“仍要运行”。这是因为我的程序没有购买证书。",
 s1b:"电脑没有联网？请在另一台电脑上下载<a href=\"{z}\">包含全部文件的 ZIP</a>（{m} MB），解压后打开其中的程序。",
-s2_h:"点击“开始设置”",s2:"程序会先检查你的电脑。如果需要先更改什么，它会告诉你怎么做。Windows 请求权限时，请点击“是”。",
+s2_h:"点击“解锁显卡”",s2:"程序会先检查你的电脑。如果需要先更改什么，它会告诉你怎么做。Windows 请求权限时，请点击“是”。",
 s2b:"它会从一个驱动器划出 512 MB，用于一个小型隐藏分区。你的文件不受影响。",
 s3_h:"重启一次",s3:"点击“立即重启”。解锁菜单会倒数 10 秒并自动完成设置，然后电脑再重启一次。<strong>请保持开机，直到进入 Windows。</strong>",
 s3b:"Windows 启动时没有出现菜单？<a href=\"#E17\">查看解决办法</a>。",
@@ -494,8 +494,8 @@ n_gsp:"RTX 20：重启前，请在程序中同时开启“RTX 20 显卡设置”
 u2_h:"从 U 盘启动电脑",u2:"点击“立即重启”。在蓝色菜单中选择“使用设备”，再选择你的 U 盘。如果没有列出 U 盘，请重启并从一开始就反复按这个键：",other:"其他或不清楚",
 u3_h:"按 U",u3:"这样就完成了。显卡会被解锁，Windows 自动启动。如果 30 秒内没有按键，Windows 会在未解锁的状态下启动。",
 keys_h:"其他按键有什么用？",k_u:"试用一次，关机后自动恢复。",k_p:"和 U 一样，但睡眠后仍保持解锁（RTX 30 和 40）。",k_i:"每次开机自动解锁，不需要 U 盘。",k_r:"移除自动解锁。",k_s:"正常启动 Windows，不解锁。",
-u4_h:"满意吗？设为永久生效",u4:"在 Windows 中打开程序，点击“开始设置”。之后就不再需要 U 盘了。",
-u4b:"也可以用 U 盘完成：按 <kbd>I</kbd>，输入 <code>INSTALL</code>，再按 <kbd>Enter</kbd>。如果提示必须保持 U 盘连接，说明 Windows 启动分区太小。程序中的“开始设置”会腾出空间。",
+u4_h:"满意吗？设为永久生效",u4:"在 Windows 中打开程序，点击“每次启动都解锁”。之后就不再需要 U 盘了。",
+u4b:"也可以用 U 盘完成：按 <kbd>I</kbd>，输入 <code>INSTALL</code>，再按 <kbd>Enter</kbd>。如果提示必须保持 U 盘连接，说明 Windows 启动分区太小。程序中的“解锁显卡”会腾出空间。",
 n_turing:"RTX 20：睡眠后解锁会失效。请重启电脑，或者用休眠代替睡眠。",
 n_laptop:"笔记本：如果 BIOS 提供“仅独立显卡”选项，请选择它。否则请在程序中开启“保持显卡唤醒”。使用电池时请关闭它，因为会更耗电。",
 help_h:"快速帮助",
@@ -507,7 +507,7 @@ q5:"联系我",a5:"<p>在程序中点击“保存日志”，所有内容会保�
 faq_h:"常见问题",
 f1:"游戏会变快吗？",b1:"<p>不会。游戏用不到被 NVIDIA 限制的部分，但也不会变慢。</p>",
 f2:"对显卡安全吗？",b2:"<p>不会向显卡写入任何永久数据。关机后显卡就恢复原样。第一次尝试时可能会黑屏。</p><p>这是我的个人免费项目，我无法提供任何保证，使用风险由你自己承担。</p>",
-f3:"怎样移除？",b3:"<p>打开程序，点击“全部撤销”。你自己的文件会保留。</p><p>只用过 <kbd>U</kbd>：关机即可。</p><p>也可以从 U 盘启动，按 <kbd>R</kbd>，输入 <code>REMOVE</code>，再按 <kbd>Enter</kbd>。</p>",
+f3:"怎样移除？",b3:"<p>打开程序，点击“移除解锁”。你自己的文件会保留。</p><p>只用过 <kbd>U</kbd>：关机即可。</p><p>也可以从 U 盘启动，按 <kbd>R</kbd>，输入 <code>REMOVE</code>，再按 <kbd>Enter</kbd>。</p>",
 f4:"和反作弊软件兼容吗？",b4:"<p>已在开启 Secure Boot 并使用自动解锁 <kbd>I</kbd> 的情况下测试过 Riot Vanguard（《无畏契约》《英雄联盟》）。EAC、BattlEye 和 Ricochet 没有经过完整测试。</p>",
 f5:"Windows 提示未知发布者",b5:"<p>这个程序没有购买证书，所以可能出现该提示。点击“更多信息”，再点击“仍要运行”。请只使用我 GitHub 页面上的文件。发布页面上有校验值，可以用来核对下载。</p>",
 tech:"全部测试数据和技术细节",issues:"报告问题",kofi:"支持项目",foot:"免费开源（GPL-2.0）。与 NVIDIA 无关。",
@@ -524,17 +524,17 @@ other_t:"只支持列表中的显卡。如果你的是 RTX 20、30 或 40，请�
 dl:"下载（{v}）",go:"查看步骤",det:"这台电脑装有 {c}。由浏览器在本地检测，不会发送任何数据。",
 press:"按 {k}",often:"常见按键：{k}",sec:"{n} 秒",case1:"一张 AI 图片（FLUX）",case2:"一段 AI 视频（MiniMax-H3）",case3:"一张 AI 图片（SDXL）",with:"使用 {c}",
 err_l:"看到类似 E05 的编号了吗？在这里输入：",err_no:"没有这个编号。编号范围是 E01 到 E22。",
-errors:[["安全检测停止了解锁","显卡没有任何改变。",["在 BIOS 中关闭 CSM，然后重新启动。","用最新版本重新制作 U 盘（程序中的“U 盘”）。","笔记本电脑请使用普通显卡模式，不要用“Ultimate”或“Discrete”模式。"]],
+errors:[["安全检测停止了解锁","显卡没有任何改变。",["在 BIOS 中关闭 CSM，然后重新启动。","用最新版本重新制作 U 盘（程序中的“制作 U 盘”）。","笔记本电脑请使用普通显卡模式，不要用“Ultimate”或“Discrete”模式。"]],
 ["解锁中途停止","重启后显卡会恢复原状。",["重启电脑，再试一次。","如果每次都这样，请在程序中点击“保存日志”，并把文件发给我。"]],
-["无法安装自动解锁","没有任何改变。",["在 Windows 中打开程序，点击“开始设置”，重启后会自动安装。","如果使用 U 盘，请先在程序中更新 U 盘，然后在启动菜单中按 <kbd>I</kbd> 并输入 <code>INSTALL</code>。"]],
-["电脑上的空间不足","Windows 启动分区太小，放不下所有文件。",["在 Windows 中打开程序，点击“开始设置”，它会腾出空间并完成设置。","在此之前请保持 U 盘连接。"]],
+["无法安装自动解锁","没有任何改变。",["在 Windows 中打开程序，点击“解锁显卡”，重启后会自动安装。","如果使用 U 盘，请先在程序中更新 U 盘，然后在启动菜单中按 <kbd>I</kbd> 并输入 <code>INSTALL</code>。"]],
+["电脑上的空间不足","Windows 启动分区太小，放不下所有文件。",["在 Windows 中打开程序，点击“解锁显卡”，它会腾出空间并完成设置。","在此之前请保持 U 盘连接。"]],
 ["上一次启动被中断","为了安全，这一次跳过了解锁。",["再重启一次电脑。","进入 Windows 之前不要关机。"]],
-["无法移除自动解锁","",["再次打开启动菜单，按 <kbd>R</kbd>。","或者在 Windows 中打开程序，点击“全部撤销”。"]],
+["无法移除自动解锁","",["再次打开启动菜单，按 <kbd>R</kbd>。","或者在 Windows 中打开程序，点击“移除解锁”。"]],
 ["睡眠后无法保持解锁","显卡现在已解锁。",["睡眠后请重启电脑，或改用休眠。","许多新笔记本没有所需的传统睡眠模式（S3）。"]],
 ["自动解锁已自行关闭","连续三次未能进入 Windows 时会这样。",["打开程序，先点击“保存日志”。","然后在那里点击“开启”。"]],
 ["自动解锁已暂停","它被 <kbd>Esc</kbd> 跳过，或在 Windows 中被暂停。",["如果你按了 <kbd>Esc</kbd>，重启即可。","否则请打开程序，点击“开启”。"]],
 ["Fast Boot 可能跳过了解锁","开启 Fast Boot 时，有些主板会省略额外的步骤。",["在 BIOS 中关闭 Fast Boot。","重启电脑后再检查一次。"]],
-["显卡未解锁","本次启动没有进行解锁。",["打开程序。如果显示“开始设置”，请点击它，以后每次开机都会解锁。","或者从 U 盘启动并按 <kbd>U</kbd>，只解锁这一次。"]],
+["显卡未解锁","本次启动没有进行解锁。",["打开程序。如果显示“解锁显卡”，请点击它，以后每次开机都会解锁。","或者从 U 盘启动并按 <kbd>U</kbd>，只解锁这一次。"]],
 ["没有本次启动的日志","因此无法判断发生了什么。",["如果使用 U 盘，请保持连接后再检查一次。","如果显卡速度慢，请重启并在启动菜单中按 <kbd>U</kbd>。"]],
 ["电脑曾进入睡眠","启动时显卡已解锁，但现在可能又被限速。",["重启电脑。"]],
 ["安装程序的某一步失败","",["重启电脑，然后再次打开程序。","如果使用 U 盘，请换一个 USB 接口或换一个 U 盘。","如果再次出现，请在程序中点击“保存日志”，并把文件发给我。"]],
@@ -545,12 +545,12 @@ errors:[["安全检测停止了解锁","显卡没有任何改变。",["在 BIOS 
 ["安全启动不认识我的密钥","因此电脑不会启动解锁程序。",["打开程序，点击“告诉我怎么做”。它可以让电脑直接重启进入 BIOS。","将 Secure Boot 设为“Disabled”，按 <kbd>F10</kbd> 保存，然后再次打开程序。","需要保留安全启动（例如玩某些游戏）？请在程序中点击“制作 U 盘”，最后会告诉你如何添加我的密钥。"]],
 ["没有空间创建额外分区","设置需要在至少有 1 GB 可用空间的驱动器上使用 512 MB。",["删除不需要的文件，然后再次打开程序。","或在程序中点击“使用其他驱动器”。","或<a href=\"#stick\">使用 U 盘</a>。"]],
 ["无法下载新版本","没有任何改变。",["检查网络连接，防火墙可能阻止了程序。","或者<a href=\"https://github.com/BrightRaider/universal-gpu-unlock/releases/latest\">自己下载 ZIP 文件</a>，解压后打开其中的程序。"]],
-["未能全部撤销","窗口中会显示进行到哪一步。",["重启电脑，然后再次点击“全部撤销”。","如果只剩下分区 GPU_UNLOCK，可以在 Windows 磁盘管理中删除它。"]]],
+["未能完全移除解锁","窗口中会显示进行到哪一步。",["重启电脑，然后再次点击“移除解锁”。","如果只剩下分区 GPU_UNLOCK，可以在 Windows 磁盘管理中删除它。"]]],
 lotse_p:"选择遇到的情况，查看最快的解决办法：",lotse_b1:"黑屏 / 无信号",lotse_b2:"启动菜单找不到 U 盘",lotse_b3:"睡眠后又变慢",lotse_b4:"重启循环 / 关闭自动解锁",
 lotse_black:"<strong>黑屏 / 无信号</strong><ol><li>等待 2 分钟，长按电源键关机，再重新开机。</li><li>在 BIOS 中关闭 <strong>CSM</strong>。</li><li>如果是睡眠唤醒（S3）后黑屏，先按 <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>。</li></ol>",
 lotse_nousb:"<strong>启动菜单找不到 U 盘</strong><ol><li>使用 1–32 GB 的 FAT32 U 盘，并换一个 USB 接口。</li><li>在 BIOS 中关闭 <strong>Secure Boot</strong>（或导入 <code>AdaUnlock_SecureBoot.cer</code>）。</li><li>重启并连按 <kbd>F8</kbd>（华硕）、<kbd>F11</kbd>（微星/华擎）或 <kbd>F12</kbd>（技嘉）。</li></ol>",
 lotse_sleep:"<strong>睡眠后又变慢</strong><ol><li>重启一次电脑即可恢复解锁。</li><li>RTX 30/40 请使用 <kbd>P</kbd> 或 <kbd>I</kbd>（仅限传统 S3 睡眠）。</li><li>笔记本或 RTX 20 请改用<strong>休眠</strong>代替睡眠（或接电源时开启 Idle Guard）。</li></ol>",
-lotse_loop:"<strong>重启循环 / 关闭自动解锁</strong><ol><li>开机早期按 <kbd>ESC</kbd> 可跳过一次。</li><li>连续 3 次未完成启动后，自动解锁会自动关闭。</li><li>在 Windows 中打开程序，关闭“自动解锁”，或从 U 盘启动并按 <kbd>R</kbd> 移除。</li></ol>"
+lotse_loop:"<strong>重启循环 / 关闭自动解锁</strong><ol><li>开机早期按 <kbd>ESC</kbd> 可跳过一次。</li><li>连续 3 次未完成启动后，自动解锁会自动关闭。</li><li>在 Windows 中打开程序，关闭“每次启动都解锁”，或从 U 盘启动并按 <kbd>R</kbd> 移除。</li></ol>"
 };
 EN.other_o=EN.other; EN.other="Other or unknown";
 DE.g40=ZH.g40=EN.g40; DE.g30=ZH.g30=EN.g30; DE.g20=ZH.g20=EN.g20;

@@ -41,7 +41,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 
 ## 60-Second Quick Start
 
-1. **Set up (`Universal-GPU-Unlock.exe`):** **[Download the program](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**, open it and click **Set up**. It checks your PC, gets the files from GitHub and sets everything up. You do not need a USB stick:
+1. **Set up (`Universal-GPU-Unlock.exe`):** **[Download the program](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**, open it and click **Unlock my card**. It checks your PC, gets the files from GitHub and sets everything up. You do not need a USB stick:
    - **Restart once:** The unlock menu opens, counts down 10 seconds and installs itself. *(Keep the PC switched on until Windows is up.)* From then on, every start unlocks automatically.
    - **Rather with a USB stick?** Click **Prepare a USB stick** and go on with step 2. That is good for several PCs, or if you want to try it once first.
    - **PC without internet?** Get the **[ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** on another PC, extract it and open the program in it.
@@ -140,7 +140,7 @@ More in the [technical details](docs/DETAILS.md).
 ## Safety & Anti-Cheat
 
 - **RAM-only (0 VBIOS writes):** Nothing is ever permanently written to your GPU. Shutting down restores 100% factory stock.
-- **Boot protection:** If a start is interrupted, the next one skips unlock once. For automatic unlock (`[I]`), tap `ESC` at startup to skip once, let 3 incomplete starts auto-disable it, or pause it in Windows (switch **Automatic unlock** in the program). Run `bin\gpu-unlock.exe status` for a full read-only checklist.
+- **Boot protection:** If a start is interrupted, the next one skips unlock once. For automatic unlock (`[I]`), tap `ESC` at startup to skip once, let 3 incomplete starts auto-disable it, or pause it in Windows (switch **Unlock at every start** in the program). Run `bin\gpu-unlock.exe status` for a full read-only checklist.
 - **Official NVIDIA Drivers:** Uses unmodified Game Ready / Studio drivers.
 - **Laptop on battery:** Turn **Idle Guard** off in the Dashboard for maximum battery life.
 

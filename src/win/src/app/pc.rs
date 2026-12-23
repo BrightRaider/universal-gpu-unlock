@@ -34,6 +34,7 @@ pub fn look(files: Option<&Path>) -> Pc {
         fast_boot: report.firmware_boot.fast_boot_suspected,
         bitlocker: report.bitlocker_c.active == Some(true),
         modern_standby: report.acpi_s3.s0ix_active,
+        laptop: report.mobile_platform,
         has_partition,
         drives: drives
             .into_iter()

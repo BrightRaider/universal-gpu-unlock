@@ -41,7 +41,7 @@
 
 ## 60 秒快速上手
 
-1. **设置（`Universal-GPU-Unlock.exe`）：** **[下载程序](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**，打开后点击**开始设置**。它会检查你的电脑，从 GitHub 获取文件并完成全部设置。不需要 U 盘：
+1. **设置（`Universal-GPU-Unlock.exe`）：** **[下载程序](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**，打开后点击**解锁显卡**。它会检查你的电脑，从 GitHub 获取文件并完成全部设置。不需要 U 盘：
    - **重启一次：** 解锁菜单会打开，倒数 10 秒后自动安装。*（请保持开机直到进入 Windows。）* 之后每次开机都会自动解锁。
    - **想用 U 盘？** 点击**制作 U 盘**，然后继续第 2 步。适合多台电脑，或者想先试一次。
    - **电脑没有联网？** 在另一台电脑上下载 **[ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，解压后打开其中的程序。
@@ -140,7 +140,7 @@
 ## 安全模式与反作弊
 
 - **纯内存修改（0 VBIOS 刷写）：** 不会向显卡写入任何永久数据，关机后 100% 恢复出厂状态。
-- **启动保护：** 如果启动被中断，下一次会跳过一次解锁。使用自动解锁（`[I]`）时，开机按 `ESC` 可跳过一次，连续 3 次未完成会自动关闭，也可在 Windows 中暂停或恢复（程序中的**自动解锁**开关）。运行 `bin\gpu-unlock.exe status` 可查看完整只读状态清单。
+- **启动保护：** 如果启动被中断，下一次会跳过一次解锁。使用自动解锁（`[I]`）时，开机按 `ESC` 可跳过一次，连续 3 次未完成会自动关闭，也可在 Windows 中暂停或恢复（程序中的**每次启动都解锁**开关）。运行 `bin\gpu-unlock.exe status` 可查看完整只读状态清单。
 - **官方原版驱动：** 使用未修改的 NVIDIA Game Ready / Studio 驱动。
 - **笔记本使用电池时：** 在控制面板中关闭 **Idle Guard**，可获得最长续航。
 

@@ -1551,6 +1551,9 @@ fn uninstall_windows_settings(dry_run: bool, log: &mut UninstallLog) {
     for (name, result) in [
         ("idle-guard", tweak::tweak_idle_guard("disable", dry_run)),
         ("gsp", tweak::tweak_gsp("disable", dry_run)),
+        // The entry in the Start menu and the button on the desktop.
+        ("sleep-button", tweak::tweak_sleep_button("show", false, dry_run)),
+        ("hibernate", tweak::tweak_hibernate("disable", false, dry_run)),
     ] {
         match result {
             Ok(r) => log.windows_cleaned.push(format!("{name}: {}", r.message)),
@@ -2369,6 +2372,16 @@ mod tests {
         let _ = fs::remove_dir_all(&preserved_dir);
         let _ = fs::remove_dir_all(&preserved_ro);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn uninstall_resets_every_windows_setting_that_has_a_switch() {
+        let mut log = UninstallLog::default();
+        uninstall_windows_settings(true, &mut log);
+        let done = [log.windows_cleaned, log.warnings].concat();
+        for name in ["wake-task", "idle-guard", "gsp", "sleep-button", "hibernate"] {
+            assert!(done.iter().any(|line| line.starts_with(name)), "{name}: {done:?}");
+        }
     }
 
     #[test]

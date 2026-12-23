@@ -79,7 +79,7 @@ function New-GuUnlockPartition([string]$Letter) {
     } catch {}
 }
 
-# --- Undo everything -----------------------------------------------------------
+# --- Remove the unlock ---------------------------------------------------------
 
 # Names in the main folder and in EFI that this project or Windows itself creates there.
 function Get-GuForeignEntries([string[]]$Entries) {

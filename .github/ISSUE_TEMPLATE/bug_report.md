@@ -21,7 +21,7 @@ assignees: []
 - **Firmware Settings:** Secure Boot `ON/OFF`, CSM `OFF/ON`, Resizable BAR `ON/OFF`
 - **How did you start it?**
   - Mode: `[U]` USB once / `[P]` USB + Sleep / `[I]` Automatic (no USB)
-  - Set up without a USB stick (**Set up**) or with one (**Prepare a USB stick**)
+  - Set up without a USB stick (**Unlock my card**) or with one (**Prepare a USB stick**)
   - Boot selection: BIOS boot menu (`F8`/`F11`/`F12`) / Automatic (`BootOrder`) / UEFI Shell
 
 ---

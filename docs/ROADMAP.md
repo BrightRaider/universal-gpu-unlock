@@ -9,7 +9,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - Active open issues: **`#41`** (awaiting `@ArinMn`'s `v2.5.0` ESP log) and **`#47` / PR `#48`** (awaiting `@ECR-S`'s test of the signed `feat/v2.7.0` overlay on `origin/test/issue-47`).
 
 ## Trigger: Right after the public `v2.6.0` release
-- **30-second demo GIF / short walkthrough video:** Capture a real setup (`Universal-GPU-Unlock.exe`: **Set up**, restart, countdown, "Your card is unlocked" with the speed bars) and embed it in `README.md` and `docs/index.html`.
+- **30-second demo GIF / short walkthrough video:** Capture a real setup (`Universal-GPU-Unlock.exe`: **Unlock my card**, restart, countdown, "Your card is unlocked" with the speed bars) and embed it in `README.md` and `docs/index.html`.
 
 ## `v3.0.0` (planned as `v2.7.0`, branch `feat/v2.7.0`)
 
@@ -23,9 +23,10 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **One program with a window instead of batch files and PowerShell windows** (`Universal-GPU-Unlock.exe`, less than 1 MB): it checks the PC, offers one thing to do on one green button and shows everything else on the same page. It gets the files of its release from GitHub on a click, or uses the ones next to it.
 - **No `I` and no `INSTALL`** after a confirmed setup: the boot menu installs by itself after 10 seconds, once.
 - **Nothing stays behind in Windows:** no program, no autostart entry and no window that opens by itself. The program shows the result when you open it.
-- **Straight into the BIOS**, with the steps and a QR code for the phone.
+- **Straight into the BIOS** when something has to be changed there, with the steps and a QR code for the phone.
 - **Update with one click** in the program. It never updates by itself.
-- **Undo everything**, including the partition.
+- **Remove the unlock** with one button, including the partition and the Windows settings.
+- **A simple start page:** every button says what it is for, and a switch only appears on PCs where it helps.
 - **BIOS `Fast Boot` hint (`#27`, `#37`):** new result code `FAST_BOOT` from Kernel-Boot event 30, shown by the check, the Dashboard and the `DriverOrder` diagnostics.
 
 - **Speed test without Python** (`gpu-unlock.exe speed`, `verify --builtin`), one result per card. Checked on my RTX 4090 with and without the unlock (99% and 49%).
@@ -40,7 +41,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 2. **Public beta** as a pre-release. It should also bring speed values with and without PyTorch from other cards, because I could only compare the two on my RTX 4090. I do not own a `> 32 GB` stick, so splitting and joining need a volunteer with an empty one.
 
 ### After `v3.0.0`
-- **Live test of the update** (needs a release newer than `v3.0.0`). *Undo everything* worked on my PC with an earlier build, not yet with the new program.
+- **Live test of the update** (needs a release newer than `v3.0.0`). *Remove the unlock* worked on my PC with an earlier build, not yet with the new program.
 - **Confirm the BIOS `Fast Boot` hint on more boards (`#27`, `#37`):** `LoadOSImageStart = 0` with Fast Boot is only known from one ASUS B550-I. Ask for the value on MSI, ASRock and Gigabyte boards.
 - **Secure Boot steps for MSI and Gigabyte:** these boards get the general menu path until someone confirms the exact names.
 

@@ -69,7 +69,6 @@ pub struct UndoPlan {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Topic {
-    Any,
     SecureBoot,
     FastBoot,
 }
@@ -565,6 +564,8 @@ pub enum Look {
     Link,
     /// A full-width line in a list.
     Row,
+    /// Half the width, with a second line that says what it is for. True if it takes something away.
+    Tile(bool),
     Switch(bool),
     Language(bool),
     /// Two lines: a name and what it is.
@@ -575,7 +576,7 @@ pub enum Look {
 pub struct Button {
     pub cmd: Cmd,
     pub text: String,
-    /// The second line of a project, or the state of a switch.
+    /// The second line of a tile or a project, or the state of a switch.
     pub small: String,
     /// What a screen reader says.
     pub name: String,
@@ -632,6 +633,7 @@ pub struct SwitchView {
 #[derive(Debug, Clone, PartialEq)]
 pub struct View {
     pub by: String,
+    pub help: Button,
     pub languages: Vec<Button>,
     pub card: CardView,
     pub switches: Vec<SwitchView>,
@@ -654,6 +656,7 @@ impl View {
             .chain(&self.tools)
             .chain(&self.footer_button)
             .chain(&self.projects)
+            .chain([&self.help])
             .chain(&self.languages)
     }
 }
@@ -705,6 +708,7 @@ impl App {
             .collect();
         View {
             by: self.t(T::By),
+            help: self.button(Cmd::Link(self.page_url("")), T::Help, Look::Language(false)),
             languages,
             switches: if start { self.switches() } else { Vec::new() },
             tools: if start { self.tools() } else { Vec::new() },
@@ -730,13 +734,8 @@ impl App {
 
     fn switches(&self) -> Vec<SwitchView> {
         let Some(pc) = &self.pc else { return Vec::new() };
-        // On a PC without the unlock, only what is already switched on is of interest, and the
-        // setting for RTX 20 cards: a start from the stick needs it too.
-        let fresh = !pc.installed && !pc.unlocked() && !pc.switches.iter().any(|(_, on)| *on);
-        pc.switches
-            .iter()
-            .filter(|(switch, _)| !fresh || *switch == Switch::Gsp)
-            .map(|&(switch, on)| {
+        pc.useful_switches()
+            .map(|(switch, on)| {
                 let (title, why) = match switch {
                     Switch::Unlock => (T::SwUnlock, T::SwUnlockWhy),
                     Switch::Hibernate => (T::SwHibernate, T::SwHibernateWhy),
@@ -744,9 +743,8 @@ impl App {
                     Switch::Sleep => (T::SwSleep, T::SwSleepWhy),
                     Switch::Gsp => (T::SwGsp, T::SwGspWhy),
                 };
-                let state = if on { T::On } else if switch == Switch::Unlock { T::Pause } else { T::Off };
                 let mut button = Button::new(Cmd::Toggle(switch, !on), "", Look::Switch(on));
-                button.small = self.t(state);
+                button.small = self.t(if on { T::On } else { T::Off });
                 button.name = format!("{}: {}", self.t(title), button.small);
                 SwitchView { title: self.t(title), why: self.t(why), button }
             })
@@ -755,20 +753,25 @@ impl App {
 
     fn tools(&self) -> Vec<Button> {
         let Some(pc) = &self.pc else { return Vec::new() };
-        let mut tools = Vec::new();
-        if pc.installed || pc.unlocked() {
-            tools.push(Button::new(Cmd::Dashboard, "Dashboard", Look::Plain));
-        } else if pc.cards.iter().any(|c| c.supported) {
-            tools.push(self.button(Cmd::Measure, T::Measure, Look::Plain));
-        }
-        tools.push(self.button(Cmd::Stick, if pc.installed { T::Stick } else { T::PrepareStick }, Look::Plain));
-        tools.push(self.button(Cmd::SaveLog, T::SaveLog, Look::Plain));
-        tools.push(self.button(Cmd::Bios(Topic::Any), T::IntoBios, Look::Plain));
-        tools.push(self.button(Cmd::Link(self.page_url("")), T::Help, Look::Plain));
-        if pc.installed || pc.has_partition {
-            tools.push(self.button(Cmd::Undo, T::UndoAll, Look::Danger));
-        }
-        tools
+        let has_unlock = pc.installed || pc.has_partition;
+        // In these cases the main button already does it.
+        let stick_is_main = matches!(make_plan(pc).offer, Offer::NoSpace | Offer::NoCard | Offer::WrongCard);
+        let all = [
+            (!stick_is_main, Cmd::Stick, T::PrepareStick, T::PrepareStickWhy),
+            (has_unlock || pc.unlocked(), Cmd::Dashboard, T::Dashboard, T::DashboardWhy),
+            (true, Cmd::SaveLog, T::SaveLog, T::SaveLogWhy),
+            (has_unlock, Cmd::Undo, T::Remove, T::RemoveWhy),
+        ];
+        all.into_iter()
+            .filter(|(shown, ..)| *shown)
+            .map(|(_, cmd, title, why)| {
+                let look = Look::Tile(cmd == Cmd::Undo);
+                let mut b = self.button(cmd, title, look);
+                b.small = self.t(why);
+                b.name = format!("{}: {}", b.text, b.small);
+                b
+            })
+            .collect()
     }
 
     fn card(&self) -> CardView {
@@ -833,21 +836,24 @@ impl App {
             }
             Page::StickDone => {
                 let pc = self.pc.clone().unwrap_or_default();
-                let mut lines = vec![
-                    (Line::Normal, self.f(T::StickDone1, &[pc.board.keys()])),
-                    (Line::Normal, self.t(T::StickDone2)),
-                    (Line::Dim, self.t(T::StickDone3)),
-                ];
-                if pc.switches.contains(&(Switch::Gsp, false)) {
-                    lines.push((Line::Warn, self.t(T::StickGsp)));
-                }
+                let mut lines = Vec::new();
                 if pc.key_missing {
                     lines.push((Line::Warn, self.t(T::KeyGuide)));
                     lines.push((Line::Normal, self.f(T::KeyGuide1, &[pc.board.key_menu()])));
                     lines.push((Line::Normal, self.t(T::KeyGuide2)));
                 }
+                lines.push((Line::Normal, self.f(T::StickDone1, &[pc.board.keys()])));
+                lines.push((Line::Normal, self.t(T::StickDone2)));
+                if !pc.key_missing {
+                    lines.push((Line::Dim, self.t(T::StickDone3)));
+                }
+                if pc.switches.contains(&(Switch::Gsp, false)) {
+                    lines.push((Line::Warn, self.t(T::StickGsp)));
+                }
                 let mut card = self.page_card(T::StickDone, Tone::Good, lines);
-                card.buttons = vec![self.button(Cmd::RestartToStick, T::RestartNow, Look::Main), back(T::Back)];
+                // Before the BIOS knows the key, the stick would not start.
+                let (cmd, key) = if pc.key_missing { (Cmd::BiosNow, T::BiosTitle) } else { (Cmd::RestartToStick, T::RestartNow) };
+                card.buttons = vec![self.button(cmd, key, Look::Main), back(T::Back)];
                 card.note = self.t(T::SaveFirst);
                 card
             }
@@ -910,22 +916,20 @@ impl App {
     }
 
     fn bios_card(&self, topic: Topic) -> CardView {
-        let (head, lines, number) = match topic {
-            Topic::Any => (T::BiosTitle, vec![T::BiosAny], ""),
-            Topic::SecureBoot => (T::BiosKey, vec![T::BiosKey1, T::BiosSave], "E19"),
-            Topic::FastBoot => (T::BiosFast, vec![T::BiosFast1, T::BiosSave], "E10"),
+        let (head, first, number) = match topic {
+            Topic::SecureBoot => (T::BiosKey, T::BiosKey1, "E19"),
+            Topic::FastBoot => (T::BiosFast, T::BiosFast1, "E10"),
         };
-        let mut lines: Vec<_> = lines.into_iter().map(|k| (Line::Normal, self.t(k))).collect();
-        if topic != Topic::Any {
-            lines.push((Line::Dim, self.t(T::BiosPhone)));
-        }
+        let mut lines = vec![
+            (Line::Normal, self.t(first)),
+            (Line::Normal, self.t(T::BiosSave)),
+            (Line::Dim, self.t(T::BiosPhone)),
+        ];
         if topic == Topic::SecureBoot {
             lines.push((Line::Dim, self.t(T::BiosKeep)));
         }
         let mut card = self.page_card(head, Tone::Plain, lines);
-        if topic != Topic::Any {
-            card.qr = Some(self.page_url(number));
-        }
+        card.qr = Some(self.page_url(number));
         card.buttons = vec![
             self.button(Cmd::BiosNow, T::BiosTitle, Look::Main),
             self.button(Cmd::Back, T::Back, Look::Plain),
@@ -940,9 +944,9 @@ impl App {
         let mut card = if stick.is_own {
             self.page_card(T::Failed, Tone::Warn, vec![(Line::Normal, self.t(T::StickSame))])
         } else if stick.action == StickAction::Copy {
-            let head = if stick.prepared { T::StickUpdate } else { T::StickNew };
+            let (head, copy) = if stick.prepared { (T::StickUpdate, T::CopyNew) } else { (T::StickNew, T::Copy) };
             let mut card = self.page_card(head, Tone::Plain, vec![(Line::Normal, self.t(T::StickKeeps))]);
-            card.buttons.push(self.button(Cmd::WriteStick, T::Copy, Look::Main));
+            card.buttons.push(self.button(Cmd::WriteStick, copy, Look::Main));
             card.buttons.push(back.clone());
             if stick.is_split {
                 card.buttons.push(self.button(Cmd::JoinStick, T::StickJoin, Look::Link));
@@ -991,7 +995,7 @@ impl App {
         let mut card = self.page_card(T::UndoTitle, Tone::Plain, lines);
         card.buttons = vec![
             self.button(Cmd::Back, T::Cancel, Look::Plain),
-            self.button(Cmd::UndoNow, T::UndoAll, Look::Danger),
+            self.button(Cmd::UndoNow, T::Remove, Look::Danger),
         ];
         card
     }
@@ -1025,8 +1029,9 @@ impl App {
         let mut number = "";
         let main = match plan.offer {
             Offer::Ready => {
-                card.lines.push(normal(if pc.unlocked() { T::ByStick } else { T::CardWorks }));
-                Some((Cmd::Setup, T::SetUp))
+                let (why, button) = if unlocked { (T::ByStick, T::SetUpAlways) } else { (T::CardWorks, T::SetUp) };
+                card.lines.push(normal(why));
+                Some((Cmd::Setup, button))
             }
             Offer::Older => {
                 if unlocked {
@@ -1130,7 +1135,7 @@ impl App {
         if plan.steps.contains(&Step::Partition) && pc.drives.len() > 1 {
             card.buttons.push(self.button(Cmd::Drives, T::OtherDrive, Look::Link));
         }
-        if pc.installed || pc.unlocked() {
+        if pc.cards.iter().any(|c| c.supported) {
             card.beside = Some(self.button(Cmd::Measure, T::Measure, Look::Blue));
         }
         card
@@ -1271,7 +1276,9 @@ pub mod tests {
         let v = a.view();
         assert_eq!((v.card.head.as_str(), v.card.tone), ("Deine Karte ist entsperrt", Tone::Good));
         assert!(v.card.buttons.is_empty() && v.card.beside.is_some());
-        assert_eq!(v.switches.len(), 4);
+        assert_eq!(v.switches.len(), 1);
+        // Every tile says what it is for.
+        assert!(v.tools.len() == 4 && v.tools.iter().all(|b| !b.small.is_empty()));
         assert!(has(&a, &Cmd::Undo) && has(&a, &Cmd::Dashboard));
         assert_eq!(a.press(Cmd::Measure), Action::Run(Job::Measure));
         a.receive(Event::Speed(speed(245.0, "UNLOCKED")));
@@ -1329,6 +1336,14 @@ pub mod tests {
         a.receive(Event::Release(Some(release(VERSION_TAG))));
         a.page = Page::Start;
         assert!(!has(&a, &Cmd::Update));
+    }
+
+    #[test]
+    fn nothing_is_offered_twice() {
+        for change in [|p: &mut Pc| p.drives.clear(), |p: &mut Pc| p.cards.clear(), |p: &mut Pc| p.cards[0].supported = false, |_: &mut Pc| (), installed] {
+            let v = app(false, change).view();
+            assert_eq!(v.buttons().filter(|b| b.cmd == Cmd::Stick).count(), 1);
+        }
     }
 
     #[test]

@@ -35,7 +35,7 @@ function Get-Message([scriptblock]$Action) {
     try { $null = & $Action; '' } catch { $_.Exception.Message }
 }
 
-# Undo everything: which partition may go, and what happens to it.
+# Remove the unlock: which partition may go, and what happens to it.
 & {
     $windows = New-Part 3 'C' 1GB 99GB
     $extra = New-Part 4 '' 100GB 512MB

@@ -65,9 +65,10 @@ texts! {
     Checking: "Checking your PC...", "Ich prüfe kurz deinen PC...", "正在检查你的电脑...";
 
     // The start card
-    Ready: "Everything is ready to set up", "Alles bereit zum Einrichten", "一切就绪，可以开始设置";
+    Ready: "Your card is not unlocked yet", "Deine Karte ist noch nicht entsperrt", "你的显卡还没有解锁";
     CardWorks: "It works with your card. You do not need a USB stick.", "Mit deiner Karte klappt es. Du brauchst keinen USB-Stick.", "你的显卡支持解锁，不需要 U 盘。";
-    SetUp: "Set up", "Einrichten", "开始设置";
+    SetUp: "Unlock my card", "Karte entsperren", "解锁显卡";
+    SetUpAlways: "Unlock at every start", "Bei jedem Start entsperren", "每次启动都解锁";
     NoteSetup: "Sets everything up. Then you restart once.", "Richtet alles ein. Danach startest du einmal neu.", "自动完成设置，之后只需重启一次。";
     NoteLoad: "Downloads {0} from GitHub ({1} MB), checks the files and sets everything up. Then you restart once.", "Lädt {0} von GitHub ({1} MB), prüft die Dateien und richtet alles ein. Danach startest du einmal neu.", "从 GitHub 下载 {0}（{1} MB），检查文件并完成设置。之后只需重启一次。";
     NoteLoadPlain: "Downloads the files from GitHub, checks them and sets everything up. Then you restart once.", "Lädt die Dateien von GitHub, prüft sie und richtet alles ein. Danach startest du einmal neu.", "从 GitHub 下载文件，检查后完成设置。之后只需重启一次。";
@@ -75,7 +76,7 @@ texts! {
     OtherDrive: "Use another drive", "Anderes Laufwerk nehmen", "使用其他驱动器";
     Unlocked: "Your card is unlocked", "Deine Karte ist entsperrt", "你的显卡已解锁";
     NotUnlocked: "Your card is not unlocked", "Deine Karte ist nicht entsperrt", "你的显卡未解锁";
-    ByStick: "The USB stick did that at this start. With \"Set up\" it happens by itself, without the stick.", "Das hat bei diesem Start der USB-Stick gemacht. Mit „Einrichten“ geht es von selbst, ohne Stick.", "这次启动由 U 盘完成解锁。点击“开始设置”后，以后会自动解锁，不需要 U 盘。";
+    ByStick: "The USB stick did that at this start. From now on it can happen by itself, without the stick.", "Das hat bei diesem Start der USB-Stick gemacht. Ab jetzt geht es auch von selbst, ohne Stick.", "这次启动由 U 盘完成解锁。以后也可以自动解锁，不需要 U 盘。";
     IsOlder: "An older version is set up on this PC", "Auf diesem PC ist eine ältere Version", "这台电脑上设置的是旧版本";
     ToThis: "One click changes it to {0}.", "Ein Klick wechselt auf {0}.", "点击一下即可换成 {0}。";
     Refresh: "Update", "Aktualisieren", "更新";
@@ -122,29 +123,31 @@ texts! {
     StockSpeed: "The test shows the normal factory speed.", "Der Test zeigt das normale Werkstempo.", "测速显示为出厂速度。";
 
     // The switches
-    SwUnlock: "Automatic unlock", "Automatische Entsperrung", "自动解锁";
+    SwUnlock: "Unlock at every start", "Bei jedem Start entsperren", "每次启动都解锁";
     SwUnlockWhy: "Off means pause: the card starts as from the factory, everything stays set up.", "Aus heißt Pause: Die Karte startet wie ab Werk, eingerichtet bleibt alles.", "关闭即暂停：显卡以出厂状态启动，设置全部保留。";
     SwHibernate: "Hibernate button on the desktop", "Knopf für den Ruhezustand auf dem Desktop", "桌面休眠按钮";
     SwHibernateWhy: "Needs no power, and your card stays unlocked.", "Braucht keinen Strom, und deine Karte bleibt entsperrt.", "休眠不耗电，显卡也会保持解锁。";
     SwAwake: "Keep the card awake", "Karte wach halten", "保持显卡唤醒";
-    SwAwakeWhy: "For laptops whose card loses the unlock while idle. Costs battery life.", "Für Laptops, deren Karte im Leerlauf die Entsperrung verliert. Kostet Akkulaufzeit.", "适用于空闲时解锁失效的笔记本。会缩短电池续航。";
-    SwSleep: "Hide Sleep in the Start menu", "Standby im Startmenü verstecken", "在开始菜单中隐藏睡眠";
-    SwSleepWhy: "Only useful if you always unlock with the USB stick.", "Nur nützlich, wenn du immer mit dem USB-Stick entsperrst.", "仅在你一直用 U 盘解锁时有用。";
+    SwAwakeWhy: "Only needed if your card gets slow again while idle. Costs battery life.", "Nur nötig, wenn deine Karte im Leerlauf wieder langsam wird. Kostet Akkulaufzeit.", "仅在显卡空闲后又变慢时需要。会缩短电池续航。";
+    SwSleep: "Hide \"Sleep\" in the Start menu", "„Energie sparen“ im Startmenü ausblenden", "在开始菜单中隐藏“睡眠”";
+    SwSleepWhy: "Only needed if your card is slow again after sleep.", "Nur nötig, wenn deine Karte nach dem Energiesparen wieder langsam ist.", "仅在睡眠后显卡又变慢时需要。";
     SwGsp: "Setting for RTX 20 cards (GSP)", "Einstellung für RTX-20-Karten (GSP)", "RTX 20 显卡设置（GSP）";
     SwGspWhy: "RTX 20 cards need it for the unlock.", "RTX-20-Karten brauchen sie für die Entsperrung.", "RTX 20 显卡解锁需要此设置。";
     On: "On", "An", "开";
     Off: "Off", "Aus", "关";
-    Pause: "Pause", "Pause", "暂停";
     NextStart: "Done. This counts from the next start.", "Fertig. Das gilt ab dem nächsten Start.", "完成。从下次启动起生效。";
     NextSignIn: "Done. You see it after you sign out and in again.", "Fertig. Du siehst es, wenn du dich ab- und wieder anmeldest.", "完成。注销并重新登录后即可看到。";
 
-    // The row of tools
-    Stick: "USB stick", "USB-Stick", "U 盘";
+    // What else the program can do, each with a line that says what for
     PrepareStick: "Prepare a USB stick", "USB-Stick vorbereiten", "制作 U 盘";
+    PrepareStickWhy: "To try it out, or for other PCs", "Zum Ausprobieren oder für andere PCs", "用来试用，或给其他电脑使用";
+    Dashboard: "Open the Dashboard", "Dashboard öffnen", "打开仪表板";
+    DashboardWhy: "Adjust clock speed and power", "Takt und Stromverbrauch einstellen", "调整频率和功耗";
     SaveLog: "Save log", "Log speichern", "保存日志";
-    IntoBios: "Into the BIOS", "Ins BIOS", "进入 BIOS";
-    Help: "Help", "Hilfe", "帮助";
-    UndoAll: "Undo everything", "Alles rückgängig machen", "全部撤销";
+    SaveLogWhy: "To send along if something does not work", "Zum Mitschicken, wenn etwas nicht klappt", "遇到问题时可以一起发给我";
+    Remove: "Remove the unlock", "Entsperrung entfernen", "移除解锁";
+    RemoveWhy: "Deletes everything this program has set up", "Löscht alles, was dieses Programm eingerichtet hat", "删除本程序设置的所有内容";
+    Help: "Guide and help", "Anleitung und Hilfe", "教程与帮助";
     Back: "Back", "Zurück", "返回";
     Cancel: "Cancel", "Abbrechen", "取消";
 
@@ -199,7 +202,8 @@ texts! {
     StickNew: "Prepare this stick?", "Diesen Stick vorbereiten?", "制作这个 U 盘吗？";
     StickUpdate: "Update this stick?", "Diesen Stick aktualisieren?", "更新这个 U 盘吗？";
     StickKeeps: "Your files on it stay.", "Deine Dateien darauf bleiben.", "里面的文件会保留。";
-    Copy: "Copy the files", "Dateien kopieren", "复制文件";
+    Copy: "Prepare the stick", "Stick vorbereiten", "制作 U 盘";
+    CopyNew: "Update the stick", "Stick aktualisieren", "更新 U 盘";
     StickFormat: "Everything on this stick will be deleted", "Alles auf diesem Stick wird gelöscht", "这个 U 盘上的所有内容都会被删除";
     StickFormatWhy: "The PC can only start from a stick with FAT32, so I must format it first.", "Der PC kann nur von einem Stick mit FAT32 starten, deshalb muss ich ihn zuerst formatieren.", "电脑只能从 FAT32 格式的 U 盘启动，因此需要先格式化。";
     StickSplitWhy: "The stick is larger than 32 GB, so I split it: 1 GB for the start and about {0} GB for your files.", "Der Stick ist größer als 32 GB, deshalb teile ich ihn auf: 1 GB zum Starten und etwa {0} GB für deine Dateien.", "U 盘大于 32 GB，因此我会把它分成两部分：1 GB 用于启动，约 {0} GB 存放你的文件。";
@@ -217,13 +221,12 @@ texts! {
     StickDone2: "2. Press U in the menu. Windows then starts with your card unlocked.", "2. Drücke im Menü U. Danach startet Windows, und deine Karte ist entsperrt.", "2. 在菜单中按 U。之后 Windows 会启动，显卡已解锁。";
     StickDone3: "With \"Restart now\" a blue menu appears. Choose \"Use a device\" and then your USB stick.", "Bei „Jetzt neu starten“ kommt ein blaues Menü. Wähle „Ein Gerät verwenden“ und dann deinen USB-Stick.", "点击“立即重启”后会出现蓝色菜单，请选择“使用设备”，然后选择你的 U 盘。";
     StickGsp: "Your RTX 20 card needs one more setting: click \"Back\" and switch it on before you restart.", "Deine RTX-20-Karte braucht noch eine Einstellung: Klicke auf „Zurück“ und schalte sie ein, bevor du neu startest.", "你的 RTX 20 显卡还需要一项设置：请点击“返回”，在重启前开启它。";
-    KeyGuide: "Secure Boot is on. Switch it off in the BIOS, or keep it on and add my key once:", "Secure Boot ist an. Schalte es im BIOS aus, oder lass es an und füge einmal meinen Schlüssel hinzu:", "安全启动已开启。请在 BIOS 中关闭它，或保持开启并添加一次我的密钥：";
+    KeyGuide: "First: Secure Boot is on. Switch it off in the BIOS, or keep it on and add my key once:", "Zuerst: Secure Boot ist an. Schalte es im BIOS aus, oder lass es an und füge einmal meinen Schlüssel hinzu:", "首先：安全启动已开启。请在 BIOS 中关闭它，或保持开启并添加一次我的密钥：";
     KeyGuide1: "• Set the Secure Boot mode to \"Custom\" and open {0}.", "• Stelle den Secure-Boot-Modus auf „Custom“ und öffne {0}.", "• 将 Secure Boot 模式设为“Custom”，然后打开 {0}。";
     KeyGuide2: "• Choose \"Append\", never \"Delete\" or \"Clear\". Then pick AdaUnlock_SecureBoot.cer on the stick.", "• Wähle „Append“, nie „Delete“ oder „Clear“. Nimm dann AdaUnlock_SecureBoot.cer auf dem Stick.", "• 选择“Append”，不要选“Delete”或“Clear”。然后选择 U 盘上的 AdaUnlock_SecureBoot.cer。";
 
     // Into the BIOS
     BiosTitle: "Restart into the BIOS", "Ins BIOS neu starten", "重启进入 BIOS";
-    BiosAny: "The PC restarts straight into the BIOS. With F10 you save and leave it, with Esc you leave it without changes.", "Der PC startet direkt ins BIOS. Mit F10 speicherst du und verlässt es, mit Esc verlässt du es ohne Änderung.", "电脑会直接重启进入 BIOS。按 F10 保存并退出，按 Esc 不保存退出。";
     BiosKey: "Switch Secure Boot off", "Secure Boot ausschalten", "关闭安全启动";
     BiosKey1: "1. In the BIOS, look for \"Secure Boot\" and set it to \"Disabled\". Some ASUS boards call it \"OS Type\" and \"Other OS\".", "1. Suche im BIOS nach „Secure Boot“ und stelle es auf „Disabled“. Bei manchen ASUS-Boards heißt es „OS Type“ und „Other OS“.", "1. 在 BIOS 中找到“Secure Boot”并设为“Disabled”。部分华硕主板上叫“OS Type”，请选“Other OS”。";
     BiosFast: "Switch Fast Boot off", "Fast Boot ausschalten", "关闭 Fast Boot";
@@ -248,19 +251,19 @@ texts! {
     PythonMissing2: "The unlock, the switches and the speed test work without it.", "Die Entsperrung, die Schalter und der Tempo-Test gehen auch ohne.", "解锁、开关和测速都不需要它。";
     PythonGet: "Get Python", "Python holen", "获取 Python";
 
-    // Undo
-    UndoTitle: "Undo everything?", "Alles rückgängig machen?", "全部撤销吗？";
-    UndoUnlock: "• I remove the automatic unlock from this PC.", "• Ich entferne die automatische Entsperrung von diesem PC.", "• 从这台电脑移除自动解锁。";
-    UndoWindows: "• I reset the Windows settings that this program has changed.", "• Ich setze die Windows-Einstellungen zurück, die dieses Programm geändert hat.", "• 恢复本程序更改过的 Windows 设置。";
-    UndoPart: "• I delete the extra partition ({0} MB) with its logs.", "• Ich lösche die Extra-Partition ({0} MB) mit ihren Logs.", "• 删除额外分区（{0} MB）及其中的日志。";
+    // Remove
+    UndoTitle: "Remove the unlock from this PC?", "Entsperrung von diesem PC entfernen?", "从这台电脑移除解锁？";
+    UndoUnlock: "• Your card is no longer unlocked at the start.", "• Deine Karte wird beim Start nicht mehr entsperrt.", "• 启动时不再解锁显卡。";
+    UndoWindows: "• The Windows settings that this program has changed are as before.", "• Die Windows-Einstellungen, die dieses Programm geändert hat, sind wieder wie vorher.", "• 本程序更改过的 Windows 设置会恢复原样。";
+    UndoPart: "• The small extra partition ({0} MB) with its logs is deleted.", "• Die kleine Extra-Partition ({0} MB) mit ihren Logs wird gelöscht.", "• 删除小型额外分区（{0} MB）及其中的日志。";
     UndoGrow: "• Drive {0}: gets its space back.", "• Laufwerk {0}: bekommt seinen Platz zurück.", "• 把空间还给驱动器 {0}:。";
     UndoFree: "• Its space stays free. You can use it in Windows Disk Management.", "• Ihr Platz bleibt frei. Du kannst ihn in der Windows-Datenträgerverwaltung nutzen.", "• 这部分空间会保持空闲，你可以在 Windows 磁盘管理中使用它。";
     UndoMany: "There is more than one extra partition, so I delete none of them. You can do that in Windows Disk Management.", "Es gibt mehr als eine Extra-Partition, deshalb lösche ich keine. Das geht in der Windows-Datenträgerverwaltung.", "额外分区不止一个，因此我一个也不删除。你可以在 Windows 磁盘管理中处理。";
     UndoStrange: "The extra partition looks different than expected, so I do not delete it.", "Die Extra-Partition sieht anders aus als erwartet, deshalb lösche ich sie nicht.", "额外分区与预期不符，因此我不会删除它。";
     UndoForeign: "There are other files on the extra partition, so I do not delete it.", "Auf der Extra-Partition liegen noch andere Dateien, deshalb lösche ich sie nicht.", "额外分区上还有其他文件，因此我不会删除它。";
     UndoFiles: "Your own files stay. USB sticks stay as they are.", "Deine eigenen Dateien bleiben. USB-Sticks bleiben, wie sie sind.", "你自己的文件会保留，U 盘也保持不变。";
-    DoUndo: "I am undoing everything...", "Ich mache alles rückgängig...", "正在撤销...";
-    UndoDone: "Done. Everything is undone", "Fertig. Alles ist rückgängig gemacht", "完成。已全部撤销";
+    DoUndo: "Removing the unlock...", "Ich entferne die Entsperrung...", "正在移除解锁...";
+    UndoDone: "Done. The unlock is removed", "Fertig. Die Entsperrung ist entfernt", "完成。解锁已移除";
     UndoDoneWhy: "After the next restart your card is as it was before.", "Nach dem nächsten Neustart ist deine Karte wieder wie vorher.", "下次重启后，你的显卡会恢复原状。";
     UndoKey: "Did you add my key in the BIOS or change Secure Boot or Fast Boot there? Only you can change that back.", "Hast du im BIOS meinen Schlüssel hinzugefügt oder Secure Boot oder Fast Boot geändert? Das kannst nur du dort zurückstellen.", "你是否在 BIOS 中添加过我的密钥，或更改过安全启动或 Fast Boot？这些只能由你在 BIOS 中改回。";
 
