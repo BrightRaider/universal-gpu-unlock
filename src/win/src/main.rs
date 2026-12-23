@@ -684,6 +684,11 @@ fn cmd_logs(
                     "Found {} RUN*.TXT log(s). S3 Status: {} ({})",
                     rep.total_found, rep.s3_status.label, rep.s3_status.detail
                 );
+                if rep.fast_startup_resume {
+                    println!(
+                        "Note: Latest Windows start used Fast Startup (Kernel-Boot Event 27, BootType=1)."
+                    );
+                }
                 for item in rep.logs.iter().take(10) {
                     println!(
                         "  {} | hidden={} ({}) | current_boot={} | plm={}",

@@ -73,6 +73,11 @@ pub struct S3ArmedReport {
     pub log_name: Option<String>,
 }
 
+/// Maximum pre-boot slack between closing `RUN*.TXT` in UEFI and Windows logging
+/// Kernel-Boot event 27 (covers BitLocker/slow handoff and 2-second FAT32 granularity
+/// without treating a prior boot's log from 8 minutes earlier as current).
+const LOG_BOOT_SLACK_SECS: f64 = 120.0;
+
 #[derive(Debug, Clone, Serialize)]
 pub struct LogScanReport {
     pub total_found: usize,
@@ -80,6 +85,9 @@ pub struct LogScanReport {
     pub logs: Vec<RunLogCandidate>,
     pub s3_status: S3ArmedReport,
     pub boot_result: BootResult,
+    /// True when the latest Kernel-Boot event 27 was Fast Startup (`BootType = 1`).
+    #[serde(default)]
+    pub fast_startup_resume: bool,
 }
 
 /// The answer to "is my card unlocked?" from the newest boot log, in one plain sentence.
@@ -116,9 +124,26 @@ pub struct LogExportReport {
     pub message: String,
 }
 
+pub fn log_matches_current_boot(
+    mtime_unix: f64,
+    boot_ts: Option<f64>,
+    kernel_boot: Option<win32::KernelBootEvent>,
+) -> bool {
+    let anchor = match (boot_ts, kernel_boot.map(|ev| ev.time_unix)) {
+        (Some(b), Some(ev)) if ev >= b - 10.0 => Some(ev),
+        (Some(b), _) => Some(b),
+        (None, Some(ev)) => Some(ev),
+        (None, None) => None,
+    };
+    anchor
+        .map(|a| mtime_unix >= a - LOG_BOOT_SLACK_SECS)
+        .unwrap_or(true)
+}
+
 pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
     let boot_ts = win32::windows_boot_timestamp_unix();
-    let logs = collect_run_log_candidates(boot_ts);
+    let kernel_boot = win32::latest_kernel_boot_event();
+    let logs = collect_run_log_candidates_for_boot(boot_ts, kernel_boot);
     let latest = logs.first().cloned();
     let s3_status = evaluate_s3_status(s3_caps, latest.as_ref());
     let mut boot_result = classify_boot_result(
@@ -136,6 +161,7 @@ pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
         logs,
         s3_status,
         boot_result,
+        fast_startup_resume: kernel_boot.is_some_and(|ev| ev.boot_type == 1),
     }
 }
 
@@ -345,6 +371,13 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
 }
 
 pub fn collect_run_log_candidates(boot_ts: Option<f64>) -> Vec<RunLogCandidate> {
+    collect_run_log_candidates_for_boot(boot_ts, win32::latest_kernel_boot_event())
+}
+
+pub fn collect_run_log_candidates_for_boot(
+    boot_ts: Option<f64>,
+    kernel_boot: Option<win32::KernelBootEvent>,
+) -> Vec<RunLogCandidate> {
     let mut candidates = Vec::new();
     for vol in win32::enumerate_log_roots() {
         for sub in LOG_SUBDIRS {
@@ -378,8 +411,7 @@ pub fn collect_run_log_candidates(boot_ts: Option<f64>) -> Vec<RunLogCandidate> 
                     .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
                     .map(|txt| parse_run_log_text(&txt))
                     .unwrap_or_default();
-                let from_current_boot =
-                    boot_ts.map(|b| mtime_unix >= b - 600.0).unwrap_or(true);
+                let from_current_boot = log_matches_current_boot(mtime_unix, boot_ts, kernel_boot);
                 candidates.push(RunLogCandidate {
                     path: full_path.to_string_lossy().into_owned(),
                     name,
@@ -1468,5 +1500,23 @@ TRANSACTION OK PLM=0xffffffff\n";
         let esc_skip = boot_log("DXE-DRIVER: [ESC BYPASS] ESC key detected", true);
         assert!(esc_skip.dxe_bypassed && !esc_skip.dxe_auto_disabled);
         assert_eq!(classify_boot_result(Some(&esc_skip), "NOT_ARMED", None, false).code, "DXE_BYPASSED");
+    }
+
+    #[test]
+    fn log_freshness_rejects_stale_prior_boot_and_handles_fast_startup() {
+        let ev = |time_unix, boot_type| Some(win32::KernelBootEvent { time_unix, boot_type });
+        // Issue #50 timeline: RUN0002 at 18:05:12, full boot at 18:05:15 -> current.
+        assert!(log_matches_current_boot(1_000.0, Some(1_003.0), ev(1_003.0, 0)));
+        // Slow BitLocker/handoff (90 s gap) -> still current.
+        assert!(log_matches_current_boot(1_000.0, Some(1_090.0), ev(1_090.0, 0)));
+        // Next full boot at 18:13:19 (487 s later) -> RUN0002 must be stale.
+        assert!(!log_matches_current_boot(1_000.0, Some(1_487.0), ev(1_487.0, 0)));
+        // Fast Startup resume at 18:19:47 keeps old kernel boot_ts=18:13:19:
+        // RUN0002 (18:05:12) is stale, RUN0003 (18:19:42) matches the resume event.
+        assert!(!log_matches_current_boot(1_000.0, Some(1_487.0), ev(1_875.0, 1)));
+        assert!(log_matches_current_boot(1_870.0, Some(1_487.0), ev(1_875.0, 1)));
+        // Fallbacks when Event 27 or both timestamps are unavailable.
+        assert!(!log_matches_current_boot(1_000.0, Some(1_487.0), None));
+        assert!(log_matches_current_boot(1_000.0, None, None));
     }
 }

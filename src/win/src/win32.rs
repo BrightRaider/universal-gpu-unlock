@@ -486,6 +486,30 @@ fn last_wake_event_xml() -> Option<String> {
     )
 }
 
+/// Windows logs each boot or Fast Startup resume in Kernel-Boot event 27.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KernelBootEvent {
+    pub time_unix: f64,
+    /// 0 = full boot, 1 = Fast Startup (hybrid boot), 2 = hibernate resume.
+    pub boot_type: u64,
+}
+
+pub fn latest_kernel_boot_event() -> Option<KernelBootEvent> {
+    let xml = latest_system_event_xml(
+        "*[System[Provider[@Name='Microsoft-Windows-Kernel-Boot'] and (EventID=27)]]",
+    )?;
+    parse_kernel_boot_event(&xml)
+}
+
+fn parse_kernel_boot_event(xml: &str) -> Option<KernelBootEvent> {
+    let time_unix = unix_from_utc(&parse_event_xml_utc(xml)?);
+    let boot_type = parse_event_data_u64(xml, "BootType")?;
+    Some(KernelBootEvent {
+        time_unix,
+        boot_type,
+    })
+}
+
 /// True if BIOS Fast Boot probably took a shortcut at this start and skipped `DriverOrder`.
 ///
 /// Windows logs the start times of the firmware (Kernel-Boot event 30). On an ASUS B550-I,
@@ -2776,6 +2800,23 @@ mod tests {
         assert!(!event_reports_fast_boot(&event("0").replace("LoadOSImageStart", "Other"), boot));
         assert!(!event_reports_fast_boot(&event(""), boot));
         assert_eq!(parse_event_data_u64("<Data Name=\"A\">7</Data>", "A"), Some(7));
+    }
+
+    #[test]
+    fn parses_kernel_boot_event_27() {
+        let ev = |bt: &str| {
+            format!(
+                "<Event><System><EventID>27</EventID><TimeCreated SystemTime='2026-12-23T18:19:47.0000000Z'/></System>\
+                 <EventData><Data Name='BootType'>{bt}</Data></EventData></Event>"
+            )
+        };
+        let full = parse_kernel_boot_event(&ev("0")).unwrap();
+        assert_eq!(full.boot_type, 0);
+        let fast = parse_kernel_boot_event(&ev("1")).unwrap();
+        assert_eq!(fast.boot_type, 1);
+        assert!(fast.time_unix > 0.0);
+        assert_eq!(parse_kernel_boot_event(&ev("")), None);
+        assert_eq!(parse_kernel_boot_event(&ev("1").replace("BootType", "Other")), None);
     }
 
     #[test]

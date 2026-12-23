@@ -883,7 +883,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
     *rm_br_skip_jmp = (UINT8)(e - (rm_br_skip_jmp + 1));
     *e++ = 0x83; *e++ = 0xC6; *e++ = (UINT8)GU_TRAMP_BRIDGE_ENTRY_SIZE; /* add si, 16 */
     *e++ = 0xEB;                                       /* jmp short .rm_br_loop */
-    *e++ = (UINT8)(rm_br_loop - (e + 1));
+    e[0] = (UINT8)(rm_br_loop - (e + 1)); e++;
     *rm_br_done_jmp = (UINT8)(e - (rm_br_done_jmp + 1));
   }
 
@@ -1041,7 +1041,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
     *pm_br_arm_skip = (UINT8)(e - (pm_br_arm_skip + 1));
     *e++ = 0x83; *e++ = 0xC6; *e++ = (UINT8)GU_TRAMP_BRIDGE_ENTRY_SIZE; /* add esi, 16 */
     *e++ = 0xEB;                                       /* jmp short .pm_br_arm_loop */
-    *e++ = (UINT8)(pm_br_arm_loop - (e + 1));
+    e[0] = (UINT8)(pm_br_arm_loop - (e + 1)); e++;
     *pm_br_arm_done = (UINT8)(e - (pm_br_arm_done + 1));
 
     /* Mirror direct parent bridge Cmd/Mem into telemetry +0xB0 / +0xB4 */
@@ -1114,7 +1114,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0xE4; *e++ = 0x80;                                     /* in al, 0x80 (~1 us hardware pacing) */
   *e++ = 0x49;                                                  /* dec ecx */
   *e++ = 0x75;                                                  /* jnz .gfw_gate_loop */
-  *e++ = (UINT8)(gfw_gate_loop - (e + 1));
+  e[0] = (UINT8)(gfw_gate_loop - (e + 1)); e++;
   *gfw_gate_done = (UINT8)(e - (gfw_gate_done + 1));
 
   /* ==================== GSP FWSEC-FRTS SEQUENCE (v1.8.64) ==================== */
@@ -1131,7 +1131,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0x8B; *e++ = 0x83; *(UINT32 *)e = 0x001103C0U; e += 4; /* mov eax, [ebx + 0x001103C0] */
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz gsp_dummy1 */
-  *e++ = (UINT8)(gsp_dummy1 - (e + 1));
+  e[0] = (UINT8)(gsp_dummy1 - (e + 1)); e++;
 
   /* Poll reset assert: [ebx + 0x001103C0] & 1 == 1 */
   *e++ = 0xB1; *e++ = 0x64;                         /* mov cl, 100 */
@@ -1142,7 +1142,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *gsp_assert_break = e++;
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz gsp_assert_poll */
-  *e++ = (UINT8)(gsp_assert_poll - (e + 1));
+  e[0] = (UINT8)(gsp_assert_poll - (e + 1)); e++;
   *gsp_assert_break = (UINT8)(e - (gsp_assert_break + 1));
 
   /* Release reset: read 0x001103C0, and al, ~1, write back */
@@ -1156,7 +1156,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0x8B; *e++ = 0x83; *(UINT32 *)e = 0x001103C0U; e += 4; /* mov eax, [ebx + 0x001103C0] */
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz gsp_dummy2 */
-  *e++ = (UINT8)(gsp_dummy2 - (e + 1));
+  e[0] = (UINT8)(gsp_dummy2 - (e + 1)); e++;
 
   /* Poll reset release: [ebx + 0x001103C0] & 1 == 0 */
   *e++ = 0xB1; *e++ = 0x64;                         /* mov cl, 100 */
@@ -1167,7 +1167,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *gsp_rel_break = e++;
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz gsp_rel_poll */
-  *e++ = (UINT8)(gsp_rel_poll - (e + 1));
+  e[0] = (UINT8)(gsp_rel_poll - (e + 1)); e++;
   *gsp_rel_break = (UINT8)(e - (gsp_rel_break + 1));
 
   /* Poll 0x001100F4 Bit 12 (Scrubbing Active) == 0 (unlock_610.c:480) */
@@ -1179,7 +1179,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *gsp_scrub_break = e++;
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz gsp_scrub_poll */
-  *e++ = (UINT8)(gsp_scrub_poll - (e + 1));
+  e[0] = (UINT8)(gsp_scrub_poll - (e + 1)); e++;
   *gsp_scrub_break = (UINT8)(e - (gsp_scrub_break + 1));
 
   /* 2. Switch GSP Falcon out of Boot-ROM mode: write 0 to FALCON2_BCR (BAR0 + 0x00111668) (unlock_610.c:491) */
@@ -1197,7 +1197,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *gsp_bcr_break = e++;
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz gsp_bcr_poll */
-  *e++ = (UINT8)(gsp_bcr_poll - (e + 1));
+  e[0] = (UINT8)(gsp_bcr_poll - (e + 1)); e++;
   *gsp_bcr_break = (UINT8)(e - (gsp_bcr_break + 1));
 
   /* Write Chip-ID to 0x00110084 (unlock_610.c:499) */
@@ -1247,7 +1247,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *gsp_dma_idle_break = e++;
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz gsp_dma_idle_poll */
-  *e++ = (UINT8)(gsp_dma_idle_poll - (e + 1));
+  e[0] = (UINT8)(gsp_dma_idle_poll - (e + 1)); e++;
   *gsp_dma_idle_break = (UINT8)(e - (gsp_dma_idle_break + 1));
 
   /* Write Dest, Offset, Cmd */
@@ -1260,7 +1260,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0x81; *e++ = 0xC2; *(UINT32 *)e = 256U; e += 4;        /* add edx, 256 */
   *e++ = 0x4D;                                                 /* dec ebp */
   *e++ = 0x75;                                                 /* jnz .gsp_dma_loop_entry */
-  *e++ = (UINT8)(gsp_dma_loop_entry - (e + 1));
+  e[0] = (UINT8)(gsp_dma_loop_entry - (e + 1)); e++;
 
   /* Poll DMA Complete: [ebx + 0x00110118] & 2 == 2 (bounded timeout 50,000) */
   *e++ = 0xB9; *e++ = 0x50; *e++ = 0xC3; *e++ = 0x00; *e++ = 0x00; /* mov ecx, 50000 */
@@ -1271,7 +1271,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *gsp_dma_comp_break = e++;
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz gsp_dma_comp_poll */
-  *e++ = (UINT8)(gsp_dma_comp_poll - (e + 1));
+  e[0] = (UINT8)(gsp_dma_comp_poll - (e + 1)); e++;
   *gsp_dma_comp_break = (UINT8)(e - (gsp_dma_comp_break + 1));
 
   /* Check if IMEM completed (ESI == 0x0614). If so, reload for DMEM (Count=14, Offset=0, Base=fwsec_dma+0xF200, Cmd=0x0600) */
@@ -1285,7 +1285,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0xBD; *(UINT32 *)e = fw_dmem_chunks; e += 4;           /* mov ebp, fw_dmem_chunks */
   *e++ = 0xBE; *(UINT32 *)e = 0x0600U; e += 4;                  /* mov esi, 0x0600 */
   *e++ = 0xEB;                                                 /* jmp short .gsp_dma_loop_entry */
-  *e++ = (UINT8)(gsp_dma_loop_entry - (e + 1));
+  e[0] = (UINT8)(gsp_dma_loop_entry - (e + 1)); e++;
   *gsp_dma_done_jmp = (UINT8)(e - (gsp_dma_done_jmp + 1));
 
   /* 5. GSP Falcon2 Registers (unlock_610.c:669-675) */
@@ -1327,7 +1327,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0xE4; *e++ = 0x80;                                     /* in al, 0x80 (~1us I/O pacing) */
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz gsp_kick_delay */
-  *e++ = (UINT8)(gsp_kick_delay - (e + 1));
+  e[0] = (UINT8)(gsp_kick_delay - (e + 1)); e++;
 
   /* Bounded Poll on GSP Halt (Bit 4) == 0x10: up to 1,000,000 Port-0x80 paced iterations (~500-1000ms) */
   *e++ = 0xB9; *(UINT32 *)e = 1000000U; e += 4;                /* mov ecx, 1000000 (0x000F4240) */
@@ -1339,7 +1339,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0xE4; *e++ = 0x80;                                     /* in al, 0x80 (~1us I/O pacing) */
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz gsp_halt_poll */
-  *e++ = (UINT8)(gsp_halt_poll - (e + 1));
+  e[0] = (UINT8)(gsp_halt_poll - (e + 1)); e++;
   *gsp_halt_break = (UINT8)(e - (gsp_halt_break + 1));
 
   /* 7. Post-FWSEC 5 Telemetry Reads (+0x108..+0x118) (v1.8.64) */
@@ -1417,7 +1417,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0x8B; *e++ = 0x83; *(UINT32 *)e = 0x008403C0U; e += 4; /* mov eax, [ebx + 0x008403C0] */
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz dummy_loop1 */
-  *e++ = (UINT8)(dummy_loop1 - (e + 1));
+  e[0] = (UINT8)(dummy_loop1 - (e + 1)); e++;
 
   /* 3. Poll reset assert: [ebx + 0x008403C0] & 1 == 1 (unlock_610.c:1642) */
   *e++ = 0xB1; *e++ = 0x64;                         /* mov cl, 100 */
@@ -1428,7 +1428,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *assert_break = e++;
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz assert_poll_start */
-  *e++ = (UINT8)(assert_poll_start - (e + 1));
+  e[0] = (UINT8)(assert_poll_start - (e + 1)); e++;
   *assert_break = (UINT8)(e - (assert_break + 1));
 
   /* 4. Release reset: read 0x008403C0, and al, ~1, write back (unlock_610.c:1651) */
@@ -1442,7 +1442,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0x8B; *e++ = 0x83; *(UINT32 *)e = 0x008403C0U; e += 4; /* mov eax, [ebx + 0x008403C0] */
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz dummy_loop2 */
-  *e++ = (UINT8)(dummy_loop2 - (e + 1));
+  e[0] = (UINT8)(dummy_loop2 - (e + 1)); e++;
 
   /* 6. Poll reset release: [ebx + 0x008403C0] & 1 == 0 (unlock_610.c:1660) */
   *e++ = 0xB1; *e++ = 0x64;                         /* mov cl, 100 */
@@ -1453,7 +1453,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *rel_break = e++;
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz rel_poll_start */
-  *e++ = (UINT8)(rel_poll_start - (e + 1));
+  e[0] = (UINT8)(rel_poll_start - (e + 1)); e++;
   *rel_break = (UINT8)(e - (rel_break + 1));
 
   /* 7. Poll 0x008400F4 Bit 12 (Memory Scrubbing Active) == 0 with bounded timeout (unlock_610.c:1666) */
@@ -1465,7 +1465,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *scrub_break = e++;
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz scrub_poll_start */
-  *e++ = (UINT8)(scrub_poll_start - (e + 1));
+  e[0] = (UINT8)(scrub_poll_start - (e + 1)); e++;
   *scrub_break = (UINT8)(e - (scrub_break + 1));
 
   /* Return to caller via EBP */
@@ -1489,7 +1489,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *bcr_break = e++;
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz bcr_poll_start */
-  *e++ = (UINT8)(bcr_poll_start - (e + 1));
+  e[0] = (UINT8)(bcr_poll_start - (e + 1)); e++;
   *bcr_break = (UINT8)(e - (bcr_break + 1));
 
   /* Save post-switch FALCON2_BCR readback value to +0xD4 (v1.8.52) */
@@ -1550,7 +1550,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *dma_idle_break = e++;
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz dma_idle_poll */
-  *e++ = (UINT8)(dma_idle_poll - (e + 1));
+  e[0] = (UINT8)(dma_idle_poll - (e + 1)); e++;
   *dma_idle_break = (UINT8)(e - (dma_idle_break + 1));
 
   /* Write Dest, Offset, Cmd */
@@ -1563,7 +1563,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0x81; *e++ = 0xC2; *(UINT32 *)e = 256U; e += 4;        /* add edx, 256 */
   *e++ = 0x4D;                                                 /* dec ebp */
   *e++ = 0x75;                                                 /* jnz .dma_loop_entry */
-  *e++ = (UINT8)(dma_loop_entry - (e + 1));
+  e[0] = (UINT8)(dma_loop_entry - (e + 1)); e++;
 
   /* Poll DMA Complete: [ebx + 0x00840118] & 2 == 2 (bounded timeout 50,000) (analog to unlock_610.c:556) */
   *e++ = 0xB9; *e++ = 0x50; *e++ = 0xC3; *e++ = 0x00; *e++ = 0x00; /* mov ecx, 50000 */
@@ -1574,7 +1574,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *dma_comp_break = e++;
   *e++ = 0x49;                                                 /* dec ecx */
   *e++ = 0x75;                                                 /* jnz dma_comp_poll */
-  *e++ = (UINT8)(dma_comp_poll - (e + 1));
+  e[0] = (UINT8)(dma_comp_poll - (e + 1)); e++;
   *dma_comp_break = (UINT8)(e - (dma_comp_break + 1));
 
   /* Check if IMEM completed (ESI == 0x0614). If so, reload for DMEM (Count=96, Offset=0, Cmd=0x0600) */
@@ -1588,7 +1588,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0xBD; *(UINT32 *)e = bt_dmem_chunks; e += 4;           /* mov ebp, bt_dmem_chunks */
   *e++ = 0xBE; *(UINT32 *)e = 0x0600U; e += 4;                  /* mov esi, 0x0600 */
   *e++ = 0xEB;                                                 /* jmp short .dma_loop_entry */
-  *e++ = (UINT8)(dma_loop_entry - (e + 1));
+  e[0] = (UINT8)(dma_loop_entry - (e + 1)); e++;
   *dma_done_jmp = (UINT8)(e - (dma_done_jmp + 1));
 
   /* Falcon2 Registers */
@@ -1659,7 +1659,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0xE4; *e++ = 0x80;                                     /* in al, 0x80 (~1us I/O pacing) */
   *e++ = 0x49;                                                  /* dec ecx */
   *e++ = 0x75;                                                  /* jnz sec2_kick_delay */
-  *e++ = (UINT8)(sec2_kick_delay - (e + 1));
+  e[0] = (UINT8)(sec2_kick_delay - (e + 1)); e++;
 
   /* Port-0x80 Paced Polling on Mailbox 0 == 0x67b00001 (GU_AD102_MARKER) (6,000,000 iterations, ~5-6s budget) (v1.8.67)
    * Only sample CPUCTL Halt (Bit 4) if Mailbox 0 != meta_dma to avoid premature abort on stale Halt bit
@@ -1681,7 +1681,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0xE4; *e++ = 0x80;                                     /* in al, 0x80 (~1us I/O pacing) */
   *e++ = 0x49;                                                  /* dec ecx */
   *e++ = 0x75;                                                  /* jnz halt_poll_start */
-  *e++ = (UINT8)(halt_poll_start - (e + 1));
+  e[0] = (UINT8)(halt_poll_start - (e + 1)); e++;
   *halt_break1 = (UINT8)(e - (halt_break1 + 1));                /* .halt_done target */
   *halt_break2 = (UINT8)(e - (halt_break2 + 1));
 
@@ -1695,7 +1695,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0xE4; *e++ = 0x80;                                     /* in al, 0x80 (~1us I/O pacing) */
   *e++ = 0x49;                                                  /* dec ecx */
   *e++ = 0x75;                                                  /* jnz sec2_halt_wait */
-  *e++ = (UINT8)(sec2_halt_wait - (e + 1));
+  e[0] = (UINT8)(sec2_halt_wait - (e + 1)); e++;
   *sec2_halt_break = (UINT8)(e - (sec2_halt_break + 1));
 
   /* Save post-booter SEC2_CPUCTL to +0xD8 */
@@ -1819,7 +1819,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0xE4; *e++ = 0x80;                         /* in al, 0x80 */
   *e++ = 0x49;                                       /* dec ecx */
   *e++ = 0x75;                                       /* jnz .flr_stall_loop */
-  *e++ = (UINT8)(flr_stall_loop - (e + 1));
+  e[0] = (UINT8)(flr_stall_loop - (e + 1)); e++;
 
   /* 4. Bounded Poll on GPU Config VID/DID (gpu_bdf_base) == expected_pci_id (50,000 iterations) */
   *e++ = 0xB9; *e++ = 0x50; *e++ = 0xC3; *e++ = 0x00; *e++ = 0x00; /* mov ecx, 50000 */
@@ -1834,7 +1834,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *flr_vid_break = e++;
   *e++ = 0x49;                                       /* dec ecx */
   *e++ = 0x75;                                       /* jnz flr_vid_poll */
-  *e++ = (UINT8)(flr_vid_poll - (e + 1));
+  e[0] = (UINT8)(flr_vid_poll - (e + 1)); e++;
   *flr_vid_break = (UINT8)(e - (flr_vid_break + 1));
 
   /* 5. Restore GPU BAR0 = bar0_target (gpu_bdf_base | 0x10) (unlock_610.c:1801) */
@@ -1862,7 +1862,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *bar0_ready_break = e++;
   *e++ = 0x49;                                       /* dec ecx */
   *e++ = 0x75;                                       /* jnz bar0_poll_start */
-  *e++ = (UINT8)(bar0_poll_start - (e + 1));
+  e[0] = (UINT8)(bar0_poll_start - (e + 1)); e++;
   *bar0_ready_break = (UINT8)(e - (bar0_ready_break + 1));
 
   /* 8. Call .sec2_sub_start subroutine (unlock_610.c:1816 hold_sec2_reset post-FLR) */
@@ -1985,7 +1985,7 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
     *e++ = 0x83; *e++ = 0xEE; *e++ = (UINT8)GU_TRAMP_BRIDGE_ENTRY_SIZE; /* sub esi, 16 */
     *e++ = 0x49;                                       /* dec ecx */
     *e++ = 0x75;                                       /* jnz .td_br_loop */
-    *e++ = (UINT8)(td_br_loop - (e + 1));
+    e[0] = (UINT8)(td_br_loop - (e + 1)); e++;
   }
 
   /*
