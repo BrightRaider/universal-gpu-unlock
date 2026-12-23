@@ -471,7 +471,9 @@ impl App {
                 _ => Action::None,
             },
             Cmd::Bios(topic) => {
-                self.page = Page::Bios { topic, prepared: false, bitlocker: self.lock_ahead() };
+                // BitLocker is paused already if everything went well, otherwise it still has to be.
+                let prepared = self.pc.as_ref().is_some_and(|p| p.prepared && !p.bitlocker);
+                self.page = Page::Bios { topic, prepared, bitlocker: self.lock_ahead() };
                 Action::None
             }
             Cmd::Key => {
@@ -1082,6 +1084,40 @@ pub mod tests {
         assert_eq!(newer(app(true, installed)), (VERSION_TAG.into(), update("Auf 9.1 aktualisieren", Cmd::Update)));
         // Nothing newer: the button is not there.
         assert_eq!(update_of(&app(true, installed)).1, None);
+    }
+
+    #[test]
+    fn a_setup_that_waits_for_the_restart_is_not_offered_again() {
+        // The driver from before the setup is still the installed one, so only `prepared` tells the difference.
+        let ready = |change: fn(&mut Pc)| {
+            app(true, |p| {
+                went_back(p);
+                (p.older, p.version, p.prepared) = (None, "v2.6.0".into(), true);
+                change(p);
+            })
+        };
+        let copies = |a: &App| a.view().buttons().any(|b| matches!(b.cmd, Cmd::Setup | Cmd::Again));
+        let a = ready(|_| ());
+        let v = a.view();
+        assert_eq!((v.card.head.as_str(), v.card.tiles.len()), ("Alles vorbereitet. Starte jetzt einmal neu", 3));
+        assert_eq!((v.card.buttons[0].cmd.clone(), v.card.beside.len(), v.notice), (Cmd::Restart, 0, None));
+        assert!(!copies(&a) && v.remove.is_some() && v.switches.len() == 3 && v.strip.is_some());
+        assert_eq!(v.tools.iter().map(|b| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Stick, Cmd::Dashboard, Cmd::SaveLog]);
+        // The same after a try that failed, and on a new PC.
+        assert!(!copies(&ready(|p| p.boot = "FAILED")) && !copies(&app(false, |p| (p.has_partition, p.prepared) = (true, true))));
+        // BitLocker should pause. If it does not, the user has to know before the restart.
+        assert!(ready(|p| p.bitlocker = true).view().card.lines[0].1.contains("aka.ms/myrecoverykey"));
+
+        // The way through the BIOS is still missing. The rest is ready.
+        for (change, topic) in [((|p| p.key_missing = true) as fn(&mut Pc), Topic::SecureBoot), (|p| p.boot = "CSM_STOPPED", Topic::Csm)] {
+            let mut a = ready(change);
+            assert!(!copies(&a));
+            a.press(a.view().card.buttons[0].cmd.clone());
+            assert_eq!(a.page, Page::Bios { topic, prepared: true, bitlocker: Lock::None });
+            assert_eq!(a.press(Cmd::BiosNow), Action::Run(Job::BiosNow { pause: false }));
+        }
+        // After a pause the setup has to switch it on first.
+        assert!(copies(&ready(|p| p.paused = true)));
     }
 
     #[test]

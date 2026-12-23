@@ -284,7 +284,7 @@ impl App {
             .map(|&l| Button::new(Cmd::Language(l), l.label(), Look::Language(l == self.lang)))
             .collect();
         // Only while there is no problem to read about.
-        let normal = plan.as_ref().is_some_and(|p| matches!(p.offer, Offer::Ready | Offer::Older | Offer::Replace | Offer::Done));
+        let normal = plan.as_ref().is_some_and(|p| matches!(p.offer, Offer::Ready | Offer::Older | Offer::Replace | Offer::Prepared | Offer::Done));
         let calm = normal && matches!(card.tone, Tone::Plain | Tone::Good) && card.lines.iter().all(|(kind, _)| *kind != Line::Warn);
         let strip = calm.then(|| Strip {
             head: self.t(T::StripHead),
@@ -396,7 +396,8 @@ impl App {
         let failed = plan.offer == Offer::Failed;
         let all = [
             (Cmd::Stick, T::PrepareStick, true),
-            (Cmd::Measure, T::Measure, !failed && pc.cards.iter().any(|c| c.supported)),
+            // Right before the restart it would still measure the old state.
+            (Cmd::Measure, T::Measure, !failed && plan.offer != Offer::Prepared && pc.cards.iter().any(|c| c.supported)),
             (Cmd::Dashboard, T::Dashboard, !failed && in_use),
             (Cmd::SaveLog, T::SaveLog, true),
         ];
@@ -434,13 +435,7 @@ impl App {
                 card
             }
             Page::SetupDone { by_itself, gsp_failed, bitlocker } => {
-                let mut card = self.page_card(T::SetupDone, Tone::Plain, Vec::new());
-                let second = if *by_itself { T::Tile2Why } else { T::Tile2Key };
-                card.tiles = [(T::Tile1, T::Tile1Why), (T::Tile2, second), (T::Tile3, T::Tile3Why)]
-                    .map(|(head, text)| Tile { head: self.t(head), text: self.t(text), good: head == T::Tile3 })
-                    .into();
-                self.restart(&mut card, Cmd::Restart);
-                card.under.push(self.t(T::NoBlackScreen));
+                let mut card = self.restart_card(*by_itself);
                 if *gsp_failed {
                     card.lines.push((Line::Warn, self.t(T::GspFailed)));
                 }
@@ -556,6 +551,18 @@ impl App {
     }
 
     /// Says what BitLocker does at the next start.
+    /// The setup is done. Also the start page until the PC has restarted.
+    fn restart_card(&self, by_itself: bool) -> CardView {
+        let mut card = self.page_card(T::SetupDone, Tone::Plain, Vec::new());
+        let second = if by_itself { T::Tile2Why } else { T::Tile2Key };
+        card.tiles = [(T::Tile1, T::Tile1Why), (T::Tile2, second), (T::Tile3, T::Tile3Why)]
+            .map(|(head, text)| Tile { head: self.t(head), text: self.t(text), good: head == T::Tile3 })
+            .into();
+        self.restart(&mut card, Cmd::Restart);
+        card.under.push(self.t(T::NoBlackScreen));
+        card
+    }
+
     fn lock(&self, card: &mut CardView, bitlocker: Lock) {
         match bitlocker {
             Lock::None => (),
@@ -727,7 +734,8 @@ impl App {
         self.add_speed(&mut card, pc);
         card.lines.extend(self.note.map(|n| (Line::Warn, self.t(n))));
         // Beside the head as soon as there is something to measure, so that the row below stays short.
-        if (unlocked || pc.installed || pc.has_partition) && pc.cards.iter().any(|c| c.supported) && plan.offer != Offer::Failed {
+        let measurable = (unlocked || pc.installed || pc.has_partition) && pc.cards.iter().any(|c| c.supported);
+        if measurable && !matches!(plan.offer, Offer::Failed | Offer::Prepared) {
             card.beside.push(self.button(Cmd::Measure, T::Measure, Look::Blue));
         }
         card.beside.extend(self.update_button(pc, &plan));
@@ -747,9 +755,9 @@ impl App {
             card.buttons = vec![self.button(Cmd::Stick, key, Look::Main)];
             card
         };
-        let show_me = |mut card: CardView, number: &str| {
+        let show_me = |mut card: CardView, topic: Topic, number: &str| {
             // The setup prepares everything first and then shows the way through the BIOS.
-            card.buttons = vec![self.button(if plan.steps.is_empty() { Cmd::Bios(Topic::SecureBoot) } else { Cmd::Setup }, T::ShowMe, Look::Main)];
+            card.buttons = vec![self.button(if plan.steps.is_empty() { Cmd::Bios(topic) } else { Cmd::Setup }, T::ShowMe, Look::Main)];
             card.inline = self.what_is(number);
             card
         };
@@ -780,18 +788,20 @@ impl App {
                 }
                 card
             }
-            Offer::Waiting if pc.key_missing => show_me(page(T::OneStep, Tone::Plain, T::KeyMissing), "E19"),
+            Offer::Waiting if pc.key_missing => show_me(page(T::OneStep, Tone::Plain, T::KeyMissing), Topic::SecureBoot, "E19"),
             Offer::Waiting => {
                 let mut card = with(page(T::RestartAgain, Tone::Plain, T::MenuMissing), Cmd::Again, T::RestartNow, T::SaveFirst);
                 card.inline = self.what_is("E17");
                 card.under.push(self.f(T::OpenMenu, &[pc.board.keys()]));
                 card
             }
-            Offer::Csm => show_me(page(T::OneStep, Tone::Plain, T::CsmIsOn), "E01"),
-            Offer::SecureBoot => show_me(page(T::OneStep, Tone::Plain, T::KeyMissing), "E19"),
-            Offer::FastBoot => {
-                let mut card = show_me(page(T::OneStep, Tone::Plain, T::FastBoot), "E10");
-                card.buttons[0].cmd = Cmd::Bios(Topic::FastBoot);
+            Offer::Csm => show_me(page(T::OneStep, Tone::Plain, T::CsmIsOn), Topic::Csm, "E01"),
+            Offer::SecureBoot => show_me(page(T::OneStep, Tone::Plain, T::KeyMissing), Topic::SecureBoot, "E19"),
+            Offer::FastBoot => show_me(page(T::OneStep, Tone::Plain, T::FastBoot), Topic::FastBoot, "E10"),
+            Offer::Prepared => {
+                let mut card = self.restart_card(true);
+                // The setup has paused it. If it is on again, Windows will ask for its key.
+                self.lock(&mut card, if pc.bitlocker { Lock::Failed } else { Lock::None });
                 card
             }
             Offer::OldBios => {

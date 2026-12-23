@@ -150,6 +150,8 @@ pub struct Pc {
     pub status: String,
     pub installed: bool,
     pub paused: bool,
+    /// The setup was done since this start of Windows, so the next start installs it.
+    pub prepared: bool,
     /// Code of logs::BootResult for this start.
     pub boot: &'static str,
     pub boot_number: &'static str,
@@ -220,6 +222,8 @@ pub enum Offer {
     Done,
     /// The unlock ran and did not work.
     Failed,
+    /// Everything is prepared, only the restart is missing.
+    Prepared,
     /// Everything is prepared, but the PC started without the unlock menu.
     Waiting,
     /// The unlock menu has stopped, because CSM is on in the BIOS.
@@ -250,6 +254,14 @@ pub fn make_plan(pc: &Pc) -> Plan {
     }
     if !pc.uefi {
         return Plan::only(Offer::OldBios);
+    }
+    // Nothing has to be copied again. What is still to do in the BIOS comes first.
+    if pc.prepared && !pc.paused {
+        return Plan::only(match pc.boot {
+            "CSM_STOPPED" => Offer::Csm,
+            _ if pc.key_missing => Offer::SecureBoot,
+            _ => Offer::Prepared,
+        });
     }
     let current = pc.status == "up_to_date" || pc.older.is_some();
     let has_room = pc.has_partition || pc.no_partition_needed;

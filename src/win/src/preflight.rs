@@ -1,7 +1,7 @@
 //! The state of this PC in one report, for the command line and for the window.
 use crate::model::{VERSION_STRING, VERSION_TAG};
 use crate::nvml::NvmlSession;
-use crate::{disks, install, logs, nvml, tweak, verify, win32};
+use crate::{disks, install, internal_boot, logs, nvml, tweak, verify, win32};
 use serde::Serialize;
 use std::path::Path;
 
@@ -148,8 +148,13 @@ pub fn collect_preflight_report(repo: Option<&Path>) -> PreflightReport {
     let dxe_safety = logs::inspect_dxe_safety_flags();
     let firmware_boot =
         install::read_firmware_boot_diagnostic(dxe_boot_phase.present, &log_scan.logs);
-    let stickless_status =
+    let mut stickless_status =
         install::inspect_stickless_upgrade_status(repo, &firmware_boot.driver_order);
+    if let Some((waiting, _)) = internal_boot::waiting_driver().and_then(|d| install::sha256_file(&d).ok()) {
+        if stickless_status.target_sha256.as_ref() == Some(&waiting) {
+            stickless_status.recommendation = Some("The setup is ready. Restart the PC once, and the next start installs it.".into());
+        }
+    }
     let on_boot_partition = stickless_status.installed_volume.is_some()
         && stickless_status.installed_volume == disks::windows_boot_partition().map(|(root, _)| root);
     let internal_esp =

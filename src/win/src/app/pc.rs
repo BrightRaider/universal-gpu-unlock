@@ -6,7 +6,7 @@ use gpu_unlock::logs::RunLogCandidate;
 use gpu_unlock::model::{self, VERSION_TAG};
 use gpu_unlock::older::Older;
 use gpu_unlock::preflight::collect_preflight_report;
-use gpu_unlock::{disks, logs, tweak, win32};
+use gpu_unlock::{disks, install, internal_boot, logs, tweak, win32};
 use std::path::Path;
 
 const BIOS: &str = r"HARDWARE\DESCRIPTION\System\BIOS";
@@ -41,6 +41,7 @@ pub fn look(files: Option<&Path>) -> Pc {
         status: decide_status(&found.status, driver, parse_version(VERSION_TAG)).to_string(),
         installed: found.installed_on_disk || found.adaunlock_in_driver_order,
         paused: report.dxe_safety.disable_flag_present,
+        prepared: internal_boot::waiting_driver().is_some_and(|d| is_prepared(&d, found.target_sha256.as_deref())),
         // A newer program than the one that did not work here may offer itself again.
         older: choice().filter(|c| c.version == version && !is_newer(&c.instead_of, VERSION_TAG)),
         worked: if failed { worked(&logs::scan_run_logs(&report.acpi_s3).logs, &version) } else { None },
@@ -125,6 +126,18 @@ fn decide_status(status: &str, installed: Option<[u32; 3]>, own: Option<[u32; 3]
     }
 }
 
+/// The driver that waits for the restart is the one of this program, or of a newer one.
+/// `own_sha256`: of the driver next to this program. Without it the version decides.
+fn is_prepared(waiting: &Path, own_sha256: Option<&str>) -> bool {
+    let version = std::fs::read(waiting).ok().as_deref().and_then(version_in);
+    let own = parse_version(VERSION_TAG);
+    version > own
+        || match own_sha256 {
+            Some(own) => install::sha256_file(waiting).is_ok_and(|(sha, _)| sha == own),
+            None => version == own,
+        }
+}
+
 /// The text v3.0.0 in the driver file.
 fn version_in(driver: &[u8]) -> Option<[u32; 3]> {
     let is_part = |b: &u8| b.is_ascii_digit() || *b == b'.';
@@ -178,6 +191,24 @@ mod tests {
         assert_eq!(decide_status("unknown", old, own), "in_place_ok");
         assert_eq!(decide_status("unknown", None, own), "unknown");
         assert_eq!(decide_status("installed_not_in_driver_order", new, own), "installed_not_in_driver_order");
+    }
+
+    #[test]
+    fn only_a_waiting_driver_that_is_not_older_counts() {
+        let file = std::env::temp_dir().join(format!("gu_waiting_{}", std::process::id()));
+        let is_ready = |version: &str, same_file: Option<bool>| {
+            std::fs::write(&file, format!("driver {version}\0")).unwrap();
+            let sha = install::sha256_file(&file).unwrap().0;
+            is_prepared(&file, same_file.map(|same| if same { sha } else { "0".repeat(64) }).as_deref())
+        };
+        assert!(is_ready(VERSION_TAG, None) && is_ready(VERSION_TAG, Some(true)));
+        // Another build of the same version has to be copied first.
+        assert!(!is_ready(VERSION_TAG, Some(false)));
+        assert!(!is_ready("v2.6.0", None) && !is_ready("v2.6.0", Some(false)));
+        // An older program does not replace what a newer one has prepared.
+        assert!(is_ready("v99.0.0", None) && is_ready("v99.0.0", Some(false)));
+        std::fs::remove_file(&file).unwrap();
+        assert!(!is_prepared(&file, None));
     }
 
     #[test]

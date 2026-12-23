@@ -185,6 +185,10 @@ mod pictures {
             ("05a_update_von_github", after(start(&installed), Event::Release(Some(release("v9.1.0"))))),
             ("05c_update_zwei_karten", start(&two_cards)),
             ("05b_update_laufwerk", start(&old_update)),
+            ("05d_wartet_auf_neustart", start(&|p: &mut Pc| {
+                quiet_update(p);
+                p.prepared = true;
+            })),
             ("06_pause", start(&paused)),
             ("07_langsam", after(start(&boot("NOT_UNLOCKED", "E11")), Event::Speed(speed(149.0, "STOCK")))),
             ("07b_standby", start(&boot("UNLOCKED_BEFORE_SLEEP", "E13"))),

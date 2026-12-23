@@ -306,10 +306,24 @@ pub fn menu_not_started(windows_start_unix: Option<f64>) -> bool {
     find_target().is_ok_and(|t| waited_through_start(&Path::new(&t.root).join(AUTO_INSTALL_FLAG), windows_start_unix))
 }
 
+/// The driver of a setup that Windows has done since this start. The next start installs it.
+pub fn waiting_driver() -> Option<PathBuf> {
+    let root = PathBuf::from(find_target().ok()?.root);
+    let waits = is_before_restart(&root.join(AUTO_INSTALL_FLAG), win32::windows_boot_timestamp_unix());
+    waits.then(|| root.join(STAGED_DRIVER)).filter(|driver| driver.is_file())
+}
+
 fn waited_through_start(flag: &Path, windows_start_unix: Option<f64>) -> bool {
-    let written = std::fs::metadata(flag).and_then(|m| m.modified()).ok();
-    let written = written.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs_f64());
-    matches!((written, windows_start_unix), (Some(written), Some(start)) if written < start)
+    matches!((written_at(flag), windows_start_unix), (Some(written), Some(start)) if written < start)
+}
+
+fn is_before_restart(flag: &Path, windows_start_unix: Option<f64>) -> bool {
+    matches!((written_at(flag), windows_start_unix), (Some(written), Some(start)) if written >= start)
+}
+
+fn written_at(file: &Path) -> Option<f64> {
+    let time = std::fs::metadata(file).and_then(|m| m.modified()).ok()?;
+    time.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs_f64())
 }
 
 struct Target {
@@ -637,6 +651,9 @@ mod tests {
         assert!(!waited_through_start(&flag, Some(now - 3600.0)));
         assert!(waited_through_start(&flag, Some(now + 3600.0)));
         assert!(!waited_through_start(&flag, None) && !waited_through_start(&dir.join("none"), Some(now + 3600.0)));
+        // Until then the restart is still due. Without a time nothing is claimed.
+        assert!(is_before_restart(&flag, Some(now - 3600.0)) && !is_before_restart(&flag, Some(now + 3600.0)));
+        assert!(!is_before_restart(&flag, None) && !is_before_restart(&dir.join("none"), Some(now - 3600.0)));
         let menu = include_str!("../../boot_io.c");
         assert!(menu.contains("L\"\\\\GPU-UNLOCK\\\\AUTOINST.FLG\""));
         std::fs::remove_dir_all(&dir).unwrap();
