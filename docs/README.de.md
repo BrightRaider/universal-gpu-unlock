@@ -42,7 +42,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 ## 60-Sekunden-Schnellstart
 
 1. **Einrichten (`Universal-GPU-Unlock.exe`):** **[Programm herunterladen](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**, öffnen und auf **Karte entsperren** klicken. Es prüft deinen PC, holt die Dateien von GitHub und richtet alles ein. Einen USB-Stick brauchst du nicht:
-   - **Einmal neu starten:** Das Unlock-Menü öffnet sich, zählt 10 Sekunden herunter und installiert sich selbst. *(Lass den PC an, bis Windows da ist.)* Ab dann entsperrt jeder Start automatisch.
+   - **Einmal neu starten:** Ein schwarzer Bildschirm zählt 5 Sekunden herunter und entsperrt deine Karte, danach startet Windows. *(Lass den PC an, bis Windows da ist.)* Ab dann entsperrt jeder Start automatisch.
    - **Lieber mit USB-Stick?** Auf **USB-Stick vorbereiten** klicken und mit Schritt 2 weitermachen. Das ist gut für mehrere PCs, oder wenn du es erst einmal ausprobieren willst.
    - **PC ohne Internet?** Das **[ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** an einem anderen PC herunterladen, entpacken und das Programm darin öffnen.
 2. **Nur mit USB-Stick: Booten & Entsperren (`F8` / `F11` / `F12`):** Vom USB-Stick starten und eine Taste drücken. `[L]` wechselt die Sprache, `[Leertaste]` pausiert:
@@ -156,7 +156,7 @@ Mehr in den [technischen Details](DETAILS.de.md).
 
 - **Doku:** [Technische Details](DETAILS.de.md) · [Standby & Auto-Boot](OPERATIONS_AND_PERSISTENCE.md) · [Linux / Multi-Boot](LINUX.md) · [Handbuch](../DOCUMENTATION.md) · [Changelog](../CHANGELOG.md) · [Selbst bauen](DETAILS.de.md#build-tests--dokumentation)
 - **Schnelle Hilfe:** [Schwarzer Bildschirm, Stick, Standby](https://brightraider.github.io/universal-gpu-unlock/?lang=de#help)
-- **Fragen?** Im Programm auf **Log speichern** klicken und die Datei an ein [Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose) hängen. Ich schaue es mir an.
+- **Fragen?** Im Programm auf **Log speichern** und dann auf **Problem melden** klicken. Es schreibt den Bericht mit dem Log für dich, du fügst ihn nur noch ein und schickst ihn ab. Oder selbst ein [Issue öffnen](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose). Ich schaue es mir an.
 - **Gut zu wissen:** Das ist mein privates Projekt. Du nutzt es auf eigenes Risiko.
 
 ---

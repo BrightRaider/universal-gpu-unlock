@@ -13,13 +13,15 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 
 ## 60-Sekunden-Schnellstart
 
-1. **Einrichten (`Universal-GPU-Unlock.exe`, `v3.0.0`):** **[Programm herunterladen](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)** (weniger als 1 MB) und öffnen. Es prüft deinen PC und zeigt dir genau eine Sache, die zu tun ist. Bis du klickst, ändert es nichts. Im ZIP liegt es neben den anderen Dateien, dann lädt es nichts herunter:
-   - **Karte entsperren:** Lädt die Dateien derselben Version (etwa 88 MB), prüft sie, nimmt 512 MB von einem Laufwerk für eine kleine versteckte Partition und kopiert die Dateien dorthin. Nach dem Klick auf **Jetzt neu starten** startet der PC ein- bis zweimal neu und entsperrt ab dann bei jedem Start. Derselbe Knopf aktualisiert auch eine ältere Version, beendet eine Pause oder tauscht eine alte Entsperrung aus, die im Weg ist.
-   - **USB-Stick vorbereiten (FAT32):** Deine Dateien auf dem Stick bleiben. Ein Stick über 32 GB muss gelöscht und aufgeteilt werden; das Programm sagt das vorher in Rot und macht später auf Wunsch wieder ein ganzes Laufwerk daraus.
-   - **Log speichern:** Packt die neuesten Boot-Logs in eine ZIP-Datei in `Boot-Logs\`, fertig für eine Frage auf GitHub.
-   - **Ins BIOS neu starten:** Erscheint nur, wenn dort etwas zu ändern ist. Mit QR-Code zum Mitlesen auf dem Handy.
+1. **Einrichten (`Universal-GPU-Unlock.exe`, `v3.0.0`):** **[Programm herunterladen](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)** (weniger als 1 MB) und öffnen. Es prüft deinen PC und zeigt die beiden Wege nebeneinander: **Karte entsperren** für diesen PC, **USB-Stick vorbereiten** zum Ausprobieren oder für einen anderen PC. Bis du klickst, ändert es nichts. Im ZIP liegt es neben den anderen Dateien, dann lädt es nichts herunter:
+   - **Karte entsperren:** Lädt die Dateien derselben Version (etwa 88 MB), prüft sie, nimmt 512 MB von einem Laufwerk für eine kleine versteckte Partition und kopiert die Dateien dorthin. Eine RTX 20 braucht meistens keine Extra-Partition, für sie reicht die Startpartition von Windows. Klicke auf **Jetzt neu starten**: Ein schwarzer Bildschirm zählt 5 Sekunden herunter, richtet die automatische Entsperrung ein und entsperrt die Karte im selben Start. An derselben Stelle aktualisiert das Programm auch eine ältere Version, beendet eine Pause oder tauscht eine alte Entsperrung aus, die im Weg ist.
+   - **USB-Stick vorbereiten (FAT32):** Deine Dateien auf dem Stick bleiben. Ein Stick über 32 GB muss gelöscht und aufgeteilt werden; das Programm sagt das vorher in Rot und macht später auf Wunsch wieder ein ganzes Laufwerk daraus. Ein kleiner Link bietet dort ältere Versionen an (`v2.6.0`, `v2.5.0`, `v2.4.1`), sie sind schon dabei.
+   - **Tempo messen:** Misst deine Karte in TFLOPS. **Ergebnis teilen** schreibt danach einen fertigen Beitrag für GitHub Discussions.
+   - **Etwas hat nicht geklappt?** Das Programm sagt es dir mit einer Fehlernummer. **Problem melden** schreibt einen fertigen Bericht mit Karte, Mainboard, BIOS-Version und Log, kopiert ihn und öffnet die Seite auf GitHub. Du fügst ihn ein und schickst ihn ab. Von selbst wird nichts gesendet. Zeigt ein Log, dass `v2.6.0` auf deinem PC schon lief, bringt dich ein Knopf dorthin zurück.
+   - **Log speichern:** Packt die neuesten Boot-Logs in eine ZIP-Datei in `Boot-Logs\`.
+   - **BIOS:** Ist dort etwas zu ändern, zeigt das Programm den Weg durch die Menüs deines Mainboards und öffnet das BIOS für dich. Mit QR-Code zum Mitlesen auf dem Handy. BitLocker pausiert für den Neustart, damit Windows nicht nach dem Schlüssel fragt.
    - **Entsperrung entfernen:** Entfernt alles, was das Programm eingerichtet hat: die Entsperrung, ihre Windows-Einstellungen und die kleine Partition. Das Laufwerk bekommt seinen Platz zurück.
-   - **Neue Version holen:** Erscheint, wenn es eine gibt. Von selbst wird nichts aktualisiert.
+   - **Neue Version:** Gibt es eine, steht es oben in einer Zeile. Von selbst wird nichts aktualisiert.
 2. **Booten & Entdrosseln (`F8` / `F11` / `F12`):** Das groß skalierte UEFI-Menü prüft beim Start live **CSM & Resizable BAR** (**`[L]`** schaltet `EN` / `简体中文` / `DE` um, **`[Space]`** pausiert):
    - `[U]` **Einmalig entsperren:** Nur für diese Sitzung *(nach komplettem Ausschalten wieder Werkszustand)*.
    - `[P]` **Unlock + Windows Standby:** Hält den Unlock über Windows Sleep (`ACPI S3`) aktiv *(unterstützt auf allen RTX 30/40 — Single- & Multi-GPU; auf RTX 20 stattdessen `[U]` oder `[I]` + Ruhezustand)*.
@@ -217,7 +219,8 @@ Benötigt Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps
 ├── src/                         <- C-/ASM-Firmware, src\win\ Rust-CLI-Crate, Build- & Build-Release-Zip.ps1-Skripte
 ├── tests/                       <- Host-C-Tests (gemocktes UEFI), PowerShell- & Python-Unit-Tests
 ├── docs/                        <- Übersetzungen (README.zh-CN.md, README.de.md), Whitepaper, Archiv & images/
-├── Universal-GPU-Unlock.exe     <- Die einzige Datei zum Öffnen: Einrichten, USB-Stick, Tempo, Schalter, Log, Rückgängig
+├── Universal-GPU-Unlock.exe     <- Die einzige Datei zum Öffnen: Einrichten, USB-Stick, Tempo, Schalter, Log, Entfernen
+├── older/                       <- Boot-Dateien von v2.6.0, v2.5.0 und v2.4.1 für den Rückweg
 ├── tools/                       <- Dashboard und Diagnose-Werkzeuge (Python)
 ├── AdaUnlock_SecureBoot.cer     <- Authenticode-Zertifikat für Secure-Boot-db-Import
 ├── DOCUMENTATION.md             <- Vollständige englische technische Dokumentation

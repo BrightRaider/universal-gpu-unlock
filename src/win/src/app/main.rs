@@ -6,8 +6,10 @@ mod jobs;
 mod pc;
 mod plan;
 mod release;
+mod report;
 mod sys;
 mod texts;
+mod view;
 mod window;
 mod zip;
 
@@ -76,12 +78,12 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod pictures {
-    use crate::app::tests::{app, installed, speed, stick};
+    use crate::app::tests::{app, failed, installed, speed, stick, went_back};
     use crate::app::*;
     use crate::plan::*;
+    use crate::report::Report;
     use crate::texts::{Lang, T};
 
     /// `cargo test pictures -- --ignored` with GU_PICTURES set to a folder draws every page.
@@ -100,69 +102,128 @@ mod pictures {
     fn pages() -> Vec<(&'static str, App)> {
         let release = |tag: &str| Release { tag: tag.into(), url: String::new(), size: 92_000_000, sha256: String::new() };
         let at = |change: &dyn Fn(&mut Pc), page: Page| {
-            let mut a = app(true, change);
+            let mut a = app(true, |p| {
+                p.board = Board::new("ASUSTeK COMPUTER INC.", "TUF GAMING B650-PLUS");
+                change(p);
+            });
+            a.receive(Event::Release(Some(release(gpu_unlock::model::VERSION_TAG))));
             a.page = page;
             a
         };
+        let start = |change: &dyn Fn(&mut Pc)| at(change, Page::Start);
         let new = |_: &mut Pc| ();
-        let mut start = app(false, new);
-        start.files = None;
-        start.receive(Event::Release(Some(release("v3.0.0"))));
-        let mut done = app(false, installed);
-        done.receive(Event::Release(Some(release("v9.0.0"))));
-        done.receive(Event::Speed(speed(245.0, "UNLOCKED")));
-        let mut notes = app(false, |p| {
-            p.bitlocker = true;
-            p.modern_standby = true;
-            p.fast_boot = true;
-            p.boot = "MENU_NOT_STARTED";
-        });
-        notes.note = Some(T::Stopped);
-        let mut slow = app(false, |p| {
+        let after = |mut a: App, event: Event| {
+            a.receive(event);
+            a
+        };
+        let mut without_files = after(start(&new), Event::Release(Some(release("v9.1.0"))));
+        without_files.files = None;
+        let mut stopped = start(&|p: &mut Pc| (p.bitlocker, p.modern_standby, p.fast_boot) = (true, true, true));
+        stopped.note = Some(T::Stopped);
+        let turing = |p: &mut Pc| {
+            p.cards[0].name = "NVIDIA GeForce RTX 2080 Ti".into();
+            p.no_partition_needed = true;
+            p.drives.clear();
+            p.switches = vec![(Switch::Gsp, false)];
+        };
+        let boot = |boot: &'static str, number: &'static str| move |p: &mut Pc| {
             installed(p);
-            p.boot = "NOT_UNLOCKED";
-            p.boot_number = "E11";
-        });
-        slow.receive(Event::Speed(speed(149.0, "STOCK")));
+            (p.boot, p.boot_number, p.has_log) = (boot, number, false);
+        };
+        let first_failure = |p: &mut Pc| {
+            failed(p);
+            p.worked = None;
+        };
         let paused = |p: &mut Pc| {
             installed(p);
             p.paused = true;
             p.switches[0].1 = false;
         };
-        let turing_laptop = |p: &mut Pc| {
-            installed(p);
-            p.cards[0].name = "NVIDIA GeForce RTX 2070 Laptop GPU".into();
-            p.laptop = true;
-            p.switches.push((Switch::Gsp, true));
+        let quiet_update = |p: &mut Pc| {
+            went_back(p);
+            p.older = None;
         };
-        let by_stick = |p: &mut Pc| p.boot = "UNLOCKED";
+        let old_update = |p: &mut Pc| {
+            quiet_update(p);
+            (p.boot, p.has_partition) = ("NO_LOG", false);
+        };
+        let no_key = |p: &mut Pc| (p.key_missing, p.bitlocker) = (true, true);
+        let msi = |p: &mut Pc| p.board = Board::new("Micro-Star International Co., Ltd.", "MEG X570 ACE (MS-7C35)");
+        let unknown = |p: &mut Pc| p.board = Board::default();
         let undo = UndoPlan { action: "delete".into(), size_mb: 512, grow: "D".into(), ..UndoPlan::default() };
-        let fail = Page::Failed { message: "The connection to github.com failed (12007).".into(), number: "E21", hint: Some(T::LoadFailed) };
+        let no_download = Page::Failed { message: "The connection to github.com failed (12007).".into(), number: "E21", hint: Some(T::LoadFailed) };
+        let copy_failed = Page::Failed { message: "The file AdaUnlockDxe.efi could not be written (5).".into(), number: "E14", hint: None };
         let sticks = vec![stick(StickAction::Copy), stick(StickAction::Split)];
-        let no_key = |p: &mut Pc| p.key_missing = true;
+        let split = Stick { is_split: true, prepared: true, ..stick(StickAction::Copy) };
+        let report = |is_result: bool, older: Option<&'static str>| Page::Report { report: Report { url: String::new(), body: String::new() }, is_result, older, bitlocker: Lock::None };
+        let bios = |topic: Topic, bitlocker: Lock| Page::Bios { topic, prepared: true, bitlocker };
+        let setup_done = |by_itself: bool, gsp_failed: bool, bitlocker: Lock| Page::SetupDone { by_itself, gsp_failed, bitlocker };
+        let mut older_stick = at(&new, Page::Sticks(sticks.clone()));
+        older_stick.stick_version = Some("v2.5.0");
         vec![
-            ("01_start", start),
-            ("02_fertig", done),
-            ("03_hinweise", notes),
-            ("04_langsam", slow),
-            ("05_pause", at(&paused, Page::Start)),
-            ("05b_laptop_rtx20", at(&turing_laptop, Page::Start)),
-            ("05c_vom_stick", at(&by_stick, Page::Start)),
-            ("05d_karte_passt_nicht", at(&|p: &mut Pc| p.cards[0].supported = false, Page::Start)),
-            ("06_secureboot", at(&no_key, Page::Start)),
-            ("07_bios", at(&no_key, Page::Bios(Topic::SecureBoot))),
-            ("08_laden", at(&new, Page::Working(T::DoLoad, None, Some(0.4)))),
-            ("09_neustart", at(&new, Page::SetupDone { installed: true, by_itself: true, gsp_failed: false })),
-            ("10_laufwerke", at(&new, Page::Drives)),
-            ("11_sticks", at(&new, Page::Sticks(sticks))),
-            ("12_stick_neu", at(&new, Page::Stick(stick(StickAction::Copy)))),
-            ("13_stick_loeschen", at(&new, Page::Stick(stick(StickAction::Split)))),
-            ("14_stick_fertig", at(&no_key, Page::StickDone)),
-            ("15_rueckgaengig", at(&installed, Page::Undo(undo))),
-            ("16_rueckgaengig_fertig", at(&installed, Page::UndoDone)),
-            ("17_log", at(&installed, Page::Log("C:/Users/Name/Desktop/Support_Bundle_20261222.zip".into()))),
-            ("18_fehler", at(&new, fail)),
-            ("19_python", at(&installed, Page::PythonMissing)),
+            ("01_start", start(&new)),
+            ("01b_ohne_dateien", without_files),
+            ("01c_rtx20", start(&turing)),
+            ("01d_hinweise", stopped),
+            ("02_entsperrt", start(&installed)),
+            ("02b_gemessen", after(start(&installed), Event::Speed(speed(245.0, "UNLOCKED")))),
+            ("02c_vom_stick", start(&|p: &mut Pc| p.boot = "UNLOCKED")),
+            ("03_fehler_26_lief", start(&failed)),
+            ("03b_fehler", start(&first_failure)),
+            ("03c_drei_abbrueche", start(&|p: &mut Pc| {
+                failed(p);
+                (p.boot, p.boot_number) = ("AUTO_DISABLED", "E08");
+            })),
+            ("03d_fehler_vom_stick", start(&|p: &mut Pc| (p.boot, p.boot_number) = ("FAILED", "E02"))),
+            ("04_26_nicht_gemeldet", after(start(&went_back), Event::Speed(speed(245.0, "UNLOCKED")))),
+            ("04b_26_neuere_da", after(start(&went_back), Event::Release(Some(release("v9.1.0"))))),
+            ("05_update", start(&quiet_update)),
+            ("05b_update_laufwerk", start(&old_update)),
+            ("06_pause", start(&paused)),
+            ("07_langsam", after(start(&boot("NOT_UNLOCKED", "E11")), Event::Speed(speed(149.0, "STOCK")))),
+            ("07b_standby", start(&boot("UNLOCKED_BEFORE_SLEEP", "E13"))),
+            ("07c_uebersprungen", start(&boot("SKIPPED_ONCE", "E05"))),
+            ("08_noch_einmal", start(&boot("MENU_NOT_STARTED", "E17"))),
+            ("08b_csm", start(&boot("CSM_STOPPED", "E01"))),
+            ("08c_secureboot", start(&|p: &mut Pc| {
+                boot("NO_LOG", "E19")(p);
+                p.key_missing = true;
+            })),
+            ("08d_fastboot", start(&|p: &mut Pc| {
+                boot("NO_LOG", "E10")(p);
+                p.fast_boot = true;
+            })),
+            ("09_karte_passt_nicht", start(&|p: &mut Pc| p.cards[0].supported = false)),
+            ("09b_kein_platz", start(&|p: &mut Pc| p.drives.clear())),
+            ("09c_altes_bios", start(&|p: &mut Pc| p.uefi = false)),
+            ("10_neustart", at(&new, setup_done(true, false, Lock::None))),
+            ("10b_neustart_alles", at(&new, setup_done(false, true, Lock::Failed))),
+            ("10c_pause_vorbei", at(&paused, Page::SwitchedOn)),
+            ("11_bios_asus", at(&no_key, bios(Topic::SecureBoot, Lock::Paused))),
+            ("11b_bios_msi", at(&msi, bios(Topic::Csm, Lock::None))),
+            ("11c_bios_unbekannt", at(&unknown, bios(Topic::FastBoot, Lock::Failed))),
+            ("11d_schluessel", at(&no_key, Page::Key { bitlocker: Lock::Paused, on_stick: false })),
+            ("11e_bitlocker", at(&no_key, Page::PauseFailed)),
+            ("12_bericht_und_26", at(&failed, report(false, Some("v2.6.0")))),
+            ("12b_bericht", at(&failed, report(false, None))),
+            ("12c_teilen", at(&installed, report(true, None))),
+            ("13_aeltere", at(&installed, Page::Older)),
+            ("13b_zur_26", at(&installed, Page::OlderDone("v2.6.0", Lock::Paused))),
+            ("14_stick_einstecken", at(&new, Page::Sticks(Vec::new()))),
+            ("14b_sticks", at(&new, Page::Sticks(sticks))),
+            ("14c_sticks_aeltere", older_stick),
+            ("14d_stick_geteilt", at(&new, Page::Stick(split))),
+            ("14e_stick_loeschen", at(&new, Page::Stick(stick(StickAction::Split)))),
+            ("15_stick_fertig", at(&new, Page::StickDone)),
+            ("15b_stick_fertig_bios", at(&no_key, Page::StickDone)),
+            ("16_laufwerke", at(&new, Page::Drives)),
+            ("17_entfernen", at(&installed, Page::Undo(undo))),
+            ("17b_entfernt", at(&installed, Page::UndoDone(Lock::None))),
+            ("18_log", at(&installed, Page::Log("C:/Users/Name/Desktop/Support_Bundle_20261222.zip".into()))),
+            ("19_kein_download", at(&new, no_download)),
+            ("19b_kopieren_fehlt", at(&new, copy_failed)),
+            ("20_laden", at(&new, Page::Working(T::DoLoad, None, Some(0.4)))),
+            ("21_python", at(&installed, Page::PythonMissing)),
         ]
     }
 }

@@ -1,19 +1,12 @@
-//! The state of the window and what it shows. No system calls here, so the tests can click through it.
-use crate::plan::{is_newer, make_plan, Offer, Pc, Plan, Step, Switch};
-use crate::texts::{fill, text, Lang, T};
+//! The state of the window: what a click or a message changes. What it shows is in view.rs.
+//! No system calls here, so the tests can click through it.
+use crate::plan::{is_newer, make_plan, Pc, Plan, Step, Switch, Topic};
+use crate::report::Report;
+use crate::texts::{text, Lang, T};
 use gpu_unlock::gpu_speed::SpeedReport;
 use gpu_unlock::model::VERSION_TAG;
+use gpu_unlock::older::VERSIONS;
 use std::path::PathBuf;
-
-pub const PAGE: &str = "https://brightraider.github.io/universal-gpu-unlock/";
-pub const RELEASES: &str = "https://github.com/BrightRaider/universal-gpu-unlock/releases/latest";
-const ISSUES: &str = "https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose";
-const PYTHON: &str = "https://www.python.org/downloads/";
-const PROJECTS: [(&str, T, &str); 3] = [
-    ("BrightRaider", T::ProjectDisplay, "https://github.com/BrightRaider/BrightRaider"),
-    ("CoreCurve", T::ProjectRyzen, "https://github.com/BrightRaider/CoreCurve"),
-    ("GitHub", T::ProjectAll, "https://github.com/BrightRaider"),
-];
 
 /// A newer or equal release on GitHub.
 #[derive(Debug, Clone, PartialEq)]
@@ -67,16 +60,31 @@ pub struct UndoPlan {
     pub identity: String,
 }
 
+/// What happened to BitLocker, so that Windows does not ask for its key at the next start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Topic {
-    SecureBoot,
-    FastBoot,
+pub enum Lock {
+    None,
+    Paused,
+    Failed,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cmd {
     Setup,
+    /// The setup once more, and then the restart without another question.
+    Again,
+    /// From an older version that was chosen to the newest one.
+    Newest,
     Measure,
+    Share,
+    Report,
+    ReportPage,
+    /// The list of older versions.
+    Older,
+    /// The version, and if a problem is reported at the same time.
+    OlderPc(&'static str, bool),
+    /// None is the newest one.
+    OlderStick(Option<&'static str>),
     Dashboard,
     Stick,
     PickStick(usize),
@@ -86,6 +94,8 @@ pub enum Cmd {
     SaveLog,
     ShowLog,
     Bios(Topic),
+    /// Keep Secure Boot and add my key.
+    Key,
     BiosNow,
     Undo,
     UndoNow,
@@ -106,6 +116,11 @@ impl Cmd {
     pub fn word(&self) -> Option<String> {
         Some(match self {
             Cmd::Setup => "setup".into(),
+            Cmd::Again => "again".into(),
+            Cmd::Newest => "newest".into(),
+            Cmd::OlderPc(tag, false) => format!("older-pc-{tag}"),
+            Cmd::OlderPc(tag, true) => format!("older-report-{tag}"),
+            Cmd::OlderStick(Some(tag)) => format!("older-stick-{tag}"),
             Cmd::Stick => "stick".into(),
             Cmd::Undo => "undo".into(),
             Cmd::SaveLog => "log".into(),
@@ -118,18 +133,23 @@ impl Cmd {
     }
 
     pub fn from_word(word: &str) -> Option<Cmd> {
-        let fixed = [Cmd::Setup, Cmd::Stick, Cmd::Undo, Cmd::SaveLog, Cmd::Update, Cmd::Dashboard, Cmd::BiosNow];
+        let fixed = [Cmd::Setup, Cmd::Again, Cmd::Newest, Cmd::Stick, Cmd::Undo, Cmd::SaveLog, Cmd::Update, Cmd::Dashboard, Cmd::BiosNow];
         let toggles = Switch::ALL.iter().flat_map(|&s| [Cmd::Toggle(s, true), Cmd::Toggle(s, false)]);
-        fixed.into_iter().chain(toggles).find(|c| c.word().as_deref() == Some(word))
+        let older = VERSIONS.iter().flat_map(|v| {
+            let on_pc = [false, true].map(|report| v.on_pc.then_some(Cmd::OlderPc(v.tag, report)));
+            on_pc.into_iter().flatten().chain([Cmd::OlderStick(Some(v.tag))])
+        });
+        fixed.into_iter().chain(toggles).chain(older).find(|c| c.word().as_deref() == Some(word))
     }
 
     /// These change something on the PC. SaveLog only needs it if the log is on a protected partition.
     fn needs_admin(&self) -> bool {
-        matches!(self, Cmd::Setup | Cmd::Stick | Cmd::Undo | Cmd::BiosNow | Cmd::Toggle(..))
+        use Cmd::*;
+        matches!(self, Setup | Again | Newest | Stick | OlderPc(..) | OlderStick(_) | Undo | BiosNow | Toggle(..))
     }
 
     fn needs_files(&self) -> bool {
-        matches!(self, Cmd::Stick | Cmd::Dashboard)
+        matches!(self, Cmd::Stick | Cmd::Dashboard | Cmd::OlderPc(..) | Cmd::OlderStick(_))
     }
 }
 
@@ -138,11 +158,17 @@ impl Cmd {
 pub enum Job {
     LookAtPc,
     LookForRelease,
-    Setup { drive: Option<String>, release: Option<Release> },
+    /// `newest`: even if the user went back to an older version.
+    Setup { drive: Option<String>, release: Option<Release>, newest: bool },
+    Older { tag: &'static str, report: bool },
+    /// `message` is what the setup said, if it did not work in Windows already.
+    Report { message: Option<String> },
+    Share { speed: SpeedReport, before: Option<f64> },
     Measure,
     Dashboard,
     Sticks,
-    WriteStick(Stick),
+    /// With this older version, or None for the newest one.
+    WriteStick(Stick, Option<&'static str>),
     JoinStick(Stick),
     SaveLog,
     UndoPlan,
@@ -150,13 +176,15 @@ pub enum Job {
     Toggle(Switch, bool),
     /// Get the files. If the release is newer, its program takes over and goes on with the word `then`.
     Load { release: Option<Release>, then: Option<String> },
-    BiosNow,
+    /// `pause`: BitLocker first, so that Windows does not ask for its key afterwards.
+    BiosNow { pause: bool },
 }
 
 impl Job {
     /// The window must not be closed in the middle of these.
     pub fn is_critical(&self) -> bool {
-        matches!(self, Job::Setup { .. } | Job::WriteStick(_) | Job::JoinStick(_) | Job::Undo(_) | Job::Toggle(..))
+        use Job::*;
+        matches!(self, Setup { .. } | Older { .. } | WriteStick(..) | JoinStick(_) | Undo(_) | Toggle(..))
     }
 }
 
@@ -168,6 +196,8 @@ pub enum Action {
     /// Start again as administrator and go on there with this word.
     Elevate(String),
     Open(String),
+    /// Copies the text of a report and opens the page where it belongs.
+    CopyAndOpen(Report),
     ShowFile(PathBuf),
     Restart { to_stick: bool },
     Close,
@@ -179,7 +209,10 @@ pub enum Event {
     Pc(Box<Pc>),
     Release(Option<Release>),
     Progress(T, Option<f32>),
-    SetupDone { installed: bool, by_itself: bool, gsp_failed: bool },
+    /// `needs`: this must be changed in the BIOS, then it goes on by itself.
+    SetupDone { installed: bool, by_itself: bool, needs: Option<Topic>, gsp_failed: bool, bitlocker: Lock },
+    OlderDone { tag: &'static str, report: Option<Report>, bitlocker: Lock },
+    Report(Report),
     /// The plan is a different one with administrator rights, so the start page shows it.
     LookAgain(Box<Pc>),
     DrivesChanged(Box<Pc>),
@@ -187,11 +220,11 @@ pub enum Event {
     Sticks(Vec<Stick>),
     StickDone,
     StickJoined,
-    LogDone { path: PathBuf, clipboard: String },
+    LogDone(PathBuf),
     LogNone,
     NeedsAdmin(Cmd),
     UndoPlan(UndoPlan),
-    UndoDone,
+    UndoDone(Lock),
     Toggled(Switch, Vec<(Switch, bool)>),
     Loaded(PathBuf),
     /// The setup has downloaded the files and goes on.
@@ -201,6 +234,7 @@ pub enum Event {
     DashboardOpen,
     PythonMissing,
     BiosFailed,
+    PauseFailed,
     RestartFailed,
     Failed { message: String, number: &'static str, hint: Option<T> },
 }
@@ -209,18 +243,29 @@ pub enum Event {
 pub enum Page {
     Start,
     Working(T, Option<T>, Option<f32>),
-    SetupDone { installed: bool, by_itself: bool, gsp_failed: bool },
+    /// The unlock is on again after a pause.
+    SwitchedOn,
+    SetupDone { by_itself: bool, gsp_failed: bool, bitlocker: Lock },
+    /// Also the page after a report. `older` is the version that starts from now on.
+    Report { report: Report, is_result: bool, older: Option<&'static str>, bitlocker: Lock },
+    OlderDone(&'static str, Lock),
+    Older,
     Drives,
     Sticks(Vec<Stick>),
     Stick(Stick),
     JoinStick(Stick),
     StickDone,
     StickJoined,
-    Bios(Topic),
+    /// `prepared`: the setup is done and goes on by itself after the BIOS.
+    Bios { topic: Topic, prepared: bool, bitlocker: Lock },
+    /// `on_stick`: the file with my key is on the stick and not on this PC.
+    Key { bitlocker: Lock, on_stick: bool },
+    /// BitLocker could not be paused, so the user has to write down its key.
+    PauseFailed,
     Log(PathBuf),
     LogNone,
     Undo(UndoPlan),
-    UndoDone,
+    UndoDone(Lock),
     NeedFiles(Cmd),
     PythonMissing,
     Failed { message: String, number: &'static str, hint: Option<T> },
@@ -244,8 +289,14 @@ pub struct App {
     pub pending: Option<Cmd>,
     /// A click on this page is still being worked on.
     waiting: bool,
-    /// The only stick was opened without a list.
-    one_stick: bool,
+    /// The older version for the stick.
+    pub stick_version: Option<&'static str>,
+    /// The restart follows right after the setup.
+    restart_after: bool,
+    /// The report is about a measured result.
+    sharing: bool,
+    /// The user knows that Windows may ask for the key of the drive.
+    knows_key: bool,
 }
 
 impl App {
@@ -263,7 +314,10 @@ impl App {
             note: None,
             pending: None,
             waiting: false,
-            one_stick: false,
+            stick_version: None,
+            restart_after: false,
+            sharing: false,
+            knows_key: false,
         }
     }
 
@@ -272,8 +326,29 @@ impl App {
         Action::Run(job)
     }
 
-    fn plan(&self) -> Option<Plan> {
+    pub fn plan(&self) -> Option<Plan> {
         self.pc.as_ref().map(make_plan)
+    }
+
+    /// The plan for the newest version, if an older one was chosen.
+    fn newest_plan(&self) -> Option<Plan> {
+        self.pc.as_ref().map(|pc| make_plan(&Pc { older: None, ..pc.clone() }))
+    }
+
+    /// BitLocker pauses right before the restart into the BIOS.
+    fn lock_ahead(&self) -> Lock {
+        if self.pc.as_ref().is_some_and(|p| p.bitlocker) { Lock::Paused } else { Lock::None }
+    }
+
+    /// How another program goes on with this work.
+    pub fn word_for(&self, job: &Job) -> Option<String> {
+        match job {
+            Job::Setup { newest: true, .. } => Cmd::Newest.word(),
+            Job::Setup { .. } if self.restart_after => Cmd::Again.word(),
+            Job::Setup { .. } => Cmd::Setup.word(),
+            Job::Load { then, .. } => then.clone(),
+            _ => None,
+        }
     }
 
     fn is_busy(&self) -> bool {
@@ -281,11 +356,11 @@ impl App {
     }
 
     /// Only a release that is newer than this program.
-    fn newer(&self) -> Option<&Release> {
+    pub fn newer(&self) -> Option<&Release> {
         self.release.as_ref().filter(|r| is_newer(VERSION_TAG, &r.tag))
     }
 
-    fn chosen_drive(&self) -> Option<String> {
+    pub fn chosen_drive(&self) -> Option<String> {
         let drives = &self.pc.as_ref()?.drives;
         let chosen = drives.iter().find(|d| Some(&d.letter) == self.drive.as_ref());
         chosen.or(drives.first()).map(|d| d.letter.clone())
@@ -293,7 +368,8 @@ impl App {
 
     /// The setup may only shrink a drive that the user has seen on the start page.
     fn drive_was_shown(&self) -> bool {
-        let needed = self.plan().is_some_and(|p| p.steps.contains(&Step::Partition));
+        let plan = if self.pending == Some(Cmd::Newest) { self.newest_plan() } else { self.plan() };
+        let needed = plan.is_some_and(|p| p.steps.contains(&Step::Partition));
         !needed || self.drive.is_some() && self.chosen_drive() == self.drive
     }
 
@@ -303,13 +379,6 @@ impl App {
         args.extend(word.iter().flat_map(|w| ["--do".to_string(), w.to_string()]));
         args.extend(self.chosen_drive().iter().flat_map(|d| ["--drive".to_string(), d.clone()]));
         args
-    }
-
-    fn page_url(&self, number: &str) -> String {
-        let board = self.pc.as_ref().map(|p| p.board.slug).unwrap_or_default();
-        let board = if board.is_empty() { String::new() } else { format!("&board={board}") };
-        let anchor = if number.is_empty() { String::new() } else { format!("#{number}") };
-        format!("{PAGE}?lang={}{board}{anchor}", self.lang.code())
     }
 
     pub fn press(&mut self, cmd: Cmd) -> Action {
@@ -327,32 +396,60 @@ impl App {
             return Action::None;
         }
         match cmd {
-            Cmd::Setup => {
-                let drive = self.plan().filter(|p| p.steps.contains(&Step::Partition)).and_then(|_| self.chosen_drive());
-                let release = self.release.clone();
-                self.working(T::Working, None, Job::Setup { drive, release })
+            Cmd::Setup | Cmd::Again | Cmd::Newest => {
+                self.restart_after = cmd == Cmd::Again;
+                let newest = cmd == Cmd::Newest;
+                let plan = if newest { self.newest_plan() } else { self.plan() };
+                let drive = plan.filter(|p| p.steps.contains(&Step::Partition)).and_then(|_| self.chosen_drive());
+                self.working(T::Working, None, Job::Setup { drive, release: self.release.clone(), newest })
             }
             Cmd::Measure => self.working(T::Measuring, Some(T::MeasuringWhy), Job::Measure),
+            Cmd::Share => match self.speed.clone() {
+                Some(speed) => {
+                    self.sharing = true;
+                    let before = self.pc.as_ref().and_then(|p| p.before);
+                    self.working(T::DoReport, None, Job::Share { speed, before })
+                }
+                None => Action::None,
+            },
+            Cmd::Report => {
+                self.sharing = false;
+                let message = match &self.page {
+                    Page::Failed { message, .. } => Some(message.clone()),
+                    _ => None,
+                };
+                self.working(T::DoReport, None, Job::Report { message })
+            }
+            Cmd::ReportPage => match &self.page {
+                Page::Report { report, .. } => Action::CopyAndOpen(report.clone()),
+                _ => Action::None,
+            },
+            Cmd::Older => {
+                self.page = Page::Older;
+                Action::None
+            }
+            Cmd::OlderPc(tag, report) => self.working(T::DoOlder, None, Job::Older { tag, report }),
             Cmd::Dashboard => {
                 self.waiting = true;
                 Action::Run(Job::Dashboard)
             }
-            Cmd::Stick => {
+            Cmd::Stick | Cmd::OlderStick(_) => {
+                self.stick_version = if let Cmd::OlderStick(tag) = cmd { tag } else { None };
                 self.page = Page::Sticks(Vec::new());
                 Action::Run(Job::Sticks)
             }
             Cmd::PickStick(i) => {
-                if let Page::Sticks(list) = &self.page {
-                    if let Some(stick) = list.get(i).cloned() {
-                        self.page = Page::Stick(stick);
-                    }
-                }
-                Action::None
+                let Page::Sticks(list) = &self.page else { return Action::None };
+                let Some(stick) = list.get(i).cloned() else { return Action::None };
+                // Nothing is deleted, so there is nothing to ask.
+                let go_on = stick.action == StickAction::Copy && stick.can_write() && !stick.is_split;
+                self.page = Page::Stick(stick);
+                if go_on { self.press(Cmd::WriteStick) } else { Action::None }
             }
             Cmd::WriteStick => match self.page.clone() {
                 Page::Stick(stick) if stick.can_write() => {
                     let head = if stick.action == StickAction::Copy { T::DoStick } else { T::DoFormat };
-                    self.working(head, None, Job::WriteStick(stick))
+                    self.working(head, None, Job::WriteStick(stick, self.stick_version))
                 }
                 _ => Action::None,
             },
@@ -374,10 +471,23 @@ impl App {
                 _ => Action::None,
             },
             Cmd::Bios(topic) => {
-                self.page = Page::Bios(topic);
+                self.page = Page::Bios { topic, prepared: false, bitlocker: self.lock_ahead() };
                 Action::None
             }
-            Cmd::BiosNow => self.working(T::BiosTitle, None, Job::BiosNow),
+            Cmd::Key => {
+                self.page = match self.page {
+                    Page::Bios { bitlocker, .. } => Page::Key { bitlocker, on_stick: false },
+                    Page::StickDone => Page::Key { bitlocker: self.lock_ahead(), on_stick: true },
+                    _ => return Action::None,
+                };
+                Action::None
+            }
+            Cmd::BiosNow => {
+                // After the setup it is paused already.
+                let done = matches!(self.page, Page::Bios { prepared: true, .. } | Page::Key { on_stick: false, .. });
+                let pause = !done && !self.knows_key && self.pc.as_ref().is_some_and(|p| p.bitlocker);
+                self.working(T::ToBios, None, Job::BiosNow { pause })
+            }
             Cmd::Undo => self.working(T::Checking, None, Job::UndoPlan),
             Cmd::UndoNow => match self.page.clone() {
                 Page::Undo(plan) => self.working(T::DoUndo, None, Job::Undo(plan)),
@@ -417,14 +527,24 @@ impl App {
             }
             Cmd::Link(url) => Action::Open(url),
             Cmd::Back => match &self.page {
-                Page::Stick(_) if !self.one_stick => self.press(Cmd::Stick),
+                Page::Stick(_) => self.press(self.stick_version.map_or(Cmd::Stick, |tag| Cmd::OlderStick(Some(tag)))),
+                Page::Sticks(_) if self.stick_version.is_some() => self.press(Cmd::Older),
+                Page::Key { on_stick: true, .. } => {
+                    self.page = Page::StickDone;
+                    Action::None
+                }
+                Page::Key { bitlocker, .. } => {
+                    self.page = Page::Bios { topic: Topic::SecureBoot, prepared: true, bitlocker: *bitlocker };
+                    Action::None
+                }
                 Page::JoinStick(stick) => {
                     self.page = Page::Stick(stick.clone());
                     Action::None
                 }
                 Page::Start => Action::None,
                 // The state of the PC may be a different one now.
-                Page::SetupDone { .. } | Page::UndoDone | Page::Failed { .. } => {
+                Page::SetupDone { .. } | Page::SwitchedOn | Page::Bios { prepared: true, .. } | Page::Report { is_result: false, .. }
+                | Page::OlderDone(..) | Page::UndoDone(_) | Page::Failed { .. } => {
                     self.speed = None;
                     self.working(T::Checking, None, Job::LookAtPc)
                 }
@@ -445,7 +565,8 @@ impl App {
             Event::Pc(pc) => {
                 self.pc = Some(*pc);
                 self.page = Page::Start;
-                if self.pending == Some(Cmd::Setup) && !self.drive_was_shown() {
+                let setup = matches!(self.pending, Some(Cmd::Setup | Cmd::Again | Cmd::Newest));
+                if setup && !self.drive_was_shown() {
                     self.pending = None;
                     self.note = Some(T::DrivesChanged);
                 }
@@ -468,8 +589,26 @@ impl App {
                 self.asked = true;
             }
             Event::Progress(head, percent) => self.page = Page::Working(head, None, percent),
-            Event::SetupDone { installed, by_itself, gsp_failed } => {
-                self.page = Page::SetupDone { installed, by_itself, gsp_failed }
+            Event::SetupDone { installed, by_itself, needs, gsp_failed, bitlocker } => {
+                let restart = std::mem::take(&mut self.restart_after);
+                self.page = match needs {
+                    Some(topic) => Page::Bios { topic, prepared: true, bitlocker },
+                    None if installed => Page::SetupDone { by_itself, gsp_failed, bitlocker },
+                    None => Page::SwitchedOn,
+                };
+                // Anything that the user has to read comes first.
+                if restart && needs.is_none() && by_itself && !gsp_failed && bitlocker != Lock::Failed {
+                    return Action::Restart { to_stick: false };
+                }
+            }
+            Event::OlderDone { tag, report: None, bitlocker } => self.page = Page::OlderDone(tag, bitlocker),
+            Event::OlderDone { tag, report: Some(report), bitlocker } => {
+                self.page = Page::Report { report: report.clone(), is_result: false, older: Some(tag), bitlocker };
+                return Action::CopyAndOpen(report);
+            }
+            Event::Report(report) => {
+                self.page = Page::Report { report: report.clone(), is_result: self.sharing, older: None, bitlocker: Lock::None };
+                return Action::CopyAndOpen(report);
             }
             Event::Speed(report) => {
                 self.speed = Some(report);
@@ -478,20 +617,16 @@ impl App {
             Event::Sticks(list) => {
                 // The user may have gone on already.
                 if matches!(self.page, Page::Sticks(_)) {
-                    self.one_stick = list.len() == 1;
-                    self.page = match list.as_slice() {
-                        [only] => Page::Stick(only.clone()),
-                        _ => Page::Sticks(list),
-                    };
+                    self.page = Page::Sticks(list);
                 }
             }
             Event::StickDone => self.page = Page::StickDone,
             Event::StickJoined => self.page = Page::StickJoined,
-            Event::LogDone { path, .. } => self.page = Page::Log(path),
+            Event::LogDone(path) => self.page = Page::Log(path),
             Event::LogNone => self.page = Page::LogNone,
             Event::NeedsAdmin(cmd) => return Action::Elevate(cmd.word().unwrap_or_default()),
             Event::UndoPlan(plan) => self.page = Page::Undo(plan),
-            Event::UndoDone => self.page = Page::UndoDone,
+            Event::UndoDone(bitlocker) => self.page = Page::UndoDone(bitlocker),
             Event::Toggled(switch, states) => {
                 if let Some(pc) = &mut self.pc {
                     pc.paused = states.iter().any(|(s, on)| *s == Switch::Unlock && !on);
@@ -513,9 +648,13 @@ impl App {
             Event::Leave => return Action::Close,
             Event::DashboardOpen => (),
             Event::PythonMissing => self.page = Page::PythonMissing,
+            Event::PauseFailed => {
+                self.knows_key = true;
+                self.page = Page::PauseFailed;
+            }
             Event::BiosFailed | Event::RestartFailed => {
                 let key = if matches!(event, Event::BiosFailed) { T::BiosFailed } else { T::RestartFailed };
-                self.page = Page::Failed { message: self.t(key), number: "", hint: None }
+                self.page = Page::Failed { message: text(key, self.lang).into(), number: "", hint: None }
             }
             Event::Failed { message, number, hint } => {
                 self.pending = None;
@@ -523,6 +662,11 @@ impl App {
             }
         }
         Action::None
+    }
+
+    /// The text of the report is not in the clipboard.
+    pub fn copy_failed(&mut self) {
+        self.note = Some(T::CopyFailed);
     }
 
     /// The user said no to the question of Windows.
@@ -536,668 +680,13 @@ impl Stick {
     pub fn can_write(&self) -> bool {
         !self.is_own && (self.action == StickAction::Copy || self.partitions.is_none())
     }
-
-    fn title(&self, lang: Lang) -> String {
-        let gb = format!("{:.0}", self.size_gb);
-        fill(T::StickName, lang, &[&self.letter, &self.label, &gb]).replace("  ", " ")
-    }
-}
-
-// --- What the window shows ---------------------------------------------------
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tone {
-    Plain,
-    Good,
-    Warn,
-    Bad,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Look {
-    /// The one green button.
-    Main,
-    Blue,
-    Plain,
-    Danger,
-    /// Text without a background.
-    Link,
-    /// A full-width line in a list.
-    Row,
-    /// Half the width, with a second line that says what it is for. True if it takes something away.
-    Tile(bool),
-    Switch(bool),
-    Language(bool),
-    /// A name and what it is, in two lines or, if true, in one.
-    Project(bool),
-    /// Only a blue frame, for the strip at the bottom.
-    Framed,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Button {
-    pub cmd: Cmd,
-    pub text: String,
-    /// The second line of a tile or a project, or the state of a switch.
-    pub small: String,
-    /// What a screen reader says.
-    pub name: String,
-    pub look: Look,
-}
-
-impl Button {
-    pub fn new(cmd: Cmd, text: impl Into<String>, look: Look) -> Button {
-        let text = text.into();
-        Button { cmd, name: text.clone(), text, small: String::new(), look }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Bar {
-    pub label: String,
-    pub value: f64,
-    pub good: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Line {
-    Normal,
-    Dim,
-    Warn,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct CardView {
-    pub kicker: String,
-    pub head: String,
-    pub tone: Tone,
-    /// Next to the headline.
-    pub beside: Option<Button>,
-    pub lines: Vec<(Line, String)>,
-    pub bars: Vec<Bar>,
-    /// Some(None) is a bar without a known end.
-    pub progress: Option<Option<f32>>,
-    /// The address as a QR code for the phone.
-    pub qr: Option<String>,
-    pub rows: Vec<Button>,
-    pub buttons: Vec<Button>,
-    /// To the right of the main button.
-    pub note: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct SwitchView {
-    pub title: String,
-    pub why: String,
-    pub button: Button,
-}
-
-/// The quiet strip about BrightRaider at the bottom.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Strip {
-    pub head: String,
-    pub what: String,
-    pub button: Button,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct View {
-    pub by: String,
-    pub help: Button,
-    pub languages: Vec<Button>,
-    pub card: CardView,
-    pub switches: Vec<SwitchView>,
-    pub tools: Vec<Button>,
-    pub footer: String,
-    pub footer_button: Option<Button>,
-    pub strip: Option<Strip>,
-    pub more: String,
-    pub projects: Vec<Button>,
-}
-
-impl View {
-    /// All buttons in the order of the Tab key.
-    pub fn buttons(&self) -> impl Iterator<Item = &Button> {
-        let c = &self.card;
-        c.rows
-            .iter()
-            .chain(&c.buttons)
-            .chain(&c.beside)
-            .chain(self.switches.iter().map(|s| &s.button))
-            .chain(&self.tools)
-            .chain(&self.footer_button)
-            .chain(self.strip.iter().map(|s| &s.button))
-            .chain(&self.projects)
-            .chain([&self.help])
-            .chain(&self.languages)
-    }
-}
-
-impl App {
-    fn t(&self, key: T) -> String {
-        text(key, self.lang).to_string()
-    }
-
-    fn f(&self, key: T, values: &[&str]) -> String {
-        fill(key, self.lang, values)
-    }
-
-    fn button(&self, cmd: Cmd, key: T, look: Look) -> Button {
-        Button::new(cmd, self.t(key), look)
-    }
-
-    fn page_card(&self, head: T, tone: Tone, lines: Vec<(Line, String)>) -> CardView {
-        CardView {
-            kicker: String::new(),
-            head: self.t(head),
-            tone,
-            beside: None,
-            lines,
-            bars: Vec::new(),
-            progress: None,
-            qr: None,
-            rows: Vec::new(),
-            buttons: Vec::new(),
-            note: String::new(),
-        }
-    }
-
-    pub fn view(&self) -> View {
-        let card = self.card();
-        let start = self.page == Page::Start;
-        let languages = Lang::ALL
-            .iter()
-            .map(|&l| Button::new(Cmd::Language(l), l.label(), Look::Language(l == self.lang)))
-            .collect();
-        // Only when the card is unlocked and there is nothing left to do or to read.
-        let calm = start && card.tone == Tone::Good && card.buttons.is_empty() && card.lines.iter().all(|(kind, _)| *kind != Line::Warn);
-        let strip = calm.then(|| Strip {
-            head: self.t(T::StripHead),
-            what: self.t(T::StripWhat),
-            button: self.button(Cmd::Link(PROJECTS[0].2.into()), T::StripButton, Look::Framed),
-        });
-        let projects = PROJECTS[usize::from(calm)..]
-            .iter()
-            .map(|&(name, what, url)| {
-                let mut b = Button::new(Cmd::Link(url.into()), name, Look::Project(calm));
-                b.small = self.t(what);
-                b.name = format!("{name}: {}", b.small);
-                b
-            })
-            .collect();
-        View {
-            by: self.t(T::By),
-            help: self.button(Cmd::Link(self.page_url("")), T::Help, Look::Language(false)),
-            languages,
-            switches: if start { self.switches() } else { Vec::new() },
-            tools: if start { self.tools() } else { Vec::new() },
-            footer: if start { self.footer() } else { String::new() },
-            footer_button: self.newer().filter(|_| start).map(|r| {
-                Button::new(Cmd::Update, self.f(T::GetNew, &[&r.tag]), Look::Link)
-            }),
-            strip,
-            more: self.t(T::MoreFromMe),
-            projects,
-            card,
-        }
-    }
-
-    fn footer(&self) -> String {
-        if self.newer().is_some() {
-            return self.f(T::ThisVersion, &[VERSION_TAG]);
-        }
-        if self.pc.as_ref().is_some_and(|p| !p.installed) {
-            return self.t(T::NothingYet);
-        }
-        self.f(if self.release.is_some() { T::IsCurrent } else { T::ThisVersion }, &[VERSION_TAG])
-    }
-
-    fn switches(&self) -> Vec<SwitchView> {
-        let Some(pc) = &self.pc else { return Vec::new() };
-        pc.useful_switches()
-            .map(|(switch, on)| {
-                let (title, why) = match switch {
-                    Switch::Unlock => (T::SwUnlock, T::SwUnlockWhy),
-                    Switch::Hibernate => (T::SwHibernate, T::SwHibernateWhy),
-                    Switch::Awake => (T::SwAwake, T::SwAwakeWhy),
-                    Switch::Sleep => (T::SwSleep, T::SwSleepWhy),
-                    Switch::Gsp => (T::SwGsp, T::SwGspWhy),
-                };
-                let mut button = Button::new(Cmd::Toggle(switch, !on), "", Look::Switch(on));
-                button.small = self.t(if on { T::On } else { T::Off });
-                button.name = format!("{}: {}", self.t(title), button.small);
-                SwitchView { title: self.t(title), why: self.t(why), button }
-            })
-            .collect()
-    }
-
-    fn tools(&self) -> Vec<Button> {
-        let Some(pc) = &self.pc else { return Vec::new() };
-        let has_unlock = pc.installed || pc.has_partition;
-        // In these cases the main button already does it.
-        let stick_is_main = matches!(make_plan(pc).offer, Offer::NoSpace | Offer::NoCard | Offer::WrongCard);
-        let all = [
-            (!stick_is_main, Cmd::Stick, T::PrepareStick, T::PrepareStickWhy),
-            (has_unlock || pc.unlocked(), Cmd::Dashboard, T::Dashboard, T::DashboardWhy),
-            (true, Cmd::SaveLog, T::SaveLog, T::SaveLogWhy),
-            (has_unlock, Cmd::Undo, T::Remove, T::RemoveWhy),
-        ];
-        all.into_iter()
-            .filter(|(shown, ..)| *shown)
-            .map(|(_, cmd, title, why)| {
-                let look = Look::Tile(cmd == Cmd::Undo);
-                let mut b = self.button(cmd, title, look);
-                b.small = self.t(why);
-                b.name = format!("{}: {}", b.text, b.small);
-                b
-            })
-            .collect()
-    }
-
-    fn card(&self) -> CardView {
-        let back = |key| self.button(Cmd::Back, key, Look::Plain);
-        match &self.page {
-            Page::Start => self.start_card(),
-            Page::Working(head, why, percent) => {
-                let lines = why.iter().map(|&w| (Line::Normal, self.t(w))).collect();
-                let tag = self.release.as_ref().map_or(VERSION_TAG, |r| &r.tag);
-                let mut card = self.page_card(*head, Tone::Plain, lines);
-                card.head = self.f(*head, &[tag]);
-                card.progress = Some(*percent);
-                card
-            }
-            Page::SetupDone { installed: false, .. } => {
-                let mut card = self.page_card(T::PausedOff, Tone::Good, vec![(Line::Normal, self.t(T::FromNextStart))]);
-                card.buttons = vec![self.button(Cmd::Restart, T::RestartNow, Look::Main), back(T::Back)];
-                card.note = self.t(T::SaveFirst);
-                card
-            }
-            Page::SetupDone { by_itself, gsp_failed, .. } => {
-                let keys = self.pc.as_ref().map_or("F8 / F11 / F12", |p| p.board.keys());
-                let second = if *by_itself { T::SetupDone2 } else { T::SetupDone2Key };
-                let mut lines: Vec<_> = [T::SetupDone1, second, T::SetupDone3].map(|k| (Line::Normal, self.t(k))).into();
-                lines.push((Line::Dim, self.f(T::SetupNoMenu, &[keys])));
-                if *gsp_failed {
-                    lines.push((Line::Warn, self.t(T::GspFailed)));
-                }
-                let mut card = self.page_card(T::SetupDone, Tone::Good, lines);
-                card.buttons = vec![self.button(Cmd::Restart, T::RestartNow, Look::Main), back(T::Back)];
-                card.note = self.t(T::SaveFirst);
-                card
-            }
-            Page::Drives => {
-                let mut card = self.page_card(T::ChooseDrive, Tone::Plain, vec![(Line::Normal, self.t(T::ChooseDriveWhy))]);
-                card.rows = self.pc.iter().flat_map(|p| &p.drives).map(|d| {
-                    let values = [&d.letter, &d.label, &format!("{:.0}", d.free_gb), &format!("{:.0}", d.total_gb)];
-                    Button::new(Cmd::PickDrive(d.letter.clone()), self.f(T::DriveItem, &values.map(|v| v.as_str())), Look::Row)
-                }).collect();
-                card.buttons = vec![back(T::Back)];
-                card
-            }
-            Page::Sticks(list) if list.is_empty() => {
-                let mut card = self.page_card(T::PlugIn, Tone::Plain, vec![(Line::Normal, self.t(T::PlugInWhy))]);
-                card.buttons = vec![back(T::Back)];
-                card
-            }
-            Page::Sticks(list) => {
-                let mut card = self.page_card(T::WhichStick, Tone::Plain, Vec::new());
-                card.rows = list.iter().enumerate()
-                    .map(|(i, s)| Button::new(Cmd::PickStick(i), s.title(self.lang), Look::Row)).collect();
-                card.buttons = vec![back(T::Back)];
-                card
-            }
-            Page::Stick(stick) => self.stick_card(stick),
-            Page::JoinStick(stick) => {
-                let mut card = self.page_card(T::StickFormat, Tone::Bad, vec![(Line::Normal, self.t(T::StickJoinWhy))]);
-                card.kicker = stick.title(self.lang);
-                let erase = self.f(T::StickErase, &[&stick.letter]);
-                card.buttons = vec![back(T::Cancel), Button::new(Cmd::JoinStickNow, erase, Look::Danger)];
-                card
-            }
-            Page::StickDone => {
-                let pc = self.pc.clone().unwrap_or_default();
-                let mut lines = Vec::new();
-                if pc.key_missing {
-                    lines.push((Line::Warn, self.t(T::KeyGuide)));
-                    lines.push((Line::Normal, self.f(T::KeyGuide1, &[pc.board.key_menu()])));
-                    lines.push((Line::Normal, self.t(T::KeyGuide2)));
-                }
-                lines.push((Line::Normal, self.f(T::StickDone1, &[pc.board.keys()])));
-                lines.push((Line::Normal, self.t(T::StickDone2)));
-                if !pc.key_missing {
-                    lines.push((Line::Dim, self.t(T::StickDone3)));
-                }
-                if pc.switches.contains(&(Switch::Gsp, false)) {
-                    lines.push((Line::Warn, self.t(T::StickGsp)));
-                }
-                let mut card = self.page_card(T::StickDone, Tone::Good, lines);
-                // Before the BIOS knows the key, the stick would not start.
-                let (cmd, key) = if pc.key_missing { (Cmd::BiosNow, T::BiosTitle) } else { (Cmd::RestartToStick, T::RestartNow) };
-                card.buttons = vec![self.button(cmd, key, Look::Main), back(T::Back)];
-                card.note = self.t(T::SaveFirst);
-                card
-            }
-            Page::StickJoined => {
-                let mut card = self.page_card(T::StickJoined, Tone::Good, Vec::new());
-                card.buttons = vec![back(T::Back)];
-                card
-            }
-            Page::Bios(topic) => self.bios_card(*topic),
-            Page::Log(path) => {
-                let lines = vec![(Line::Normal, path.display().to_string()), (Line::Dim, self.t(T::LogNext))];
-                let mut card = self.page_card(T::LogDone, Tone::Good, lines);
-                card.buttons = vec![
-                    self.button(Cmd::ShowLog, T::ShowFile, Look::Blue),
-                    self.button(Cmd::Link(ISSUES.into()), T::AskOnGitHub, Look::Plain),
-                    back(T::Back),
-                ];
-                card
-            }
-            Page::LogNone => {
-                let mut card = self.page_card(T::Failed, Tone::Warn, vec![(Line::Normal, self.t(T::LogNone))]);
-                card.buttons = vec![back(T::Back)];
-                card
-            }
-            Page::Undo(plan) => self.undo_card(plan),
-            Page::UndoDone => {
-                let lines = vec![(Line::Normal, self.t(T::UndoDoneWhy)), (Line::Dim, self.t(T::UndoKey))];
-                let mut card = self.page_card(T::UndoDone, Tone::Good, lines);
-                card.buttons = vec![self.button(Cmd::Restart, T::RestartNow, Look::Main), back(T::Back)];
-                card.note = self.t(T::SaveFirst);
-                card
-            }
-            Page::NeedFiles(_) => {
-                let mut card = self.page_card(T::NeedFiles, Tone::Plain, vec![(Line::Normal, self.t(T::NeedFilesWhy))]);
-                card.head = self.f(T::NeedFiles, &[self.release.as_ref().map_or(VERSION_TAG, |r| &r.tag)]);
-                card.buttons = vec![self.button(Cmd::Load, T::Download, Look::Main), back(T::Back)];
-                card
-            }
-            Page::PythonMissing => {
-                let lines = [T::PythonMissing1, T::PythonMissing2].map(|k| (Line::Normal, self.t(k))).into();
-                let mut card = self.page_card(T::PythonMissing, Tone::Warn, lines);
-                card.buttons = vec![self.button(Cmd::Link(PYTHON.into()), T::PythonGet, Look::Blue), back(T::Back)];
-                card
-            }
-            Page::Failed { message, number, hint } => {
-                let mut lines = vec![(Line::Normal, message.clone())];
-                lines.extend(hint.iter().map(|&h| (Line::Dim, self.t(h))));
-                let mut card = self.page_card(T::Failed, Tone::Bad, lines);
-                if *hint == Some(T::LoadFailed) {
-                    card.buttons.push(self.button(Cmd::Link(RELEASES.into()), T::OpenDownload, Look::Blue));
-                }
-                if !number.is_empty() {
-                    let help = self.f(T::HelpFor, &[number]);
-                    card.buttons.push(Button::new(Cmd::Link(self.page_url(number)), help, Look::Plain));
-                }
-                card.buttons.push(back(T::Back));
-                card
-            }
-        }
-    }
-
-    fn bios_card(&self, topic: Topic) -> CardView {
-        let (head, first, number) = match topic {
-            Topic::SecureBoot => (T::BiosKey, T::BiosKey1, "E19"),
-            Topic::FastBoot => (T::BiosFast, T::BiosFast1, "E10"),
-        };
-        let mut lines = vec![
-            (Line::Normal, self.t(first)),
-            (Line::Normal, self.t(T::BiosSave)),
-            (Line::Dim, self.t(T::BiosPhone)),
-        ];
-        if topic == Topic::SecureBoot {
-            lines.push((Line::Dim, self.t(T::BiosKeep)));
-        }
-        let mut card = self.page_card(head, Tone::Plain, lines);
-        card.qr = Some(self.page_url(number));
-        card.buttons = vec![
-            self.button(Cmd::BiosNow, T::BiosTitle, Look::Main),
-            self.button(Cmd::Back, T::Back, Look::Plain),
-        ];
-        card.note = self.t(T::SaveFirst);
-        card
-    }
-
-    fn stick_card(&self, stick: &Stick) -> CardView {
-        let back = self.button(Cmd::Back, T::Back, Look::Plain);
-        let cancel = self.button(Cmd::Back, T::Cancel, Look::Plain);
-        let mut card = if stick.is_own {
-            self.page_card(T::Failed, Tone::Warn, vec![(Line::Normal, self.t(T::StickSame))])
-        } else if stick.action == StickAction::Copy {
-            let (head, copy) = if stick.prepared { (T::StickUpdate, T::CopyNew) } else { (T::StickNew, T::Copy) };
-            let mut card = self.page_card(head, Tone::Plain, vec![(Line::Normal, self.t(T::StickKeeps))]);
-            card.buttons.push(self.button(Cmd::WriteStick, copy, Look::Main));
-            card.buttons.push(back.clone());
-            if stick.is_split {
-                card.buttons.push(self.button(Cmd::JoinStick, T::StickJoin, Look::Link));
-            }
-            card
-        } else if let Some(names) = &stick.partitions {
-            self.page_card(T::Failed, Tone::Warn, vec![(Line::Normal, self.f(T::StickMany, &[names]))])
-        } else {
-            let why = if stick.action == StickAction::Split {
-                self.f(T::StickSplitWhy, &[&format!("{:.0}", (stick.size_gb - 1.0).max(1.0))])
-            } else {
-                self.t(T::StickFormatWhy)
-            };
-            let mut card = self.page_card(T::StickFormat, Tone::Bad, vec![(Line::Normal, why)]);
-            if stick.looks_external {
-                card.lines.push((Line::Warn, self.t(T::StickLooksBig)));
-            }
-            let erase = self.f(T::StickErase, &[&stick.letter]);
-            card.buttons = vec![cancel, Button::new(Cmd::WriteStick, erase, Look::Danger)];
-            card
-        };
-        card.kicker = stick.title(self.lang);
-        if card.buttons.is_empty() {
-            card.buttons.push(back);
-        }
-        card
-    }
-
-    fn undo_card(&self, plan: &UndoPlan) -> CardView {
-        let mut lines = vec![(Line::Normal, self.t(T::UndoUnlock)), (Line::Normal, self.t(T::UndoWindows))];
-        match (plan.action.as_str(), plan.reason.as_str()) {
-            ("delete", _) => {
-                lines.push((Line::Normal, self.f(T::UndoPart, &[&plan.size_mb.to_string()])));
-                lines.push((Line::Normal, if plan.grow.is_empty() {
-                    self.t(T::UndoFree)
-                } else {
-                    self.f(T::UndoGrow, &[&plan.grow])
-                }));
-            }
-            ("keep", "many") => lines.push((Line::Warn, self.t(T::UndoMany))),
-            ("keep", "foreign") => lines.push((Line::Warn, self.t(T::UndoForeign))),
-            ("keep", _) => lines.push((Line::Warn, self.t(T::UndoStrange))),
-            _ => (),
-        }
-        lines.push((Line::Dim, self.t(T::UndoFiles)));
-        let mut card = self.page_card(T::UndoTitle, Tone::Plain, lines);
-        card.buttons = vec![
-            self.button(Cmd::Back, T::Cancel, Look::Plain),
-            self.button(Cmd::UndoNow, T::Remove, Look::Danger),
-        ];
-        card
-    }
-
-    fn start_card(&self) -> CardView {
-        let Some(pc) = &self.pc else {
-            return self.page_card(T::Checking, Tone::Plain, Vec::new());
-        };
-        let plan = make_plan(pc);
-        let measured = self.speed.as_ref().and_then(|s| s.unlocked());
-        let unlocked = measured.unwrap_or(pc.unlocked());
-        let (head, tone) = match plan.offer {
-            Offer::Ready | Offer::Older | Offer::Replace if unlocked => (T::Unlocked, Tone::Good),
-            Offer::Ready => (T::Ready, Tone::Plain),
-            Offer::Older => (T::IsOlder, Tone::Plain),
-            Offer::Replace => (T::IsOld, Tone::Plain),
-            Offer::SwitchedOff => (T::IsOff, Tone::Warn),
-            Offer::Paused => (T::IsPaused, Tone::Warn),
-            Offer::Done if unlocked => (T::Unlocked, Tone::Good),
-            Offer::Done => (T::NotUnlocked, Tone::Bad),
-            Offer::NoCard => (T::NoCard, Tone::Warn),
-            Offer::WrongCard => (T::WrongCard, Tone::Warn),
-            Offer::SecureBoot | Offer::FastBoot | Offer::OldBios | Offer::NoSpace => (T::OneThing, Tone::Warn),
-        };
-        let mut card = self.page_card(head, tone, Vec::new());
-        card.kicker = pc.cards.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");
-
-        let normal = |key: T| (Line::Normal, self.t(key));
-        // These are headlines too, so the full stop is not in the text.
-        let sentence = |key: T| (Line::Normal, self.t(key) + if self.lang == Lang::Zh { "。" } else { "." });
-        let mut number = "";
-        let main = match plan.offer {
-            Offer::Ready => {
-                let (why, button) = if unlocked { (T::ByStick, T::SetUpAlways) } else { (T::CardWorks, T::SetUp) };
-                card.lines.push(normal(why));
-                Some((Cmd::Setup, button))
-            }
-            Offer::Older => {
-                if unlocked {
-                    card.lines.push(sentence(T::IsOlder));
-                }
-                card.lines.push((Line::Normal, self.f(T::ToThis, &[VERSION_TAG])));
-                Some((Cmd::Setup, T::Refresh))
-            }
-            Offer::Replace => {
-                if unlocked {
-                    card.lines.push(sentence(T::IsOld));
-                }
-                card.lines.push(normal(T::IsOldWhy));
-                Some((Cmd::Setup, T::Replace))
-            }
-            Offer::SwitchedOff => {
-                card.lines.push(normal(if pc.boot == "AUTO_DISABLED" { T::WhyThree } else { T::IsOffWhy }));
-                number = if pc.boot == "AUTO_DISABLED" { "E08" } else { "" };
-                Some((Cmd::Setup, T::SwitchOn))
-            }
-            Offer::Paused => {
-                card.lines.push(normal(T::IsPausedWhy));
-                if unlocked {
-                    card.lines.push(normal(T::StillOn));
-                }
-                Some((Cmd::Setup, T::SwitchOn))
-            }
-            Offer::Done if unlocked => None,
-            Offer::Done => {
-                let keys = pc.board.keys();
-                if measured == Some(false) {
-                    card.lines.push(normal(T::StockSpeed));
-                }
-                match pc.boot {
-                    "MENU_NOT_STARTED" => card.lines.push((Line::Normal, self.f(T::WhyMenu, &[keys]))),
-                    "SKIPPED_ONCE" => card.lines.push(normal(T::WhySkipped)),
-                    "UNLOCKED_BEFORE_SLEEP" if measured.is_none() => {
-                        card.head = self.t(T::OneThing);
-                        card.tone = Tone::Warn;
-                        card.lines.push(normal(T::WhySlept));
-                    }
-                    _ => card.lines.push(normal(T::WhyRestart)),
-                }
-                number = pc.boot_number;
-                Some((Cmd::Restart, T::RestartNow))
-            }
-            Offer::SecureBoot => {
-                card.lines.push(normal(T::KeyMissing));
-                number = "E19";
-                Some((Cmd::Bios(Topic::SecureBoot), T::ShowMe))
-            }
-            Offer::FastBoot => {
-                card.lines.push(normal(T::FastBoot));
-                number = "E10";
-                Some((Cmd::Bios(Topic::FastBoot), T::ShowMe))
-            }
-            Offer::OldBios => {
-                card.lines.push(normal(T::OldBios));
-                Some((Cmd::Link(self.page_url("E18")), T::ShowMe))
-            }
-            Offer::NoSpace => {
-                card.lines.push(normal(T::NoSpace));
-                number = "E20";
-                Some((Cmd::Stick, T::TakeStick))
-            }
-            Offer::NoCard | Offer::WrongCard => {
-                card.lines.push(normal(T::OtherPc));
-                Some((Cmd::Stick, T::PrepareStick))
-            }
-        };
-
-        // A setup that was confirmed but did not start is the more important news.
-        if plan.steps.contains(&Step::Install) && pc.boot == "MENU_NOT_STARTED" {
-            card.lines.insert(0, (Line::Warn, self.f(T::WhyMenu, &[pc.board.keys()])));
-            number = "E17";
-        }
-        if plan.steps.contains(&Step::Partition) {
-            if let Some(drive) = self.chosen_drive() {
-                card.lines.push((Line::Dim, self.f(T::DriveGives, &[&drive])));
-            }
-        }
-        if plan.steps.contains(&Step::Install) {
-            let notes = [(pc.bitlocker, T::BitLocker), (pc.modern_standby, T::ModernStandby), (pc.fast_boot, T::FastBootNote)];
-            card.lines.extend(notes.iter().filter(|(on, _)| *on).map(|&(_, key)| (Line::Warn, self.t(key))));
-        }
-        self.add_speed(&mut card, pc);
-        card.lines.extend(self.note.map(|n| (Line::Warn, self.t(n))));
-
-        if let Some((cmd, key)) = main {
-            card.note = match cmd {
-                Cmd::Setup if plan.steps.contains(&Step::Install) => self.setup_note(),
-                Cmd::Restart => self.t(T::SaveFirst),
-                _ => String::new(),
-            };
-            card.buttons.push(self.button(cmd, key, Look::Main));
-        }
-        if !number.is_empty() {
-            let help = self.f(T::HelpFor, &[number]);
-            card.buttons.push(Button::new(Cmd::Link(self.page_url(number)), help, Look::Plain));
-        }
-        if plan.steps.contains(&Step::Partition) && pc.drives.len() > 1 {
-            card.buttons.push(self.button(Cmd::Drives, T::OtherDrive, Look::Link));
-        }
-        if pc.cards.iter().any(|c| c.supported) {
-            card.beside = Some(self.button(Cmd::Measure, T::Measure, Look::Blue));
-        }
-        card
-    }
-
-    fn setup_note(&self) -> String {
-        if self.files.is_some() {
-            return self.t(T::NoteSetup);
-        }
-        match &self.release {
-            Some(r) => self.f(T::NoteLoad, &[&r.tag, &format!("{:.0}", r.size as f64 / 1048576.0)]),
-            None => self.t(T::NoteLoadPlain),
-        }
-    }
-
-    fn add_speed(&self, card: &mut CardView, pc: &Pc) {
-        let Some(report) = &self.speed else { return };
-        if let Some(error) = &report.error {
-            card.lines.push((Line::Warn, error.clone()));
-        }
-        let several = report.gpus.len() > 1;
-        for gpu in &report.gpus {
-            let value = gpu.matmul_tflops.unwrap_or(gpu.tensor_tflops);
-            let unlocked = gpu.verdict == "UNLOCKED";
-            if let Some(before) = pc.before.filter(|_| !several && unlocked) {
-                card.bars.push(Bar { label: self.t(T::Before), value: before, good: false });
-            }
-            let label = if several { gpu.name.replace("NVIDIA GeForce ", "") } else { self.t(T::Now) };
-            card.bars.push(Bar { label, value, good: unlocked });
-        }
-        if report.gpus.iter().any(|g| g.busy) {
-            card.lines.push((Line::Warn, self.t(T::Busy)));
-        } else if report.ok && report.unlocked().is_none() {
-            card.lines.push((Line::Warn, self.t(T::Unsure)));
-        }
-    }
 }
 
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::plan::sample_pc;
+    use crate::plan::{sample_pc, Choice, Worked};
+    use crate::view::{Look, Tone, View, PROJECTS};
     use gpu_unlock::gpu_speed::GpuSpeed;
 
     pub fn speed(value: f64, verdict: &str) -> SpeedReport {
@@ -1246,6 +735,7 @@ pub mod tests {
         pc.status = "up_to_date".into();
         pc.installed = true;
         pc.has_partition = true;
+        pc.version = VERSION_TAG.into();
         pc.has_log = true;
         pc.boot = "UNLOCKED";
         pc.boot_number = "";
@@ -1253,8 +743,37 @@ pub mod tests {
         pc.switches = vec![(Switch::Unlock, true), (Switch::Hibernate, false), (Switch::Awake, false), (Switch::Sleep, false)];
     }
 
+    /// The unlock is set up and ran, but the card is not unlocked. Version 2.6 has worked here before.
+    pub fn failed(pc: &mut Pc) {
+        installed(pc);
+        (pc.boot, pc.boot_number) = ("FAILED", "E02");
+        pc.worked = Some(Worked { version: "v2.6.0".into(), date: (2026, 12, 21) });
+    }
+
+    pub fn went_back(pc: &mut Pc) {
+        installed(pc);
+        (pc.version, pc.status) = ("v2.6.0".into(), "in_place_ok".into());
+        pc.older = Some(Choice { version: "v2.6.0".into(), instead_of: VERSION_TAG.into(), reported: false });
+    }
+
     fn has(app: &App, cmd: &Cmd) -> bool {
         app.view().buttons().any(|b| b.cmd == *cmd)
+    }
+
+    fn look_of(app: &App, cmd: &Cmd) -> Option<Look> {
+        app.view().buttons().find(|b| b.cmd == *cmd).map(|b| b.look)
+    }
+
+    fn setup(drive: Option<&str>) -> Action {
+        Action::Run(Job::Setup { drive: drive.map(Into::into), release: None, newest: false })
+    }
+
+    fn setup_done(needs: Option<Topic>, bitlocker: Lock) -> Event {
+        Event::SetupDone { installed: true, by_itself: true, needs, gsp_failed: false, bitlocker }
+    }
+
+    fn foot(app: &App) -> String {
+        app.view().card.foot.map(|f| f.text).unwrap_or_default()
     }
 
     fn release(tag: &str) -> Release {
@@ -1264,10 +783,10 @@ pub mod tests {
     #[test]
     fn setup_asks_windows_first_and_keeps_the_drive_that_was_shown() {
         let mut a = app(false, |_| ());
-        assert!(a.view().card.lines.iter().any(|(_, l)| l.contains("Laufwerk D:")));
+        assert_eq!(foot(&a), "„Karte entsperren“ nimmt 512 MB von Laufwerk D:. Deine Dateien bleiben.");
         assert_eq!(a.press(Cmd::Drives), Action::None);
         assert_eq!(a.press(Cmd::PickDrive("C".into())), Action::None);
-        assert!(a.view().card.lines.iter().any(|(_, l)| l.contains("Laufwerk C:")));
+        assert!(foot(&a).contains("Laufwerk C:"));
         assert_eq!(a.press(Cmd::Setup), Action::Elevate("setup".into()));
         // While Windows asks, nothing else can be started.
         assert_eq!(a.press(Cmd::Stick), Action::None);
@@ -1278,7 +797,11 @@ pub mod tests {
         admin.drive = Some("C".into());
         admin.pending = Cmd::from_word("setup");
         let action = admin.receive(Event::Pc(Box::new(sample_pc())));
-        assert_eq!(action, Action::Run(Job::Setup { drive: Some("C".into()), release: None }));
+        assert_eq!(action, setup(Some("C")));
+        // An RTX 20 card uses the boot partition of Windows.
+        let turing = app(false, |pc| pc.no_partition_needed = true);
+        assert_eq!(foot(&turing), "Deine Laufwerke bleiben, wie sie sind.");
+        assert!(!has(&turing, &Cmd::Drives));
 
         // The drive that was shown is gone, so another one must not be used without a click.
         for drive in [Some("E".to_string()), None] {
@@ -1295,19 +818,26 @@ pub mod tests {
         let mut a = app(false, installed);
         let v = a.view();
         assert_eq!((v.card.head.as_str(), v.card.tone), ("Deine Karte ist entsperrt", Tone::Good));
-        assert!(v.card.buttons.is_empty() && v.card.beside.is_some());
-        assert_eq!(v.switches.len(), 1);
-        // Every tile says what it is for.
-        assert!(v.tools.len() == 4 && v.tools.iter().all(|b| !b.small.is_empty()));
-        assert!(has(&a, &Cmd::Undo) && has(&a, &Cmd::Dashboard));
+        assert!(v.card.buttons.is_empty() && v.card.pair.is_empty() && v.card.beside.is_some());
+        // The switch for the unlock stands in the first card, the other three below. None is ever hidden.
+        assert!(v.card.switch.is_some() && v.switches.len() == 3);
+        assert_eq!(v.tools.iter().map(|b| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Stick, Cmd::Dashboard, Cmd::SaveLog]);
+        assert!(v.remove.is_some() && !has(&a, &Cmd::Share));
         assert_eq!(a.press(Cmd::Measure), Action::Run(Job::Measure));
         a.receive(Event::Speed(speed(245.0, "UNLOCKED")));
         let bars: Vec<_> = a.view().card.bars.iter().map(|b| (b.value, b.good)).collect();
         assert_eq!(bars, [(149.0, false), (245.0, true)]);
+        let shared = Action::Run(Job::Share { speed: speed(245.0, "UNLOCKED"), before: Some(149.0) });
+        assert_eq!(a.press(Cmd::Share), shared);
+        let report = Report { url: "https://x".into(), body: "text".into() };
+        assert_eq!(a.receive(Event::Report(report.clone())), Action::CopyAndOpen(report));
+        assert!(!has(&a, &Cmd::Restart));
+        a.press(Cmd::Back);
         // A slow result beats the log.
         a.receive(Event::Speed(speed(150.0, "STOCK")));
         let v = a.view();
         assert_eq!((v.card.tone, v.card.bars.len()), (Tone::Bad, 1));
+        assert!(!has(&a, &Cmd::Share) && has(&a, &Cmd::Report));
     }
 
     #[test]
@@ -1319,9 +849,9 @@ pub mod tests {
         };
         let mut a = app(true, paused);
         assert_eq!(a.view().card.head, "Die Entsperrung macht Pause");
-        assert_eq!(a.press(Cmd::Setup), Action::Run(Job::Setup { drive: None, release: None }));
-        a.receive(Event::SetupDone { installed: false, by_itself: false, gsp_failed: false });
-        assert!(has(&a, &Cmd::Restart));
+        assert_eq!(a.press(Cmd::Setup), setup(None));
+        a.receive(Event::SetupDone { installed: false, by_itself: false, needs: None, gsp_failed: false, bitlocker: Lock::None });
+        assert!(a.page == Page::SwitchedOn && has(&a, &Cmd::Restart));
 
         let mut b = app(true, installed);
         assert_eq!(b.press(Cmd::Toggle(Switch::Unlock, false)), Action::Run(Job::Toggle(Switch::Unlock, false)));
@@ -1334,7 +864,7 @@ pub mod tests {
         let mut c = app(true, |pc| pc.switches = vec![(Switch::Unlock, false), (Switch::Gsp, false)]);
         assert!(matches!(&c.view().switches[..], [s] if s.button.cmd == Cmd::Toggle(Switch::Gsp, true)));
         c.receive(Event::StickDone);
-        assert!(c.view().card.lines.iter().any(|(_, text)| *text == c.t(T::StickGsp)));
+        assert!(c.view().card.lines.iter().any(|(_, line)| line == text(T::StickGsp, Lang::De)));
         // A switch that this PC does not have cannot be used through the command line.
         assert_eq!(b.press(Cmd::Toggle(Switch::Gsp, true)), Action::None);
     }
@@ -1344,7 +874,7 @@ pub mod tests {
         let mut a = app(true, |_| ());
         a.files = None;
         a.receive(Event::Release(Some(release("v9.0.0"))));
-        assert!(a.view().card.note.contains("v9.0.0") && a.view().card.note.contains("88 MB"));
+        assert!(foot(&a).contains("lädt 88 MB von GitHub") && foot(&a).contains("Laufwerk D:"));
         assert!(has(&a, &Cmd::Update));
         assert_eq!(a.press(Cmd::Stick), Action::None);
         assert_eq!(a.page, Page::NeedFiles(Cmd::Stick));
@@ -1360,14 +890,16 @@ pub mod tests {
 
     #[test]
     fn nothing_is_offered_twice() {
-        for change in [|p: &mut Pc| p.drives.clear(), |p: &mut Pc| p.cards.clear(), |p: &mut Pc| p.cards[0].supported = false, |_: &mut Pc| (), installed] {
+        for change in [|p: &mut Pc| p.drives.clear(), |p: &mut Pc| p.cards.clear(), |p: &mut Pc| p.cards[0].supported = false, |_: &mut Pc| (), installed, failed, went_back] {
             let v = app(false, change).view();
             assert_eq!(v.buttons().filter(|b| b.cmd == Cmd::Stick).count(), 1);
+            let all: Vec<_> = v.buttons().map(|b| &b.cmd).collect();
+            assert!(all.iter().enumerate().all(|(i, cmd)| !all[..i].contains(cmd)), "{all:?}");
         }
     }
 
     #[test]
-    fn the_strip_only_shows_when_there_is_nothing_to_do() {
+    fn the_strip_only_shows_when_there_is_no_problem() {
         let links = |v: &View| v.buttons().filter(|b| b.cmd == Cmd::Link(PROJECTS[0].2.into())).count();
         let mut a = app(false, installed);
         assert!(a.view().strip.is_some());
@@ -1384,12 +916,16 @@ pub mod tests {
             installed(p);
             p.paused = true;
         };
-        for change in [|_: &mut Pc| (), |p: &mut Pc| p.boot = "UNLOCKED", |p: &mut Pc| p.key_missing = true, |p: &mut Pc| p.cards.clear(), paused] {
+        for change in [|_: &mut Pc| (), |p: &mut Pc| p.boot = "UNLOCKED", went_back] {
+            let v = app(false, change).view();
+            assert_eq!((v.strip.is_some(), links(&v)), (true, 1));
+        }
+        for change in [failed, |p: &mut Pc| p.boot = "MENU_NOT_STARTED", |p: &mut Pc| p.boot = "CSM_STOPPED", |p: &mut Pc| p.cards.clear(), paused] {
             let v = app(false, change).view();
             assert_eq!((v.strip.is_none(), links(&v)), (true, 1));
         }
         let mut a = app(true, installed);
-        a.page = Page::UndoDone;
+        a.page = Page::UndoDone(Lock::None);
         assert!(a.view().strip.is_none());
     }
 
@@ -1405,12 +941,18 @@ pub mod tests {
         // The first button is the harmless one, because it has the keyboard focus.
         assert_eq!((v.card.buttons[0].cmd.clone(), v.card.buttons[1].look), (Cmd::Back, Look::Danger));
         assert!(v.card.lines[0].1.contains("57 GB"));
-        assert_eq!(a.press(Cmd::WriteStick), Action::Run(Job::WriteStick(stick(StickAction::Split))));
+        assert_eq!(a.press(Cmd::WriteStick), Action::Run(Job::WriteStick(stick(StickAction::Split), None)));
 
-        // With only one stick, "Back" leads to the start page and not to the same stick again.
+        // Nothing is deleted on this one, so one click is enough. A single stick is shown too.
         a.page = Page::Sticks(Vec::new());
         a.receive(Event::Sticks(vec![stick(StickAction::Copy)]));
-        assert_eq!((a.press(Cmd::Back), a.page.clone()), (Action::None, Page::Start));
+        assert_eq!((look_of(&a, &Cmd::PickStick(0)), foot(&a)), (Some(Look::StickRow), format!("Auf den Stick kommt die neueste Version, {}.", &VERSION_TAG[1..])));
+        assert_eq!(a.press(Cmd::PickStick(0)), Action::Run(Job::WriteStick(stick(StickAction::Copy), None)));
+        // One that was split can also become a whole drive again, so it asks.
+        let split = Stick { is_split: true, ..stick(StickAction::Copy) };
+        a.page = Page::Sticks(vec![split.clone()]);
+        assert_eq!((a.press(Cmd::PickStick(0)), a.page.clone()), (Action::None, Page::Stick(split)));
+        assert!(has(&a, &Cmd::WriteStick) && has(&a, &Cmd::JoinStick) && has(&a, &Cmd::Back));
 
         for change in [
             |s: &mut Stick| s.partitions = Some("F:, G:".into()),
@@ -1422,6 +964,160 @@ pub mod tests {
             assert!(!has(&a, &Cmd::WriteStick));
             assert_eq!(a.press(Cmd::WriteStick), Action::None);
         }
+    }
+
+    #[test]
+    fn older_versions_are_only_offered_in_small_places() {
+        // Never on the start page, only after a failed unlock.
+        for change in [|_: &mut Pc| (), installed] {
+            let a = app(true, change);
+            assert!(!has(&a, &Cmd::Older) && a.view().by_link.is_none());
+        }
+        let mut a = app(true, |_| ());
+        a.page = Page::Sticks(vec![stick(StickAction::Copy)]);
+        assert_eq!(look_of(&a, &Cmd::Older), Some(Look::SmallLink));
+        a.press(Cmd::Older);
+        // Without an unlock on this PC there is nothing that an older version could take the place of.
+        assert!(!has(&a, &Cmd::OlderPc("v2.6.0", false)));
+        assert_eq!(a.press(Cmd::OlderStick(Some("v2.5.0"))), Action::Run(Job::Sticks));
+        a.receive(Event::Sticks(vec![stick(StickAction::Copy)]));
+        assert_eq!(foot(&a), "Auf den Stick kommt die Version 2.5.0.");
+        assert_eq!(a.press(Cmd::PickStick(0)), Action::Run(Job::WriteStick(stick(StickAction::Copy), Some("v2.5.0"))));
+        // The next stick gets the newest version again.
+        a.page = Page::Start;
+        a.press(Cmd::Stick);
+        assert_eq!(a.stick_version, None);
+
+        let mut a = app(true, installed);
+        a.page = Page::Older;
+        assert!(has(&a, &Cmd::OlderPc("v2.6.0", false)) && !has(&a, &Cmd::OlderPc("v2.5.0", false)));
+    }
+
+    #[test]
+    fn after_a_failed_unlock_the_way_back_and_the_report_are_one_click() {
+        let mut a = app(false, failed);
+        let v = a.view();
+        assert_eq!((v.card.head.as_str(), v.card.tone), ("Die Entsperrung hat nicht geklappt", Tone::Failed));
+        let pair: Vec<_> = v.card.pair.iter().map(|(b, why)| (b.text.as_str(), why.as_str(), b.look)).collect();
+        assert_eq!(pair, [
+            ("Zurück zur 2.6 und melden", "Die 2.6 lief hier zuletzt am 21.12.", Look::Main),
+            ("Problem melden", "Bei der 3.0 bleiben und mir Bescheid geben.", Look::Second),
+        ]);
+        let small = [Cmd::Setup, Cmd::OlderPc("v2.6.0", false)];
+        assert!(small.iter().all(|cmd| look_of(&a, cmd) == Some(Look::SmallLink)));
+        assert!(!has(&a, &Cmd::Measure) && !has(&a, &Cmd::Dashboard) && v.switches.is_empty() && v.card.switch.is_none());
+        assert_eq!(a.press(Cmd::OlderPc("v2.6.0", true)), Action::Elevate("older-report-v2.6.0".into()));
+
+        let mut a = app(true, failed);
+        assert_eq!(a.press(Cmd::OlderPc("v2.6.0", true)), Action::Run(Job::Older { tag: "v2.6.0", report: true }));
+        let report = Report { url: "https://x".into(), body: "text".into() };
+        let done = Event::OlderDone { tag: "v2.6.0", report: Some(report.clone()), bitlocker: Lock::Paused };
+        assert_eq!(a.receive(done), Action::CopyAndOpen(report.clone()));
+        assert!(a.view().card.points.len() == 3 && has(&a, &Cmd::Restart));
+        assert_eq!(a.press(Cmd::ReportPage), Action::CopyAndOpen(report));
+        a.copy_failed();
+        assert!(a.view().card.lines.iter().any(|(_, line)| line == text(T::CopyFailed, Lang::De)));
+
+        // No older version has worked here, or the unlock came from a stick.
+        let mut a = app(true, |p| {
+            failed(p);
+            p.worked = None;
+        });
+        let v = a.view();
+        assert_eq!(v.card.pair.iter().map(|(b, _)| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Report, Cmd::Setup]);
+        assert_eq!(look_of(&a, &Cmd::Older), Some(Look::SmallLink));
+        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None }));
+        let a = app(true, |p| p.boot = "FAILED");
+        assert!(has(&a, &Cmd::RestartToStick) && !has(&a, &Cmd::Setup) && a.view().remove.is_none());
+    }
+
+    #[test]
+    fn on_an_older_version_only_a_newer_one_than_the_failed_one_is_news() {
+        let mut a = app(true, went_back);
+        let v = a.view();
+        let notice = v.notice.unwrap();
+        assert_eq!((notice.good, notice.text.as_str(), notice.button.cmd), (false, "Die 3.0 lief hier nicht. Hilf mir, das zu beheben.", Cmd::Report));
+        assert_eq!((v.by.as_str(), v.by_link.unwrap().cmd), ("Du nutzt die 2.6.0", Cmd::Newest));
+        a.pc.as_mut().unwrap().older.as_mut().unwrap().reported = true;
+        assert!(a.view().notice.is_none());
+        assert_eq!(a.press(Cmd::Newest), Action::Run(Job::Setup { drive: None, release: None, newest: true }));
+
+        let mut a = app(true, went_back);
+        a.receive(Event::Release(Some(release("v9.1.0"))));
+        let notice = a.view().notice.unwrap();
+        assert_eq!((notice.good, notice.text.as_str(), notice.button.text.as_str()), (true, "Die 9.1 ist da. Zurück zur 2.6 geht es jederzeit.", "9.1 ausprobieren"));
+        assert_eq!(notice.button.cmd, Cmd::Update);
+
+        // A normal update is a note too, because the card is unlocked and nothing is urgent.
+        let update = |version: &str| {
+            let a = app(true, |p| {
+                went_back(p);
+                (p.older, p.version) = (None, version.into());
+            });
+            let v = a.view();
+            assert_eq!(v.card.tone, Tone::Good);
+            v.notice.map(|n| (n.text, n.button.cmd))
+        };
+        assert_eq!(update("v2.6.0"), Some(("Die 3.0 ist da. Zurück zur 2.6 geht es jederzeit.".into(), Cmd::Setup)));
+        assert_eq!(update("v2.4.1"), Some(("Die 3.0 ist da.".into(), Cmd::Setup)));
+    }
+
+    #[test]
+    fn the_bios_opens_after_everything_is_prepared() {
+        let mut a = app(true, |p| (p.key_missing, p.bitlocker) = (true, true));
+        assert_eq!(a.press(Cmd::Setup), setup(Some("D")));
+        a.receive(setup_done(Some(Topic::SecureBoot), Lock::Paused));
+        let v = a.view();
+        assert!(v.card.qr.is_some() && v.card.points.len() == 2 && v.card.points[0].ends && v.card.under.len() == 1);
+        a.press(Cmd::Key);
+        assert_eq!((a.page.clone(), a.view().card.points.len()), (Page::Key { bitlocker: Lock::Paused, on_stick: false }, 4));
+        // BitLocker is paused already.
+        assert_eq!(a.press(Cmd::BiosNow), Action::Run(Job::BiosNow { pause: false }));
+
+        // Without the setup it pauses first, and if that fails the user has to know before the restart.
+        let mut a = app(true, |p| {
+            installed(p);
+            (p.boot, p.has_log, p.fast_boot, p.bitlocker) = ("NO_LOG", false, true, true);
+        });
+        a.press(Cmd::Bios(Topic::FastBoot));
+        assert_eq!(a.press(Cmd::BiosNow), Action::Run(Job::BiosNow { pause: true }));
+        a.receive(Event::PauseFailed);
+        assert!(a.view().card.lines[0].1.contains("aka.ms/myrecoverykey"));
+        assert_eq!(a.press(Cmd::BiosNow), Action::Run(Job::BiosNow { pause: false }));
+
+        // The stick needs the same step, and my key is on it.
+        let mut a = app(true, |p| p.key_missing = true);
+        a.receive(Event::StickDone);
+        assert!(has(&a, &Cmd::BiosNow) && !has(&a, &Cmd::RestartToStick));
+        a.press(Cmd::Key);
+        assert_eq!(a.page, Page::Key { bitlocker: Lock::None, on_stick: true });
+        a.press(Cmd::Back);
+        assert_eq!(a.page, Page::StickDone);
+    }
+
+    #[test]
+    fn a_missed_restart_is_repeated_with_one_click() {
+        let missed = |p: &mut Pc| {
+            installed(p);
+            (p.boot, p.boot_number, p.has_log) = ("MENU_NOT_STARTED", "E17", false);
+        };
+        let mut a = app(true, missed);
+        assert_eq!(a.view().card.head, "Fast fertig. Starte noch einmal neu");
+        assert_eq!(a.press(Cmd::Again), setup(None));
+        assert_eq!(a.word_for(&Job::Setup { drive: None, release: None, newest: false }).as_deref(), Some("again"));
+        assert_eq!(a.receive(setup_done(None, Lock::None)), Action::Restart { to_stick: false });
+        // Not if there is something to read first.
+        let mut a = app(true, missed);
+        a.press(Cmd::Again);
+        assert_eq!(a.receive(setup_done(None, Lock::Failed)), Action::None);
+        let mut a = app(true, missed);
+        a.press(Cmd::Again);
+        a.receive(Event::Failed { message: "x".into(), number: "E14", hint: None });
+        a.press(Cmd::Report);
+        // And never by a later setup.
+        a.page = Page::Start;
+        a.press(Cmd::Setup);
+        assert_eq!(a.receive(setup_done(None, Lock::None)), Action::None);
     }
 
     #[test]
@@ -1439,9 +1135,10 @@ pub mod tests {
 
     #[test]
     fn words_for_the_second_start_come_back_as_the_same_command() {
-        for word in ["setup", "stick", "undo", "log", "update", "dashboard", "bios", "unlock-off", "gsp-on"] {
+        for word in ["again", "newest", "older-pc-v2.6.0", "older-report-v2.6.0", "older-stick-v2.4.1", "setup", "stick", "undo", "log", "update", "dashboard", "bios", "unlock-off", "gsp-on"] {
             assert_eq!(Cmd::from_word(word).unwrap().word().as_deref(), Some(word));
         }
+        assert!(Cmd::from_word("older-pc-v2.5.0").is_none());
         assert!(Cmd::from_word("format").is_none() && Cmd::UndoNow.word().is_none());
         let mut a = app(false, |_| ());
         a.press(Cmd::PickDrive("C".into()));

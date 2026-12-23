@@ -435,7 +435,7 @@
     <div class="demo-grid">
       <div class="frame-card">
         <img src="images/program.png" alt="Universal GPU Unlock v3.0 single setup window (Universal-GPU-Unlock.exe) on Windows" />
-        <div class="frame-cap">Single Setup Window (<code>Universal-GPU-Unlock.exe</code>): Checks the PC, downloads &amp; verifies the release files, runs the speed test, and opens settings/undo.</div>
+        <div class="frame-cap">Single Setup Window (<code>Universal-GPU-Unlock.exe</code>): Checks the PC, downloads &amp; verifies the release files, runs the speed test, and has the switches and the removal.</div>
       </div>
       <div class="frame-card">
         <img src="images/uefi-boot-menu.png" alt="Universal GPU Unlock scaled UEFI pre-boot menu with [U], [P], [I], [R], [S], and live CSM/ReBAR probes" />
@@ -601,13 +601,13 @@
       var steps = [];
       steps.push("<strong>UEFI Prerequisite:</strong> Ensure <strong>BIOS CSM = Disabled (Pure UEFI)</strong>. Optional <em>Above 4G Decoding</em> &amp; <em>Resizable BAR</em> boost transfer speed (+10–15%) without blocking the unlock.");
       if (isTuring) {
-        steps.push("<strong>Required for RTX 20 (Turing):</strong> <strong>Set up</strong> in <code>Universal-GPU-Unlock.exe</code> switches the RTX 20 setting on by itself (<code>EnableGpuFirmware=1</code>). If you use a USB drive, switch it on there first and reboot to avoid Error Code 43.");
+        steps.push("<strong>Required for RTX 20 (Turing):</strong> <strong>Unlock my card</strong> in <code>Universal-GPU-Unlock.exe</code> switches the RTX 20 setting on by itself (<code>EnableGpuFirmware=1</code>). If you use a USB drive, switch it on there first and reboot to avoid Error Code 43.");
       }
 
       if (state.security === "small_esp" && !isTuring) {
-        steps.push("<strong>Free Windows Boot Partition Space:</strong> <strong>Set up</strong> in <code>Universal-GPU-Unlock.exe</code> creates a hidden <code>512 MB</code> <code>GPU_UNLOCK</code> FAT32 partition by itself (needed because Ada/Ampere assets take ~85 MB).");
+        steps.push("<strong>Free Windows Boot Partition Space:</strong> <strong>Unlock my card</strong> in <code>Universal-GPU-Unlock.exe</code> creates a hidden <code>512 MB</code> <code>GPU_UNLOCK</code> FAT32 partition by itself (needed because Ada/Ampere assets take ~85 MB).");
       } else if (state.security === "small_esp" && isTuring) {
-        steps.push("<strong>Small ESP Check:</strong> Turing assets need only ~28 MB, so they usually fit directly inside a 100 MB ESP; if yours is fuller, <strong>Set up</strong> in <code>Universal-GPU-Unlock.exe</code> creates a dedicated <code>GPU_UNLOCK</code> partition.");
+        steps.push("<strong>Small ESP Check:</strong> Turing assets need only ~28 MB, so they usually fit directly inside a 100 MB ESP; if yours is fuller, <strong>Unlock my card</strong> in <code>Universal-GPU-Unlock.exe</code> creates a dedicated <code>GPU_UNLOCK</code> partition.");
       }
 
       steps.push("<strong>Prepare &amp; Boot USB:</strong> Click <strong>Prepare a USB stick</strong> in <code>Universal-GPU-Unlock.exe</code>, reboot via BIOS boot menu (<code>F8</code>/<code>F11</code>/<code>F12</code>), and pick <strong>" + keyBadge + "</strong>.");

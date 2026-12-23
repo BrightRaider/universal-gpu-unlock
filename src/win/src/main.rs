@@ -473,7 +473,7 @@ fn cmd_status(json_mode: bool) -> ExitCode {
             format!("{mib} MiB free (OK)")
         }
     } else {
-        "Not checked (run as Admin to inspect hidden EFI partition)".to_string()
+        "Not found (no EFI partition on the Windows disk)".to_string()
     };
     println!("ESP / Space   : {esp_txt}");
     println!(
@@ -783,6 +783,7 @@ fn cmd_install(
                 format_fat32,
                 assume_yes,
                 dry_run,
+                None,
             ) {
                 Ok(rep) => {
                     if json_mode {
@@ -825,7 +826,7 @@ fn cmd_install(
         }
         "internal" => {
             let repo = flag_value(raw_args, "--repo").map(PathBuf::from);
-            match internal_boot::install_internal(repo.as_deref(), assume_yes, dry_run) {
+            match internal_boot::install_internal(repo.as_deref(), assume_yes, dry_run, false) {
                 Ok(rep) => {
                     if json_mode {
                         print_json(&rep);

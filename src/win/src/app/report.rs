@@ -1,0 +1,307 @@
+//! The finished text for GitHub: a problem or a result. It is copied, and only the user sends it.
+//! No system calls here. It must never contain a name, a serial number or an address of the user.
+use crate::plan::Worked;
+use gpu_unlock::gpu_speed::SpeedReport;
+use gpu_unlock::logs::RunLogCandidate;
+
+const PROJECT: &str = "https://github.com/BrightRaider/universal-gpu-unlock";
+/// GitHub takes up to 65,536 characters.
+const LOG_LIMIT: usize = 50_000;
+
+/// What the log does not know, because it is written before Windows starts.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Facts {
+    /// Name and PCI number of each card.
+    pub cards: Vec<(String, Option<u16>)>,
+    pub board: String,
+    pub bios: String,
+    pub windows: String,
+    pub driver: String,
+    pub secure_boot: Option<bool>,
+    pub fast_boot: bool,
+    /// Of the unlock on this PC.
+    pub version: String,
+    /// It starts from this PC and not from a stick.
+    pub on_pc: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Report {
+    pub url: String,
+    pub body: String,
+}
+
+/// A log with its text.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Log {
+    pub name: String,
+    pub text: String,
+    /// False if it may come from another PC, for example on a stick.
+    pub is_from_here: bool,
+}
+
+pub fn short_card(name: &str) -> String {
+    name.replace("NVIDIA ", "").replace("GeForce ", "")
+}
+
+/// The log of the start that did not work. `version` is the one that failed, if it is not the newest log.
+pub fn find_log<'a>(logs: &'a [RunLogCandidate], version: Option<&str>) -> Option<&'a RunLogCandidate> {
+    let fits = |l: &&RunLogCandidate| version.is_none_or(|v| l.version.as_deref() == Some(v));
+    let newest = logs.iter().find(|l| fits(l));
+    // The start that switched the unlock off says nothing about the reason, the one before it does.
+    let reason = logs.iter().filter(fits).find(|l| !l.dxe_auto_disabled && !l.unlock_ok);
+    match newest {
+        Some(l) if l.dxe_auto_disabled || version.is_some() => reason.or(newest),
+        _ => newest,
+    }
+}
+
+/// A log on a drive in this PC is from here. One on a stick only if it has the same card and is from this start.
+pub fn is_from_here(log: &RunLogCandidate, cards: &[(String, Option<u16>)]) -> bool {
+    let same = log.cards.iter().any(|id| cards.iter().any(|(_, own)| *own == Some(*id)));
+    log.internal || log.from_current_boot && same
+}
+
+fn encode(text: &str) -> String {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"-_.~".contains(&b);
+    text.bytes().map(|b| if plain(b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// Card and board for the title, for example "RTX 4090, MSI MEG X570 ACE".
+fn subject(facts: &Facts, with_board: bool) -> String {
+    let cards = facts.cards.iter().map(|(name, _)| short_card(name)).collect::<Vec<_>>().join(" + ");
+    // The model number in brackets stays in the text.
+    let board = facts.board.split(" (").next().unwrap_or_default();
+    [cards.as_str(), board].into_iter().filter(|t| !t.is_empty()).take(if with_board { 2 } else { 1 }).collect::<Vec<_>>().join(", ")
+}
+
+/// Aligned lines. Empty values are left out.
+fn table(rows: &[(&str, String)]) -> String {
+    rows.iter().filter(|(_, value)| !value.is_empty()).map(|(name, value)| format!("{:<13}{value}\n", format!("{name}:"))).collect()
+}
+
+fn about_pc(facts: &Facts, from_here: bool) -> String {
+    let mut out = String::new();
+    for (name, id) in facts.cards.iter().filter(|_| from_here) {
+        let id = id.map(|id| format!(" (10DE:{id:04X})")).unwrap_or_default();
+        out += &table(&[("Card", format!("{name}{id}"))]);
+    }
+    if !from_here {
+        return out;
+    }
+    let on = |on: bool| if on { "on" } else { "off" };
+    let secure = facts.secure_boot.map_or("Secure Boot unknown".into(), |s| format!("Secure Boot {}", on(s)));
+    let fast = if facts.fast_boot { "Fast Boot probably on" } else { "no sign of Fast Boot" };
+    out + &table(&[
+        ("Mainboard", facts.board.clone()),
+        ("BIOS", facts.bios.clone()),
+        ("Windows", facts.windows.clone()),
+        ("Driver", facts.driver.clone()),
+        ("Settings", format!("{secure}, {fast}")),
+    ])
+}
+
+/// A path in a message can name the user.
+fn without_name(message: &str) -> String {
+    const USERS: &str = "\\Users\\";
+    let mut parts = message.split(USERS);
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let rest = part.find('\\').map_or("", |i| &part[i..]);
+        out += &format!("{USERS}...{rest}");
+    }
+    out
+}
+
+fn block(text: &str) -> String {
+    format!("```text\n{}\n```\n", text.trim_end().replace("```", "'''"))
+}
+
+/// The start and the end of a long log, because the reason is usually at the end.
+fn shorten(text: &str) -> String {
+    let count = text.chars().count();
+    if count <= LOG_LIMIT {
+        return text.into();
+    }
+    let start: String = text.chars().take(LOG_LIMIT / 3).collect();
+    let end: String = text.chars().skip(count - LOG_LIMIT * 2 / 3).collect();
+    format!("{start}\n\n[... {} characters left out ...]\n\n{end}", count - LOG_LIMIT / 3 - LOG_LIMIT * 2 / 3)
+}
+
+fn log_part(title: &str, log: Option<&Log>) -> String {
+    let Some(log) = log else { return "No log was found.\n".into() };
+    format!("<details><summary>{title} ({})</summary>\n\n{}\n</details>\n", log.name, block(&shorten(&log.text)))
+}
+
+/// `failed`: the version that did not work and why. `message`: what the setup in Windows said.
+pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worked: Option<&Worked>, log: Option<&Log>) -> Report {
+    let from_here = log.is_none_or(|l| l.is_from_here);
+    let (version, why) = failed;
+    let works = worked.map(|w| format!(", {} works", w.version)).unwrap_or_default();
+    let subject = if from_here { format!(": {}", subject(facts, true)) } else { String::new() };
+    let title = format!("{version} did not unlock{works}{subject}");
+    let mut results = vec![(version, format!("not unlocked{}", if why.is_empty() { String::new() } else { format!(", error {why}") }))];
+    if let Some(w) = worked {
+        let (y, m, d) = w.date;
+        results.push((&w.version, format!("worked here on {y}-{m:02}-{d:02}")));
+    }
+    let mut text = about_pc(facts, from_here);
+    if !text.is_empty() {
+        text += "\n";
+    }
+    text += &table(&results);
+    if let Some(message) = message {
+        text += &format!("\nMessage in Windows: {}\n", without_name(message));
+    }
+    let mut body = format!("{}\n{}\n", block(&text), log_part("Log of the failed start", log));
+    if !from_here {
+        body += "**Which card and which mainboard does that PC have?** (please write it here)\n\n\n";
+    }
+    // The last question stands where the cursor is after pasting.
+    body += "**What did you see on the screen?** (please write one sentence here)\n\n";
+    Report { url: format!("{PROJECT}/issues/new?title={}", encode(&title)), body }
+}
+
+pub fn result(facts: &Facts, speed: &SpeedReport, before: Option<f64>, log: Option<&Log>) -> Report {
+    let value = |g: &gpu_unlock::gpu_speed::GpuSpeed| g.matmul_tflops.unwrap_or(g.tensor_tflops);
+    let now: Vec<String> = speed.gpus.iter().map(|g| format!("{:.0}", value(g))).collect();
+    let before = before.filter(|_| speed.gpus.len() == 1).map(|b| format!("{b:.0}"));
+    let change = before.as_ref().map(|b| format!("{b} -> ")).unwrap_or_default();
+    let title = format!("{}: {change}{} TFLOPS", subject(facts, true), now.join(" + "));
+    let way = if facts.on_pc { "without USB stick" } else { "with USB stick" };
+    let version = if facts.version.is_empty() { way.into() } else { format!("{}, {way}", facts.version) };
+    let mut text = about_pc(facts, true) + &table(&[("Version", version)]) + "\n";
+    text += &table(&[("Before", before.map(|b| format!("{b} TFLOPS")).unwrap_or_default())]);
+    for (gpu, value) in speed.gpus.iter().zip(&now) {
+        let name = if speed.gpus.len() > 1 { format!(" ({})", short_card(&gpu.name)) } else { String::new() };
+        text += &table(&[("Now", format!("{value} TFLOPS{name}"))]);
+    }
+    let body = format!("{}\n{}\n", block(&text), log_part("Log of this start", log));
+    Report { url: format!("{PROJECT}/discussions/new?category=show-and-tell&title={}", encode(&title)), body }
+}
+
+/// For example "MSI MEG X570 ACE (MS-7C35)". `maker` is the short name if it is a known one.
+pub fn board_name(maker: &str, raw_maker: &str, product: &str) -> String {
+    let maker = if maker.is_empty() { raw_maker.trim() } else { maker };
+    let product = product.trim();
+    if product.to_ascii_uppercase().starts_with(&maker.to_ascii_uppercase()) { product.into() } else { format!("{maker} {product}").trim().into() }
+}
+
+/// The date of the BIOS is in the American order in the registry.
+pub fn bios_name(version: &str, date: &str) -> String {
+    match date.split('/').collect::<Vec<_>>()[..] {
+        [month, day, year] => format!("{} ({year}-{month}-{day})", version.trim()),
+        _ => version.trim().into(),
+    }
+}
+
+/// Windows 11 still calls itself Windows 10 in the registry.
+pub fn windows_name(product: &str, release: &str, build: &str) -> String {
+    let product = if build.parse::<u32>().is_ok_and(|b| b >= 22_000) { product.replace("Windows 10", "Windows 11") } else { product.into() };
+    format!("{product} {release} ({build})").replace("  ", " ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::tests::speed;
+
+    fn facts() -> Facts {
+        Facts {
+            cards: vec![("NVIDIA GeForce RTX 4090".into(), Some(0x2684))],
+            board: "MSI MEG X570 ACE (MS-7C35)".into(),
+            bios: "1.S3 (2026-08-18)".into(),
+            windows: "Windows 10 Pro 22H2 (19045)".into(),
+            driver: "610.47".into(),
+            secure_boot: Some(true),
+            fast_boot: false,
+            version: "v3.0.0".into(),
+            on_pc: true,
+        }
+    }
+
+    fn log(text: &str) -> Log {
+        Log { name: "RUN0042.TXT".into(), text: text.into(), is_from_here: true }
+    }
+
+    #[test]
+    fn a_problem_has_everything_i_would_ask_for() {
+        let worked = Worked { version: "v2.6.0".into(), date: (2026, 12, 21) };
+        let r = problem(&facts(), ("v3.0.0", "E02"), None, Some(&worked), Some(&log("=== log ===\n```\nend")));
+        let title = "v3.0.0%20did%20not%20unlock%2C%20v2.6.0%20works%3A%20RTX%204090%2C%20MSI%20MEG%20X570%20ACE";
+        assert_eq!(r.url, format!("{PROJECT}/issues/new?title={title}"));
+        for part in ["Card:        NVIDIA GeForce RTX 4090 (10DE:2684)", "Mainboard:   MSI MEG X570 ACE (MS-7C35)", "Secure Boot on", "v3.0.0:      not unlocked, error E02", "v2.6.0:      worked here on 2026-12-21", "RUN0042.TXT", "=== log ==="] {
+            assert!(r.body.contains(part), "{part}\n{}", r.body);
+        }
+        // Only the two blocks, the log cannot end one.
+        assert_eq!(r.body.matches("```").count(), 4);
+        assert!(!r.body.contains("Which card"));
+        let message = |m: &str| problem(&facts(), ("v3.0.0", ""), Some(m), None, None).body;
+        assert!(message("disk full").contains("Message in Windows: disk full"));
+        assert!(message(r"Cannot read C:\Users\Kim Lee\Downloads\a.efi (5).").contains(r"Cannot read C:\Users\...\Downloads\a.efi (5)."));
+        assert!(!message(r"Cannot open C:\Users\Kim").contains("Kim"));
+    }
+
+    #[test]
+    fn a_log_from_another_pc_does_not_get_the_board_of_this_one() {
+        let other = Log { is_from_here: false, ..log("x") };
+        let r = problem(&facts(), ("v3.0.0", "E02"), None, None, Some(&other));
+        assert!(!r.body.contains("X570") && !r.body.contains("4090") && !r.url.contains("X570"));
+        assert!(r.body.contains("Which card and which mainboard"));
+
+        let cards = facts().cards;
+        let found = |internal, from_current_boot, id| {
+            is_from_here(&RunLogCandidate { internal, from_current_boot, cards: vec![id], ..RunLogCandidate::default() }, &cards)
+        };
+        assert!(found(true, false, 0x1111) && found(false, true, 0x2684));
+        assert!(!found(false, true, 0x2204) && !found(false, false, 0x2684));
+    }
+
+    #[test]
+    fn the_right_log_is_taken() {
+        let entry = |name: &str, version: &str, ok: bool, off: bool| RunLogCandidate {
+            name: name.into(),
+            version: Some(version.into()),
+            unlock_ok: ok,
+            dxe_auto_disabled: off,
+            ..RunLogCandidate::default()
+        };
+        let logs = [entry("5", "v2.6.0", true, false), entry("4", "v3.0.0", false, true), entry("3", "v3.0.0", false, false), entry("2", "v2.6.0", true, false)];
+        let name = |logs, version| find_log(logs, version).map(|l| l.name.as_str());
+        assert_eq!(name(&logs[2..], None), Some("3"));
+        // The start before the unlock has switched itself off shows the reason.
+        assert_eq!(name(&logs[1..], None), Some("3"));
+        // With the older version in use, the log of the newer one counts.
+        assert_eq!(name(&logs, Some("v3.0.0")), Some("3"));
+        assert_eq!(name(&logs[..1], Some("v3.0.0")), None);
+    }
+
+    #[test]
+    fn a_result_shows_before_and_now() {
+        let r = result(&facts(), &speed(245.2, "UNLOCKED"), Some(149.0), Some(&log("ok")));
+        assert!(r.url.ends_with("title=RTX%204090%2C%20MSI%20MEG%20X570%20ACE%3A%20149%20-%3E%20245%20TFLOPS"), "{}", r.url);
+        for part in ["Version:     v3.0.0, without USB stick", "Before:      149 TFLOPS", "Now:         245 TFLOPS"] {
+            assert!(r.body.contains(part), "{part}\n{}", r.body);
+        }
+        let mut two = speed(75.0, "UNLOCKED");
+        two.gpus.push(two.gpus[0].clone());
+        assert!(result(&facts(), &two, Some(149.0), None).url.ends_with("75%20%2B%2075%20TFLOPS"));
+    }
+
+    #[test]
+    fn a_very_long_log_still_fits_on_github() {
+        let text = format!("start{}end", "ü".repeat(200_000));
+        let body = problem(&facts(), ("v3.0.0", "E02"), None, None, Some(&log(&text))).body;
+        assert!(body.chars().count() < 60_000 && body.contains("start") && body.contains("üend\n"));
+    }
+
+    #[test]
+    fn names_are_easy_to_read() {
+        assert_eq!(board_name("MSI", "Micro-Star International Co., Ltd.", "MEG X570 ACE (MS-7C35)"), "MSI MEG X570 ACE (MS-7C35)");
+        assert_eq!(board_name("", "Shphere Tech", "X1"), "Shphere Tech X1");
+        assert_eq!(board_name("ASUS", "ASUSTeK COMPUTER INC.", "ASUS TUF"), "ASUS TUF");
+        assert_eq!((bios_name("1.S3", "08/18/2026"), bios_name("F5", "")), ("1.S3 (2026-08-18)".into(), "F5".into()));
+        assert_eq!(windows_name("Windows 10 Pro", "25H2", "26200"), "Windows 11 Pro 25H2 (26200)");
+        assert_eq!(windows_name("Windows 10 Pro", "22H2", "19045"), "Windows 10 Pro 22H2 (19045)");
+    }
+}

@@ -1,11 +1,13 @@
 //! The work behind the buttons. Runs in the background and reports with events.
-use crate::app::{Cmd, Event, Job, Release, Stick, StickAction, UndoPlan};
-use crate::plan::{is_newer, make_plan, Pc, Step, Switch};
+use crate::app::{Cmd, Event, Job, Lock, Release, Stick, StickAction, UndoPlan};
+use crate::plan::{is_newer, make_plan, Choice, Pc, Step, Switch, Topic, Worked};
 use crate::release::{self, LoadError, EXE};
+use crate::report::{self, Report};
 use crate::texts::{fill, text, Lang, T};
 use crate::{pc, sys, zip};
 use gpu_unlock::model::VERSION_TAG;
 use gpu_unlock::win32::{self, UsbTargetInfo, CREATE_NO_WINDOW};
+use gpu_unlock::older::{self, Older};
 use gpu_unlock::{disks, gpu_speed, install, internal_boot, logs, tweak};
 use std::io::Write;
 use std::os::windows::process::CommandExt;
@@ -28,21 +30,26 @@ pub fn run(job: Job, ctx: &Context, send: &dyn Fn(Event)) {
     let result = match job {
         Job::LookAtPc => Ok(Event::Pc(Box::new(pc::look(ctx.files.as_deref())))),
         Job::LookForRelease => Ok(Event::Release(release::find_latest(10_000).ok().flatten())),
-        Job::Setup { drive, release } => {
-            set_up(&ThisPc, drive.as_deref(), ctx, send, &mut || get_files(release.clone(), ctx, send))
+        Job::Setup { drive, release, newest } => {
+            set_up(&ThisPc, drive.as_deref(), newest, ctx, send, &mut || get_files(release.clone(), ctx, send))
         }
+        Job::Older { tag, report } => go_back(tag, report, ctx),
+        Job::Report { message } => Ok(Event::Report(problem(message.as_deref(), ctx))),
+        Job::Share { speed, before } => Ok(Event::Report(share(&speed, before))),
         Job::Measure => Ok(Event::Speed(gpu_speed::run_isolated())),
         Job::Dashboard => Ok(open_dashboard(ctx)),
         Job::Sticks => Ok(Event::Sticks(find_sticks(ctx))),
-        Job::WriteStick(stick) => write_stick(&stick, ctx, send),
+        Job::WriteStick(stick, older) => write_stick(&stick, older, ctx, send),
         Job::JoinStick(stick) => join_stick(&stick, ctx),
         Job::SaveLog => save_log(ctx),
         Job::UndoPlan => undo_plan().map(Event::UndoPlan).map_err(|e| failed(e, "E22")),
-        Job::Undo(plan) => undo(&plan).map(|()| Event::UndoDone).map_err(|e| failed(e, "E22")),
+        Job::Undo(plan) => undo(&plan).map(Event::UndoDone).map_err(|e| failed(e, "E22")),
         Job::Toggle(switch, on) => toggle(switch, on).map_err(|e| failed(e, "")),
         Job::Load { release, .. } => get_files(release, ctx, send).map(|f| f.map_or(Event::Leave, Event::Loaded)),
+        // Windows could ask for the key of the drive after a change in the BIOS.
+        Job::BiosNow { pause: true } if win32::pause_bitlocker(2).is_err() => Ok(Event::PauseFailed),
         // Some boards refuse the first try.
-        Job::BiosNow => Ok(if sys::restart("/fw") || sys::restart("/fw") { Event::Leave } else { Event::BiosFailed }),
+        Job::BiosNow { .. } => Ok(if sys::restart("/fw") || sys::restart("/fw") { Event::Leave } else { Event::BiosFailed }),
     };
     send(result.unwrap_or_else(|problem| problem));
 }
@@ -95,8 +102,27 @@ trait Machine {
     fn partition(&self, drive: &str) -> Result<(), String>;
     fn check(&self, files: &Path) -> Result<(), String>;
     fn remove(&self) -> Result<(), String>;
-    /// True if the unlock menu goes on by itself after the restart.
-    fn install(&self, files: &Path) -> Result<bool, String>;
+    fn install(&self, files: &Path) -> Result<Installed, String>;
+    /// So that Windows does not ask for the key of the drive after this many starts.
+    fn pause_bitlocker(&self, starts: u32) -> Result<(), String>;
+    /// The older version that the user went back to, or None for the newest one.
+    fn remember(&self, choice: Option<&Choice>);
+}
+
+struct Installed {
+    /// The unlock menu goes on by itself after the restart.
+    by_itself: bool,
+    /// Secure Boot does not know my key yet.
+    needs_key: bool,
+}
+
+/// Only with BitLocker something has to pause.
+fn pause(machine: &dyn Machine, pc: &Pc, starts: u32) -> Lock {
+    match pc.bitlocker.then(|| machine.pause_bitlocker(starts)) {
+        None => Lock::None,
+        Some(Ok(())) => Lock::Paused,
+        Some(Err(_)) => Lock::Failed,
+    }
 }
 
 struct ThisPc;
@@ -115,13 +141,20 @@ impl Machine for ThisPc {
         disk("partition", &[("GU_DISK_DRIVE", drive)]).map(|_| ())
     }
     fn check(&self, files: &Path) -> Result<(), String> {
-        internal_boot::install_internal(Some(files), false, true).map(|_| ())
+        internal_boot::install_internal(Some(files), false, true, true).map(|_| ())
     }
     fn remove(&self) -> Result<(), String> {
         uninstall(false)
     }
-    fn install(&self, files: &Path) -> Result<bool, String> {
-        internal_boot::install_internal(Some(files), true, false).map(|r| r.auto_install)
+    fn install(&self, files: &Path) -> Result<Installed, String> {
+        let report = internal_boot::install_internal(Some(files), true, false, true)?;
+        Ok(Installed { by_itself: report.auto_install, needs_key: report.needs_key })
+    }
+    fn pause_bitlocker(&self, starts: u32) -> Result<(), String> {
+        win32::pause_bitlocker(starts)
+    }
+    fn remember(&self, choice: Option<&Choice>) {
+        pc::save_choice(choice);
     }
 }
 
@@ -133,19 +166,26 @@ fn uninstall(clean_windows: bool) -> Result<(), String> {
 fn set_up(
     machine: &dyn Machine,
     drive: Option<&str>,
+    newest: bool,
     ctx: &Context,
     send: &dyn Fn(Event),
     get_files: &mut dyn FnMut() -> Result<Option<PathBuf>, Event>,
 ) -> Result<Event, Event> {
+    // From an older version that was chosen back to this one.
+    let look = |files: Option<&Path>| {
+        let mut pc = machine.look(files);
+        pc.older = pc.older.filter(|_| !newest);
+        pc
+    };
     let mut files = ctx.files.clone();
-    let mut pc = machine.look(files.as_deref());
+    let mut pc = look(files.as_deref());
     let mut plan = make_plan(&pc);
     if plan.steps.contains(&Step::Install) && files.is_none() {
         let Some(folder) = get_files()? else { return Ok(Event::Leave) };
         send(Event::Files(folder.clone()));
         send(Event::Progress(T::Working, None));
         // With the files the check knows more about an unlock that is already there.
-        pc = machine.look(Some(&folder));
+        pc = look(Some(&folder));
         plan = make_plan(&pc);
         files = Some(folder);
     }
@@ -171,7 +211,8 @@ fn set_up(
             Event::Failed { message, number: "E20", hint: (!full).then_some(T::LookAtDrive) }
         })?;
     }
-    let mut by_itself = false;
+    let mut installed = None;
+    let mut bitlocker = Lock::None;
     if let Some(files) = files.filter(|_| needs(Step::Install)) {
         send(Event::Progress(T::DoCheck, None));
         // Before an older unlock is removed, everything that can be checked must be fine.
@@ -181,9 +222,64 @@ fn set_up(
             machine.remove().map_err(copy_failed)?;
         }
         send(Event::Progress(T::DoCopy, None));
-        by_itself = machine.install(&files).map_err(copy_failed)?;
+        installed = Some(machine.install(&files).map_err(copy_failed)?);
+        machine.remember(None);
+        // The next start and, if that one goes to the BIOS, the one after it.
+        bitlocker = pause(machine, &pc, 2);
     }
-    Ok(Event::SetupDone { installed: needs(Step::Install), by_itself, gsp_failed })
+    let needs = match &installed {
+        Some(i) if i.needs_key => Some(Topic::SecureBoot),
+        Some(_) if pc.boot == "CSM_STOPPED" => Some(Topic::Csm),
+        _ => None,
+    };
+    Ok(Event::SetupDone { by_itself: installed.as_ref().is_some_and(|i| i.by_itself), installed: installed.is_some(), needs, gsp_failed, bitlocker })
+}
+
+// --- An older version and reports --------------------------------------------------------
+
+fn go_back(tag: &'static str, with_report: bool, ctx: &Context) -> Result<Event, Event> {
+    let (Some(older), Some(files)) = (Older::find(tag), &ctx.files) else { return Err(failed(format!("{tag} is missing."), "E15")) };
+    let pc = pc::look(Some(files));
+    // Before the change, because afterwards the state is a different one.
+    let report = with_report.then(|| problem(None, ctx));
+    older::install_on_pc(files, older, false).map_err(copy_failed)?;
+    let bitlocker = pause(&ThisPc, &pc, 1);
+    ThisPc.remember(Some(&Choice { version: tag.into(), instead_of: VERSION_TAG.into(), reported: with_report }));
+    Ok(Event::OlderDone { tag, report, bitlocker })
+}
+
+fn read_log(log: &logs::RunLogCandidate, cards: &[(String, Option<u16>)]) -> Option<report::Log> {
+    let text = String::from_utf8_lossy(&std::fs::read(&log.path).ok()?).into_owned();
+    Some(report::Log { name: log.name.clone(), text, is_from_here: report::is_from_here(log, cards) })
+}
+
+/// Everything about the start that did not work. The log is saved too, because logs are deleted after some time.
+fn problem(message: Option<&str>, ctx: &Context) -> Report {
+    let pc = pc::look(ctx.files.as_deref());
+    let facts = pc::facts(&pc);
+    let logs = logs::scan_run_logs(&win32::get_s3_capabilities()).logs;
+    let chosen = pc.older.as_ref();
+    let log = report::find_log(&logs, chosen.map(|c| c.instead_of.as_str())).and_then(|l| Some((read_log(l, &facts.cards)?, l.version.clone())));
+    let (log, of_log) = log.map_or((None, None), |(log, version)| (Some(log), version));
+    if let Some(place) = log_folder(ctx) {
+        logs::export_boot_logs(&place, 10, win32::is_elevated(), false);
+    }
+    let version = chosen.map(|c| c.instead_of.clone()).or(of_log).unwrap_or(VERSION_TAG.into());
+    let number = if pc.failed() { pc.boot_number } else { "" };
+    if let Some(choice) = chosen {
+        ThisPc.remember(Some(&Choice { reported: true, ..choice.clone() }));
+    }
+    let now = chosen.filter(|_| pc.unlocked()).map(|c| Worked { version: c.version.clone(), date: sys::today() });
+    let worked = now.or(pc.worked.clone()).filter(|w| w.version != version);
+    report::problem(&facts, (&version, number), message, worked.as_ref(), log.as_ref())
+}
+
+fn share(speed: &gpu_speed::SpeedReport, before: Option<f64>) -> Report {
+    let pc = pc::look(None);
+    let facts = pc::facts(&pc);
+    let logs = logs::scan_run_logs(&win32::get_s3_capabilities()).logs;
+    let log = logs.iter().find(|l| l.from_current_boot && l.unlock_ok).and_then(|l| read_log(l, &facts.cards));
+    report::result(&facts, speed, before, log.as_ref())
 }
 
 fn toggle(switch: Switch, on: bool) -> Result<Event, String> {
@@ -239,12 +335,15 @@ fn undo_plan() -> Result<UndoPlan, String> {
     serde_json::from_value(answer["plan"].clone()).map_err(|e| e.to_string())
 }
 
-fn undo(plan: &UndoPlan) -> Result<(), String> {
+fn undo(plan: &UndoPlan) -> Result<Lock, String> {
+    let pc = pc::look(None);
     uninstall(true)?;
+    ThisPc.remember(None);
+    let bitlocker = pause(&ThisPc, &pc, 1);
     if plan.action == "delete" {
         disk("undo", &[("GU_DISK_IDENTITY", &plan.identity)])?;
     }
-    Ok(())
+    Ok(bitlocker)
 }
 
 // --- USB sticks --------------------------------------------------------------------
@@ -311,7 +410,7 @@ fn same_stick(shown: &Stick, ctx: &Context) -> Result<Stick, Event> {
     now.filter(|s| s == shown).ok_or_else(|| failed(text(T::StickGone, ctx.lang).into(), ""))
 }
 
-fn write_stick(shown: &Stick, ctx: &Context, send: &dyn Fn(Event)) -> Result<Event, Event> {
+fn write_stick(shown: &Stick, older: Option<&'static str>, ctx: &Context, send: &dyn Fn(Event)) -> Result<Event, Event> {
     let stick = same_stick(shown, ctx)?;
     let mut letter = stick.letter.clone();
     if stick.action == StickAction::Split {
@@ -320,7 +419,7 @@ fn write_stick(shown: &Stick, ctx: &Context, send: &dyn Fn(Event)) -> Result<Eve
         send(Event::Progress(T::DoStick, None));
     }
     let format = stick.action == StickAction::Format;
-    let report = install::install_usb(Some(&letter), ctx.files.as_deref(), false, format, true, false).map_err(copy_failed)?;
+    let report = install::install_usb(Some(&letter), ctx.files.as_deref(), false, format, true, false, older.and_then(Older::find)).map_err(copy_failed)?;
     if report.ok { Ok(Event::StickDone) } else { Err(copy_failed(report.message)) }
 }
 
@@ -335,21 +434,24 @@ fn disk_values(stick: &Stick) -> [(&'static str, String); 2] {
 
 // --- Log and Dashboard ----------------------------------------------------------------
 
-fn save_log(ctx: &Context) -> Result<Event, Event> {
+fn log_folder(ctx: &Context) -> Option<PathBuf> {
     let places = [ctx.files.clone(), Some(exe_folder()), sys::downloads()];
-    let place = places.into_iter().flatten().find(|p| sys::can_write(p)).ok_or_else(|| failed("There is no folder for the log.".into(), ""))?;
-    let folder = place.join("Boot-Logs");
+    places.into_iter().flatten().find(|p| sys::can_write(p)).map(|p| p.join("Boot-Logs"))
+}
+
+fn save_log(ctx: &Context) -> Result<Event, Event> {
+    let folder = log_folder(ctx).ok_or_else(|| failed("There is no folder for the log.".into(), ""))?;
     let admin = win32::is_elevated();
     let report = logs::export_boot_logs(&folder, 10, admin, false);
     if !report.ok {
         // The log may be on the boot partition of Windows, which only an administrator can read.
         return Ok(if admin { Event::LogNone } else { Event::NeedsAdmin(Cmd::SaveLog) });
     }
-    bundle_log(&folder, &report.exported_files, &sys::timestamp()).map_err(|e| failed(e, ""))
+    bundle_log(&folder, &sys::timestamp()).map_err(|e| failed(e, ""))
 }
 
 /// One ZIP file with all logs in the folder, ready for a question on GitHub.
-fn bundle_log(folder: &Path, exported: &[String], stamp: &str) -> Result<Event, String> {
+fn bundle_log(folder: &Path, stamp: &str) -> Result<Event, String> {
     let mut paths: Vec<PathBuf> = std::fs::read_dir(folder).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).collect();
     paths.retain(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt")));
     paths.sort();
@@ -357,9 +459,7 @@ fn bundle_log(folder: &Path, exported: &[String], stamp: &str) -> Result<Event, 
     let files = paths.iter().map(|p| Ok((name(p), std::fs::read(p)?))).collect::<std::io::Result<Vec<_>>>().map_err(|e| e.to_string())?;
     let bundle = folder.join(format!("Support_Bundle_{stamp}.zip"));
     std::fs::write(&bundle, zip::pack(&files)).map_err(|e| format!("{}: {e}", bundle.display()))?;
-    let latest = exported.first().map(|p| name(Path::new(p))).unwrap_or_default();
-    let clipboard = format!("Universal GPU Unlock {VERSION_TAG}\r\nLatest log: {latest}\r\nLog bundle: {}", name(&bundle));
-    Ok(Event::LogDone { path: bundle, clipboard })
+    Ok(Event::LogDone(bundle))
 }
 
 fn open_dashboard(ctx: &Context) -> Event {
@@ -397,6 +497,7 @@ mod tests {
         pc: Pc,
         done: RefCell<Vec<String>>,
         broken: &'static str,
+        needs_key: bool,
     }
 
     impl Mock {
@@ -433,18 +534,28 @@ mod tests {
         fn remove(&self) -> Result<(), String> {
             self.step("remove")
         }
-        fn install(&self, _: &Path) -> Result<bool, String> {
-            self.step("install").map(|()| true)
+        fn install(&self, _: &Path) -> Result<Installed, String> {
+            self.step("install").map(|()| Installed { by_itself: true, needs_key: self.needs_key })
+        }
+        fn pause_bitlocker(&self, starts: u32) -> Result<(), String> {
+            self.step(&format!("bitlocker {starts}"))
+        }
+        fn remember(&self, choice: Option<&Choice>) {
+            assert_eq!(choice, None);
         }
     }
 
     fn go(mock: &Mock, drive: Option<&str>, files: Option<&str>) -> (Vec<String>, Event) {
+        go_to(mock, drive, files, false)
+    }
+
+    fn go_to(mock: &Mock, drive: Option<&str>, files: Option<&str>, newest: bool) -> (Vec<String>, Event) {
         let ctx = Context { lang: Lang::De, files: files.map(PathBuf::from), arguments: Vec::new() };
         let mut load = || {
             mock.done.borrow_mut().push("load".into());
             Ok(Some(PathBuf::from("C:/new")))
         };
-        let event = set_up(mock, drive, &ctx, &|_| (), &mut load).unwrap_or_else(|e| e);
+        let event = set_up(mock, drive, newest, &ctx, &|_| (), &mut load).unwrap_or_else(|e| e);
         (mock.done.take(), event)
     }
 
@@ -459,7 +570,7 @@ mod tests {
         let mut mock = with(|p| p.cards[0].needs_gsp = true);
         let (done, event) = go(&mock, Some("D"), Some("C:/files"));
         assert_eq!(done, ["gsp", "partition D", "check", "install"]);
-        assert!(matches!(event, Event::SetupDone { installed: true, by_itself: true, gsp_failed: false }));
+        assert!(matches!(event, Event::SetupDone { installed: true, by_itself: true, gsp_failed: false, needs: None, bitlocker: Lock::None }));
 
         // The setting for RTX 20 cards can also be made later, so it does not stop the setup.
         mock.broken = "gsp";
@@ -473,8 +584,35 @@ mod tests {
             let (done, event) = go(&mock, drive, Some("C:/files"));
             assert!(done.is_empty() && matches!(event, Event::DrivesChanged(_)));
         }
-        let (done, event) = go(&with(|p| p.key_missing = true), Some("D"), Some("C:/files"));
+        let (done, event) = go(&with(|p| p.uefi = false), Some("D"), Some("C:/files"));
         assert!(done.is_empty() && matches!(event, Event::LookAgain(_)));
+    }
+
+    #[test]
+    fn the_way_to_the_bios_comes_after_everything_is_prepared() {
+        let mut mock = with(|p| (p.key_missing, p.bitlocker, p.has_partition) = (true, true, true));
+        mock.needs_key = true;
+        let (done, event) = go(&mock, None, Some("C:/files"));
+        assert_eq!(done, ["check", "install", "bitlocker 2"]);
+        assert!(matches!(event, Event::SetupDone { needs: Some(Topic::SecureBoot), bitlocker: Lock::Paused, .. }));
+        // The setup is done anyway, the user only has to write down the key.
+        mock.broken = "bitlocker 2";
+        assert!(matches!(go(&mock, None, Some("C:/files")).1, Event::SetupDone { bitlocker: Lock::Failed, .. }));
+
+        let mock = with(|p| (p.boot, p.has_partition) = ("CSM_STOPPED", true));
+        assert!(matches!(go(&mock, None, Some("C:/files")).1, Event::SetupDone { needs: Some(Topic::Csm), .. }));
+    }
+
+    #[test]
+    fn an_older_version_is_only_replaced_on_purpose() {
+        let mock = with(|p| {
+            (p.has_partition, p.installed, p.has_log, p.boot) = (true, true, true, "UNLOCKED");
+            p.status = "in_place_ok".into();
+            p.older = Some(Choice { version: "v2.6.0".into(), ..Choice::default() });
+        });
+        let (done, event) = go(&mock, None, Some("C:/files"));
+        assert!(done.is_empty() && matches!(event, Event::LookAgain(_)));
+        assert_eq!(go_to(&mock, None, Some("C:/files"), true).0, ["check", "install"]);
     }
 
     #[test]
@@ -557,8 +695,8 @@ mod tests {
         for (name, content) in [("RUN0002.TXT", "two"), ("RUN0001.TXT", "one"), ("BOOT_LOG_INFO.txt", "info"), ("old.zip", "x")] {
             std::fs::write(folder.join(name), content).unwrap();
         }
-        let Ok(Event::LogDone { path, clipboard }) = bundle_log(&folder, &["X:/a/RUN0002.TXT".into()], "20261222-120000") else { panic!() };
-        assert!(path.ends_with("Support_Bundle_20261222-120000.zip") && clipboard.contains("Latest log: RUN0002.TXT"));
+        let Ok(Event::LogDone(path)) = bundle_log(&folder, "20261222-120000") else { panic!() };
+        assert!(path.ends_with("Support_Bundle_20261222-120000.zip"));
         let target = folder.join("out");
         zip::unpack(&std::fs::read(&path).unwrap(), &target).unwrap();
         assert_eq!(std::fs::read_dir(&target).unwrap().count(), 3);
@@ -571,5 +709,8 @@ mod tests {
     fn this_pc() {
         let ctx = Context { lang: Lang::De, files: None, arguments: Vec::new() };
         println!("{:?}\n{:#?}\n{:?}", find_python(), find_sticks(&ctx), undo_plan());
+        let logs = logs::scan_run_logs(&win32::get_s3_capabilities()).logs;
+        println!("{:#?}", logs.iter().take(8).map(|l| (&l.name, &l.version, &l.cards, l.internal, l.unlock_ok)).collect::<Vec<_>>());
+        println!("{}", share(&crate::app::tests::speed(245.0, "UNLOCKED"), Some(149.0)).body.chars().take(900).collect::<String>());
     }
 }

@@ -296,6 +296,14 @@ unsafe fn perform(window: HWND, action: Action) {
             }
         }
         Action::Open(url) => sys::open_page(&url),
+        Action::CopyAndOpen(report) => {
+            if sys::copy_text(window, &report.body) {
+                sys::open_page(&report.url);
+            } else {
+                with(|ui| ui.app.copy_failed());
+                refresh(window);
+            }
+        }
         Action::ShowFile(path) => sys::show_file(&path),
         Action::Restart { to_stick } => {
             if sys::restart(if to_stick { "/o" } else { "" }) {
@@ -320,11 +328,7 @@ unsafe fn arguments(window: HWND, word: Option<&str>) -> Vec<String> {
 }
 
 unsafe fn start(window: HWND, job: Job) {
-    let word = match &job {
-        Job::Setup { .. } => Some("setup".to_string()),
-        Job::Load { then, .. } => then.clone(),
-        _ => None,
-    };
+    let word = with(|ui| ui.app.word_for(&job)).flatten();
     let arguments = arguments(window, word.as_deref());
     let Some(ctx) = with(|ui| {
         ui.critical |= job.is_critical();
@@ -347,9 +351,6 @@ unsafe fn start(window: HWND, job: Job) {
 }
 
 unsafe fn receive(window: HWND, event: Event) {
-    if let Event::LogDone { clipboard, .. } = &event {
-        sys::copy_text(window, clipboard);
-    }
     let is_search = matches!(event, Event::Sticks(_));
     // The search for sticks repeats, so only a change is painted.
     let Some((action, changed)) = with(|ui| {

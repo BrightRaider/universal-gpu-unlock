@@ -9,7 +9,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - Active open issues: **`#41`** (awaiting `@ArinMn`'s `v2.5.0` ESP log) and **`#47` / PR `#48`** (awaiting `@ECR-S`'s test of the signed `feat/v2.7.0` overlay on `origin/test/issue-47`).
 
 ## Trigger: Right after the public `v2.6.0` release
-- **30-second demo GIF / short walkthrough video:** Capture a real setup (`Universal-GPU-Unlock.exe`: **Unlock my card**, restart, countdown, "Your card is unlocked" with the speed bars) and embed it in `README.md` and `docs/index.html`.
+- **30-second demo GIF / short walkthrough video:** Capture a real setup (`Universal-GPU-Unlock.exe`: **Unlock my card**, one restart with the 5-second countdown, "Your card is unlocked" with the speed bars) and embed it in `README.md` and `docs/index.html`.
 
 ## `v3.0.0` (planned as `v2.7.0`, branch `feat/v2.7.0`)
 
@@ -20,30 +20,36 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Mixed-architecture `[I]`, multi-GPU display reconnect & Secure Boot `db` check (`#47` / PR `#48`):** PR `#48` integrated with `alt_gsp_path` deduplication (~80 MiB saved on Ada + Ampere), deferred CSM VBIOS GOP release, UEFI `db` certificate check, RTX 4070 threshold adjustment (`68 -> 72`), and `#47` dual-GPU benchmark; signed test build live on `origin/test/issue-47`.
 
 - **Setup without a USB stick** (`gpu-unlock.exe install internal`): boot menu on the internal `GPU_UNLOCK` partition, started once through `BootNext`.
-- **One program with a window instead of batch files and PowerShell windows** (`Universal-GPU-Unlock.exe`, less than 1 MB): it checks the PC, offers one thing to do on one green button and shows everything else on the same page. It gets the files of its release from GitHub on a click, or uses the ones next to it.
-- **No `I` and no `INSTALL`** after a confirmed setup: the boot menu installs by itself after 10 seconds, once.
+- **One program with a window instead of batch files and PowerShell windows** (`Universal-GPU-Unlock.exe`, less than 1 MB): it checks the PC and shows what matters most at the top, each with one click. Everything else is on the same page. It gets the files of its release from GitHub on a click, or uses the ones next to it.
+- **No `I`, no `INSTALL` and only one restart** after a confirmed setup: a black screen counts down 5 seconds, installs and unlocks in the same start, once. It stops by itself if CSM is on.
+- **RTX 20 without an extra partition:** the boot partition of Windows is enough.
+- **BIOS help for each mainboard** (ASUS, MSI, ASRock, Gigabyte), after everything else is prepared, and a BitLocker pause for the restart.
+- **Finished reports:** **Report the problem** and **Share the result** write the text for GitHub, the user sends it.
+- **The way back:** `v2.6.0`, `v2.5.0` and `v2.4.1` are included, with one button back to `v2.6.0` if it worked on this PC.
+- **Multi-GPU order (`#49`):** the card with the monitor first.
 - **Nothing stays behind in Windows:** no program, no autostart entry and no window that opens by itself. The program shows the result when you open it.
-- **Straight into the BIOS** when something has to be changed there, with the steps and a QR code for the phone.
 - **Update with one click** in the program. It never updates by itself.
 - **Remove the unlock** with one button, including the partition and the Windows settings.
-- **A simple start page:** every button says what it is for, and a switch only appears on PCs where it helps.
+- **A simple start page:** every button says what it does, the switches stand in one line each.
 - **BIOS `Fast Boot` hint (`#27`, `#37`):** new result code `FAST_BOOT` from Kernel-Boot event 30, shown by the check, the Dashboard and the `DriverOrder` diagnostics.
 
 - **Speed test without Python** (`gpu-unlock.exe speed`, `verify --builtin`), one result per card. Checked on my RTX 4090 with and without the unlock (99% and 49%).
 - **Error numbers `E01` to `E22`** in the boot menu, the check and the setup, explained on the project page.
-- **Setup help:** Secure Boot steps with the menu names of ASUS and ASRock, another drive for the partition, or a USB stick instead.
+- **Setup help:** another drive for the partition, or a USB stick instead.
 - **Dashboard:** remembers the locked speed by itself, *Copy Result* shows before and after.
-- **Logo and icon** in both programs, the Dashboard and `docs/technical.html`, and links to my other projects in the program, with a small strip about BrightRaider once the card is unlocked.
+- **Logo and icon** in both programs, the Dashboard and `docs/technical.html`, and links to my other projects in the program, with a small strip about BrightRaider.
 - **Document test** `tests/check_docs.py` for links, headings, old project names and error numbers.
 
 ### Remaining before `v3.0.0`
-1. **Setup without a USB stick on more PCs:** the update, a fresh setup with a new partition, the countdown and S3 sleep worked on my PC (MSI MEG X570 ACE, RTX 4090, 2026-12-22) with an earlier build, and the update also with `Universal-GPU-Unlock.exe` and the final EFI files. Still open: other MSI and ASRock boards, which are known to ignore some UEFI entries.
-2. **Public beta** as a pre-release. It should also bring speed values with and without PyTorch from other cards, because I could only compare the two on my RTX 4090. I do not own a `> 32 GB` stick, so splitting and joining need a volunteer with an empty one.
+1. **One test with the final build on my PC** (MSI MEG X570 ACE, RTX 4090): update with only one restart, back to `v2.6.0` and forward again. Earlier builds worked there as an update and as a fresh setup, with S3 sleep.
+2. **Issue `#49`:** the remaining answers from the HP Z6 G4 with two RTX 2080 Ti.
+
+**Only other PCs can show this:** the RTX 20 way without a partition, other boards (some are known to ignore UEFI entries), BitLocker, speed values with and without PyTorch from other cards, and a `> 32 GB` stick, because I do not own one.
 
 ### After `v3.0.0`
-- **Live test of the update** (needs a release newer than `v3.0.0`). *Remove the unlock* worked on my PC with an earlier build, not yet with the new program.
+- **Live test of the update** (needs a release newer than `v3.0.0`). *Remove the unlock* worked on my PC.
 - **Confirm the BIOS `Fast Boot` hint on more boards (`#27`, `#37`):** `LoadOSImageStart = 0` with Fast Boot is only known from one ASUS B550-I. Ask for the value on MSI, ASRock and Gigabyte boards.
-- **Secure Boot steps for MSI and Gigabyte:** these boards get the general menu path until someone confirms the exact names.
+- **BIOS ways for MSI, ASRock and Gigabyte:** the names come from the documents of the makers. Correct them when someone reports a different name.
 
 *(Already moved into `v2.6.0`: ZIP-preview warning, Dashboard Remove Auto-Unlock button, motherboard boot-key auto-detection, prefilled phone URL, smart `[1]` update detection while keeping `[1..5]`, support bundle ZIP + clipboard in `[5]`, traffic-light readiness tags, Windows Security / Protection History hints, gentle efficiency tip after `UNLOCKED`, and BrightRaider logo / `og-preview.png` / sibling links.)*
 

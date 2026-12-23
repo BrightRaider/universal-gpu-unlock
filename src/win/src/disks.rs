@@ -14,6 +14,7 @@ use windows_sys::Win32::System::Ioctl::{
 };
 use windows_sys::Win32::System::IO::DeviceIoControl;
 
+const EFI_SYSTEM: u128 = 0xc12a7328_f81f_11d2_ba4b_00a0c93ec93b;
 const BASIC_DATA: u128 = 0xebd0a0a2_b9e5_4433_87c0_68b6b72699c7;
 const RESERVED: u128 = 0xe3c9e316_0b5c_4db8_817d_f92df00215ae;
 const GIB: u64 = 1 << 30;
@@ -70,17 +71,41 @@ fn guid(g: &windows_sys::core::GUID) -> u128 {
     ((g.data1 as u128) << 96) | ((g.data2 as u128) << 80) | ((g.data3 as u128) << 64) | low as u128
 }
 
-/// A normal data partition on a GPT disk.
-fn is_basic_gpt(letter: char) -> bool {
+/// The kind of a partition on a GPT disk. `device` has no backslash at the end.
+fn gpt_type(device: &str) -> Option<u128> {
     let mut buffer = [0u64; 32];
-    let Some(got) = Device::open(&format!(r"\\.\{letter}:")).and_then(|d| d.ask(IOCTL_DISK_GET_PARTITION_INFO_EX, &mut buffer)) else {
-        return false;
-    };
+    let got = Device::open(device)?.ask(IOCTL_DISK_GET_PARTITION_INFO_EX, &mut buffer)?;
     if got < std::mem::size_of::<PARTITION_INFORMATION_EX>() {
-        return false;
+        return None;
     }
     let info = unsafe { &*(buffer.as_ptr() as *const PARTITION_INFORMATION_EX) };
-    info.PartitionStyle == PARTITION_STYLE_GPT && guid(unsafe { &info.Anonymous.Gpt.PartitionType }) == BASIC_DATA
+    (info.PartitionStyle == PARTITION_STYLE_GPT).then(|| guid(unsafe { &info.Anonymous.Gpt.PartitionType }))
+}
+
+/// A normal data partition on a GPT disk.
+fn is_basic_gpt(letter: char) -> bool {
+    gpt_type(&format!(r"\\.\{letter}:")) == Some(BASIC_DATA)
+}
+
+/// The boot partition of Windows: the only EFI system partition on the disk of the Windows drive.
+/// Returns its root and the free bytes.
+pub fn windows_boot_partition() -> Option<(String, u64)> {
+    let disk = |root: &str| win32::query_volume_disk_offset(root).map(|(disk, _)| disk);
+    let windows = disk(&format!("{}:\\", win32::system_drive_letter()?))?;
+    let mut found = win32::enumerate_log_roots().into_iter().filter(|v| {
+        let device = match v.root_path.trim_end_matches('\\') {
+            drive if drive.len() == 2 => format!(r"\\.\{drive}"),
+            volume => volume.to_string(),
+        };
+        v.filesystem.eq_ignore_ascii_case("FAT32")
+            && v.drive_type == win32::DRIVE_FIXED_TYPE
+            && v.bus_type.is_some_and(|bus| bus != win32::BUS_TYPE_USB)
+            && disk(&v.root_path) == Some(windows)
+            && gpt_type(&device) == Some(EFI_SYSTEM)
+    });
+    let (Some(only), None) = (found.next(), found.next()) else { return None };
+    let free = win32::query_free_bytes(&only.root_path)?;
+    Some((only.root_path, free))
 }
 
 /// Drives that can give up 512 MB, the best one first. The same rules as New-GuUnlockPartition in disk.ps1.

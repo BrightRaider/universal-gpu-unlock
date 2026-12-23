@@ -13,13 +13,15 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 
 ## 60-Second Quick Start
 
-1. **Set up (`Universal-GPU-Unlock.exe`, `v3.0.0`):** **[Download the program](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)** (less than 1 MB) and open it. It checks your PC and shows one thing to do. Until you click, it changes nothing. In the ZIP it lies next to the other files, then nothing is downloaded:
-   - **Unlock my card:** Downloads the files of the same release (about 88 MB), checks them, takes 512 MB from a drive for a small hidden partition and copies the files there. After a click on **Restart now**, the PC restarts once or twice and unlocks from then on. The same button also updates an older version, ends a pause or replaces an old unlock that is in the way.
-   - **Prepare a USB stick (FAT32):** Your files on the stick stay. A stick over 32 GB has to be erased and split; the program says so in red first and can turn it back into one full-size drive later.
-   - **Save log:** Puts the newest boot logs into one ZIP file in `Boot-Logs\`, ready for a question on GitHub.
-   - **Restart into the BIOS:** Appears only if something has to be changed there. A QR code lets you read along on your phone.
+1. **Set up (`Universal-GPU-Unlock.exe`, `v3.0.0`):** **[Download the program](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)** (less than 1 MB) and open it. It checks your PC and shows the two ways side by side: **Unlock my card** for this PC, **Prepare a USB stick** for trying it out or for another PC. Until you click, it changes nothing. In the ZIP it lies next to the other files, then nothing is downloaded:
+   - **Unlock my card:** Downloads the files of the same release (about 88 MB), checks them, takes 512 MB from a drive for a small hidden partition and copies the files there. An RTX 20 usually needs no extra partition, the boot partition of Windows is enough for it. Click **Restart now**: a black screen counts down 5 seconds, sets up the automatic unlock and unlocks the card in the same start. In the same place, the program also updates an older version, ends a pause or replaces an old unlock that is in the way.
+   - **Prepare a USB stick (FAT32):** Your files on the stick stay. A stick over 32 GB has to be erased and split; the program says so in red first and can turn it back into one full-size drive later. A small link there offers older versions (`v2.6.0`, `v2.5.0`, `v2.4.1`), which are included.
+   - **Test the speed:** Measures your card in TFLOPS. **Share the result** then writes a finished post for GitHub Discussions.
+   - **Something did not work?** The program says so with an error number. **Report the problem** writes a finished report with card, mainboard, BIOS version and log, copies it and opens the page on GitHub. You paste it and send it. Nothing is sent by itself. If a log shows that `v2.6.0` worked on your PC, one button takes you back to it.
+   - **Save log:** Puts the newest boot logs into one ZIP file in `Boot-Logs\`.
+   - **BIOS:** If something has to be changed there, the program shows the way in the menus for your mainboard and opens the BIOS for you. A QR code lets you read along on your phone. BitLocker is paused for the restart, so Windows does not ask for its key.
    - **Remove the unlock:** Removes everything that the program has set up: the unlock, its Windows settings and the small partition. The drive gets its space back.
-   - **Get the new version:** Appears when there is one. Nothing is updated by itself.
+   - **New version:** A line at the top tells you when there is one. Nothing is updated by itself.
 2. **Boot & Unlock (`F8` / `F11` / `F12`):** The scaled UEFI menu checks **CSM & Resizable BAR** live on boot (press **`[L]`** to switch language `EN` / `简体中文` / `DE`, or **`[Space]`** to pause):
    - `[U]` **Unlock Once:** Unlocks for this session *(resets when you shut the PC down)*.
    - `[P]` **Unlock + Sleep:** Keeps the unlock active across Windows Sleep (`ACPI S3`) *(supported on all RTX 30/40 GPUs — single & multi-GPU; on RTX 20 use `[U]` or `[I]` + Hibernate)*.
@@ -217,7 +219,8 @@ Requires Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps1
 ├── src/                         <- C/ASM firmware, src\win\ Rust CLI crate, build & Build-Release-Zip.ps1 scripts
 ├── tests/                       <- Host C tests (mocked UEFI), PowerShell & Python unit tests
 ├── docs/                        <- Translations (README.zh-CN.md, README.de.md), whitepapers, archive & images/
-├── Universal-GPU-Unlock.exe     <- The only file to open: setup, USB stick, speed, switches, log, undo
+├── Universal-GPU-Unlock.exe     <- The only file to open: setup, USB stick, speed, switches, log, removal
+├── older/                       <- Boot files of v2.6.0, v2.5.0 and v2.4.1 for the way back
 ├── tools/                       <- Dashboard and diagnostic tools (Python)
 ├── AdaUnlock_SecureBoot.cer     <- Authenticode certificate for Secure Boot db enrollment
 ├── DOCUMENTATION.md             <- Full English technical documentation

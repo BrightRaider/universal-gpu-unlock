@@ -6,6 +6,7 @@ pub mod internal_boot;
 pub mod logs;
 pub mod model;
 pub mod nvml;
+pub mod older;
 pub mod preflight;
 pub mod qr;
 pub mod spirv;

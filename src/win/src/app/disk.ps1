@@ -84,7 +84,7 @@ function New-GuUnlockPartition([string]$Letter) {
 # Names in the main folder and in EFI that this project or Windows itself creates there.
 function Get-GuForeignEntries([string[]]$Entries) {
     $own = 'EFI', 'GPU-UNLOCK', 'AD102-UNLOCK', 'AD102-ASSETS', 'GA102-ASSETS', 'TU102-ASSETS',
-        'System Volume Information', '$RECYCLE.BIN', 'EFI\BOOT', 'EFI\Drivers', 'EFI\GPU-UNLOCK'
+        'AdaUnlock_SecureBoot.cer', 'System Volume Information', '$RECYCLE.BIN', 'EFI\BOOT', 'EFI\Drivers', 'EFI\GPU-UNLOCK'
     @($Entries | Where-Object { $_ -and $own -notcontains $_ })
 }
 

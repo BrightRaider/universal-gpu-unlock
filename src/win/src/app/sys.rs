@@ -152,10 +152,18 @@ pub fn show_error(text: &str) {
 
 pub fn copy_text(window: HWND, text: &str) -> bool {
     let wide = to_wide_null(text);
-    unsafe {
-        if OpenClipboard(window) == 0 {
-            return false;
+    // Another program may use the clipboard right now.
+    let opened = (0..10).any(|_| {
+        let open = unsafe { OpenClipboard(window) } != 0;
+        if !open {
+            std::thread::sleep(std::time::Duration::from_millis(30));
         }
+        open
+    });
+    if !opened {
+        return false;
+    }
+    unsafe {
         EmptyClipboard();
         let memory = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2);
         let target = GlobalLock(memory) as *mut u16;
@@ -187,6 +195,26 @@ pub fn can_write(folder: &Path) -> bool {
     std::fs::write(&probe, b"").is_ok() && std::fs::remove_file(&probe).is_ok()
 }
 
+/// Year, month and day on the clock of the user.
+pub fn local_date(unix: f64) -> (u16, u16, u16) {
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+    let ticks = ((unix + 11_644_473_600.0).max(0.0) * 1e7) as u64;
+    let time = FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 };
+    unsafe {
+        let (mut utc, mut local): (SYSTEMTIME, SYSTEMTIME) = (std::mem::zeroed(), std::mem::zeroed());
+        FileTimeToSystemTime(&time, &mut utc);
+        SystemTimeToTzSpecificLocalTime(null(), &utc, &mut local);
+        (local.wYear, local.wMonth, local.wDay)
+    }
+}
+
+pub fn today() -> (u16, u16, u16) {
+    let mut t = unsafe { std::mem::zeroed() };
+    unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t) };
+    (t.wYear, t.wMonth, t.wDay)
+}
+
 /// The local time for a file name, for example 20261222-184041.
 pub fn timestamp() -> String {
     let mut t = unsafe { std::mem::zeroed() };
@@ -205,6 +233,8 @@ mod tests {
         assert_eq!(quote(r"C:\A B\"), r#""C:\A B\\""#);
         assert!(downloads().is_some_and(|d| d.is_absolute()));
         assert!(!is_good_place(Path::new(r"Q:\does\not\exist")));
+        // Noon in Greenwich is the same day in every inhabited place but a few islands.
+        assert_eq!(local_date(1_797_854_400.0), (2026, 12, 21));
     }
 
     #[test]

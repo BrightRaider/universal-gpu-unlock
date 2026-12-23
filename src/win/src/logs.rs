@@ -18,7 +18,7 @@ const LOG_SUBDIRS: [&str; 4] = [
     "RTX3090-UNLOCK",
 ];
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct RunLogCandidate {
     pub path: String,
     pub name: String,
@@ -51,6 +51,14 @@ pub struct RunLogCandidate {
     pub plm_hex: Option<String>,
     pub plm_summary: Option<String>,
     pub relock_detected: bool,
+    /// Of the unlock that has written it, for example v2.6.0.
+    pub version: Option<String>,
+    /// The setup without a stick has stopped because CSM is on in the BIOS.
+    pub csm_stopped: bool,
+    /// Device numbers of the cards in this log, for example 0x2684.
+    pub cards: Vec<u16>,
+    /// On a drive in this PC, so not on a stick that may have been used in another one.
+    pub internal: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -260,8 +268,9 @@ pub fn classify_boot_result(
                 ("UNLOCKED", "unlocked")
             }
         }
+        Some(l) if l.csm_stopped => ("CSM_STOPPED", "csm"),
         Some(l) if l.stock_mode => ("NOT_UNLOCKED", "stock"),
-        Some(_) => ("NOT_UNLOCKED", "unfinished"),
+        Some(_) => ("FAILED", "unfinished"),
     };
     BootResult::new(code, key)
 }
@@ -276,7 +285,9 @@ pub fn error_number(key: &str) -> &'static str {
         "auto_disabled" => "E08",
         "dxe_bypassed" => "E09",
         "fast_boot" | "stock_fast_boot" => "E10",
-        "stock" | "stock_speed" | "unfinished" => "E11",
+        "csm" => "E01",
+        "unfinished" => "E02",
+        "stock" | "stock_speed" => "E11",
         "no_log" => "E12",
         "slept" => "E13",
         "menu_not_started" => "E17",
@@ -321,6 +332,9 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("menu_not_started", "de") => "NOT UNLOCKED. Das Unlock-Menü hat sich beim Neustart nicht geöffnet. Starte neu, drücke dabei mehrmals F8, F11 oder F12 und wähle „GPU Unlock Setup“.",
         ("menu_not_started", "zh") => "NOT UNLOCKED. 重启时没有打开解锁菜单。请重新启动，反复按 F8、F11 或 F12，然后选择“GPU Unlock Setup”。",
         ("menu_not_started", _) => "NOT UNLOCKED. The unlock menu did not open at the restart. Restart, tap F8, F11 or F12 and choose \"GPU Unlock Setup\".",
+        ("csm", "de") => "NOT UNLOCKED. Im BIOS ist CSM an, deshalb wurde nichts entsperrt. Öffne Universal-GPU-Unlock.exe, dort steht, was du umstellen musst.",
+        ("csm", "zh") => "NOT UNLOCKED. BIOS 中的 CSM 已开启，因此没有解锁。请打开 Universal-GPU-Unlock.exe，它会告诉你需要更改什么。",
+        ("csm", _) => "NOT UNLOCKED. CSM is on in the BIOS, so nothing was unlocked. Open Universal-GPU-Unlock.exe, it shows what to change.",
         ("speed_test", "de") => "UNLOCKED. Der Geschwindigkeitstest bestätigt es.",
         ("speed_test", "zh") => "UNLOCKED. 速度测试已确认。",
         ("speed_test", _) => "UNLOCKED. The speed test confirms it.",
@@ -391,6 +405,10 @@ pub fn collect_run_log_candidates(boot_ts: Option<f64>) -> Vec<RunLogCandidate> 
                     plm_hex: parsed.plm_hex,
                     plm_summary: parsed.plm_summary,
                     relock_detected: parsed.relock_detected,
+                    version: parsed.version,
+                    csm_stopped: parsed.csm_stopped,
+                    cards: parsed.cards,
+                    internal: vol.drive_type == win32::DRIVE_FIXED_TYPE && vol.bus_type.is_some_and(|bus| bus != win32::BUS_TYPE_USB),
                 });
             }
         }
@@ -420,6 +438,23 @@ struct ParsedLogFields {
     plm_hex: Option<String>,
     plm_summary: Option<String>,
     relock_detected: bool,
+    version: Option<String>,
+    csm_stopped: bool,
+    cards: Vec<u16>,
+}
+
+/// The version in the first line, for example `=== Universal Multi-Gen GPU Unlock v3.0.0 (BOOTX64.EFI) ===`.
+fn log_version(txt: &str) -> Option<String> {
+    let rest = txt.split_once("GPU Unlock ")?.1;
+    rest.split_whitespace().next().filter(|v| v.starts_with('v')).map(String::from)
+}
+
+fn log_cards(txt: &str) -> Vec<u16> {
+    let numbers = txt.split("DevID").skip(1).filter_map(|rest| {
+        let hex = rest.trim_start_matches([' ', '=', ':']).strip_prefix("0x")?;
+        u16::from_str_radix(hex.get(..4)?, 16).ok()
+    });
+    numbers.collect::<std::collections::BTreeSet<_>>().into_iter().collect()
 }
 
 fn parse_run_log_text(txt: &str) -> ParsedLogFields {
@@ -463,6 +498,9 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         plm_hex,
         plm_summary,
         relock_detected,
+        version: log_version(txt),
+        csm_stopped: txt.contains("Setup from Windows: stopped, legacy CSM video is active"),
+        cards: log_cards(txt),
     }
 }
 
@@ -929,21 +967,8 @@ pub fn export_boot_logs(
                 mtime_unix,
                 from_current_boot: true,
                 attempt_flag_present,
-                s3_tier1: false,
-                s3_tier2: false,
-                unlock_ok: false,
-                stock_mode: false,
-                safeguard_skipped: false,
-                disable_flag_present: false,
-                dxe_pending_count: 0,
-                dxe_bypassed: false,
-                dxe_auto_disabled: false,
-                dxe_run: false,
-                shadow_facs: None,
-                real_facs: None,
-                plm_hex: None,
-                plm_summary: None,
-                relock_detected: false,
+                internal: true,
+                ..RunLogCandidate::default()
             });
         }
     }
@@ -1165,6 +1190,10 @@ mod tests {
             plm_hex: p.plm_hex,
             plm_summary: p.plm_summary,
             relock_detected: p.relock_detected,
+            version: p.version,
+            csm_stopped: p.csm_stopped,
+            cards: p.cards,
+            internal: true,
         }
     }
 
@@ -1183,6 +1212,7 @@ mod tests {
             "stock_fast_boot",
             "speed_test",
             "unfinished",
+            "csm",
         ] {
             let en = result_text(key, "en");
             let start = &en[..=en.find('.').unwrap()];
@@ -1233,7 +1263,7 @@ mod tests {
         let stock = boot_log("Booting Stock Windows", true);
         assert_eq!(code(Some(&stock), "NOT_ARMED", None), "NOT_UNLOCKED");
         let aborted = boot_log("FWSEC: reading PROM at 0x300000", true);
-        assert_eq!(code(Some(&aborted), "NOT_ARMED", None), "NOT_UNLOCKED");
+        assert_eq!(code(Some(&aborted), "NOT_ARMED", None), "FAILED");
         let old = boot_log("TRANSACTION OK", false);
         assert_eq!(code(Some(&old), "ARMED", None), "UNKNOWN");
         assert_eq!(code(None, "UNVERIFIED", None), "UNKNOWN");
@@ -1295,7 +1325,7 @@ TRANSACTION OK PLM=0xffffffff\n";
             real_facs: Some(0xDC60_0000),
             plm_hex: Some("0xffffffff".into()),
             plm_summary: Some("OPEN (L0-3 write)".into()),
-            relock_detected: false,
+            ..RunLogCandidate::default()
         };
 
         let armed = classify_s3_status_pure(&caps_s3, Some(&log), Some(0xDC60_0000), Some(0xDC63_7400));

@@ -276,6 +276,7 @@ def get_boot_result():
     """Is the card unlocked, according to the newest boot log? {"code", "text"} with one plain sentence.
 
     Codes: UNLOCKED, UNLOCKED_BEFORE_SLEEP, SKIPPED_ONCE, AUTO_DISABLED, DXE_BYPASSED, NOT_UNLOCKED,
+    FAILED (the unlock ran and did not finish), CSM_STOPPED (CSM is on in the BIOS),
     MENU_NOT_STARTED (the setup still waits for the boot menu), FAST_BOOT (no log, BIOS Fast Boot suspected), UNKNOWN.
     The text is in the language of Windows, or None if gpu-unlock.exe did not answer."""
     result = _scan_logs().get("boot_result")

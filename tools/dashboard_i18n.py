@@ -702,6 +702,8 @@ def translate_boot_result(lang, s3_status):
         "UNLOCKED_BEFORE_SLEEP": ("boot_slept", "yellow"),
         "SKIPPED_ONCE": ("boot_no", "red"),
         "NOT_UNLOCKED": ("boot_no", "red"),
+        "FAILED": ("boot_no", "red"),
+        "CSM_STOPPED": ("boot_no", "red"),
         "AUTO_DISABLED": ("boot_no", "red"),
         "DXE_BYPASSED": ("boot_no", "red"),
         "MENU_NOT_STARTED": ("boot_no", "red"),

@@ -670,6 +670,19 @@ pub fn get_bitlocker_status(mount: &str) -> BitLockerStatus {
     }
 }
 
+/// Pauses BitLocker on the Windows drive. It switches itself on again after `starts` starts of Windows.
+/// The TPM remembers what runs before Windows, so after a change there Windows would ask for the recovery key.
+pub fn pause_bitlocker(starts: u32) -> Result<(), String> {
+    let exe = trusted_windows_exe("manage-bde.exe").ok_or("manage-bde.exe not found.")?;
+    let drive = system_drive_letter().ok_or("The Windows drive was not found.")?;
+    let out = Command::new(exe)
+        .args(["-protectors", "-disable", &format!("{drive}:"), "-RebootCount", &starts.to_string()])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("manage-bde.exe: {e}"))?;
+    if out.status.success() { Ok(()) } else { Err(format!("manage-bde.exe: {}", out.status)) }
+}
+
 unsafe fn query_bitlocker_code_shell(mount: &str) -> Option<u32> {
     let hr_init = CoInitializeEx(
         null(),

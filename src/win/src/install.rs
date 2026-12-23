@@ -1,6 +1,8 @@
+use crate::disks;
 use crate::internal_boot;
 use crate::logs::{self, normalize_lang_code};
 use crate::model::{load_user_config, FIRMWARE_ASSETS, VERSION_TAG};
+use crate::older::Older;
 use crate::tweak;
 use crate::win32::{self, EFI_GLOBAL_VARIABLE_GUID};
 use serde::Serialize;
@@ -541,7 +543,8 @@ const OLD_STICK_FILES: [&str; 19] = [
     "tools\\Update-USB.bat",
 ];
 
-pub fn build_usb_manifest(repo_root: &Path) -> Result<Vec<ManifestEntry>, String> {
+/// `older`: the boot files of that version instead of the ones of this version.
+pub fn build_usb_manifest(repo_root: &Path, older: Option<&Older>) -> Result<Vec<ManifestEntry>, String> {
     let mut pairs: Vec<(String, String)> = vec![
         ("EFI\\Drivers\\AdaUnlockDxe.efi".into(), "bin\\AdaUnlockDxe.efi".into()),
         ("EFI\\BOOT\\AdaUnlockDxe.efi".into(), "bin\\AdaUnlockDxe.efi".into()),
@@ -573,7 +576,12 @@ pub fn build_usb_manifest(repo_root: &Path) -> Result<Vec<ManifestEntry>, String
     pairs.push(("EFI\\BOOT\\BOOTX64.EFI".into(), "bin\\BOOTX64.EFI".into()));
 
     let mut manifest = Vec::with_capacity(pairs.len());
-    for (dest_rel, src_rel) in pairs {
+    for (dest_rel, mut src_rel) in pairs {
+        let replaced = older.and_then(|o| o.replaces(&src_rel));
+        let known_sha = replaced.map(|(path, sha)| {
+            src_rel = path;
+            sha
+        });
         let src_path = repo_root.join(&src_rel);
         let meta = fs::metadata(&src_path)
             .map_err(|e| format!("Invalid source file {}: {e}", src_path.display()))?;
@@ -581,6 +589,9 @@ pub fn build_usb_manifest(repo_root: &Path) -> Result<Vec<ManifestEntry>, String
             return Err(format!("Invalid source file: {}", src_path.display()));
         }
         let (sha, size) = sha256_file(&src_path)?;
+        if known_sha.is_some_and(|known| known != sha) {
+            return Err(format!("Invalid source file: {}", src_path.display()));
+        }
         if let Some(&(exp_hash, exp_size)) = expected_assets.get(&dest_rel) {
             if size != exp_size || sha != exp_hash {
                 return Err(format!(
@@ -589,7 +600,7 @@ pub fn build_usb_manifest(repo_root: &Path) -> Result<Vec<ManifestEntry>, String
                 ));
             }
         }
-        if src_rel.to_ascii_lowercase().ends_with(".efi") {
+        if known_sha.is_none() && src_rel.to_ascii_lowercase().ends_with(".efi") {
             let raw = fs::read(&src_path)
                 .map_err(|e| format!("Failed to read EFI {}: {e}", src_path.display()))?;
             if !bytes_contain_ascii(&raw, VERSION_TAG) {
@@ -697,9 +708,10 @@ pub fn install_usb(
     format_fat32: bool,
     assume_yes: bool,
     dry_run: bool,
+    older: Option<&Older>,
 ) -> Result<UsbInstallReport, String> {
     let repo_root = discover_repo_root(repo_opt)?;
-    let manifest = build_usb_manifest(&repo_root)?;
+    let manifest = build_usb_manifest(&repo_root, older)?;
 
     let target = select_usb_target(drive_opt)?;
     let assets_count = manifest
@@ -1331,6 +1343,10 @@ pub fn uninstall(
 
     // Step C: Optional Windows tweaks/task cleanup
     if clean_windows {
+        // The logs on the extra partition go with it. On the boot partition of Windows nothing may stay.
+        if let Some((root, _)) = disks::windows_boot_partition() {
+            remove_leftovers(Path::new(&root), dry_run, &mut log);
+        }
         uninstall_windows_settings(dry_run, &mut log);
     }
 
@@ -1483,7 +1499,7 @@ fn mount_esp_for_uninstall(dry_run: bool, log: &mut UninstallLog) -> Result<Opti
 }
 
 /// Internal volumes that may hold our files, each once, plus the mounted ESP.
-fn internal_uninstall_roots(esp_root: Option<&str>) -> Vec<PathBuf> {
+pub fn internal_uninstall_roots(esp_root: Option<&str>) -> Vec<PathBuf> {
     let mut roots = Vec::new();
     let mut seen = HashSet::new();
     for vol in win32::enumerate_log_roots() {
@@ -1540,6 +1556,23 @@ fn uninstall_files(
         }
     }
     Ok(())
+}
+
+/// The logs, and folders of the unlock that are empty now.
+fn remove_leftovers(root: &Path, dry_run: bool, log: &mut UninstallLog) {
+    let logs = root.join("GPU-UNLOCK");
+    if logs.is_dir() {
+        match if dry_run { Ok(()) } else { fs::remove_dir_all(&logs) } {
+            Ok(()) => log.dirs_removed.push(logs.to_string_lossy().into_owned()),
+            Err(e) => log.warnings.push(format!("Failed to remove {}: {e}", logs.display())),
+        }
+    }
+    if !dry_run {
+        for folder in ["EFI\\GPU-UNLOCK", "EFI\\Drivers"] {
+            // Fails if something is in it, and then it stays.
+            let _ = fs::remove_dir(root.join(folder));
+        }
+    }
 }
 
 fn uninstall_windows_settings(dry_run: bool, log: &mut UninstallLog) {
@@ -2150,9 +2183,13 @@ fn collect_internal_uninstall_paths(
         files_out.push(boot_dxe);
     }
     let setup_app = root.join(internal_boot::APP_DESTINATION);
-    if setup_app.is_file() {
+    let set_up_here = setup_app.is_file();
+    if set_up_here {
         files_out.push(setup_app);
     }
+    // Only the setup without a USB stick puts these two there.
+    let setup_files = ["EFI\\BOOT\\lang.cfg", internal_boot::KEY_FILE].map(|f| root.join(f));
+    files_out.extend(setup_files.into_iter().filter(|f| set_up_here && f.is_file()));
     let auto_install = root.join(internal_boot::AUTO_INSTALL_FLAG);
     if auto_install.is_file() {
         files_out.push(auto_install);
@@ -2617,7 +2654,7 @@ mod tests {
     #[test]
     fn manifest_and_dry_run_verify_real_repo_assets() {
         if let Ok(repo) = discover_repo_root(None) {
-            let manifest = build_usb_manifest(&repo).expect("repo manifest");
+            let manifest = build_usb_manifest(&repo, None).expect("repo manifest");
             assert_eq!(
                 manifest.last().unwrap().destination,
                 "EFI\\BOOT\\BOOTX64.EFI"
@@ -2671,7 +2708,7 @@ mod tests {
             real_facs: Some(0x5678),
             plm_hex: Some("0xffffffff".into()),
             plm_summary: Some("OPEN".into()),
-            relock_detected: false,
+            ..logs::RunLogCandidate::default()
         };
 
         // Case 1: AdaUnlock in DriverOrder, no current-boot log proof and no DXE BootPhase -> warning

@@ -942,7 +942,7 @@ class ClockCapTests(unittest.TestCase):
 
     def test_dashboard_shows_the_boot_result(self):
         for code, color in (("UNLOCKED", "green"), ("UNLOCKED_BEFORE_SLEEP", "yellow"), ("SKIPPED_ONCE", "red"),
-                            ("NOT_UNLOCKED", "red"), ("AUTO_DISABLED", "red"), ("DXE_BYPASSED", "red"), ("MENU_NOT_STARTED", "red"),
+                            ("NOT_UNLOCKED", "red"), ("FAILED", "red"), ("CSM_STOPPED", "red"), ("AUTO_DISABLED", "red"), ("DXE_BYPASSED", "red"), ("MENU_NOT_STARTED", "red"),
                             ("FAST_BOOT", "yellow"), ("UNKNOWN", "dim"), (None, "dim")):
             for lang in di18n.SUPPORTED_LANGUAGES:
                 text, got = di18n.translate_boot_result(lang, {"boot_result": {"code": code}} if code else None)
@@ -1080,7 +1080,7 @@ class ClockCapTests(unittest.TestCase):
                 raise ImportError("no torch")
             return real_import(name, *args, **kwargs)
 
-        for code in ("SKIPPED_ONCE", "NOT_UNLOCKED", "AUTO_DISABLED", "DXE_BYPASSED", "MENU_NOT_STARTED"):
+        for code in ("SKIPPED_ONCE", "NOT_UNLOCKED", "FAILED", "CSM_STOPPED", "AUTO_DISABLED", "DXE_BYPASSED", "MENU_NOT_STARTED"):
             s3 = {"code": "NOT_ARMED", "label": "Off", "detail": "d",
                   "boot_result": {"code": code, "text": f"NOT UNLOCKED. {code}."}}
             with mock.patch.object(builtins, "__import__", side_effect=block_torch), \

@@ -55,7 +55,7 @@ pub struct GpuSpeed {
     pub verdict: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct SpeedReport {
     pub ok: bool,
     pub gpus: Vec<GpuSpeed>,

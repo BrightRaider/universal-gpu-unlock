@@ -39,33 +39,52 @@ impl Switch {
     }
 }
 
+/// What has to be changed in the BIOS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Topic {
+    SecureBoot,
+    Csm,
+    FastBoot,
+}
+
 /// How the board is reached before Windows starts.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Board {
+    /// The maker for the user, for example MSI. Empty if it is not one of the known ones.
+    pub maker: &'static str,
     pub slug: &'static str,
     pub boot_key: &'static str,
+    /// MSI has moved some settings with the newer chipsets.
+    newer_msi: bool,
 }
 
 impl Board {
-    pub fn from_maker(maker: &str) -> Board {
+    pub fn new(maker: &str, product: &str) -> Board {
+        let newer = ["A620", "B650", "B840", "B850", "X670", "X870", "H610", "B660", "Z690", "B760", "Z790", "H810", "B860", "Z890"];
+        let product = product.to_ascii_uppercase();
+        let board = Board::from_maker(maker);
+        Board { newer_msi: board.slug == "msi" && newer.iter().any(|chipset| product.contains(chipset)), ..board }
+    }
+
+    fn from_maker(maker: &str) -> Board {
         let m = maker.to_ascii_uppercase();
         let found = [
-            ("ASUS", "asus", "F8"),
-            ("MICRO-STAR", "msi", "F11"),
-            ("MSI", "msi", "F11"),
-            ("ASROCK", "asrock", "F11"),
-            ("GIGABYTE", "gigabyte", "F12"),
-            ("LENOVO", "lenovo", "F12"),
-            ("HEWLETT", "hp", "F9"),
-            ("HP", "hp", "F9"),
-            ("DELL", "dell", "F12"),
+            ("ASUS", "ASUS", "asus", "F8"),
+            ("MICRO-STAR", "MSI", "msi", "F11"),
+            ("MSI", "MSI", "msi", "F11"),
+            ("ASROCK", "ASRock", "asrock", "F11"),
+            ("GIGABYTE", "Gigabyte", "gigabyte", "F12"),
+            ("LENOVO", "Lenovo", "lenovo", "F12"),
+            ("HEWLETT", "HP", "hp", "F9"),
+            ("HP", "HP", "hp", "F9"),
+            ("DELL", "Dell", "dell", "F12"),
         ];
         // The two short names must be whole words.
         let words: Vec<&str> = m.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').collect();
         found
             .iter()
             .find(|(name, ..)| if name.len() <= 3 { words.contains(name) } else { m.contains(name) })
-            .map(|&(_, slug, boot_key)| Board { slug, boot_key })
+            .map(|&(_, maker, slug, boot_key)| Board { maker, slug, boot_key, newer_msi: false })
             .unwrap_or_default()
     }
 
@@ -73,14 +92,53 @@ impl Board {
         if self.boot_key.is_empty() { "F8 / F11 / F12" } else { self.boot_key }
     }
 
+    /// The key for the full menus and the way to the setting, the last part is what to choose there.
     /// Only the names that the makers document are board-specific.
-    pub fn key_menu(&self) -> &'static str {
-        match self.slug {
-            "asus" => "Boot > Secure Boot > Key Management > DB Management",
-            "asrock" => "Security > Secure Boot > Key Management > Authorized Signatures (db)",
-            _ => "Secure Boot > Key Management > Authorized Signatures (db)",
+    pub fn way(&self, topic: Topic) -> (&'static str, &'static [&'static str]) {
+        const WINDOWS: &str = "Windows OS Configuration";
+        match (self.slug, topic) {
+            ("asus", Topic::SecureBoot) => ("F7", &["Boot", "Secure Boot", "OS Type", "Other OS"]),
+            ("asus", Topic::Csm) => ("F7", &["Boot", "CSM", "Launch CSM", "Disabled"]),
+            ("msi", Topic::SecureBoot) if self.newer_msi => ("F7", &["Settings", "Security", "Secure Boot", "Disabled"]),
+            ("msi", Topic::SecureBoot) => ("F7", &["Settings", "Advanced", WINDOWS, "Secure Boot", "Disabled"]),
+            ("msi", Topic::Csm) if self.newer_msi => ("F7", &["Settings", "Advanced", "BIOS UEFI/CSM Mode", "UEFI"]),
+            ("msi", Topic::Csm) => ("F7", &["Settings", "Advanced", WINDOWS, "BIOS UEFI/CSM Mode", "UEFI"]),
+            ("asrock", Topic::SecureBoot) => ("F6", &["Security", "Secure Boot", "Disabled"]),
+            ("asrock", Topic::Csm) => ("F6", &["Boot", "CSM", "Disabled"]),
+            ("gigabyte", Topic::SecureBoot) => ("F2", &["Boot", "Secure Boot", "Disabled"]),
+            ("gigabyte", Topic::Csm) => ("F2", &["Boot", "CSM Support", "Disabled"]),
+            (_, Topic::SecureBoot) => ("", &["Secure Boot", "Disabled"]),
+            (_, Topic::Csm) => ("", &["CSM", "Disabled"]),
+            (_, Topic::FastBoot) => ("", &["Fast Boot", "Disabled"]),
         }
     }
+
+    /// Where a key for Secure Boot can be added.
+    pub fn key_menu(&self) -> &'static [&'static str] {
+        match self.slug {
+            "asus" => &["Boot", "Secure Boot", "Key Management", "DB Management"],
+            "asrock" => &["Security", "Secure Boot", "Key Management", "Authorized Signatures (db)"],
+            _ => &["Secure Boot", "Key Management", "Authorized Signatures (db)"],
+        }
+    }
+}
+
+/// The user went back to an older version on purpose.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Choice {
+    /// For example v2.6.0.
+    pub version: String,
+    /// The version that did not work here.
+    pub instead_of: String,
+    pub reported: bool,
+}
+
+/// A log proves that an older version has unlocked this card in this PC.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Worked {
+    pub version: String,
+    /// Year, month and day of the last time.
+    pub date: (u16, u16, u16),
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -102,7 +160,13 @@ pub struct Pc {
     pub modern_standby: bool,
     pub laptop: bool,
     pub has_partition: bool,
+    /// Only RTX 20 cards: the boot partition of Windows has enough room, so no drive has to give up space.
+    pub no_partition_needed: bool,
     pub drives: Vec<Drive>,
+    /// The version of the unlock on this PC, for example v2.6.0.
+    pub version: String,
+    pub older: Option<Choice>,
+    pub worked: Option<Worked>,
     pub switches: Vec<(Switch, bool)>,
     pub board: Board,
     /// A measured value of the locked card from an earlier test, in TFLOPS.
@@ -114,20 +178,24 @@ impl Pc {
         self.boot == "UNLOCKED"
     }
 
-    /// Here the card is locked again after sleep: RTX 20, Modern Standby, or a start from the stick.
-    fn sleep_locks(&self) -> bool {
-        self.modern_standby || !self.installed || self.switches.iter().any(|(s, _)| *s == Switch::Gsp)
+    /// The unlock ran at this start and did not work, or it has switched itself off after three such starts.
+    pub fn failed(&self) -> bool {
+        matches!(self.boot, "FAILED" | "AUTO_DISABLED")
     }
 
-    /// Only the switches that are of use on this PC, and those that are already on.
-    pub fn useful_switches(&self) -> impl Iterator<Item = (Switch, bool)> + '_ {
+    /// The older version that can come back with one click, because it has worked here.
+    pub fn way_back(&self) -> Option<&Worked> {
+        self.worked.as_ref().filter(|w| self.installed && w.version != self.version)
+    }
+
+    /// The switches below the first card. The one for the unlock itself stands in the first card.
+    pub fn more_switches(&self) -> impl Iterator<Item = (Switch, bool)> + '_ {
         let in_use = self.installed || self.unlocked();
         self.switches.iter().copied().filter(move |&(switch, on)| match switch {
-            Switch::Unlock => self.installed,
+            Switch::Unlock => false,
             // The setup switches it on by itself, and the removal switches it off again.
             Switch::Gsp => !(on && self.installed),
-            Switch::Awake => on || in_use && self.laptop,
-            Switch::Hibernate | Switch::Sleep => on || in_use && self.sleep_locks(),
+            _ => on || in_use,
         })
     }
 }
@@ -150,6 +218,12 @@ pub enum Offer {
     Replace,
     Paused,
     Done,
+    /// The unlock ran and did not work.
+    Failed,
+    /// Everything is prepared, but the PC started without the unlock menu.
+    Waiting,
+    /// The unlock menu has stopped, because CSM is on in the BIOS.
+    Csm,
     SecureBoot,
     FastBoot,
     OldBios,
@@ -177,35 +251,53 @@ pub fn make_plan(pc: &Pc) -> Plan {
     if !pc.uefi {
         return Plan::only(Offer::OldBios);
     }
-    if pc.status == "up_to_date" {
+    let current = pc.status == "up_to_date" || pc.older.is_some();
+    let has_room = pc.has_partition || pc.no_partition_needed;
+    // For a second try nothing is set up again if it came from the stick, if it is the chosen older
+    // version, or if a drive would have to give up space for it.
+    if pc.failed() && (!pc.installed || current && !has_room || pc.boot == "FAILED" && pc.older.is_some()) {
+        return Plan::only(Offer::Failed);
+    }
+    let started_later = ["FAILED", "AUTO_DISABLED", "MENU_NOT_STARTED", "CSM_STOPPED"].contains(&pc.boot);
+    if current && !started_later {
         return if pc.paused {
             Plan { offer: Offer::Paused, steps: vec![Step::Unpause] }
+        } else if !pc.has_log && pc.key_missing {
+            // The setup also puts the key for Secure Boot on this PC.
+            let again = has_room && pc.older.is_none();
+            Plan { offer: Offer::SecureBoot, steps: if again { vec![Step::Install] } else { Vec::new() } }
         } else if !pc.has_log && pc.fast_boot {
             Plan::only(Offer::FastBoot)
         } else {
             Plan::only(Offer::Done)
         };
     }
-    if pc.key_missing {
-        return Plan::only(Offer::SecureBoot);
+    if !has_room && pc.drives.is_empty() {
+        return Plan::only(if pc.failed() { Offer::Failed } else { Offer::NoSpace });
     }
-    if !pc.has_partition && pc.drives.is_empty() {
-        return Plan::only(Offer::NoSpace);
-    }
-    let offer = match pc.status.as_str() {
-        "reinstall_via_remove_recommended" => Offer::Replace,
-        "installed_not_in_driver_order" => Offer::SwitchedOff,
-        "in_place_ok" => Offer::Older,
+    let offer = match (pc.boot, pc.status.as_str()) {
+        ("MENU_NOT_STARTED", _) => Offer::Waiting,
+        ("CSM_STOPPED", _) => Offer::Csm,
+        _ if pc.failed() => Offer::Failed,
+        (_, "reinstall_via_remove_recommended") => Offer::Replace,
+        (_, "installed_not_in_driver_order") => Offer::SwitchedOff,
+        (_, "in_place_ok") => Offer::Older,
         _ => Offer::Ready,
     };
     let steps = [
         (Step::Gsp, pc.cards.iter().any(|c| c.supported && c.needs_gsp)),
         (Step::Unpause, pc.paused),
-        (Step::Partition, !pc.has_partition),
-        (Step::Remove, offer == Offer::Replace),
+        (Step::Partition, !has_room),
+        (Step::Remove, pc.status == "reinstall_via_remove_recommended" && pc.older.is_none()),
         (Step::Install, true),
     ];
     Plan { offer, steps: steps.into_iter().filter(|(_, needed)| *needed).map(|(step, _)| step).collect() }
+}
+
+/// How people say it: 3.0 for v3.0.0, but 2.4.1 for v2.4.1.
+pub fn short(tag: &str) -> &str {
+    let plain = tag.strip_prefix('v').unwrap_or(tag);
+    plain.strip_suffix(".0").filter(|rest| rest.contains('.')).unwrap_or(plain)
 }
 
 /// True if `latest` (for example v3.1.0) is newer than `current`.
@@ -238,7 +330,7 @@ pub fn sample_pc() -> Pc {
             Drive { letter: "D".into(), label: "Daten".into(), free_gb: 812.4, total_gb: 1863.0 },
             Drive { letter: "C".into(), label: "Windows".into(), free_gb: 95.1, total_gb: 930.5 },
         ],
-        board: Board::from_maker("Micro-Star International Co., Ltd."),
+        board: Board::new("Micro-Star International Co., Ltd.", "MEG X570 ACE (MS-7C35)"),
         ..Pc::default()
     }
 }
@@ -281,23 +373,58 @@ mod tests {
     }
 
     #[test]
-    fn a_switch_is_only_shown_where_it_helps() {
+    fn all_switches_are_there_as_soon_as_the_unlock_is() {
         use Switch::*;
         let shown = |change: fn(&mut Pc)| {
             let mut pc = Pc { installed: true, switches: Switch::ALL[..4].iter().map(|&s| (s, s == Unlock)).collect(), ..sample_pc() };
             change(&mut pc);
-            pc.useful_switches().map(|(s, _)| s).collect::<Vec<_>>()
+            pc.more_switches().map(|(s, _)| s).collect::<Vec<_>>()
         };
-        assert_eq!(shown(|_| ()), [Unlock]);
-        assert_eq!(shown(|p| p.laptop = true), [Unlock, Awake]);
-        assert_eq!(shown(|p| p.modern_standby = true), [Unlock, Hibernate, Sleep]);
-        assert_eq!(shown(|p| p.switches.push((Gsp, true))), [Unlock, Hibernate, Sleep]);
-        assert_eq!(shown(|p| p.switches.push((Gsp, false))), [Unlock, Hibernate, Sleep, Gsp]);
-        // What is on can always be switched off again.
-        assert_eq!(shown(|p| p.switches[3].1 = true), [Unlock, Sleep]);
-        assert_eq!(shown(|p| p.installed = false), []);
+        assert_eq!(shown(|_| ()), [Hibernate, Awake, Sleep]);
+        assert_eq!(shown(|p| p.switches.push((Gsp, true))), [Hibernate, Awake, Sleep]);
+        assert_eq!(shown(|p| p.switches.push((Gsp, false))), [Hibernate, Awake, Sleep, Gsp]);
         // Unlocked by the stick.
-        assert_eq!(shown(|p| (p.installed, p.boot) = (false, "UNLOCKED")), [Hibernate, Sleep]);
+        assert_eq!(shown(|p| (p.installed, p.boot) = (false, "UNLOCKED")), [Hibernate, Awake, Sleep]);
+        // Before that only what is on, so that it can be switched off again, and what an RTX 20 card needs.
+        assert_eq!(shown(|p| p.installed = false), []);
+        assert_eq!(shown(|p| (p.installed, p.switches[3].1) = (false, true)), [Sleep]);
+        assert_eq!(shown(|p| {
+            p.installed = false;
+            p.switches.push((Gsp, false));
+        }), [Gsp]);
+    }
+
+    #[test]
+    fn a_failed_start_is_not_called_a_missing_setup() {
+        let failed = |boot: &'static str, change: fn(&mut Pc)| {
+            with(move |p| {
+                (p.boot, p.status, p.has_partition, p.has_log) = (boot, "up_to_date".into(), true, true);
+                p.installed = true;
+                change(p);
+            })
+        };
+        assert_eq!(failed("FAILED", |_| ()), Plan { offer: Offer::Failed, steps: vec![Step::Install] });
+        assert_eq!(failed("AUTO_DISABLED", |p| p.paused = true).steps, [Step::Unpause, Step::Install]);
+        // It is on the boot partition of Windows, so a second try is only a restart.
+        assert_eq!(failed("FAILED", |p| p.has_partition = false), Plan::only(Offer::Failed));
+        assert_eq!(failed("CSM_STOPPED", |p| p.status = "not_installed".into()), Plan { offer: Offer::Csm, steps: vec![Step::Install] });
+        assert_eq!(failed("MENU_NOT_STARTED", |p| p.key_missing = true), Plan { offer: Offer::Waiting, steps: vec![Step::Install] });
+        // It did not work from the stick, so it does not go on the PC now.
+        assert_eq!(with(|p| p.boot = "FAILED"), Plan::only(Offer::Failed));
+    }
+
+    #[test]
+    fn an_older_version_that_was_chosen_stays() {
+        let chosen = |boot: &'static str| {
+            with(move |p| {
+                (p.boot, p.status, p.has_partition, p.has_log) = (boot, "in_place_ok".into(), true, true);
+                p.installed = true;
+                p.older = Some(Choice { version: "v2.6.0".into(), instead_of: "v3.0.0".into(), reported: true });
+            })
+        };
+        assert_eq!(chosen("UNLOCKED"), Plan::only(Offer::Done));
+        assert_eq!(chosen("FAILED"), Plan::only(Offer::Failed));
+        assert_eq!((short("v3.0.0"), short("v2.4.1"), short("v10.0.0")), ("3.0", "2.4.1", "10.0"));
     }
 
     #[test]
@@ -305,20 +432,30 @@ mod tests {
         assert_eq!(with(|p| p.cards.clear()).offer, Offer::NoCard);
         assert_eq!(with(|p| p.cards[0].supported = false).offer, Offer::WrongCard);
         assert_eq!(with(|p| p.uefi = false).offer, Offer::OldBios);
-        assert_eq!(with(|p| p.key_missing = true).offer, Offer::SecureBoot);
+        // The setup prepares everything first and then goes to the BIOS.
+        assert_eq!(with(|p| p.key_missing = true).offer, Offer::Ready);
         assert_eq!(with(|p| p.drives.clear()).offer, Offer::NoSpace);
-        let skipped = |has_log: bool| {
+        let turing = with(|p| {
+            p.drives.clear();
+            p.no_partition_needed = true;
+        });
+        assert_eq!(turing, Plan { offer: Offer::Ready, steps: vec![Step::Install] });
+        let skipped = |has_log: bool, key_missing: bool| {
             with(move |p| {
                 p.status = "up_to_date".into();
                 p.fast_boot = true;
                 p.has_log = has_log;
-                // A finished setup needs neither the key nor free space.
-                p.key_missing = true;
+                p.key_missing = key_missing;
+                // A finished setup needs no free space.
                 p.drives.clear();
             })
             .offer
         };
-        assert_eq!((skipped(false), skipped(true)), (Offer::FastBoot, Offer::Done));
+        assert_eq!((skipped(false, false), skipped(true, false)), (Offer::FastBoot, Offer::Done));
+        // Secure Boot was switched on later.
+        assert_eq!((skipped(false, true), skipped(true, true)), (Offer::SecureBoot, Offer::Done));
+        let with_room = with(|p| (p.status, p.key_missing, p.has_partition) = ("up_to_date".into(), true, true));
+        assert_eq!(with_room, Plan { offer: Offer::SecureBoot, steps: vec![Step::Install] });
     }
 
     #[test]
@@ -327,6 +464,9 @@ mod tests {
         assert_eq!(Board::from_maker("Gigabyte Technology Co., Ltd.").slug, "gigabyte");
         assert_eq!(Board::from_maker("HP").boot_key, "F9");
         assert_eq!(Board::from_maker("Shphere Tech").keys(), "F8 / F11 / F12");
+        let msi = |product| Board::new("Micro-Star International Co., Ltd.", product).way(Topic::SecureBoot).1;
+        assert!(msi("MEG X570 ACE (MS-7C35)").contains(&"Windows OS Configuration"));
+        assert_eq!(msi("MAG B650 TOMAHAWK WIFI (MS-7D75)"), ["Settings", "Security", "Secure Boot", "Disabled"]);
         assert!(is_newer("v2.6.0", "v3.0.0") && is_newer("v3.0.9", "v3.0.10"));
         assert!(!is_newer("v3.0.0", "v3.0.0") && !is_newer("v3.0.0", "v2.6.0"));
         for bad in ["3.0.0", "v3.0", "v3.0.0-rc1", "v3.0.0.1", "v3..0", "v../..", ""] {

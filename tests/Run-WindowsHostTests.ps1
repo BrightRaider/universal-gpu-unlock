@@ -41,7 +41,7 @@ function Get-Message([scriptblock]$Action) {
     $extra = New-Part 4 '' 100GB 512MB
     $recovery = New-Part 5 '' (100GB + 512MB) 600MB '{de94bba4-06d1-4d40-a16a-bfd50179d6ac}'
     $found = [pscustomobject]@{ Partition = $extra; Volume = $null }
-    $names = 'EFI', 'GPU-UNLOCK', 'AD102-ASSETS', 'System Volume Information', 'EFI\Drivers', 'EFI\GPU-UNLOCK', 'EFI\BOOT'
+    $names = 'EFI', 'GPU-UNLOCK', 'AD102-ASSETS', 'AdaUnlock_SecureBoot.cer', 'System Volume Information', 'EFI\Drivers', 'EFI\GPU-UNLOCK', 'EFI\BOOT'
     $plan = Get-GuUndoPlan $found @($recovery, $windows, $extra) $names
     Assert ($plan.Action -eq 'delete' -and $plan.Grow.DriveLetter -eq 'C' -and $plan.GrowTo -eq 99GB + 512MB) 'The space must go back to the drive before the partition.'
     Assert ((Get-GuUndoPlan $null @() @()).Action -eq 'none') 'Without the partition there is nothing to delete.'

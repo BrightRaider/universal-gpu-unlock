@@ -1,6 +1,6 @@
 //! Places a view on the window and paints it. Text with GDI, shapes and the logo with GDI+.
-use crate::app::{Button, CardView, Line, Look, Strip, Tone, View};
 use crate::texts::Lang;
+use crate::view::{Button, CardView, Foot, Line, Look, Notice, Strip, Style, SwitchView, Tone, View};
 use gpu_unlock::qr;
 use gpu_unlock::win32::to_wide_null;
 use std::cell::RefCell;
@@ -16,14 +16,19 @@ const CARD: u32 = 0x1e1e1e;
 const EDGE: u32 = 0x2e2e2e;
 const PLAIN: u32 = 0x2a2a2a;
 const TRACK: u32 = 0x2b2b2b;
+const TILE: u32 = 0x262626;
+const DIVIDER: u32 = 0x2c2c2c;
 const GREEN: u32 = 0x00c853;
 const BLUE: u32 = 0x1565c0;
+const ACTIVE: u32 = 0x1976d2;
+const SECOND: u32 = 0x2f3a4d;
 const ERASE: u32 = 0xb3261e;
 const TEXT: u32 = 0xf2f2f2;
 const SOFT: u32 = 0xc4c4c4;
 const DIM: u32 = 0xa0a0a0;
 const GOOD_TEXT: u32 = 0x00e676;
 const WARN_TEXT: u32 = 0xffc95c;
+const FAILED_TEXT: u32 = 0xffb74d;
 const BAD_TEXT: u32 = 0xffab91;
 const LINK: u32 = 0x90b8ff;
 const FOCUS: u32 = 0xffffff;
@@ -31,12 +36,23 @@ const STRIP: u32 = 0x17202e;
 const STRIP_EDGE: u32 = 0x2b4468;
 const FRAME: u32 = 0x5b8fd6;
 const FRAME_TEXT: u32 = 0xa9c8ff;
+/// A menu of the BIOS, and what to choose at the end of the way.
+const MENU: u32 = 0x0e2a4a;
+const GOAL: u32 = 0x12351f;
+/// The note above the card: good news, or a question to the user.
+const NEWS: u32 = 0x12261a;
+const NEWS_EDGE: u32 = 0x2c6b43;
+const ASK: u32 = 0x2b2413;
+const ASK_EDGE: u32 = 0x6b5a22;
+const CIRCLE: f32 = 30.0;
+/// Space around a link or a switch, for the frame that shows the keyboard focus.
+const LINK_EDGE: f32 = 4.0;
 const STRIP_INSET: f32 = 14.0;
 const STRIP_LOGO: f32 = 36.0;
 
 /// Inner size of the window at 100 % scaling.
 pub const WIDTH: f32 = 760.0;
-pub const MIN_HEIGHT: f32 = 600.0;
+pub const MIN_HEIGHT: f32 = 490.0;
 const PAD: f32 = 28.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -94,7 +110,9 @@ enum Align {
 #[derive(Debug, Clone)]
 enum Shape {
     Fill(Rect, u32),
-    Box(Rect),
+    /// With a thin edge in the second color.
+    Frame(Rect, u32, u32),
+    Circle(Rect, u32),
     Text { rect: Rect, text: String, font: Font, color: u32, align: Align },
     Logo(Rect),
     Qr(Rect, qr::Grid),
@@ -269,6 +287,24 @@ impl Pen {
     }
 }
 
+/// Where a line may break: after a space, and after every Chinese character that no comma or full stop follows.
+fn words(text: &str) -> Vec<&str> {
+    let mut found = Vec::new();
+    let mut start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        let next = chars.peek().map(|n| n.1);
+        let sticks = next.is_none_or(|n| "，。、：；！？”）".contains(n)) || "“（".contains(c);
+        if c == ' ' && next != Some(' ') || c >= '\u{2e80}' && !sticks {
+            found.push(&text[start..i + c.len_utf8()]);
+            start = i + c.len_utf8();
+        }
+    }
+    found.push(&text[start..]);
+    found.retain(|w| !w.is_empty());
+    found
+}
+
 struct Builder<'a> {
     pen: &'a Pen,
     out: Layout,
@@ -293,15 +329,19 @@ impl Builder<'_> {
         match b.look {
             Look::Main => (self.pen.width(&b.text, bold(18)) + p(64.0), p(52.0)),
             Look::Link => (self.pen.width(&b.text, NORMAL) + p(12.0), p(40.0)),
-            Look::Language(_) => (self.pen.width(&b.text, SMALL) + p(22.0), p(28.0)),
-            Look::Switch(_) => (p(106.0), p(34.0)),
-            Look::Tile(_) => ((self.out.width - 2 * p(PAD) - p(8.0)) / 2, p(58.0)),
-            Look::Framed => (self.pen.width(&b.text, font(14)) + p(26.0), p(34.0)),
-            Look::Project(true) => (self.pen.width(&b.text, SMALL) + self.pen.width(&b.small, SMALL) + p(16.0), p(28.0)),
-            Look::Project(false) => {
-                let w = self.pen.width(&b.text, bold(15)).max(self.pen.width(&b.small, SMALL));
-                (w + p(12.0), p(46.0))
+            Look::SmallLink => (self.pen.width(&b.text, SMALL) + 2 * p(LINK_EDGE), p(26.0)),
+            Look::Remove => (self.pen.width(&b.text, NORMAL) + 2 * p(LINK_EDGE), p(40.0)),
+            Look::Inline(small) => {
+                let size = self.pen.measure(&b.text, if small { font(14) } else { NORMAL }, 100_000);
+                (size.cx, size.cy)
             }
+            Look::Row => (0, p(44.0)),
+            Look::StickRow => (0, p(56.0)),
+            Look::Notice(_) => (self.pen.width(&b.text, NORMAL) + p(28.0), p(36.0)),
+            Look::Language(_) => (self.pen.width(&b.text, SMALL) + p(22.0), p(28.0)),
+            Look::Switch(_) => (p(44.0 + 2.0 * LINK_EDGE), p(30.0)),
+            Look::Framed => (self.pen.width(&b.text, font(14)) + p(26.0), p(34.0)),
+            Look::Project => (self.pen.width(&b.text, SMALL) + self.pen.width(&b.small, SMALL) + p(16.0), p(28.0)),
             _ => (self.pen.width(&b.text, NORMAL) + p(26.0), p(40.0)),
         }
     }
@@ -339,10 +379,10 @@ impl Builder<'_> {
     }
 
     fn header(&mut self, view: &View) {
-        let (pad, logo) = (self.px(PAD), self.px(76.0));
+        let (pad, logo) = (self.px(PAD), self.px(58.0));
         let top = self.px(24.0);
         self.out.shapes.push(Shape::Logo(Rect { x: pad, y: top, w: logo, h: logo }));
-        let left = pad + logo + self.px(18.0);
+        let left = pad + logo + self.px(14.0);
         let mut right = self.out.width - pad;
         for b in view.languages.iter().rev() {
             let (w, h) = self.button_size(b);
@@ -353,10 +393,73 @@ impl Builder<'_> {
         let (w, h) = self.button_size(&view.help);
         right -= self.px(10.0) + w;
         self.place(Rect { x: right, y: top, w, h }, &view.help, WINDOW);
-        self.y = top + self.px(12.0);
-        self.y += self.text(left, right - left, "Universal GPU Unlock", bold(23), TEXT);
-        self.text(left, right - left, &view.by, NORMAL, DIM);
-        self.y = top + logo + self.px(20.0);
+        self.y = top + self.px(6.0);
+        self.y += self.text(left, right - left, "Universal GPU Unlock", bold(21), TEXT);
+        // The version, a link in the middle and the maker in one line.
+        let (line, small, wide) = (self.y, font(14), self.out.width);
+        let mut x = left;
+        if let Some(b) = &view.by_link {
+            let before = format!("{} · ", view.by);
+            self.text(x, wide, &before, small, DIM);
+            x += self.pen.width(&before, small);
+            let (w, h) = self.button_size(b);
+            self.place(Rect { x, y: line, w, h }, b, WINDOW);
+            self.text(x + w, wide, &format!(" · {}", view.by_end), small, DIM);
+        } else {
+            self.text(x, wide, &format!("{} · {}", view.by, view.by_end), small, DIM);
+        }
+        self.y = top + logo + self.px(16.0);
+    }
+
+    fn notice(&mut self, notice: &Notice) {
+        let (pad, inset) = (self.px(PAD), self.px(18.0));
+        let (w, h) = self.button_size(&notice.button);
+        let text_width = self.out.width - 2 * (pad + inset) - w - inset;
+        let tall = self.pen.measure(&notice.text, NORMAL, text_width).cy;
+        let rect = Rect { x: pad, y: self.y, w: self.out.width - 2 * pad, h: (tall + self.px(24.0)).max(self.px(60.0)) };
+        let (fill, edge) = if notice.good { (NEWS, NEWS_EDGE) } else { (ASK, ASK_EDGE) };
+        self.out.shapes.push(Shape::Frame(rect, fill, edge));
+        self.y = rect.y + (rect.h - tall) / 2;
+        self.text(pad + inset, text_width, &notice.text, NORMAL, TEXT);
+        self.place(Rect { x: rect.right() - inset - w, y: rect.y + (rect.h - h) / 2, w, h }, &notice.button, fill);
+        self.y = rect.bottom() + self.px(12.0);
+    }
+
+    /// Text in different fonts and colors, wrapped as if it were one. Returns the end of the last line.
+    fn rich(&mut self, x: i32, width: i32, parts: &[(Font, u32, &str)]) -> (i32, i32) {
+        let tall = self.pen.measure("Ag", parts.first().map_or(NORMAL, |p| p.0), 1000).cy;
+        let mut left = x;
+        for &(f, color, text) in parts {
+            let mut run = (left, String::new());
+            for word in words(text) {
+                if left > x && left + self.pen.width(word.trim_end(), f) > x + width {
+                    self.run(&mut run, tall, f, color);
+                    self.y += tall;
+                    run.0 = x;
+                }
+                run.1 += word;
+                left = run.0 + self.pen.width(&run.1, f);
+            }
+            self.run(&mut run, tall, f, color);
+        }
+        let end = (left, self.y);
+        self.y += tall;
+        end
+    }
+
+    fn run(&mut self, run: &mut (i32, String), h: i32, font: Font, color: u32) {
+        let text = std::mem::take(&mut run.1);
+        if !text.is_empty() {
+            // A little wider, so that it stays in one line.
+            let rect = Rect { x: run.0, y: self.y, w: self.pen.width(&text, font) + self.px(20.0), h };
+            self.out.shapes.push(Shape::Text { rect, text, font, color, align: Align::Left });
+        }
+    }
+
+    fn divider(&mut self, x: i32, width: i32, above: f32, below: f32) {
+        self.y += self.px(above);
+        self.out.shapes.push(Shape::Fill(Rect { x, y: self.y, w: width, h: 1 }, DIVIDER));
+        self.y += self.px(below);
     }
 
     fn card(&mut self, card: &CardView) {
@@ -364,16 +467,22 @@ impl Builder<'_> {
         let (x, width) = (pad + inset, self.out.width - 2 * (pad + inset));
         let top = self.y;
         let frame = self.out.shapes.len();
-        self.y += self.px(18.0);
+        self.y += self.px(20.0);
 
-        // The phone code stands at the right of the text.
+        // The phone code stands at the right of the text and the steps.
         let mut text_width = width;
         let mut below = self.y;
-        if let Some(grid) = card.qr.as_deref().and_then(qr::encode) {
-            let size = self.px(150.0);
-            self.out.shapes.push(Shape::Qr(Rect { x: x + width - size, y: self.y, w: size, h: size }, grid));
-            text_width -= size + inset;
-            below += size;
+        if let Some((address, caption)) = &card.qr {
+            if let Some(grid) = qr::encode(address) {
+                let size = self.px(138.0);
+                let rect = Rect { x: x + width - size, y: self.y, w: size, h: size };
+                self.out.shapes.push(Shape::Qr(rect, grid));
+                let h = self.pen.measure(caption, SMALL, size).cy;
+                let rect = Rect { y: rect.bottom() + self.px(8.0), h, ..rect };
+                self.out.shapes.push(Shape::Text { rect, text: caption.clone(), font: SMALL, color: DIM, align: Align::Center });
+                text_width -= size + inset;
+                below = rect.bottom();
+            }
         }
         if !card.kicker.is_empty() {
             self.y += self.text(x, text_width, &card.kicker, NORMAL, DIM);
@@ -382,25 +491,29 @@ impl Builder<'_> {
             Tone::Plain => TEXT,
             Tone::Good => GOOD_TEXT,
             Tone::Warn => WARN_TEXT,
+            Tone::Failed => FAILED_TEXT,
             Tone::Bad => BAD_TEXT,
         };
         let mut head_width = text_width;
         if let Some(b) = &card.beside {
             let (w, h) = self.button_size(b);
-            self.place(Rect { x: x + width - w, y: self.y, w, h }, b, CARD);
+            self.place(Rect { x: x + width - w, y: top + self.px(28.0), w, h }, b, CARD);
             head_width -= w + inset;
         }
         self.y += self.text(x, head_width, &card.head, HEAD, color) + self.px(2.0);
-        for (kind, line) in &card.lines {
+        let last = card.lines.iter().rposition(|(kind, _)| *kind == Line::Normal);
+        for (i, (kind, line)) in card.lines.iter().enumerate() {
             let color = match kind {
                 Line::Normal => SOFT,
                 Line::Dim => DIM,
                 Line::Warn => WARN_TEXT,
             };
             self.y += self.px(4.0);
-            self.y += self.text(x, text_width, line, NORMAL, color);
+            match &card.inline {
+                Some(link) if Some(i) == last => self.line_with_link(x, text_width, line, color, link),
+                _ => self.y += self.text(x, text_width, line, NORMAL, color),
+            }
         }
-        self.y = self.y.max(below);
 
         if let Some(percent) = card.progress {
             self.y += self.px(16.0);
@@ -409,20 +522,199 @@ impl Builder<'_> {
             self.y += bar.h;
         }
         self.bars(card, x, width);
+        if let Some(foot) = &card.measured {
+            self.y += self.px(6.0);
+            self.foot(foot, x, width);
+        }
         for row in &card.rows {
-            self.y += self.px(8.0);
-            let rect = Rect { x, y: self.y, w: width, h: self.px(44.0) };
+            self.y += self.px(if row.look == Look::Row { 8.0 } else { 12.0 });
+            let rect = Rect { x, y: self.y, w: width, h: self.button_size(row).1 };
             self.place(rect, row, CARD);
             self.y += rect.h;
         }
+        self.versions(card, x, width);
+        self.points(card, x, text_width);
+        self.y = self.y.max(below);
+        self.tiles(card, x, width);
+        self.pair(card, x, width);
         if !card.buttons.is_empty() {
-            self.y += self.px(18.0);
+            self.y += self.px(if card.points.is_empty() { 18.0 } else { 22.0 });
             self.card_buttons(card, x, width);
+        }
+        if let Some(foot) = &card.foot {
+            self.y += self.px(if card.pair.is_empty() { 18.0 } else { 10.0 });
+            self.foot(foot, x, width);
+        }
+        for (i, text) in card.under.iter().enumerate() {
+            if i == 0 {
+                self.divider(x, width, if card.versions.is_empty() { 18.0 } else { 0.0 }, 14.0);
+            } else {
+                self.y += self.px(6.0);
+            }
+            self.y += self.text(x, width, text, SMALL, DIM);
+        }
+        if let Some(s) = &card.switch {
+            self.divider(x, width, 18.0, 10.0);
+            self.switch(s, x, width);
+            self.y -= self.px(8.0);
         }
         self.y += self.px(20.0);
         let rect = Rect { x: pad, y: top, w: self.out.width - 2 * pad, h: self.y - top };
-        self.out.shapes.insert(frame, Shape::Box(rect));
+        self.out.shapes.insert(frame, Shape::Frame(rect, CARD, EDGE));
+        self.y += self.px(12.0);
+    }
+
+    fn line_with_link(&mut self, x: i32, width: i32, line: &str, color: u32, link: &Button) {
+        let (mut left, mut top) = self.rich(x, width, &[(NORMAL, color, &format!("{line} "))]);
+        let (w, h) = self.button_size(link);
+        if left + w > x + width {
+            (left, top) = (x, self.y);
+            self.y += h;
+        }
+        self.place(Rect { x: left, y: top, w, h }, link, CARD);
+    }
+
+    /// Small text or a link at the left, a link at the right.
+    fn foot(&mut self, foot: &Foot, x: i32, width: i32) {
+        let edge = self.px(LINK_EDGE);
+        let link = foot.right.as_ref().map(|b| (b, self.button_size(b)));
+        let text_width = width - link.map_or(0, |(_, (w, _))| w + self.px(14.0));
+        let tall = self.pen.measure(if foot.text.is_empty() { "Ag" } else { &foot.text }, SMALL, text_width).cy;
+        let top = self.y;
+        if !foot.text.is_empty() {
+            self.text(x, text_width, &foot.text, SMALL, DIM);
+        }
+        let first = self.pen.measure("Ag", SMALL, width).cy;
+        for (b, at_right) in foot.left.iter().map(|b| (b, false)).chain(link.map(|(b, _)| (b, true))) {
+            let (w, h) = self.button_size(b);
+            let left = if at_right { x + width - w + edge } else { x - edge };
+            self.place(Rect { x: left, y: top + (first - h) / 2, w, h }, b, CARD);
+        }
+        self.y = top + tall;
+    }
+
+    fn versions(&mut self, card: &CardView, x: i32, width: i32) {
+        if card.versions.is_empty() {
+            return;
+        }
         self.y += self.px(14.0);
+        for v in &card.versions {
+            self.divider(x, width, 0.0, 14.0);
+            let top = self.y;
+            self.y += self.text(x, width / 2, &v.name, bold(15), TEXT);
+            self.y += self.text(x, width / 2, &v.what, SMALL, DIM);
+            let mut right = x + width;
+            for b in v.buttons.iter().rev() {
+                let (w, h) = self.button_size(b);
+                right -= w;
+                self.place(Rect { x: right, y: top + (self.y - top - h) / 2, w, h }, b, CARD);
+                right -= self.px(10.0);
+            }
+            self.y += self.px(14.0);
+        }
+    }
+
+    fn circle(&mut self, x: i32, y: i32, number: usize) {
+        let size = self.px(CIRCLE);
+        let rect = Rect { x, y, w: size, h: size };
+        self.out.shapes.push(Shape::Circle(rect, ACTIVE));
+        self.centered(rect, &number.to_string(), bold(15), 0xffffff);
+    }
+
+    fn centered(&mut self, rect: Rect, text: &str, font: Font, color: u32) {
+        let h = self.pen.measure(text, font, rect.w.max(1000)).cy;
+        let rect = Rect { y: rect.y + (rect.h - h) / 2, h, ..rect };
+        self.out.shapes.push(Shape::Text { rect, text: text.into(), font, color, align: Align::Center });
+    }
+
+    /// Numbered steps, some with the way through the menus.
+    fn points(&mut self, card: &CardView, x: i32, width: i32) {
+        for (i, point) in card.points.iter().enumerate() {
+            let after_chips = i > 0 && !card.points[i - 1].chips.is_empty();
+            self.y += self.px(if after_chips { 16.0 } else { 11.0 });
+            let top = self.y;
+            self.circle(x, top, i + 1);
+            let left = self.px(44.0);
+            let parts: Vec<_> = point.parts.iter().map(|(style, text)| match style {
+                Style::Normal => (NORMAL, TEXT, text.as_str()),
+                Style::Bold => (bold(15), TEXT, text.as_str()),
+                Style::Good => (bold(15), GOOD_TEXT, text.as_str()),
+            }).collect();
+            self.y += self.px(5.0);
+            self.rich(x + left, width - left, &parts);
+            self.y = self.y.max(top + self.px(CIRCLE));
+            if !point.chips.is_empty() {
+                self.y += self.px(13.0);
+                self.chips(&point.chips, point.ends, x, width);
+            }
+        }
+    }
+
+    fn chips(&mut self, chips: &[String], ends: bool, x: i32, width: i32) {
+        let (h, space, arrow) = (self.px(36.0), self.px(28.0), self.px(22.0));
+        let mut left = x;
+        for (i, chip) in chips.iter().enumerate() {
+            let last = i + 1 == chips.len();
+            let w = self.pen.width(chip, bold(15)) + space;
+            let needed = w + if last { 0 } else { arrow };
+            if left > x && left + needed > x + width {
+                left = x;
+                self.y += h + self.px(8.0);
+            }
+            let rect = Rect { x: left, y: self.y, w, h };
+            let (fill, edge) = if last && ends { (GOAL, GREEN) } else { (MENU, FRAME) };
+            self.out.shapes.push(Shape::Frame(rect, fill, edge));
+            self.centered(rect, chip, bold(15), 0xffffff);
+            left += w;
+            if !last {
+                self.centered(Rect { x: left, y: self.y, w: arrow, h }, "›", NORMAL, SOFT);
+                left += arrow;
+            }
+        }
+        self.y += h;
+    }
+
+    fn tiles(&mut self, card: &CardView, x: i32, width: i32) {
+        if card.tiles.is_empty() {
+            return;
+        }
+        self.y += self.px(14.0);
+        let (gap, inset, count) = (self.px(12.0), self.px(14.0), card.tiles.len() as i32);
+        let w = (width - gap * (count - 1)) / count;
+        let (top, frame) = (self.y, self.out.shapes.len());
+        let mut bottom = top;
+        for (i, tile) in card.tiles.iter().enumerate() {
+            let left = x + i as i32 * (w + gap) + inset;
+            self.circle(left, top + inset, i + 1);
+            self.y = top + inset + self.px(CIRCLE + 7.0);
+            self.y += self.text(left, w - 2 * inset, &tile.head, bold(15), if tile.good { GOOD_TEXT } else { TEXT }) + self.px(3.0);
+            self.y += self.text(left, w - 2 * inset, &tile.text, SMALL, DIM);
+            bottom = bottom.max(self.y + inset);
+        }
+        let boxes = (0..count).map(|i| Shape::Fill(Rect { x: x + i * (w + gap), y: top, w, h: bottom - top }, TILE));
+        self.out.shapes.splice(frame..frame, boxes);
+        self.y = bottom;
+    }
+
+    /// Two ways of the same size.
+    fn pair(&mut self, card: &CardView, x: i32, width: i32) {
+        if card.pair.is_empty() {
+            return;
+        }
+        self.y += self.px(16.0);
+        let gap = self.px(16.0);
+        let w = (width - gap) / 2;
+        let h = self.px(56.0);
+        let top = self.y;
+        let mut bottom = top;
+        for (i, (b, why)) in card.pair.iter().enumerate() {
+            let left = x + i as i32 * (w + gap);
+            self.place(Rect { x: left, y: top, w, h }, b, CARD);
+            self.y = top + h + self.px(9.0);
+            self.y += self.text(left + self.px(2.0), w - self.px(4.0), why, NORMAL, SOFT);
+            bottom = bottom.max(self.y);
+        }
+        self.y = bottom;
     }
 
     fn bars(&mut self, card: &CardView, x: i32, width: i32) {
@@ -480,74 +772,80 @@ impl Builder<'_> {
         tall
     }
 
+    /// The title and the reason in one line if there is room.
+    fn switch(&mut self, s: &SwitchView, x: i32, width: i32) {
+        let (w, h) = self.button_size(&s.button);
+        let room = width - w - self.px(16.0);
+        let title = self.pen.measure(&s.title, NORMAL, room);
+        let why = self.pen.measure(&s.why, SMALL, room);
+        let gap = self.px(10.0);
+        let one_line = title.cx + gap + why.cx <= room;
+        let tall = if one_line { title.cy } else { title.cy + why.cy };
+        let row = (tall + self.px(10.0)).max(self.px(36.0));
+        let top = self.y;
+        self.y = top + (row - tall) / 2;
+        self.text(x, room, &s.title, NORMAL, TEXT);
+        if one_line {
+            self.y += title.cy - why.cy - self.px(1.0);
+            self.text(x + title.cx + gap, room - title.cx - gap + self.px(4.0), &s.why, SMALL, DIM);
+        } else {
+            self.y += title.cy;
+            self.text(x, room, &s.why, SMALL, DIM);
+        }
+        self.place(Rect { x: x + width - w + self.px(LINK_EDGE), y: top + (row - h) / 2, w, h }, &s.button, CARD);
+        self.y = top + row;
+    }
+
     fn switches(&mut self, view: &View) {
         if view.switches.is_empty() {
             return;
         }
         let (pad, inset) = (self.px(PAD), self.px(22.0));
-        let (x, width) = (pad + inset, self.out.width - 2 * (pad + inset));
         let top = self.y;
         let frame = self.out.shapes.len();
-        self.y += self.px(12.0);
-        for (i, s) in view.switches.iter().enumerate() {
-            if i > 0 {
-                self.out.shapes.push(Shape::Fill(Rect { x, y: self.y, w: width, h: 1 }, 0x2c2c2c));
-            }
-            let start = self.y;
-            self.y += self.px(8.0);
-            let (w, h) = self.button_size(&s.button);
-            let text_width = width - w - inset;
-            self.y += self.text(x, text_width, &s.title, NORMAL, TEXT);
-            self.y += self.text(x, text_width, &s.why, SMALL, DIM);
-            self.y += self.px(8.0);
-            let middle = start + (self.y - start - h) / 2;
-            self.place(Rect { x: x + width - w, y: middle, w, h }, &s.button, CARD);
+        self.y += self.px(7.0);
+        for s in &view.switches {
+            self.switch(s, pad + inset, self.out.width - 2 * (pad + inset));
         }
-        self.y += self.px(12.0);
+        self.y += self.px(7.0);
         let rect = Rect { x: pad, y: top, w: self.out.width - 2 * pad, h: self.y - top };
-        self.out.shapes.insert(frame, Shape::Box(rect));
-        self.y += self.px(14.0);
+        self.out.shapes.insert(frame, Shape::Frame(rect, CARD, EDGE));
+        self.y += self.px(12.0);
     }
 
     fn bottom(&mut self, view: &View, min_height: i32) {
         let pad = self.px(PAD);
         let (x, width) = (pad, self.out.width - 2 * pad);
-        if !view.tools.is_empty() {
-            let tools: Vec<&Button> = view.tools.iter().collect();
-            self.flow(x, width, &tools, WINDOW);
-            self.y += self.px(12.0);
-        }
-        if !view.footer.is_empty() {
-            let h = self.text(x, width, &view.footer, SMALL, DIM);
-            if let Some(b) = &view.footer_button {
-                let (w, bh) = self.button_size(b);
-                self.place(Rect { x: x + width - w, y: self.y + (h - bh) / 2, w, h: bh }, b, WINDOW);
+        let left: Vec<&Button> = view.below.iter().chain(&view.tools).collect();
+        if !left.is_empty() || view.remove.is_some() {
+            let top = self.y;
+            let right = view.remove.as_ref().map(|b| (b, self.button_size(b)));
+            let used: i32 = left.iter().map(|b| self.button_size(b).0 + self.px(8.0)).sum();
+            self.flow(x, width, &left, WINDOW);
+            if let Some((b, (w, h))) = right {
+                let y = if used + w <= width { top } else { self.y + self.px(4.0) };
+                self.place(Rect { x: x + width - w + self.px(LINK_EDGE), y, w, h }, b, WINDOW);
+                self.y = self.y.max(y + h);
             }
-            self.y += h + self.px(14.0);
+            self.y += self.px(14.0);
         }
         // The projects always stand at the bottom.
-        let end = self.px(12.0);
-        let (row, label_font, gap) = if let Some(strip) = &view.strip {
-            let row = self.px(28.0);
-            self.y = self.y.max(min_height - row - end - self.px(68.0));
+        let (row, end) = (self.px(28.0), self.px(10.0));
+        if let Some(strip) = &view.strip {
+            self.y = self.y.max(min_height - row - end - self.px(66.0));
             self.strip(strip, x, width);
             self.y += self.px(8.0);
-            (row, SMALL, self.px(20.0))
         } else {
-            let row = self.px(46.0);
-            self.y = self.y.max(min_height - row - end - self.px(12.0));
-            self.out.shapes.push(Shape::Fill(Rect { x, y: self.y, w: width, h: 1 }, 0x2c2c2c));
-            self.y += self.px(12.0);
-            (row, NORMAL, self.px(34.0))
-        };
-        let label = self.pen.measure(&view.more, label_font, width);
+            self.y = self.y.max(min_height - row - end);
+        }
+        let label = self.pen.measure(&view.more, SMALL, width);
         let rect = Rect { x, y: self.y + (row - label.cy) / 2, w: label.cx, h: label.cy };
-        self.out.shapes.push(Shape::Text { rect, text: view.more.clone(), font: label_font, color: DIM, align: Align::Left });
-        let mut left = rect.right() + gap;
+        self.out.shapes.push(Shape::Text { rect, text: view.more.clone(), font: SMALL, color: DIM, align: Align::Left });
+        let mut left = rect.right() + self.px(16.0);
         for b in &view.projects {
             let (w, h) = self.button_size(b);
             self.place(Rect { x: left, y: self.y, w, h }, b, WINDOW);
-            left += w + gap.min(self.px(30.0));
+            left += w + self.px(10.0);
         }
         self.y += row + end;
         self.out.height = self.y;
@@ -576,6 +874,9 @@ pub fn layout(hdc: HDC, view: &View, lang: Lang, scale: f32, min_height: i32) ->
     let pen = Pen { hdc, scale, lang };
     let mut b = Builder { pen: &pen, y: 0, out: Layout { width: pen.px(WIDTH), ..Layout::default() } };
     b.header(view);
+    if let Some(notice) = &view.notice {
+        b.notice(notice);
+    }
     b.card(&view.card);
     b.switches(view);
     b.bottom(view, min_height);
@@ -591,10 +892,11 @@ pub fn paint(hdc: HDC, layout: &Layout, lang: Lang, scale: f32, tick: u32) {
     for shape in &layout.shapes {
         match shape {
             Shape::Fill(rect, color) => pen.fill(*rect, *color),
-            Shape::Box(rect) => {
-                pen.fill(*rect, CARD);
-                pen.outline(*rect, EDGE, 1);
+            Shape::Frame(rect, color, edge) => {
+                pen.fill(*rect, *color);
+                pen.outline(*rect, *edge, 1);
             }
+            Shape::Circle(rect, color) => pen.round(&[(rect.x as f32, rect.y as f32, rect.w as f32, *color)], None),
             Shape::Text { rect, text, font, color, align } => pen.draw(text, *rect, *font, *color, *align, false),
             Shape::Logo(rect) => pen.logo(*rect),
             Shape::Qr(rect, grid) => {
@@ -654,40 +956,39 @@ pub fn paint_button(hdc: HDC, placed: &Placed, lang: Lang, scale: f32, state: Bu
         Look::Switch(on) => {
             pen.fill(area, placed.back);
             let (w, h) = (pen.px(44.0), pen.px(22.0));
-            let track = Rect { x: pen.px(4.0), y: (area.h - h) / 2, w, h };
+            let track = Rect { x: pen.px(LINK_EDGE), y: (area.h - h) / 2, w, h };
             let knob = pen.px(16.0) as f32;
             let inset = (h as f32 - knob) / 2.0;
             let x = if on { (track.right() as f32) - inset - knob } else { track.x as f32 + inset };
             pen.round(&[(x, track.y as f32 + inset, knob, 0xffffff)], Some((track, shade(if on { GREEN } else { 0x4a4a4a }))));
-            let text = Rect { w: area.w - pen.px(4.0), ..area };
-            pen.draw(&b.small, text, NORMAL, SOFT, Align::Right, true);
         }
-        Look::Tile(takes_away) => {
-            pen.fill(area, shade(PLAIN));
-            let x = pen.px(14.0);
-            let line = |y: f32, h: f32| Rect { x, y: pen.px(y), w: area.w - 2 * x, h: pen.px(h) };
-            pen.draw(&b.text, line(8.0, 22.0), NORMAL, if takes_away { BAD_TEXT } else { TEXT }, Align::Left, true);
-            pen.draw(&b.small, line(30.0, 19.0), SMALL, DIM, Align::Left, true);
+        Look::Second | Look::StickRow => {
+            pen.fill(area, shade(SECOND));
+            pen.outline(area, FRAME, pen.px(1.0).max(1));
+            pen.draw(&b.text, area, if b.look == Look::Second { bold(18) } else { NORMAL }, TEXT, Align::Center, true);
+        }
+        Look::Notice(good) => {
+            let (back, edge) = if good { (0x1c4029, 0x2f9e5c) } else { (0x3f3519, 0xb5953a) };
+            pen.fill(area, shade(back));
+            pen.outline(area, edge, pen.px(1.0).max(1));
+            pen.draw(&b.text, area, NORMAL, TEXT, Align::Center, true);
+        }
+        Look::Inline(small) => {
+            pen.fill(area, placed.back);
+            let f = if small { font(14) } else { NORMAL };
+            pen.draw(&b.text, area, f, if state.hot { TEXT } else { LINK }, Align::Left, true);
         }
         Look::Framed => {
             pen.fill(area, shade(placed.back));
             pen.outline(area, FRAME, pen.px(1.0).max(1));
             pen.draw(&b.text, area, font(14), FRAME_TEXT, Align::Center, true);
         }
-        Look::Project(true) => {
+        Look::Project => {
             pen.fill(area, placed.back);
             let x = pen.px(6.0);
             let name = pen.width(&b.text, SMALL);
             pen.draw(&b.text, Rect { x, w: name, ..area }, SMALL, if state.hot { TEXT } else { LINK }, Align::Left, true);
             pen.draw(&b.small, Rect { x: x + name + pen.px(4.0), w: area.w, ..area }, SMALL, DIM, Align::Left, true);
-        }
-        Look::Project(false) => {
-            pen.fill(area, placed.back);
-            let color = if state.hot { TEXT } else { LINK };
-            let half = area.h / 2;
-            let x = pen.px(6.0);
-            pen.draw(&b.text, Rect { x, y: 0, w: area.w - x, h: half }, bold(15), color, Align::Left, true);
-            pen.draw(&b.small, Rect { x, y: half, w: area.w - x, h: half }, SMALL, DIM, Align::Left, true);
         }
         look => {
             let (back, color, f) = match look {
@@ -695,7 +996,9 @@ pub fn paint_button(hdc: HDC, placed: &Placed, lang: Lang, scale: f32, state: Bu
                 Look::Blue => (shade(BLUE), 0xffffff, NORMAL),
                 Look::Danger => (shade(ERASE), 0xffffff, NORMAL),
                 Look::Link => (placed.back, if state.hot { TEXT } else { LINK }, NORMAL),
-                Look::Language(true) => (shade(0x1976d2), 0xffffff, SMALL),
+                Look::SmallLink => (placed.back, if state.hot { TEXT } else { LINK }, SMALL),
+                Look::Remove => (placed.back, if state.hot { TEXT } else { BAD_TEXT }, NORMAL),
+                Look::Language(true) => (shade(ACTIVE), 0xffffff, SMALL),
                 Look::Language(false) => (shade(0x262626), 0xbbbbbb, SMALL),
                 _ => (shade(PLAIN), TEXT, NORMAL),
             };
@@ -754,15 +1057,19 @@ mod tests {
 
 /// The whole window as a picture, to look at every page without clicking through them.
 #[cfg(test)]
-pub fn save_png(view: &View, lang: Lang, scale: f32, path: &std::path::Path) {    use std::ptr::null;
+pub fn save_png(view: &View, lang: Lang, scale: f32, path: &std::path::Path) {
+    use std::ptr::null;
 
     LOGO.with(|_| ());
     unsafe {
         let screen = GetDC(null_mut());
         let memory = CreateCompatibleDC(screen);
         let l = layout(memory, view, lang, scale, (MIN_HEIGHT * scale) as i32);
-        for p in &l.buttons {
-            assert!(p.rect.x >= 0 && p.rect.right() <= l.width && p.rect.bottom() <= l.height, "{p:?}");
+        for (i, p) in l.buttons.iter().enumerate() {
+            let r = p.rect;
+            assert!(r.x >= 0 && r.right() <= l.width && r.bottom() <= l.height, "{}: {p:?}", path.display());
+            let apart = |o: &Placed| o.rect.x >= r.right() || r.x >= o.rect.right() || o.rect.y >= r.bottom() || r.y >= o.rect.bottom();
+            assert!(l.buttons[i + 1..].iter().all(apart), "{}: {p:?}", path.display());
         }
         let bitmap = CreateCompatibleBitmap(screen, l.width, l.height);
         let old = SelectObject(memory, bitmap);

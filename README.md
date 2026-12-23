@@ -42,7 +42,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 ## 60-Second Quick Start
 
 1. **Set up (`Universal-GPU-Unlock.exe`):** **[Download the program](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**, open it and click **Unlock my card**. It checks your PC, gets the files from GitHub and sets everything up. You do not need a USB stick:
-   - **Restart once:** The unlock menu opens, counts down 10 seconds and installs itself. *(Keep the PC switched on until Windows is up.)* From then on, every start unlocks automatically.
+   - **Restart once:** A black screen counts down 5 seconds and unlocks your card, then Windows starts. *(Keep the PC switched on until Windows is up.)* From then on, every start unlocks automatically.
    - **Rather with a USB stick?** Click **Prepare a USB stick** and go on with step 2. That is good for several PCs, or if you want to try it once first.
    - **PC without internet?** Get the **[ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** on another PC, extract it and open the program in it.
 2. **Only With a USB Stick: Boot & Unlock (`F8` / `F11` / `F12`):** Start from the USB drive and press a key. `[L]` switches the language, `[Space]` pauses:
@@ -156,7 +156,7 @@ More in the [technical details](docs/DETAILS.md).
 
 - **Docs:** [Technical details](docs/DETAILS.md) · [Sleep & auto-boot](docs/OPERATIONS_AND_PERSISTENCE.md) · [Linux / Multi-Boot](docs/LINUX.md) · [Full manual](DOCUMENTATION.md) · [Changelog](CHANGELOG.md) · [Build it yourself](docs/DETAILS.md#build-tests--documentation)
 - **Quick help:** [Black screen, stick, sleep mode](https://brightraider.github.io/universal-gpu-unlock/#help)
-- **Questions?** Click **Save log** in the program and attach the file to an [issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose). I will take a look.
+- **Questions?** Click **Save log** and then **Report the problem** in the program. It writes the report with the log for you, you only paste and send it. Or [open an issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose) yourself. I will take a look.
 - **Good to know:** This is my private project. You use it at your own risk.
 
 ---

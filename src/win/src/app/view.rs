@@ -1,0 +1,928 @@
+//! What the window shows for the state in app.rs: texts and buttons, but no places and no colors.
+use crate::app::{App, Cmd, Lock, Page, Stick, StickAction, UndoPlan};
+use crate::plan::{short, Offer, Pc, Plan, Step, Switch, Topic, Worked};
+use crate::texts::{fill, text, Lang, T};
+use gpu_unlock::model::VERSION_TAG;
+use gpu_unlock::older::{Older, VERSIONS};
+
+const PAGE: &str = "https://brightraider.github.io/universal-gpu-unlock/";
+const RELEASES: &str = "https://github.com/BrightRaider/universal-gpu-unlock/releases/latest";
+const PYTHON: &str = "https://www.python.org/downloads/";
+pub const PROJECTS: [(&str, T, &str); 3] = [
+    ("BrightRaider", T::ProjectDisplay, "https://github.com/BrightRaider/BrightRaider"),
+    ("CoreCurve", T::ProjectRyzen, "https://github.com/BrightRaider/CoreCurve"),
+    ("GitHub", T::ProjectAll, "https://github.com/BrightRaider"),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tone {
+    #[default]
+    Plain,
+    Good,
+    Warn,
+    /// The unlock did not work.
+    Failed,
+    Bad,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    /// The one green button.
+    Main,
+    /// The other way, next to the green button.
+    Second,
+    Blue,
+    Plain,
+    Danger,
+    /// Text without a background.
+    Link,
+    SmallLink,
+    /// A link in the middle of a text. True if the text is small.
+    Inline(bool),
+    /// Takes something away, so it stands apart.
+    Remove,
+    /// A full-width line in a list.
+    Row,
+    /// The same for a USB stick, with a frame.
+    StickRow,
+    Switch(bool),
+    Language(bool),
+    /// A name and what it is.
+    Project,
+    /// Only a blue frame, for the strip at the bottom.
+    Framed,
+    /// In the note above the card. True for good news.
+    Notice(bool),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Button {
+    pub cmd: Cmd,
+    pub text: String,
+    /// What a project is.
+    pub small: String,
+    /// What a screen reader says.
+    pub name: String,
+    pub look: Look,
+}
+
+impl Button {
+    pub fn new(cmd: Cmd, text: impl Into<String>, look: Look) -> Button {
+        let text = text.into();
+        Button { cmd, name: text.clone(), text, small: String::new(), look }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bar {
+    pub label: String,
+    pub value: f64,
+    pub good: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Line {
+    Normal,
+    Dim,
+    Warn,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Style {
+    Normal,
+    Bold,
+    Good,
+}
+
+/// One numbered step.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Point {
+    pub parts: Vec<(Style, String)>,
+    /// The way through the menus of the BIOS.
+    pub chips: Vec<String>,
+    /// The last one is what to choose and not a menu.
+    pub ends: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tile {
+    pub head: String,
+    pub text: String,
+    pub good: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VersionRow {
+    pub name: String,
+    pub what: String,
+    pub buttons: Vec<Button>,
+}
+
+/// One small line: a text or a link at the left and a link at the right.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Foot {
+    pub text: String,
+    pub left: Option<Button>,
+    pub right: Option<Button>,
+}
+
+/// The parts in the order from top to bottom.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CardView {
+    pub kicker: String,
+    pub head: String,
+    pub tone: Tone,
+    /// Next to the headline.
+    pub beside: Option<Button>,
+    pub lines: Vec<(Line, String)>,
+    /// Right after the last normal line.
+    pub inline: Option<Button>,
+    /// The address as a QR code for the phone, and what stands below it.
+    pub qr: Option<(String, String)>,
+    /// Some(None) is a bar without a known end.
+    pub progress: Option<Option<f32>>,
+    pub bars: Vec<Bar>,
+    pub measured: Option<Foot>,
+    pub rows: Vec<Button>,
+    pub versions: Vec<VersionRow>,
+    pub points: Vec<Point>,
+    pub tiles: Vec<Tile>,
+    /// Two large buttons of the same size, each with a line below.
+    pub pair: Vec<(Button, String)>,
+    pub buttons: Vec<Button>,
+    /// To the right of the main button.
+    pub note: String,
+    pub foot: Option<Foot>,
+    /// Small text below a line.
+    pub under: Vec<String>,
+    pub switch: Option<SwitchView>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SwitchView {
+    pub title: String,
+    pub why: String,
+    pub button: Button,
+}
+
+/// The quiet strip about BrightRaider at the bottom.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Strip {
+    pub head: String,
+    pub what: String,
+    pub button: Button,
+}
+
+/// A colored line above the card.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Notice {
+    pub good: bool,
+    pub text: String,
+    pub button: Button,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct View {
+    /// The line below the name of the program, with a link in the middle.
+    pub by: String,
+    pub by_link: Option<Button>,
+    pub by_end: String,
+    pub help: Button,
+    pub languages: Vec<Button>,
+    pub notice: Option<Notice>,
+    pub card: CardView,
+    pub switches: Vec<SwitchView>,
+    pub below: Vec<Button>,
+    pub tools: Vec<Button>,
+    pub remove: Option<Button>,
+    pub strip: Option<Strip>,
+    pub more: String,
+    pub projects: Vec<Button>,
+}
+
+impl CardView {
+    pub fn all_buttons(&self) -> impl Iterator<Item = &Button> {
+        self.rows
+            .iter()
+            .chain(self.versions.iter().flat_map(|v| &v.buttons))
+            .chain(self.pair.iter().map(|(b, _)| b))
+            .chain(&self.buttons)
+            .chain(&self.beside)
+            .chain(&self.inline)
+            .chain(self.measured.iter().chain(&self.foot).flat_map(|f| f.left.iter().chain(&f.right)))
+            .chain(self.switch.iter().map(|s| &s.button))
+    }
+}
+
+impl View {
+    /// All buttons in the order of the Tab key. The first one has the focus.
+    pub fn buttons(&self) -> impl Iterator<Item = &Button> {
+        self.card
+            .all_buttons()
+            .chain(self.notice.iter().map(|n| &n.button))
+            .chain(self.switches.iter().map(|s| &s.button))
+            .chain(&self.below)
+            .chain(&self.tools)
+            .chain(&self.remove)
+            .chain(self.strip.iter().map(|s| &s.button))
+            .chain(&self.projects)
+            .chain(&self.by_link)
+            .chain([&self.help])
+            .chain(&self.languages)
+    }
+}
+
+/// `**` in a text makes the part in between bold.
+fn point(text: &str) -> Point {
+    let parts = text.split("**").enumerate().filter(|(_, part)| !part.is_empty());
+    let parts = parts.map(|(i, part)| (if i % 2 == 1 { Style::Bold } else { Style::Normal }, part.to_string())).collect();
+    Point { parts, chips: Vec::new(), ends: false }
+}
+
+impl App {
+    fn t(&self, key: T) -> String {
+        text(key, self.lang).to_string()
+    }
+
+    fn f(&self, key: T, values: &[&str]) -> String {
+        fill(key, self.lang, values)
+    }
+
+    fn button(&self, cmd: Cmd, key: T, look: Look) -> Button {
+        Button::new(cmd, self.t(key), look)
+    }
+
+    fn page_card(&self, head: T, tone: Tone, lines: Vec<(Line, String)>) -> CardView {
+        CardView { head: self.t(head), tone, lines, ..CardView::default() }
+    }
+
+    /// The help on the project page, for the board of this PC.
+    fn page_url(&self, number: &str) -> String {
+        let board = self.pc.as_ref().map(|p| p.board.slug).unwrap_or_default();
+        let board = if board.is_empty() { String::new() } else { format!("&board={board}") };
+        let anchor = if number.is_empty() { String::new() } else { format!("#{number}") };
+        format!("{PAGE}?lang={}{board}{anchor}", self.lang.code())
+    }
+
+    fn what_is(&self, number: &str) -> Option<Button> {
+        let link = || Button::new(Cmd::Link(self.page_url(number)), self.f(T::WhatIs, &[number]), Look::Inline(false));
+        (!number.is_empty()).then(link)
+    }
+
+    fn restart(&self, card: &mut CardView, cmd: Cmd) {
+        card.buttons = vec![self.button(cmd, T::RestartNow, Look::Main)];
+        card.note = self.t(T::SaveFirst);
+    }
+
+    pub fn view(&self) -> View {
+        let card = self.card();
+        let start = self.page == Page::Start;
+        let plan = self.plan().filter(|_| start);
+        let languages = Lang::ALL
+            .iter()
+            .map(|&l| Button::new(Cmd::Language(l), l.label(), Look::Language(l == self.lang)))
+            .collect();
+        // Only while there is no problem to read about.
+        let normal = plan.as_ref().is_some_and(|p| matches!(p.offer, Offer::Ready | Offer::Older | Offer::Replace | Offer::Done));
+        let calm = normal && matches!(card.tone, Tone::Plain | Tone::Good) && card.lines.iter().all(|(kind, _)| *kind != Line::Warn);
+        let strip = calm.then(|| Strip {
+            head: self.t(T::StripHead),
+            what: self.t(T::StripWhat),
+            button: self.button(Cmd::Link(PROJECTS[0].2.into()), T::StripButton, Look::Framed),
+        });
+        let projects = PROJECTS[usize::from(calm)..]
+            .iter()
+            .map(|&(name, what, url)| {
+                let mut b = Button::new(Cmd::Link(url.into()), name, Look::Project);
+                b.small = self.t(what);
+                b.name = format!("{name}: {}", b.small);
+                b
+            })
+            .collect();
+        let notice = plan.as_ref().and_then(|p| self.notice(p));
+        let (by, by_link) = self.by(start, notice.as_ref());
+        View {
+            by,
+            by_link,
+            by_end: self.t(T::By),
+            help: self.button(Cmd::Link(self.page_url("")), T::Help, Look::Language(false)),
+            languages,
+            notice,
+            switches: plan.as_ref().map(|p| self.switches(p)).unwrap_or_default(),
+            below: self.below(),
+            tools: plan.as_ref().map(|p| self.tools(p, &card)).unwrap_or_default(),
+            remove: self.pc.as_ref().filter(|p| start && (p.installed || p.has_partition)).map(|_| self.button(Cmd::Undo, T::Remove, Look::Remove)),
+            strip,
+            more: self.t(T::MoreFromMe),
+            projects,
+            card,
+        }
+    }
+
+    /// Which version this is, and the way to a newer one.
+    fn by(&self, start: bool, notice: Option<&Notice>) -> (String, Option<Button>) {
+        let link = |cmd: Cmd, text: String| Some(Button::new(cmd, text, Look::Inline(true)));
+        let offered = |cmd: Cmd| notice.is_some_and(|n| n.button.cmd == cmd);
+        let older = self.pc.as_ref().and_then(|p| p.older.as_ref()).filter(|_| start);
+        match (older, self.newer()) {
+            (Some(o), None) => (self.f(T::ByOlder, &[o.version.trim_start_matches('v')]), link(Cmd::Newest, self.t(T::ToNewest))),
+            (Some(o), Some(_)) => (self.f(T::ByOlder, &[o.version.trim_start_matches('v')]), None),
+            (None, Some(r)) if start && !offered(Cmd::Update) => (VERSION_TAG.into(), link(Cmd::Update, self.f(T::GetNew, &[&r.tag]))),
+            (None, Some(_)) => (VERSION_TAG.into(), None),
+            (None, None) if self.release.is_some() => (self.f(T::ByCurrent, &[VERSION_TAG]), None),
+            (None, None) => (VERSION_TAG.into(), None),
+        }
+    }
+
+    fn notice(&self, plan: &Plan) -> Option<Notice> {
+        let pc = self.pc.as_ref()?;
+        let new = |good: bool, text: String, cmd: Cmd, button: String| Some(Notice { good, text, button: Button::new(cmd, button, Look::Notice(good)) });
+        if let Some(older) = &pc.older {
+            if let Some(newer) = self.newer() {
+                let tag = short(&newer.tag);
+                return new(true, self.f(T::NewIsHere, &[tag, short(&older.version)]), Cmd::Update, self.f(T::TryNew, &[tag]));
+            }
+            let text = self.f(T::DidNotRun, &[short(&older.instead_of)]);
+            return if older.reported || pc.failed() { None } else { new(false, text, Cmd::Report, self.t(T::Report)) };
+        }
+        if self.is_quiet_update(pc, plan) {
+            let can_return = Older::find(&pc.version).is_some_and(|o| o.on_pc);
+            let text = if can_return { self.f(T::NewIsHere, &[short(VERSION_TAG), short(&pc.version)]) } else { self.f(T::NewIsHereOnly, &[short(VERSION_TAG)]) };
+            return new(true, text, Cmd::Setup, self.t(T::Refresh));
+        }
+        None
+    }
+
+    fn is_unlocked(&self, pc: &Pc) -> bool {
+        self.speed.as_ref().and_then(|s| s.unlocked()).unwrap_or(pc.unlocked())
+    }
+
+    /// The card is unlocked with an older version, and the update takes no space from a drive.
+    fn is_quiet_update(&self, pc: &Pc, plan: &Plan) -> bool {
+        matches!(plan.offer, Offer::Older | Offer::Replace) && self.is_unlocked(pc) && !plan.steps.contains(&Step::Partition)
+    }
+
+    fn switch(&self, switch: Switch, on: bool) -> SwitchView {
+        let (title, why) = match switch {
+            Switch::Unlock => (T::SwUnlock, T::SwUnlockWhy),
+            Switch::Hibernate => (T::SwHibernate, T::SwHibernateWhy),
+            Switch::Awake => (T::SwAwake, T::SwAwakeWhy),
+            Switch::Sleep => (T::SwSleep, T::SwSleepWhy),
+            Switch::Gsp => (T::SwGsp, T::SwGspWhy),
+        };
+        let mut button = Button::new(Cmd::Toggle(switch, !on), "", Look::Switch(on));
+        button.name = format!("{}: {}. {}", self.t(title), self.t(if on { T::On } else { T::Off }), self.t(why));
+        SwitchView { title: self.t(title), why: self.t(why), button }
+    }
+
+    fn switches(&self, plan: &Plan) -> Vec<SwitchView> {
+        let Some(pc) = &self.pc else { return Vec::new() };
+        // After a failed unlock only the one that can be the reason.
+        let shown = |s: Switch| plan.offer != Offer::Failed || s == Switch::Gsp;
+        pc.more_switches().filter(|(s, _)| shown(*s)).map(|(s, on)| self.switch(s, on)).collect()
+    }
+
+    fn tools(&self, plan: &Plan, card: &CardView) -> Vec<Button> {
+        let Some(pc) = &self.pc else { return Vec::new() };
+        let in_card = |cmd: &Cmd| card.all_buttons().any(|b| b.cmd == *cmd);
+        let in_use = pc.installed || pc.has_partition || pc.unlocked();
+        let failed = plan.offer == Offer::Failed;
+        let all = [
+            (Cmd::Stick, T::PrepareStick, true),
+            (Cmd::Measure, T::Measure, !failed && pc.cards.iter().any(|c| c.supported)),
+            (Cmd::Dashboard, T::Dashboard, !failed && in_use),
+            (Cmd::SaveLog, T::SaveLog, true),
+        ];
+        all.into_iter().filter(|(cmd, _, shown)| *shown && !in_card(cmd)).map(|(cmd, key, _)| self.button(cmd, key, Look::Plain)).collect()
+    }
+
+    /// The way back stands below the card, except where the card itself asks a question.
+    fn below(&self) -> Vec<Button> {
+        let mut below = vec![self.button(Cmd::Back, T::Back, Look::Plain)];
+        let needs_key = self.pc.as_ref().is_some_and(|p| p.key_missing);
+        match &self.page {
+            Page::Start | Page::Working(..) | Page::Undo(_) | Page::JoinStick(_) => below.clear(),
+            Page::Stick(stick) if stick.can_write() && stick.action != StickAction::Copy => below.clear(),
+            Page::Bios { topic: Topic::SecureBoot, prepared: true, .. } => below.push(self.button(Cmd::Key, T::KeepSecureBoot, Look::SmallLink)),
+            Page::StickDone if needs_key => below.push(self.button(Cmd::Key, T::KeepSecureBoot, Look::SmallLink)),
+            _ => (),
+        }
+        below
+    }
+
+    fn card(&self) -> CardView {
+        match &self.page {
+            Page::Start => self.start_card(),
+            Page::Working(head, why, percent) => {
+                let lines = why.iter().map(|&w| (Line::Normal, self.t(w))).collect();
+                let tag = self.release.as_ref().map_or(VERSION_TAG, |r| &r.tag);
+                let mut card = self.page_card(*head, Tone::Plain, lines);
+                card.head = self.f(*head, &[tag]);
+                card.progress = Some(*percent);
+                card
+            }
+            Page::SwitchedOn => {
+                let mut card = self.page_card(T::PausedOff, Tone::Good, vec![(Line::Normal, self.t(T::FromNextStart))]);
+                self.restart(&mut card, Cmd::Restart);
+                card
+            }
+            Page::SetupDone { by_itself, gsp_failed, bitlocker } => {
+                let mut card = self.page_card(T::SetupDone, Tone::Plain, Vec::new());
+                let second = if *by_itself { T::Tile2Why } else { T::Tile2Key };
+                card.tiles = [(T::Tile1, T::Tile1Why), (T::Tile2, second), (T::Tile3, T::Tile3Why)]
+                    .map(|(head, text)| Tile { head: self.t(head), text: self.t(text), good: head == T::Tile3 })
+                    .into();
+                self.restart(&mut card, Cmd::Restart);
+                card.under.push(self.t(T::NoBlackScreen));
+                if *gsp_failed {
+                    card.lines.push((Line::Warn, self.t(T::GspFailed)));
+                }
+                self.lock(&mut card, *bitlocker);
+                card
+            }
+            Page::Report { is_result, older, bitlocker, .. } => {
+                let mut card = self.page_card(T::ReportDone, Tone::Plain, vec![(Line::Normal, self.t(T::ReportOpen))]);
+                let send = if *is_result { "Start discussion" } else { "Create" };
+                card.points = vec![point(&self.t(T::ReportPaste)), point(&self.f(T::ReportSend, &[send]))];
+                if let Some(tag) = older {
+                    card.points.push(point(&self.f(T::ReportRestart, &[short(tag)])));
+                    self.restart(&mut card, Cmd::Restart);
+                }
+                let again = self.button(Cmd::ReportPage, T::ReportAgain, Look::SmallLink);
+                card.foot = Some(Foot { text: self.t(T::ReportAccount), left: None, right: Some(again) });
+                card.lines.extend(self.note.map(|n| (Line::Warn, self.t(n))));
+                self.lock(&mut card, *bitlocker);
+                card
+            }
+            Page::OlderDone(tag, bitlocker) => {
+                let mut card = self.page_card(T::SetupDone, Tone::Plain, vec![(Line::Normal, self.f(T::OlderDone, &[short(tag)]))]);
+                self.restart(&mut card, Cmd::Restart);
+                self.lock(&mut card, *bitlocker);
+                card
+            }
+            Page::Older => self.older_card(),
+            Page::Drives => {
+                let mut card = self.page_card(T::ChooseDrive, Tone::Plain, vec![(Line::Normal, self.t(T::ChooseDriveWhy))]);
+                card.rows = self.pc.iter().flat_map(|p| &p.drives).map(|d| {
+                    let values = [&d.letter, &d.label, &format!("{:.0}", d.free_gb), &format!("{:.0}", d.total_gb)];
+                    Button::new(Cmd::PickDrive(d.letter.clone()), self.f(T::DriveItem, &values.map(|v| v.as_str())), Look::Row)
+                }).collect();
+                card
+            }
+            Page::Sticks(list) if list.is_empty() => self.page_card(T::PlugIn, Tone::Plain, vec![(Line::Normal, self.t(T::PlugInWhy))]),
+            Page::Sticks(list) => self.sticks_card(list),
+            Page::Stick(stick) => self.stick_card(stick),
+            Page::JoinStick(stick) => {
+                let mut card = self.page_card(T::StickFormat, Tone::Bad, vec![(Line::Normal, self.t(T::StickJoinWhy))]);
+                card.kicker = self.title(stick);
+                let erase = self.f(T::StickErase, &[&stick.letter]);
+                card.buttons = vec![self.button(Cmd::Back, T::Cancel, Look::Plain), Button::new(Cmd::JoinStickNow, erase, Look::Danger)];
+                card
+            }
+            Page::StickDone => self.stick_done_card(),
+            Page::StickJoined => self.page_card(T::StickJoined, Tone::Good, Vec::new()),
+            Page::Bios { topic, bitlocker, .. } => {
+                let number = match topic {
+                    Topic::SecureBoot => "E19",
+                    Topic::Csm => "E01",
+                    Topic::FastBoot => "E10",
+                };
+                let mut card = self.bios_card(T::OneStep, number, *bitlocker);
+                card.points = vec![self.way(*topic), self.save_and_go_on()];
+                card
+            }
+            Page::Key { bitlocker, on_stick } => {
+                let mut card = self.bios_card(T::KeyTitle, "E19", *bitlocker);
+                let mut menu = point(&self.t(T::KeyMenu));
+                menu.chips = self.pc.iter().flat_map(|p| p.board.key_menu()).map(|c| c.to_string()).collect();
+                let file = if *on_stick { T::KeyFileStick } else { T::KeyFile };
+                let end = if *on_stick { point(&self.t(T::KeyStickEnd)) } else { self.save_and_go_on() };
+                card.points = vec![point(&self.t(T::KeyMode)), menu, point(&self.t(file)), end];
+                card
+            }
+            Page::PauseFailed => {
+                let mut card = self.page_card(T::OneStep, Tone::Warn, vec![(Line::Normal, self.t(T::BitLocker))]);
+                card.buttons = vec![self.button(Cmd::BiosNow, T::ToBios, Look::Main)];
+                card.note = self.t(T::SaveFirst);
+                card
+            }
+            Page::Log(path) => {
+                let lines = vec![(Line::Normal, path.display().to_string()), (Line::Dim, self.t(T::LogNext))];
+                let mut card = self.page_card(T::LogDone, Tone::Good, lines);
+                card.buttons = vec![self.button(Cmd::ShowLog, T::ShowFile, Look::Blue), self.button(Cmd::Report, T::Report, Look::Plain)];
+                card
+            }
+            Page::LogNone => self.page_card(T::Failed, Tone::Warn, vec![(Line::Normal, self.t(T::LogNone))]),
+            Page::Undo(plan) => self.undo_card(plan),
+            Page::UndoDone(bitlocker) => {
+                let lines = vec![(Line::Normal, self.t(T::UndoDoneWhy)), (Line::Dim, self.t(T::UndoKey))];
+                let mut card = self.page_card(T::UndoDone, Tone::Good, lines);
+                self.restart(&mut card, Cmd::Restart);
+                self.lock(&mut card, *bitlocker);
+                card
+            }
+            Page::NeedFiles(_) => {
+                let mut card = self.page_card(T::NeedFiles, Tone::Plain, vec![(Line::Normal, self.t(T::NeedFilesWhy))]);
+                card.head = self.f(T::NeedFiles, &[self.release.as_ref().map_or(VERSION_TAG, |r| &r.tag)]);
+                card.buttons = vec![self.button(Cmd::Load, T::Download, Look::Main)];
+                card
+            }
+            Page::PythonMissing => {
+                let lines = [T::PythonMissing1, T::PythonMissing2].map(|k| (Line::Normal, self.t(k))).into();
+                let mut card = self.page_card(T::PythonMissing, Tone::Warn, lines);
+                card.buttons = vec![self.button(Cmd::Link(PYTHON.into()), T::PythonGet, Look::Blue)];
+                card
+            }
+            Page::Failed { message, number, hint } => {
+                let mut lines = vec![(Line::Normal, message.clone())];
+                lines.extend(hint.iter().map(|&h| (Line::Dim, self.t(h))));
+                let mut card = self.page_card(T::Failed, Tone::Bad, lines);
+                card.inline = self.what_is(number);
+                if *hint == Some(T::LoadFailed) {
+                    card.buttons.push(self.button(Cmd::Link(RELEASES.into()), T::OpenDownload, Look::Blue));
+                } else if !number.is_empty() {
+                    card.buttons.push(self.button(Cmd::Report, T::Report, Look::Blue));
+                }
+                card
+            }
+        }
+    }
+
+    /// Says what BitLocker does at the next start.
+    fn lock(&self, card: &mut CardView, bitlocker: Lock) {
+        match bitlocker {
+            Lock::None => (),
+            Lock::Paused => card.under.push(self.t(T::LockPaused)),
+            Lock::Failed => card.lines.push((Line::Warn, self.t(T::BitLocker))),
+        }
+    }
+
+    fn older_card(&self) -> CardView {
+        let line = self.f(T::OlderWhy, &[short(VERSION_TAG)]);
+        let mut card = self.page_card(T::OlderTitle, Tone::Plain, vec![(Line::Normal, line)]);
+        // An older version only takes the place of an unlock that is set up already.
+        let on_pc = |v: &Older| v.on_pc && self.pc.as_ref().is_some_and(|p| p.installed && p.version != v.tag);
+        card.versions = VERSIONS
+            .iter()
+            .map(|v| {
+                let pc = on_pc(v).then(|| self.button(Cmd::OlderPc(v.tag, false), T::OnThisPc, Look::Plain));
+                let stick = self.button(Cmd::OlderStick(Some(v.tag)), T::OnStick, Look::Plain);
+                let name = self.f(T::VersionName, &[v.tag.trim_start_matches('v')]);
+                let buttons = pc.into_iter().chain([stick]).map(|b| Button { name: format!("{name}: {}", b.text), ..b }).collect();
+                VersionRow { name, what: self.t(T::IsIncluded), buttons }
+            })
+            .collect();
+        card.under.push(self.t(T::OlderNote));
+        card
+    }
+
+    fn title(&self, stick: &Stick) -> String {
+        let gb = format!("{:.0}", stick.size_gb);
+        self.f(T::StickName, &[&stick.letter, &stick.label, &gb]).replace("  ", " ")
+    }
+
+    fn sticks_card(&self, list: &[Stick]) -> CardView {
+        let mut card = self.page_card(T::WhichStick, Tone::Plain, vec![(Line::Normal, self.t(T::StickKeeps))]);
+        card.rows = list.iter().enumerate().map(|(i, s)| Button::new(Cmd::PickStick(i), self.title(s), Look::StickRow)).collect();
+        let number = self.stick_version.unwrap_or(VERSION_TAG).trim_start_matches('v');
+        let newest = self.stick_version.is_none() && self.newer().is_none();
+        let text = self.f(if newest { T::StickNewest } else { T::StickVersion }, &[number]);
+        let right = match self.stick_version {
+            None => self.button(Cmd::Older, T::TakeOlder, Look::SmallLink),
+            Some(_) => self.button(Cmd::Stick, T::TakeNewest, Look::SmallLink),
+        };
+        card.foot = Some(Foot { text, left: None, right: Some(right) });
+        card
+    }
+
+    fn stick_card(&self, stick: &Stick) -> CardView {
+        let mut card = if stick.is_own {
+            self.page_card(T::Failed, Tone::Warn, vec![(Line::Normal, self.t(T::StickSame))])
+        } else if stick.action == StickAction::Copy {
+            let (head, copy) = if stick.prepared { (T::StickUpdate, T::CopyNew) } else { (T::StickNew, T::Copy) };
+            let mut card = self.page_card(head, Tone::Plain, vec![(Line::Normal, self.t(T::StickStays))]);
+            card.buttons.push(self.button(Cmd::WriteStick, copy, Look::Main));
+            if stick.is_split {
+                card.buttons.push(self.button(Cmd::JoinStick, T::StickJoin, Look::Link));
+            }
+            card
+        } else if let Some(names) = &stick.partitions {
+            self.page_card(T::Failed, Tone::Warn, vec![(Line::Normal, self.f(T::StickMany, &[names]))])
+        } else {
+            let why = if stick.action == StickAction::Split {
+                self.f(T::StickSplitWhy, &[&format!("{:.0}", (stick.size_gb - 1.0).max(1.0))])
+            } else {
+                self.t(T::StickFormatWhy)
+            };
+            let mut card = self.page_card(T::StickFormat, Tone::Bad, vec![(Line::Normal, why)]);
+            if stick.looks_external {
+                card.lines.push((Line::Warn, self.t(T::StickLooksBig)));
+            }
+            let erase = self.f(T::StickErase, &[&stick.letter]);
+            card.buttons = vec![self.button(Cmd::Back, T::Cancel, Look::Plain), Button::new(Cmd::WriteStick, erase, Look::Danger)];
+            card
+        };
+        card.kicker = self.title(stick);
+        card
+    }
+
+    fn stick_done_card(&self) -> CardView {
+        let pc = self.pc.clone().unwrap_or_default();
+        let mut card = self.page_card(T::StickDone, Tone::Good, Vec::new());
+        card.points = vec![point(&self.f(T::StickDone1, &[pc.board.keys()])), point(&self.t(T::StickDone2))];
+        if pc.key_missing {
+            // Before that, this PC would not start from the stick.
+            card.lines.push((Line::Normal, self.t(T::StickNeedsBios)));
+            card.points.splice(0..0, [self.way(Topic::SecureBoot), point(&self.t(T::SaveBios))]);
+            card.buttons = vec![self.button(Cmd::BiosNow, T::ToBios, Look::Main)];
+            card.note = self.t(T::SaveFirst);
+        } else {
+            self.restart(&mut card, Cmd::RestartToStick);
+            card.under.push(self.t(T::StickDone3));
+        }
+        if pc.bitlocker {
+            card.under.push(self.t(T::BitLocker));
+        }
+        if pc.switches.contains(&(Switch::Gsp, false)) {
+            card.lines.push((Line::Warn, self.t(T::StickGsp)));
+        }
+        card
+    }
+
+    /// The frame of every page about the BIOS.
+    fn bios_card(&self, head: T, number: &str, bitlocker: Lock) -> CardView {
+        let maker = self.pc.as_ref().map(|p| p.board.maker).unwrap_or_default();
+        let line = if maker.is_empty() { self.t(T::BiosOpens) } else { self.f(T::BiosOpensBoard, &[maker]) };
+        let mut card = self.page_card(head, Tone::Plain, vec![(Line::Dim, line)]);
+        card.qr = Some((self.page_url(number), self.t(T::OnPhone)));
+        card.buttons = vec![self.button(Cmd::BiosNow, T::ToBios, Look::Main)];
+        card.note = self.t(T::SaveFirst);
+        self.lock(&mut card, bitlocker);
+        card
+    }
+
+    fn way(&self, topic: Topic) -> Point {
+        let board = self.pc.as_ref().map(|p| p.board.clone()).unwrap_or_default();
+        let (key, chips) = board.way(topic);
+        let text = if key.is_empty() { self.t(T::BiosFind) } else { self.f(T::BiosWay, &[key]) };
+        Point { chips: chips.iter().map(|c| c.to_string()).collect(), ends: true, ..point(&text) }
+    }
+
+    fn save_and_go_on(&self) -> Point {
+        let mut save = point(&self.t(T::SaveBios));
+        let space = if self.lang == Lang::Zh { "" } else { " " };
+        save.parts.push((Style::Good, format!("{space}{}", self.t(T::RestByItself))));
+        save
+    }
+
+    fn undo_card(&self, plan: &UndoPlan) -> CardView {
+        let mut lines = vec![(Line::Normal, self.t(T::UndoUnlock)), (Line::Normal, self.t(T::UndoWindows))];
+        match (plan.action.as_str(), plan.reason.as_str()) {
+            ("delete", _) => {
+                lines.push((Line::Normal, self.f(T::UndoPart, &[&plan.size_mb.to_string()])));
+                lines.push((Line::Normal, if plan.grow.is_empty() {
+                    self.t(T::UndoFree)
+                } else {
+                    self.f(T::UndoGrow, &[&plan.grow])
+                }));
+            }
+            ("keep", "many") => lines.push((Line::Warn, self.t(T::UndoMany))),
+            ("keep", "foreign") => lines.push((Line::Warn, self.t(T::UndoForeign))),
+            ("keep", _) => lines.push((Line::Warn, self.t(T::UndoStrange))),
+            _ => (),
+        }
+        lines.push((Line::Dim, self.t(T::UndoFiles)));
+        let mut card = self.page_card(T::UndoTitle, Tone::Plain, lines);
+        card.buttons = vec![
+            self.button(Cmd::Back, T::Cancel, Look::Plain),
+            self.button(Cmd::UndoNow, T::Remove, Look::Danger),
+        ];
+        card
+    }
+
+    // --- The start page ---
+
+    fn start_card(&self) -> CardView {
+        let Some(pc) = &self.pc else {
+            return self.page_card(T::Checking, Tone::Plain, Vec::new());
+        };
+        let plan = crate::plan::make_plan(pc);
+        let unlocked = self.is_unlocked(pc);
+        let mut card = match plan.offer {
+            Offer::Failed => self.failed_card(pc, &plan),
+            Offer::Done if !unlocked => self.locked_card(pc),
+            _ => self.offer_card(pc, &plan, unlocked),
+        };
+        card.kicker = pc.cards.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");
+        if plan.steps.contains(&Step::Install) && !self.is_quiet_update(pc, &plan) {
+            self.before_the_setup(&mut card, pc, &plan);
+        }
+        self.add_speed(&mut card, pc);
+        card.lines.extend(self.note.map(|n| (Line::Warn, self.t(n))));
+        // Beside the head as soon as there is something to measure, so that the row below stays short.
+        if (unlocked || pc.installed || pc.has_partition) && pc.cards.iter().any(|c| c.supported) && plan.offer != Offer::Failed {
+            card.beside = Some(self.button(Cmd::Measure, T::Measure, Look::Blue));
+        }
+        let can_pause = matches!(plan.offer, Offer::Done | Offer::Older | Offer::Replace) && pc.switches.contains(&(Switch::Unlock, true));
+        card.switch = can_pause.then(|| self.switch(Switch::Unlock, true));
+        card
+    }
+
+    fn offer_card(&self, pc: &Pc, plan: &Plan, unlocked: bool) -> CardView {
+        let page = |head: T, tone: Tone, line: T| self.page_card(head, tone, vec![(Line::Normal, self.t(line))]);
+        let with = |mut card: CardView, cmd: Cmd, key: T, note: T| {
+            card.buttons = vec![self.button(cmd, key, Look::Main)];
+            card.note = self.t(note);
+            card
+        };
+        let stick = |mut card: CardView, key: T| {
+            card.buttons = vec![self.button(Cmd::Stick, key, Look::Main)];
+            card
+        };
+        let show_me = |mut card: CardView, number: &str| {
+            // The setup prepares everything first and then shows the way through the BIOS.
+            card.buttons = vec![self.button(if plan.steps.is_empty() { Cmd::Bios(Topic::SecureBoot) } else { Cmd::Setup }, T::ShowMe, Look::Main)];
+            card.inline = self.what_is(number);
+            card
+        };
+        match plan.offer {
+            Offer::Ready => {
+                let (mut card, key) = if unlocked {
+                    (page(T::Unlocked, Tone::Good, T::ByStick), T::SetUpAlways)
+                } else {
+                    (self.page_card(T::Ready, Tone::Plain, Vec::new()), T::SetUp)
+                };
+                card.pair = vec![
+                    (self.button(Cmd::Setup, key, Look::Main), self.t(T::SetUpWhy)),
+                    (self.button(Cmd::Stick, T::PrepareStick, Look::Second), self.t(T::PrepareStickWhy)),
+                ];
+                card
+            }
+            Offer::Older | Offer::Replace if self.is_quiet_update(pc, plan) => self.page_card(T::Unlocked, Tone::Good, Vec::new()),
+            Offer::Older | Offer::Replace => {
+                let (head, tone) = if unlocked { (T::Unlocked, Tone::Good) } else { (T::IsOlder, Tone::Plain) };
+                let line = self.f(T::ToThis, &[short(VERSION_TAG)]);
+                with(self.page_card(head, tone, vec![(Line::Normal, line)]), Cmd::Setup, T::Refresh, T::ThenRestart)
+            }
+            Offer::SwitchedOff => with(page(T::IsOff, Tone::Warn, T::IsOffWhy), Cmd::Setup, T::SwitchOn, T::ThenRestart),
+            Offer::Paused => {
+                let mut card = with(page(T::IsPaused, Tone::Warn, T::IsPausedWhy), Cmd::Setup, T::SwitchOn, T::FromNextStart);
+                if unlocked {
+                    card.lines.push((Line::Normal, self.t(T::StillOn)));
+                }
+                card
+            }
+            Offer::Waiting if pc.key_missing => show_me(page(T::OneStep, Tone::Plain, T::KeyMissing), "E19"),
+            Offer::Waiting => {
+                let mut card = with(page(T::RestartAgain, Tone::Plain, T::MenuMissing), Cmd::Again, T::RestartNow, T::SaveFirst);
+                card.inline = self.what_is("E17");
+                card.under.push(self.f(T::OpenMenu, &[pc.board.keys()]));
+                card
+            }
+            Offer::Csm => show_me(page(T::OneStep, Tone::Plain, T::CsmIsOn), "E01"),
+            Offer::SecureBoot => show_me(page(T::OneStep, Tone::Plain, T::KeyMissing), "E19"),
+            Offer::FastBoot => {
+                let mut card = show_me(page(T::OneStep, Tone::Plain, T::FastBoot), "E10");
+                card.buttons[0].cmd = Cmd::Bios(Topic::FastBoot);
+                card
+            }
+            Offer::OldBios => {
+                let mut card = page(T::OneThing, Tone::Warn, T::OldBios);
+                card.buttons = vec![self.button(Cmd::Link(self.page_url("E18")), T::ShowMe, Look::Main)];
+                card
+            }
+            Offer::NoSpace => {
+                let mut card = stick(page(T::OneThing, Tone::Warn, T::NoSpace), T::TakeStick);
+                card.inline = self.what_is("E20");
+                card
+            }
+            Offer::NoCard => stick(page(T::NoCard, Tone::Warn, T::OtherPc), T::PrepareStick),
+            Offer::WrongCard => stick(page(T::WrongCard, Tone::Warn, T::OtherPc), T::PrepareStick),
+            // With its own page, or nothing to do.
+            Offer::Failed | Offer::Done => self.page_card(T::Unlocked, Tone::Good, Vec::new()),
+        }
+    }
+
+    /// The unlock ran and did not work.
+    fn failed_card(&self, pc: &Pc, plan: &Plan) -> CardView {
+        let line = if pc.boot == "AUTO_DISABLED" { T::WhyThree } else { T::RunsNormally };
+        let mut card = self.page_card(T::DidNotWork, Tone::Failed, vec![(Line::Normal, self.t(line))]);
+        card.inline = self.what_is(pc.boot_number);
+        let (again, again_text, again_why) = if plan.steps.contains(&Step::Install) {
+            (Cmd::Setup, T::TryAgain, T::TryAgainWhy)
+        } else {
+            (if pc.installed { Cmd::Restart } else { Cmd::RestartToStick }, T::RestartNow, T::SaveFirst)
+        };
+        let way_back = pc.way_back().and_then(|w| Some((w, Older::find(&w.version)?)));
+        if let Some((worked, older)) = way_back {
+            let old = short(older.tag);
+            let now = if pc.version.is_empty() { VERSION_TAG } else { &pc.version };
+            card.pair = vec![
+                (Button::new(Cmd::OlderPc(older.tag, true), self.f(T::BackAndReport, &[old]), Look::Main), self.f(T::WorkedOn, &[old, &self.day(worked)])),
+                (self.button(Cmd::Report, T::Report, Look::Second), self.f(T::StayAndReport, &[short(now)])),
+            ];
+            card.foot = Some(Foot {
+                text: String::new(),
+                left: Some(self.button(again, again_text, Look::SmallLink)),
+                right: Some(Button::new(Cmd::OlderPc(older.tag, false), self.f(T::BackOnly, &[old]), Look::SmallLink)),
+            });
+        } else {
+            card.pair = vec![
+                (self.button(Cmd::Report, T::Report, Look::Main), self.t(T::ReportWhy)),
+                (self.button(again, again_text, Look::Second), self.t(again_why)),
+            ];
+            card.foot = Some(Foot { right: Some(self.button(Cmd::Older, T::TryOlder, Look::SmallLink)), ..Foot::default() });
+        }
+        card
+    }
+
+    /// The unlock is set up, but the card is not unlocked at this start.
+    fn locked_card(&self, pc: &Pc) -> CardView {
+        let measured = self.speed.as_ref().and_then(|s| s.unlocked());
+        let mut card = self.page_card(T::NotUnlocked, Tone::Bad, Vec::new());
+        if measured == Some(false) {
+            card.lines.push((Line::Normal, self.t(T::StockSpeed)));
+        }
+        match pc.boot {
+            "SKIPPED_ONCE" => {
+                card.lines.push((Line::Normal, self.t(T::WhySkipped)));
+                self.restart(&mut card, Cmd::Restart);
+            }
+            "UNLOCKED_BEFORE_SLEEP" if measured.is_none() => {
+                card = self.page_card(T::WasAsleep, Tone::Warn, vec![(Line::Normal, self.t(T::WhySlept))]);
+                self.restart(&mut card, Cmd::Restart);
+            }
+            _ => {
+                card.lines.push((Line::Normal, self.t(T::WhyRestart)));
+                card.pair = vec![
+                    (self.button(Cmd::Restart, T::RestartNow, Look::Main), self.t(T::SaveFirst)),
+                    (self.button(Cmd::Report, T::Report, Look::Second), self.t(T::ReportWhy)),
+                ];
+            }
+        }
+        card.inline = self.what_is(pc.boot_number);
+        card
+    }
+
+    /// What the setup downloads and takes, before the click.
+    fn before_the_setup(&self, card: &mut CardView, pc: &Pc, plan: &Plan) {
+        let all = card.pair.iter().map(|(b, _)| b).chain(&card.buttons).chain(card.foot.iter().flat_map(|f| &f.left));
+        let Some(name) = all.into_iter().find(|b| matches!(b.cmd, Cmd::Setup | Cmd::Again)).map(|b| b.text.clone()) else { return };
+        let download = self.files.is_none().then(|| match &self.release {
+            Some(r) => format!("{:.0} MB", r.size as f64 / 1048576.0),
+            None => self.t(T::TheFiles),
+        });
+        let drive = self.chosen_drive().filter(|_| plan.steps.contains(&Step::Partition));
+        let text = match (&drive, &download) {
+            (Some(d), Some(size)) => self.f(T::TakesSpaceLoad, &[d, &name, size]),
+            (Some(d), None) => self.f(T::TakesSpace, &[d, &name]),
+            (None, Some(size)) => self.f(T::KeepsDrivesLoad, &[&name, size]),
+            (None, None) => self.t(T::KeepsDrives),
+        };
+        let is_setup = matches!(plan.offer, Offer::Ready | Offer::Older | Offer::Replace);
+        if is_setup || drive.is_some() || download.is_some() {
+            if card.foot.is_none() {
+                let other = (drive.is_some() && pc.drives.len() > 1).then(|| self.button(Cmd::Drives, T::OtherDrive, Look::SmallLink));
+                card.foot = Some(Foot { text, left: None, right: other });
+            } else {
+                card.under.insert(0, text);
+            }
+        }
+        let notes = [(pc.bitlocker, T::LockPaused), (pc.modern_standby, T::ModernStandby), (pc.fast_boot, T::FastBootNote)];
+        card.under.extend(notes.iter().filter(|(on, _)| *on).map(|&(_, key)| self.t(key)));
+    }
+
+    fn day(&self, worked: &Worked) -> String {
+        let (_, month, day) = worked.date;
+        const EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        match self.lang {
+            Lang::De => format!("{day}.{month}."),
+            Lang::En => format!("{} {day}", EN[(usize::from(month) + 11) % 12]),
+            Lang::Zh => format!("{month}月{day}日"),
+        }
+    }
+
+    fn add_speed(&self, card: &mut CardView, pc: &Pc) {
+        let Some(report) = &self.speed else { return };
+        if let Some(error) = &report.error {
+            card.lines.push((Line::Warn, error.clone()));
+        }
+        let several = report.gpus.len() > 1;
+        for gpu in &report.gpus {
+            let value = gpu.matmul_tflops.unwrap_or(gpu.tensor_tflops);
+            let unlocked = gpu.verdict == "UNLOCKED";
+            if let Some(before) = pc.before.filter(|_| !several && unlocked) {
+                card.bars.push(Bar { label: self.t(T::Before), value: before, good: false });
+            }
+            let label = if several { gpu.name.replace("NVIDIA GeForce ", "") } else { self.t(T::Now) };
+            card.bars.push(Bar { label, value, good: unlocked });
+        }
+        if report.gpus.iter().any(|g| g.busy) {
+            card.lines.push((Line::Warn, self.t(T::Busy)));
+        } else if report.ok && report.unlocked().is_none() {
+            card.lines.push((Line::Warn, self.t(T::Unsure)));
+        } else if report.unlocked() == Some(true) {
+            card.measured = Some(Foot { text: self.t(T::JustMeasured), left: None, right: Some(self.button(Cmd::Share, T::Share, Look::SmallLink)) });
+        }
+    }
+}

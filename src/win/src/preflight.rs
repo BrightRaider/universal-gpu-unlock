@@ -1,7 +1,7 @@
 //! The state of this PC in one report, for the command line and for the window.
 use crate::model::{VERSION_STRING, VERSION_TAG};
 use crate::nvml::NvmlSession;
-use crate::{install, logs, nvml, tweak, verify, win32};
+use crate::{disks, install, logs, nvml, tweak, verify, win32};
 use serde::Serialize;
 use std::path::Path;
 
@@ -16,6 +16,8 @@ pub struct InternalEspInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required_mib: Option<u64>,
     pub esp_too_small: bool,
+    /// Only RTX 20 cards need so little that the boot partition of Windows is enough.
+    pub boot_partition_fits: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -56,6 +58,9 @@ pub struct PreflightReport {
 }
 
 pub fn min_esp_mib_for_adapters(adapters: &[win32::DisplayAdapterInfo]) -> u64 {
+    if turing_only(adapters) {
+        return 32;
+    }
     let mut has_turing = false;
     let mut has_modern_or_unknown = false;
     for a in adapters {
@@ -64,16 +69,19 @@ pub fn min_esp_mib_for_adapters(adapters: &[win32::DisplayAdapterInfo]) -> u64 {
             _ => has_modern_or_unknown = true,
         }
     }
-    match (has_turing, has_modern_or_unknown) {
-        (true, false) => 32,
-        (true, true) => 115,
-        _ => 85,
-    }
+    if has_turing && has_modern_or_unknown { 115 } else { 85 }
+}
+
+/// These cards need about 30 MB, the others about 85 MB.
+pub fn turing_only(adapters: &[win32::DisplayAdapterInfo]) -> bool {
+    let mut supported = adapters.iter().filter_map(|a| a.arch_family.as_deref()).peekable();
+    supported.peek().is_some() && supported.all(|family| family == "Turing")
 }
 
 pub fn inspect_internal_esp_space(
     adapters: &[win32::DisplayAdapterInfo],
     installed_on_disk: bool,
+    installed_on_boot_partition: bool,
 ) -> InternalEspInfo {
     let required_mib = min_esp_mib_for_adapters(adapters);
     let min_esp_bytes = required_mib * 1024 * 1024;
@@ -91,39 +99,28 @@ pub fn inspect_internal_esp_space(
             esp_free_mib: None,
             required_mib: Some(required_mib),
             esp_too_small: false,
+            boot_partition_fits: false,
         };
     }
     if installed_on_disk {
         return InternalEspInfo {
-            has_gpu_unlock_partition: false,
             checked: true,
-            esp_free_bytes: None,
-            esp_free_mib: None,
             required_mib: Some(required_mib),
-            esp_too_small: false,
-        };
-    }
-    if !win32::is_elevated() {
-        return InternalEspInfo {
-            required_mib: Some(required_mib),
+            boot_partition_fits: turing_only(adapters) && installed_on_boot_partition,
             ..InternalEspInfo::default()
         };
     }
-    let Ok(guard) = win32::mount_windows_esp() else {
-        return InternalEspInfo {
-            required_mib: Some(required_mib),
-            ..InternalEspInfo::default()
-        };
+    let Some((_, free)) = disks::windows_boot_partition() else {
+        return InternalEspInfo { required_mib: Some(required_mib), ..InternalEspInfo::default() };
     };
-    let free = win32::query_free_bytes(&guard.root_path());
-    drop(guard);
     InternalEspInfo {
         has_gpu_unlock_partition: false,
-        checked: free.is_some(),
-        esp_free_bytes: free,
-        esp_free_mib: free.map(|b| b / (1024 * 1024)),
+        checked: true,
+        esp_free_bytes: Some(free),
+        esp_free_mib: Some(free / (1024 * 1024)),
         required_mib: Some(required_mib),
-        esp_too_small: free.is_some_and(|b| b < min_esp_bytes),
+        esp_too_small: free < min_esp_bytes,
+        boot_partition_fits: turing_only(adapters) && free >= min_esp_bytes,
     }
 }
 
@@ -153,8 +150,10 @@ pub fn collect_preflight_report(repo: Option<&Path>) -> PreflightReport {
         install::read_firmware_boot_diagnostic(dxe_boot_phase.present, &log_scan.logs);
     let stickless_status =
         install::inspect_stickless_upgrade_status(repo, &firmware_boot.driver_order);
+    let on_boot_partition = stickless_status.installed_volume.is_some()
+        && stickless_status.installed_volume == disks::windows_boot_partition().map(|(root, _)| root);
     let internal_esp =
-        inspect_internal_esp_space(&display_adapters, stickless_status.installed_on_disk);
+        inspect_internal_esp_space(&display_adapters, stickless_status.installed_on_disk, on_boot_partition);
     let guard = tweak::inspect_idle_guard_platform();
 
     let mut report = PreflightReport {
@@ -276,7 +275,7 @@ fn preflight_findings(r: &PreflightReport) -> (Vec<String>, Vec<String>) {
     }
     if verify::turing_missing_gsp(&r.display_adapters, &r.nvml) {
         warnings.push(
-            "Turing GPU detected without EnableGpuFirmware=1: legacy CPU-RM causes Windows Error Code 43 after v2.1.5+ unlock. Run 'gpu-unlock tweak gsp enable' as Admin (or Setup.bat: M, then 4) before rebooting."
+            "Turing GPU detected without EnableGpuFirmware=1: legacy CPU-RM causes Windows Error Code 43 after v2.1.5+ unlock. Run 'gpu-unlock tweak gsp enable' as Admin (or the switch in Universal-GPU-Unlock.exe) before rebooting."
                 .to_string(),
         );
     }
@@ -306,5 +305,8 @@ mod tests {
         assert_eq!(min_esp_mib_for_adapters(&[mk(Some("Turing")), mk(Some("Ada"))]), 115);
         assert_eq!(min_esp_mib_for_adapters(&[mk(None)]), 85);
         assert_eq!(min_esp_mib_for_adapters(&[]), 85);
+        // A second card that cannot be unlocked anyway does not need any space.
+        assert!(turing_only(&[mk(Some("Turing"))]) && turing_only(&[mk(Some("Turing")), mk(None)]));
+        assert!(!turing_only(&[mk(Some("Turing")), mk(Some("Ada"))]) && !turing_only(&[mk(None)]) && !turing_only(&[]));
     }
 }

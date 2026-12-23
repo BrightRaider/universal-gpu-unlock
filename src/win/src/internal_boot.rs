@@ -1,12 +1,13 @@
 //! Setup without a USB stick: puts the boot menu on the internal GPU_UNLOCK partition and asks
 //! the firmware to start it once (BootNext). Windows stays first in BootOrder, so the start
 //! after that is a normal one again, even if nothing was installed.
+//! RTX 20 cards need so little space that the boot partition of Windows is enough for them.
 use crate::install::{
     build_usb_manifest, compute_net_required_bytes, discover_repo_root, format_rollback_details,
     resolve_boot_lang_preset, ManifestEntry, TxJournal,
 };
 use crate::win32::{self, EFI_GLOBAL_VARIABLE_GUID};
-use crate::{install, logs};
+use crate::{disks, install, logs, preflight};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::io::{Read, Seek, SeekFrom};
@@ -19,6 +20,7 @@ const APP_FILE_PATH: &str = "\\EFI\\GPU-UNLOCK\\GpuUnlock.efi";
 /// in src/boot_io.c. The menu deletes it before it uses it.
 pub const AUTO_INSTALL_FLAG: &str = "GPU-UNLOCK\\AUTOINST.FLG";
 const STAGED_DRIVER: &str = "EFI\\BOOT\\AdaUnlockDxe.efi";
+pub const KEY_FILE: &str = "AdaUnlock_SecureBoot.cer";
 const ENTRY_NAME: &str = "GPU Unlock Setup";
 const BOOT_SCAN_SLOTS: u16 = 256;
 /// Non-volatile, boot service and runtime access.
@@ -34,8 +36,10 @@ pub struct InternalSetupReport {
     pub total_bytes: u64,
     pub boot_entry: Option<String>,
     pub boot_next_set: bool,
-    /// The boot menu installs by itself after 10 seconds.
+    /// The boot menu installs by itself after 5 seconds and unlocks in the same start.
     pub auto_install: bool,
+    /// Secure Boot does not know the key yet. The next step is in the BIOS.
+    pub needs_key: bool,
     pub message: String,
 }
 
@@ -46,7 +50,7 @@ pub trait EfiVars {
     fn set(&mut self, name: &str, data: &[u8]) -> Result<(), String>;
 }
 
-struct FirmwareVars<'a>(&'a win32::SystemEnvPrivilege);
+pub struct FirmwareVars<'a>(pub &'a win32::SystemEnvPrivilege);
 
 impl EfiVars for FirmwareVars<'_> {
     fn get(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
@@ -174,7 +178,7 @@ fn scan_entries(vars: &dyn EfiVars, order: &[u16]) -> Result<(Vec<u16>, Option<u
 }
 
 /// Writes a variable and reads it back, because some firmware reports success without saving.
-fn set_verified(vars: &mut dyn EfiVars, name: &str, data: &[u8]) -> Result<(), String> {
+pub fn set_verified(vars: &mut dyn EfiVars, name: &str, data: &[u8]) -> Result<(), String> {
     vars.set(name, data)?;
     if vars.get(name)?.unwrap_or_default() != data {
         return Err(format!("The mainboard did not save the UEFI variable {name}."));
@@ -252,12 +256,17 @@ pub fn uninstall_boot_entries(privilege: &win32::SystemEnvPrivilege, dry_run: bo
 
 /// Only what the boot menu needs. The new driver is staged next to it and not in \EFI\Drivers,
 /// so an automatic unlock that is already installed keeps its file until the user confirms [I].
-fn internal_manifest(usb: Vec<ManifestEntry>) -> Vec<ManifestEntry> {
+/// The key for Secure Boot is there too, because the BIOS can only read it from such a partition.
+fn internal_manifest(usb: Vec<ManifestEntry>, turing_only: bool) -> Vec<ManifestEntry> {
     usb.into_iter()
         .filter_map(|mut entry| {
             if entry.destination.eq_ignore_ascii_case("EFI\\BOOT\\BOOTX64.EFI") {
                 entry.destination = APP_DESTINATION.to_string();
-            } else if entry.destination != STAGED_DRIVER && !entry.destination.contains("-ASSETS\\") {
+            } else if entry.destination.contains("-ASSETS\\") {
+                if turing_only && !entry.destination.starts_with("TU102-ASSETS\\") {
+                    return None;
+                }
+            } else if entry.destination != STAGED_DRIVER && entry.destination != KEY_FILE {
                 return None;
             }
             Some(entry)
@@ -294,8 +303,7 @@ fn allow_auto_install(root: &Path) -> Result<(), String> {
 
 /// True if a confirmed setup from before this start is still waiting, so the boot menu did not open.
 pub fn menu_not_started(windows_start_unix: Option<f64>) -> bool {
-    find_unlock_volume(win32::enumerate_log_roots())
-        .is_ok_and(|v| waited_through_start(&Path::new(&v).join(AUTO_INSTALL_FLAG), windows_start_unix))
+    find_target().is_ok_and(|t| waited_through_start(&Path::new(&t.root).join(AUTO_INSTALL_FLAG), windows_start_unix))
 }
 
 fn waited_through_start(flag: &Path, windows_start_unix: Option<f64>) -> bool {
@@ -304,8 +312,27 @@ fn waited_through_start(flag: &Path, windows_start_unix: Option<f64>) -> bool {
     matches!((written, windows_start_unix), (Some(written), Some(start)) if written < start)
 }
 
+struct Target {
+    root: String,
+    name: &'static str,
+    /// The boot partition of Windows, so it only gets the files for RTX 20 cards.
+    turing_only: bool,
+}
+
+/// The extra partition. A PC with only RTX 20 cards can do without it.
+fn find_target() -> Result<Target, String> {
+    if let Some(root) = find_unlock_volume(win32::enumerate_log_roots())? {
+        return Ok(Target { root, name: "GPU_UNLOCK", turing_only: false });
+    }
+    let boot_partition = || disks::windows_boot_partition().filter(|_| preflight::turing_only(&win32::enumerate_nvidia_display_adapters()));
+    match boot_partition() {
+        Some((root, _)) => Ok(Target { root, name: "Windows boot", turing_only: true }),
+        None => Err("No internal GPU_UNLOCK partition found. Create it first: gpu-unlock.exe install partition --yes".into()),
+    }
+}
+
 /// The one internal FAT32 volume named GPU_UNLOCK. USB sticks have the same name and never count.
-fn find_unlock_volume(volumes: Vec<win32::VolumeRoot>) -> Result<String, String> {
+fn find_unlock_volume(volumes: Vec<win32::VolumeRoot>) -> Result<Option<String>, String> {
     let mut found: Vec<String> = volumes
         .into_iter()
         .filter(|v| {
@@ -317,33 +344,33 @@ fn find_unlock_volume(volumes: Vec<win32::VolumeRoot>) -> Result<String, String>
         .map(|v| v.root_path)
         .collect();
     match found.len() {
-        1 => Ok(found.remove(0)),
-        // The setup looks for the first words to know that it has to create the partition.
-        0 => Err("No internal GPU_UNLOCK partition found. Create it first: gpu-unlock.exe install partition --yes".into()),
+        0 | 1 => Ok(found.pop()),
         n => Err(format!("Found {n} internal partitions named GPU_UNLOCK. Please keep only one.")),
     }
 }
 
-pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool) -> Result<InternalSetupReport, String> {
+/// `key_follows`: the user goes to the BIOS next, so a missing key for Secure Boot does not stop the setup.
+pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool, key_follows: bool) -> Result<InternalSetupReport, String> {
     if !win32::get_firmware_mode().is_uefi {
         return Err("Windows runs in legacy BIOS mode (CSM). Setup without a USB stick needs UEFI.".into());
     }
-    let manifest = internal_manifest(build_usb_manifest(&discover_repo_root(repo)?)?);
+    let Target { root: volume, name, turing_only } = find_target()?;
+    let manifest = internal_manifest(build_usb_manifest(&discover_repo_root(repo)?, None)?, turing_only);
     let total_bytes = manifest.iter().map(|e| e.size_bytes).sum();
-    let volume = find_unlock_volume(win32::enumerate_log_roots())?;
     let root = PathBuf::from(&volume);
     let needed = compute_net_required_bytes(&root, &manifest) + FREE_SPACE_MARGIN;
-    let free = win32::query_free_bytes(&volume).ok_or("Cannot read the free space of the GPU_UNLOCK partition.")?;
+    let free = win32::query_free_bytes(&volume).ok_or_else(|| format!("Cannot read the free space of the {name} partition."))?;
     if free < needed {
         return Err(format!(
-            "Not enough free space on the GPU_UNLOCK partition (need {} MB, free {} MB).",
+            "Not enough free space on the {name} partition (need {} MB, free {} MB).",
             needed.div_ceil(1024 * 1024),
             free / (1024 * 1024)
         ));
     }
     // Part of the dry run too, so that the setup knows it before it removes an older unlock.
     let run_logs = logs::scan_run_logs(&win32::get_s3_capabilities()).logs;
-    if install::read_firmware_boot_diagnostic(win32::read_dxe_boot_phase().present, &run_logs).secure_boot_blocks {
+    let needs_key = install::read_firmware_boot_diagnostic(win32::read_dxe_boot_phase().present, &run_logs).secure_boot_blocks;
+    if needs_key && !key_follows {
         return Err("Secure Boot is on and does not know the key AdaUnlock_SecureBoot.cer, so the boot menu could not start. Add the key in the BIOS or switch Secure Boot off.".into());
     }
     let report = |boot_entry: Option<String>, auto_install: bool, message: String| InternalSetupReport {
@@ -355,6 +382,7 @@ pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool) ->
         boot_next_set: boot_entry.is_some(),
         boot_entry,
         auto_install,
+        needs_key,
         message,
     };
     if dry_run {
@@ -374,7 +402,7 @@ pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool) ->
     // Everything that can fail without a change comes first.
     let privilege = win32::SystemEnvPrivilege::acquire()?;
     let (disk, offset) = win32::query_volume_disk_offset(&volume)
-        .ok_or("Cannot find the disk of the GPU_UNLOCK partition.")?;
+        .ok_or_else(|| format!("Cannot find the disk of the {name} partition."))?;
     let mut raw = std::fs::File::open(format!(r"\\.\PhysicalDrive{disk}"))
         .map_err(|e| format!("Cannot read disk {disk}: {e}"))?;
     let option = build_load_option(&find_gpt_partition(&mut raw, offset)?);
@@ -385,10 +413,10 @@ pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool) ->
     // Last, so that a setup that failed halfway never installs anything.
     let auto_install = allow_auto_install(&root);
     let message = format!(
-        "Copied {} files to the internal GPU_UNLOCK partition. The boot menu ({entry}) starts once at the next restart{}",
+        "Copied {} files to the {name} partition. The boot menu ({entry}) starts once at the next restart{}",
         manifest.len(),
         match &auto_install {
-            Ok(()) => " and installs the automatic unlock after 10 seconds.".to_string(),
+            Ok(()) => " and installs the automatic unlock after 5 seconds.".to_string(),
             Err(e) => format!(". Press I there, because it cannot install by itself ({e})."),
         }
     );
@@ -553,10 +581,10 @@ mod tests {
             volume("GPU_UNLOCK", fixed, Some(17), "exFAT"),
             volume("DATA", fixed, Some(17), "FAT32"),
         ];
-        assert!(find_unlock_volume(others.clone()).is_err());
+        assert_eq!(find_unlock_volume(others.clone()), Ok(None));
         let mut all = others;
         all.push(good.clone());
-        assert_eq!(find_unlock_volume(all.clone()).unwrap(), good.root_path);
+        assert_eq!(find_unlock_volume(all.clone()), Ok(Some(good.root_path.clone())));
         all.push(good);
         assert!(find_unlock_volume(all).unwrap_err().contains("Found 2"));
     }
@@ -564,7 +592,12 @@ mod tests {
     #[test]
     fn copies_only_the_boot_files_and_leaves_the_active_driver_alone() {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
-        let manifest = internal_manifest(build_usb_manifest(&repo).unwrap());
+        let all = || build_usb_manifest(&repo, None).unwrap();
+        let small = internal_manifest(all(), true);
+        assert!(small.iter().map(|e| e.size_bytes).sum::<u64>() < 31 << 20, "must fit into the 32 MB of min_esp_mib_for_adapters");
+        assert!(small.iter().any(|e| e.destination.starts_with("TU102-ASSETS")) && !small.iter().any(|e| e.destination.starts_with("AD102")));
+        let manifest = internal_manifest(all(), false);
+        assert!(manifest.iter().any(|e| e.destination == KEY_FILE));
         assert_eq!(manifest.last().unwrap().destination, APP_DESTINATION);
         assert!(manifest.iter().any(|e| e.destination == STAGED_DRIVER));
         assert!(!manifest.iter().any(|e| e.destination.starts_with("EFI\\Drivers")

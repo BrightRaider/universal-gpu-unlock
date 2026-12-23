@@ -1,9 +1,17 @@
 //! Reads the state of this PC for the start page.
-use crate::plan::{parse_version, Board, Card, Drive, Pc, Switch};
+use crate::plan::{is_newer, parse_version, Board, Card, Choice, Drive, Pc, Switch, Worked};
+use crate::report::{self, Facts};
+use crate::sys;
+use gpu_unlock::logs::RunLogCandidate;
 use gpu_unlock::model::{self, VERSION_TAG};
-use gpu_unlock::preflight::{collect_preflight_report, PreflightReport};
+use gpu_unlock::older::Older;
+use gpu_unlock::preflight::collect_preflight_report;
 use gpu_unlock::{disks, logs, tweak, win32};
 use std::path::Path;
+
+const BIOS: &str = r"HARDWARE\DESCRIPTION\System\BIOS";
+/// The name in config.json.
+const CHOICE: &str = "older_version";
 
 pub fn look(files: Option<&Path>) -> Pc {
     let report = collect_preflight_report(files);
@@ -18,16 +26,25 @@ pub fn look(files: Option<&Path>) -> Pc {
         })
         .collect();
     let has_partition = report.internal_esp.has_gpu_unlock_partition;
-    let drives = if has_partition { Vec::new() } else { disks::drives_with_space() };
+    let no_partition_needed = report.internal_esp.boot_partition_fits;
+    let drives = if has_partition || no_partition_needed { Vec::new() } else { disks::drives_with_space() };
     let gb = |bytes: u64| bytes as f64 / (1u64 << 30) as f64;
-    let maker = win32::reg_read_hklm_sz(r"HARDWARE\DESCRIPTION\System\BIOS", "BaseBoardManufacturer");
+    let found = &report.stickless_status;
+    let driver = found.active_binary.as_ref().and_then(|p| std::fs::read(p).ok()).as_deref().and_then(version_in);
+    let version = driver.map(|[a, b, c]| format!("v{a}.{b}.{c}")).unwrap_or_default();
+    let failed = matches!(report.boot_result.code, "FAILED" | "AUTO_DISABLED");
     Pc {
         before: before(&cards),
         uefi: report.firmware.is_uefi,
         key_missing: report.firmware_boot.secure_boot_blocks,
-        status: status(&report),
-        installed: report.stickless_status.installed_on_disk || report.stickless_status.adaunlock_in_driver_order,
+        // Without the files of this version, or if the PC has a newer one, the version in the driver decides.
+        status: decide_status(&found.status, driver, parse_version(VERSION_TAG)).to_string(),
+        installed: found.installed_on_disk || found.adaunlock_in_driver_order,
         paused: report.dxe_safety.disable_flag_present,
+        // A newer program than the one that did not work here may offer itself again.
+        older: choice().filter(|c| c.version == version && !is_newer(&c.instead_of, VERSION_TAG)),
+        worked: if failed { worked(&logs::scan_run_logs(&report.acpi_s3).logs, &version) } else { None },
+        version,
         boot: report.boot_result.code,
         boot_number: report.boot_result.number,
         has_log: report.firmware_boot.has_current_boot_log_proof,
@@ -36,21 +53,66 @@ pub fn look(files: Option<&Path>) -> Pc {
         modern_standby: report.acpi_s3.s0ix_active,
         laptop: report.mobile_platform,
         has_partition,
+        no_partition_needed,
         drives: drives
             .into_iter()
             .map(|d| Drive { letter: d.letter.into(), label: d.label, free_gb: gb(d.free_bytes), total_gb: gb(d.total_bytes) })
             .collect(),
         switches: switches(report.display_adapters.iter().any(turing)),
-        board: Board::from_maker(&maker.unwrap_or_default()),
+        board: board(),
         cards,
     }
 }
 
-/// Without the files of this version, or if the PC has a newer one, the version in the driver decides.
-fn status(report: &PreflightReport) -> String {
-    let found = &report.stickless_status;
-    let driver = found.active_binary.as_ref().and_then(|p| std::fs::read(p).ok());
-    decide_status(&found.status, driver.as_deref().and_then(version_in), parse_version(VERSION_TAG)).to_string()
+fn from_bios(name: &str) -> String {
+    win32::reg_read_hklm_sz(BIOS, name).unwrap_or_default()
+}
+
+fn board() -> Board {
+    Board::new(&from_bios("BaseBoardManufacturer"), &from_bios("BaseBoardProduct"))
+}
+
+/// What a report says about this PC. No names, serial numbers or addresses.
+pub fn facts(pc: &Pc) -> Facts {
+    let windows = |name| win32::reg_read_hklm_sz(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", name).unwrap_or_default();
+    let adapters = win32::enumerate_nvidia_display_adapters();
+    Facts {
+        cards: adapters.into_iter().map(|a| (a.driver_desc, a.pci_device_id)).collect(),
+        board: report::board_name(pc.board.maker, &from_bios("BaseBoardManufacturer"), &from_bios("BaseBoardProduct")),
+        bios: report::bios_name(&from_bios("BIOSVersion"), &from_bios("BIOSReleaseDate")),
+        windows: report::windows_name(&windows("ProductName"), &windows("DisplayVersion"), &windows("CurrentBuild")),
+        driver: gpu_unlock::nvml::NvmlSession::open().ok().and_then(|s| s.driver_version()).unwrap_or_default(),
+        secure_boot: win32::get_secure_boot_enabled(),
+        fast_boot: pc.fast_boot,
+        version: pc.version.clone(),
+        on_pc: pc.installed,
+    }
+}
+
+/// The newest start in which an older version has unlocked a card, from a drive in this PC.
+fn worked(logs: &[RunLogCandidate], installed: &str) -> Option<Worked> {
+    let fits = |l: &&RunLogCandidate| {
+        let older = l.version.as_deref().and_then(Older::find);
+        l.internal && l.unlock_ok && older.is_some_and(|o| o.on_pc && o.tag != installed)
+    };
+    logs.iter().find(fits).map(|l| Worked { version: l.version.clone().unwrap_or_default(), date: sys::local_date(l.mtime_unix) })
+}
+
+/// The older version that the user went back to.
+pub fn choice() -> Option<Choice> {
+    serde_json::from_value(model::load_user_config().extra.get(CHOICE)?.clone()).ok()
+}
+
+pub fn save_choice(choice: Option<&Choice>) {
+    let folder = model::get_config_dir();
+    let mut config = model::load_user_config_for_write(&folder);
+    let known = config.extra.contains_key(CHOICE);
+    match choice.and_then(|c| serde_json::to_value(c).ok()) {
+        Some(value) => drop(config.extra.insert(CHOICE.into(), value)),
+        None if known => drop(config.extra.remove(CHOICE)),
+        None => return,
+    }
+    let _ = model::save_user_config_to(&folder, &config);
 }
 
 fn decide_status(status: &str, installed: Option<[u32; 3]>, own: Option<[u32; 3]>) -> &str {
@@ -127,6 +189,23 @@ mod tests {
     }
 
     #[test]
+    fn an_older_version_counts_only_if_it_unlocked_this_pc() {
+        let log = |version: &str, unlock_ok: bool, internal: bool| RunLogCandidate {
+            version: Some(version.into()),
+            unlock_ok,
+            internal,
+            mtime_unix: 1_797_854_400.0,
+            ..RunLogCandidate::default()
+        };
+        let found = |logs: &[RunLogCandidate]| worked(logs, "v3.0.0").map(|w| (w.version, w.date));
+        let good = log("v2.6.0", true, true);
+        assert_eq!(found(&[log("v3.0.0", false, true), good.clone()]), Some(("v2.6.0".into(), (2026, 12, 21))));
+        // From a stick, not unlocked, or without the protection against interrupted starts.
+        assert_eq!(found(&[log("v2.6.0", true, false), log("v2.6.0", false, true), log("v2.5.0", true, true)]), None);
+        assert_eq!(worked(&[good], "v2.6.0"), None);
+    }
+
+    #[test]
     fn only_a_value_of_the_locked_card_is_a_before() {
         let entry = |stock: bool, test: &str| serde_json::json!({"gpu_name": "NVIDIA GeForce RTX 4090", "fp16": 149.2, "stock": stock, "test": test});
         assert_eq!(saved_speed(&entry(true, "pytorch"), "NVIDIA GeForce RTX 4090"), Some(149.2));
@@ -140,6 +219,7 @@ mod tests {
     #[ignore]
     fn this_pc() {
         println!("{:#?}", look(Some(&Path::new(env!("CARGO_MANIFEST_DIR")).join(r"..\.."))));
-        println!("without files: {}", look(None).status);
+        let pc = look(None);
+        println!("without files: {}\n{:#?}", pc.status, facts(&pc));
     }
 }
