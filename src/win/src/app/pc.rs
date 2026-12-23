@@ -33,6 +33,9 @@ pub fn look(files: Option<&Path>) -> Pc {
     let driver = found.active_binary.as_ref().and_then(|p| std::fs::read(p).ok()).as_deref().and_then(version_in);
     let version = driver.map(|[a, b, c]| format!("v{a}.{b}.{c}")).unwrap_or_default();
     let failed = matches!(report.boot_result.code, "FAILED" | "AUTO_DISABLED");
+    // A newer program than the one that was replaced may offer itself again.
+    let older = choice().filter(|c| c.version == version && !is_newer(&c.instead_of, VERSION_TAG));
+    let run_logs = if failed || older.is_some() { logs::scan_run_logs(&report.acpi_s3).logs } else { Vec::new() };
     Pc {
         before: before(&cards),
         uefi: report.firmware.is_uefi,
@@ -42,9 +45,9 @@ pub fn look(files: Option<&Path>) -> Pc {
         installed: found.installed_on_disk || found.adaunlock_in_driver_order,
         paused: report.dxe_safety.disable_flag_present,
         prepared: internal_boot::waiting_driver().is_some_and(|d| is_prepared(&d, found.target_sha256.as_deref())),
-        // A newer program than the one that did not work here may offer itself again.
-        older: choice().filter(|c| c.version == version && !is_newer(&c.instead_of, VERSION_TAG)),
-        worked: if failed { worked(&logs::scan_run_logs(&report.acpi_s3).logs, &version) } else { None },
+        worked: worked(&run_logs, &version).filter(|_| failed),
+        instead_ran: older.as_ref().is_some_and(|c| ran(&run_logs, &c.instead_of)),
+        older,
         version,
         boot: report.boot_result.code,
         boot_number: report.boot_result.number,
@@ -97,6 +100,12 @@ fn worked(logs: &[RunLogCandidate], installed: &str) -> Option<Worked> {
         l.internal && l.unlock_ok && older.is_some_and(|o| o.on_pc && o.tag != installed)
     };
     logs.iter().find(fits).map(|l| Worked { version: l.version.clone().unwrap_or_default(), date: sys::local_date(l.mtime_unix) })
+}
+
+/// True if the last automatic start of this version has unlocked the card. The start right after the
+/// setup does not count, because the version from before may still have done it.
+fn ran(logs: &[RunLogCandidate], version: &str) -> bool {
+    logs.iter().find(|l| l.internal && l.dxe_run && l.version.as_deref() == Some(version)).is_some_and(|l| l.unlock_ok)
 }
 
 /// The older version that the user went back to.
@@ -232,6 +241,12 @@ mod tests {
         // From a stick, not unlocked, or without the protection against interrupted starts.
         assert_eq!(found(&[log("v2.6.0", true, false), log("v2.6.0", false, true), log("v2.5.0", true, true)]), None);
         assert_eq!(worked(&[good], "v2.6.0"), None);
+
+        // The one that was replaced: its last start by itself counts, not the one right after the setup.
+        let by_itself = |unlock_ok: bool| RunLogCandidate { dxe_run: true, ..log("v3.0.0", unlock_ok, true) };
+        assert!(ran(&[log("v3.0.0", true, true), by_itself(true)], "v3.0.0"));
+        assert!(!ran(&[by_itself(false), by_itself(true)], "v3.0.0"));
+        assert!(!ran(&[log("v3.0.0", true, true)], "v3.0.0"));
     }
 
     #[test]

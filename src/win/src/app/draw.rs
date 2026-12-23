@@ -1,6 +1,6 @@
 //! Places a view on the window and paints it. Text with GDI, shapes and the logo with GDI+.
 use crate::texts::Lang;
-use crate::view::{Button, CardView, Foot, Line, Look, Notice, Strip, Style, SwitchView, Tone, View};
+use crate::view::{Button, CardView, Foot, Line, Look, Strip, Style, SwitchView, Tone, View};
 use gpu_unlock::qr;
 use gpu_unlock::win32::to_wide_null;
 use std::cell::RefCell;
@@ -39,9 +39,6 @@ const FRAME_TEXT: u32 = 0xa9c8ff;
 /// A menu of the BIOS, and what to choose at the end of the way.
 const MENU: u32 = 0x0e2a4a;
 const GOAL: u32 = 0x12351f;
-/// The note above the card.
-const ASK: u32 = 0x2b2413;
-const ASK_EDGE: u32 = 0x6b5a22;
 const CIRCLE: f32 = 30.0;
 /// Space around a link or a switch, for the frame that shows the keyboard focus.
 const LINK_EDGE: f32 = 4.0;
@@ -335,7 +332,7 @@ impl Builder<'_> {
             }
             Look::Row => (0, p(44.0)),
             Look::StickRow => (0, p(56.0)),
-            Look::Notice => (self.pen.width(&b.text, NORMAL) + p(28.0), p(36.0)),
+            Look::Notice => (self.pen.width(&b.text, NORMAL) + p(28.0), p(40.0)),
             Look::Language(_) => (self.pen.width(&b.text, SMALL) + p(22.0), p(28.0)),
             Look::Switch(_) => (p(44.0 + 2.0 * LINK_EDGE), p(30.0)),
             Look::Framed => (self.pen.width(&b.text, font(14)) + p(26.0), p(34.0)),
@@ -407,19 +404,6 @@ impl Builder<'_> {
             self.text(x, wide, &format!("{} · {}", view.by, view.by_end), small, DIM);
         }
         self.y = top + logo + self.px(16.0);
-    }
-
-    fn notice(&mut self, notice: &Notice) {
-        let (pad, inset) = (self.px(PAD), self.px(18.0));
-        let (w, h) = self.button_size(&notice.button);
-        let text_width = self.out.width - 2 * (pad + inset) - w - inset;
-        let tall = self.pen.measure(&notice.text, NORMAL, text_width).cy;
-        let rect = Rect { x: pad, y: self.y, w: self.out.width - 2 * pad, h: (tall + self.px(24.0)).max(self.px(60.0)) };
-        self.out.shapes.push(Shape::Frame(rect, ASK, ASK_EDGE));
-        self.y = rect.y + (rect.h - tall) / 2;
-        self.text(pad + inset, text_width, &notice.text, NORMAL, TEXT);
-        self.place(Rect { x: rect.right() - inset - w, y: rect.y + (rect.h - h) / 2, w, h }, &notice.button, ASK);
-        self.y = rect.bottom() + self.px(12.0);
     }
 
     /// Text in different fonts and colors, wrapped as if it were one. Returns the end of the last line.
@@ -874,9 +858,6 @@ pub fn layout(hdc: HDC, view: &View, lang: Lang, scale: f32, min_height: i32) ->
     let pen = Pen { hdc, scale, lang };
     let mut b = Builder { pen: &pen, y: 0, out: Layout { width: pen.px(WIDTH), ..Layout::default() } };
     b.header(view);
-    if let Some(notice) = &view.notice {
-        b.notice(notice);
-    }
     b.card(&view.card);
     b.switches(view);
     b.bottom(view, min_height);

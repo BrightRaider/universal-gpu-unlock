@@ -177,12 +177,6 @@ pub struct Strip {
 
 /// A yellow line above the card that asks for something.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Notice {
-    pub text: String,
-    pub button: Button,
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct View {
     /// The line below the name of the program, with a link in the middle.
     pub by: String,
@@ -190,7 +184,6 @@ pub struct View {
     pub by_end: String,
     pub help: Button,
     pub languages: Vec<Button>,
-    pub notice: Option<Notice>,
     pub card: CardView,
     pub switches: Vec<SwitchView>,
     pub below: Vec<Button>,
@@ -220,7 +213,6 @@ impl View {
     pub fn buttons(&self) -> impl Iterator<Item = &Button> {
         self.card
             .all_buttons()
-            .chain(self.notice.iter().map(|n| &n.button))
             .chain(self.switches.iter().map(|s| &s.button))
             .chain(&self.below)
             .chain(&self.tools)
@@ -300,7 +292,6 @@ impl App {
                 b
             })
             .collect();
-        let notice = self.pc.as_ref().filter(|_| start).and_then(|p| self.notice(p));
         let (by, by_link) = self.by(plan.as_ref(), &card);
         View {
             by,
@@ -308,7 +299,6 @@ impl App {
             by_end: self.t(T::By),
             help: self.button(Cmd::Link(self.page_url("")), T::Help, Look::Language(false)),
             languages,
-            notice,
             switches: plan.as_ref().map(|p| self.switches(p)).unwrap_or_default(),
             below: self.below(),
             tools: plan.as_ref().map(|p| self.tools(p, &card)).unwrap_or_default(),
@@ -335,15 +325,17 @@ impl App {
         let way = match self.newer() {
             Some(r) if plan.is_some() && !in_card => link(Cmd::Update, self.f(T::GetNew, &[&r.tag])),
             None if chosen.is_some() => link(Cmd::Newest, self.t(T::ToNewest)),
+            // In the same place as the way back to the newest one. After a failed unlock the card offers it.
+            None if old.is_none() && plan.is_some_and(|p| p.offer != Offer::Failed) => link(Cmd::Older, self.t(T::OlderVersion)),
             _ => None,
         };
         (by, way)
     }
 
-    /// After the way back to an older version: the one that did not run here is not reported yet.
-    fn notice(&self, pc: &Pc) -> Option<Notice> {
-        let older = pc.older.as_ref().filter(|o| !o.reported && !pc.failed() && self.newer().is_none())?;
-        Some(Notice { text: self.f(T::DidNotRun, &[short(&older.instead_of)]), button: self.button(Cmd::Report, T::Report, Look::Notice) })
+    /// After the way back to an older version, if the newer one did not run here and that is not reported yet.
+    fn report_button(&self, pc: &Pc) -> Option<Button> {
+        let older = pc.older.as_ref().filter(|o| !o.reported && !pc.instead_ran && !pc.failed() && self.newer().is_none())?;
+        Some(Button::new(Cmd::Report, self.f(T::ReportVersion, &[short(&older.instead_of)]), Look::Notice))
     }
 
     /// The card is unlocked, so an update is not urgent and only a button beside the other one.
@@ -396,12 +388,18 @@ impl App {
         let failed = plan.offer == Offer::Failed;
         let all = [
             (Cmd::Stick, T::PrepareStick, true),
-            // Right before the restart it would still measure the old state.
-            (Cmd::Measure, T::Measure, !failed && plan.offer != Offer::Prepared && pc.cards.iter().any(|c| c.supported)),
+            (Cmd::Measure, T::Measure, !self.restart_first(pc, plan) && pc.cards.iter().any(|c| c.supported)),
             (Cmd::Dashboard, T::Dashboard, !failed && in_use),
             (Cmd::SaveLog, T::SaveLog, true),
         ];
         all.into_iter().filter(|(cmd, _, shown)| *shown && !in_card(cmd)).map(|(cmd, key, _)| self.button(cmd, key, Look::Plain)).collect()
+    }
+
+    /// Something else comes first, and until then the test could only show the speed from before.
+    fn restart_first(&self, pc: &Pc, plan: &Plan) -> bool {
+        use Offer::*;
+        matches!(plan.offer, Failed | Prepared | Waiting | Csm | SecureBoot | FastBoot)
+            || plan.offer == Done && pc.boot == "SKIPPED_ONCE" && self.speed.is_none()
     }
 
     /// The way back stands below the card, except where the card itself asks a question.
@@ -443,7 +441,8 @@ impl App {
                 card
             }
             Page::Report { is_result, older, bitlocker, .. } => {
-                let mut card = self.page_card(T::ReportDone, Tone::Plain, vec![(Line::Normal, self.t(T::ReportOpen))]);
+                let head = if *is_result { T::ResultDone } else { T::ReportDone };
+                let mut card = self.page_card(head, Tone::Plain, vec![(Line::Normal, self.t(T::ReportOpen))]);
                 let send = if *is_result { "Start discussion" } else { "Create" };
                 card.points = vec![point(&self.t(T::ReportPaste)), point(&self.f(T::ReportSend, &[send]))];
                 if let Some(tag) = older {
@@ -536,12 +535,20 @@ impl App {
                 card
             }
             Page::Failed { message, number, hint } => {
-                let mut lines = vec![(Line::Normal, message.clone())];
-                lines.extend(hint.iter().map(|&h| (Line::Dim, self.t(h))));
+                // The message of the other program parts is technical and in English, so a plain sentence comes first.
+                let no_files = *hint == Some(T::LoadFailed);
+                let technical = matches!(*number, "E14" | "E15" | "E22") || *hint == Some(T::LookAtDrive);
+                let plain = if no_files { Some(T::NoDownload) } else { technical.then_some(T::NotDone) };
+                let mut lines: Vec<_> = plain.iter().map(|&p| (Line::Normal, self.t(p))).collect();
+                lines.push((if plain.is_some() { Line::Dim } else { Line::Normal }, message.clone()));
+                lines.extend(hint.iter().filter(|_| !no_files).map(|&h| (Line::Dim, self.t(h))));
                 let mut card = self.page_card(T::Failed, Tone::Bad, lines);
                 card.inline = self.what_is(number);
-                if *hint == Some(T::LoadFailed) {
-                    card.buttons.push(self.button(Cmd::Link(RELEASES.into()), T::OpenDownload, Look::Blue));
+                if no_files {
+                    card.pair = vec![
+                        (self.button(Cmd::Retry, T::TryAgain, Look::Main), self.t(T::RetryWhy)),
+                        (self.button(Cmd::Link(RELEASES.into()), T::OpenDownload, Look::Second), self.t(T::LoadFailed)),
+                    ];
                 } else if !number.is_empty() {
                     card.buttons.push(self.button(Cmd::Report, T::Report, Look::Blue));
                 }
@@ -601,11 +608,8 @@ impl App {
         let number = self.stick_version.unwrap_or(VERSION_TAG).trim_start_matches('v');
         let newest = self.stick_version.is_none() && self.newer().is_none();
         let text = self.f(if newest { T::StickNewest } else { T::StickVersion }, &[number]);
-        let right = match self.stick_version {
-            None => self.button(Cmd::Older, T::TakeOlder, Look::SmallLink),
-            Some(_) => self.button(Cmd::Stick, T::TakeNewest, Look::SmallLink),
-        };
-        card.foot = Some(Foot { text, left: None, right: Some(right) });
+        let right = self.stick_version.map(|_| self.button(Cmd::Stick, T::TakeNewest, Look::SmallLink));
+        card.foot = Some(Foot { text, left: None, right });
         card
     }
 
@@ -643,8 +647,10 @@ impl App {
     fn stick_done_card(&self) -> CardView {
         let pc = self.pc.clone().unwrap_or_default();
         let mut card = self.page_card(T::StickDone, Tone::Good, Vec::new());
-        card.points = vec![point(&self.f(T::StickDone1, &[pc.board.keys()])), point(&self.t(T::StickDone2))];
+        card.points = vec![point(&self.t(T::StickDone3)), point(&self.t(T::StickDone2))];
         if pc.key_missing {
+            // The restart comes from the BIOS then, without the blue menu.
+            card.points[0] = point(&self.f(T::StickDone1, &[pc.board.keys()]));
             // Before that, this PC would not start from the stick.
             card.lines.push((Line::Normal, self.t(T::StickNeedsBios)));
             card.points.splice(0..0, [self.way(Topic::SecureBoot), point(&self.t(T::SaveBios))]);
@@ -652,7 +658,7 @@ impl App {
             card.note = self.t(T::SaveFirst);
         } else {
             self.restart(&mut card, Cmd::RestartToStick);
-            card.under.push(self.t(T::StickDone3));
+            card.under.push(self.f(T::StickNoMenu, &[pc.board.keys()]));
         }
         if pc.bitlocker {
             card.under.push(self.t(T::BitLocker));
@@ -735,10 +741,11 @@ impl App {
         card.lines.extend(self.note.map(|n| (Line::Warn, self.t(n))));
         // Beside the head as soon as there is something to measure, so that the row below stays short.
         let measurable = (unlocked || pc.installed || pc.has_partition) && pc.cards.iter().any(|c| c.supported);
-        if measurable && !matches!(plan.offer, Offer::Failed | Offer::Prepared) {
+        if measurable && !self.restart_first(pc, &plan) && !card.all_buttons().any(|b| b.cmd == Cmd::Measure) {
             card.beside.push(self.button(Cmd::Measure, T::Measure, Look::Blue));
         }
         card.beside.extend(self.update_button(pc, &plan));
+        card.beside.extend(self.report_button(pc));
         let can_pause = matches!(plan.offer, Offer::Done | Offer::Older | Offer::Replace) && pc.switches.contains(&(Switch::Unlock, true));
         card.switch = can_pause.then(|| self.switch(Switch::Unlock, true));
         card
@@ -757,7 +764,7 @@ impl App {
         };
         let show_me = |mut card: CardView, topic: Topic, number: &str| {
             // The setup prepares everything first and then shows the way through the BIOS.
-            card.buttons = vec![self.button(if plan.steps.is_empty() { Cmd::Bios(topic) } else { Cmd::Setup }, T::ShowMe, Look::Main)];
+            card.buttons = vec![self.button(if plan.steps.is_empty() { Cmd::Bios(topic) } else { Cmd::Setup }, T::LastStep, Look::Main)];
             card.inline = self.what_is(number);
             card
         };
@@ -806,7 +813,7 @@ impl App {
             }
             Offer::OldBios => {
                 let mut card = page(T::OneThing, Tone::Warn, T::OldBios);
-                card.buttons = vec![self.button(Cmd::Link(self.page_url("E18")), T::ShowMe, Look::Main)];
+                card.buttons = vec![self.button(Cmd::Link(self.page_url("E18")), T::OpenGuide, Look::Main)];
                 card
             }
             Offer::NoSpace => {
@@ -866,9 +873,13 @@ impl App {
                 card.lines.push((Line::Normal, self.t(T::WhySkipped)));
                 self.restart(&mut card, Cmd::Restart);
             }
+            // Mostly it is still unlocked, and the test shows it without a restart.
             "UNLOCKED_BEFORE_SLEEP" if measured.is_none() => {
                 card = self.page_card(T::WasAsleep, Tone::Warn, vec![(Line::Normal, self.t(T::WhySlept))]);
-                self.restart(&mut card, Cmd::Restart);
+                card.pair = vec![
+                    (self.button(Cmd::Measure, T::Measure, Look::Main), self.t(T::MeasureWhy)),
+                    (self.button(Cmd::Restart, T::RestartNow, Look::Second), self.t(T::RestartWhy)),
+                ];
             }
             _ => {
                 card.lines.push((Line::Normal, self.t(T::WhyRestart)));
@@ -879,6 +890,10 @@ impl App {
             }
         }
         card.inline = self.what_is(pc.boot_number);
+        if let Some(link) = card.inline.as_mut().filter(|_| card.tone == Tone::Warn) {
+            // Sleep mode is not an error.
+            link.text = self.t(T::WhatDoesItMean);
+        }
         card
     }
 

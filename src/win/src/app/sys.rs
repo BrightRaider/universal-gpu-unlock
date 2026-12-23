@@ -242,7 +242,9 @@ mod tests {
         // whoami lists the group S-1-16-12288 (high) only for an elevated process.
         let folder = std::env::temp_dir();
         let out = folder.join(format!("gu-user-{}.txt", std::process::id()));
-        let args = format!("/c whoami /groups > {}", quote(&out.to_string_lossy()));
+        // The full path, because Git has a whoami of its own.
+        let whoami = trusted_windows_exe("whoami.exe").unwrap();
+        let args = format!("/c {} /groups > {}", whoami.display(), quote(&out.to_string_lossy()));
         let cmd = trusted_windows_exe("cmd.exe").unwrap();
         let process = start_as_user(&cmd, &args, Some(&folder)).expect("started");
         assert_eq!(wait(&process, 20_000), Some(0));

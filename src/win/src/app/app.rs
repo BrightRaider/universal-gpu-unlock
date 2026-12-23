@@ -106,6 +106,8 @@ pub enum Cmd {
     PickDrive(String),
     Load,
     Update,
+    /// The same again after a download that failed.
+    Retry,
     Language(Lang),
     Link(String),
     Back,
@@ -297,6 +299,8 @@ pub struct App {
     sharing: bool,
     /// The user knows that Windows may ask for the key of the drive.
     knows_key: bool,
+    /// The last click that can need a download, and the page it was on.
+    tried: Option<(Page, Cmd)>,
 }
 
 impl App {
@@ -318,6 +322,7 @@ impl App {
             restart_after: false,
             sharing: false,
             knows_key: false,
+            tried: None,
         }
     }
 
@@ -387,6 +392,9 @@ impl App {
             return Action::None;
         }
         self.note = None;
+        if matches!(cmd, Cmd::Setup | Cmd::Again | Cmd::Newest | Cmd::Load | Cmd::Update) {
+            self.tried = Some((self.page.clone(), cmd.clone()));
+        }
         if cmd.needs_admin() && !self.admin {
             self.page = Page::Working(T::AskWindows, None, None);
             return Action::Elevate(cmd.word().unwrap_or_default());
@@ -403,6 +411,13 @@ impl App {
                 let drive = plan.filter(|p| p.steps.contains(&Step::Partition)).and_then(|_| self.chosen_drive());
                 self.working(T::Working, None, Job::Setup { drive, release: self.release.clone(), newest })
             }
+            Cmd::Retry => match self.tried.clone() {
+                Some((page, cmd)) => {
+                    self.page = page;
+                    self.press(cmd)
+                }
+                None => Action::None,
+            },
             Cmd::Measure => self.working(T::Measuring, Some(T::MeasuringWhy), Job::Measure),
             Cmd::Share => match self.speed.clone() {
                 Some(speed) => {
@@ -970,14 +985,19 @@ pub mod tests {
 
     #[test]
     fn older_versions_are_only_offered_in_small_places() {
-        // Never on the start page, only after a failed unlock.
+        // A small link beside the version, in the place where the way back to the newest one is later.
+        let link = |a: &App| a.view().by_link.map(|b| (b.text, b.cmd));
         for change in [|_: &mut Pc| (), installed] {
-            let a = app(true, change);
-            assert!(!has(&a, &Cmd::Older) && a.view().by_link.is_none());
+            assert_eq!(link(&app(true, change)), Some(("Ältere Version".into(), Cmd::Older)));
         }
+        assert_eq!(link(&app(true, went_back)).map(|(_, cmd)| cmd), Some(Cmd::Newest));
+        // After a failed unlock the card below offers it.
+        assert_eq!(link(&app(true, failed)), None);
+        // "USB-Stick vorbereiten" does only that, with the newest version.
         let mut a = app(true, |_| ());
         a.page = Page::Sticks(vec![stick(StickAction::Copy)]);
-        assert_eq!(look_of(&a, &Cmd::Older), Some(Look::SmallLink));
+        assert!(!has(&a, &Cmd::Older) && link(&a).is_none());
+        a.page = Page::Start;
         a.press(Cmd::Older);
         // Without an unlock on this PC there is nothing that an older version could take the place of.
         assert!(!has(&a, &Cmd::OlderPc("v2.6.0", false)));
@@ -1037,11 +1057,13 @@ pub mod tests {
     fn on_an_older_version_only_a_newer_one_than_the_failed_one_is_news() {
         let mut a = app(true, went_back);
         let v = a.view();
-        let notice = v.notice.unwrap();
-        assert_eq!((notice.text.as_str(), notice.button.cmd), ("Die 3.0 lief hier nicht. Hilf mir, das zu beheben.", Cmd::Report));
+        let beside = |a: &App| a.view().card.beside.iter().map(|b| b.text.clone()).collect::<Vec<_>>();
+        assert_eq!(beside(&a), ["Tempo messen", "Problem mit 3.0 melden"]);
+        // It ran here, so the way back was a free choice.
+        assert_eq!(beside(&app(true, |p| (went_back(p), p.instead_ran = true).1)), ["Tempo messen"]);
         assert_eq!((v.by.as_str(), v.by_link.unwrap().cmd), ("Du nutzt die 2.6.0", Cmd::Newest));
         a.pc.as_mut().unwrap().older.as_mut().unwrap().reported = true;
-        assert!(a.view().notice.is_none());
+        assert_eq!(beside(&a), ["Tempo messen"]);
         assert_eq!(a.press(Cmd::Newest), Action::Run(Job::Setup { drive: None, release: None, newest: true }));
 
         let mut a = app(true, went_back);
@@ -1056,7 +1078,8 @@ pub mod tests {
     /// The line at the top and the green button beside "Tempo messen", which never replaces it.
     fn update_of(a: &App) -> (String, Option<(String, Cmd)>) {
         let v = a.view();
-        assert_eq!((v.card.tone, v.card.beside[0].cmd.clone(), v.notice, v.by_link), (Tone::Good, Cmd::Measure, None, None));
+        assert_eq!((v.card.tone, v.card.beside[0].cmd.clone()), (Tone::Good, Cmd::Measure));
+        assert!(v.by_link.is_none_or(|l| l.cmd == Cmd::Older));
         assert!(v.card.beside.len() <= 2);
         (v.by, v.card.beside.get(1).map(|b| (b.text.clone(), b.cmd.clone())))
     }
@@ -1100,7 +1123,7 @@ pub mod tests {
         let a = ready(|_| ());
         let v = a.view();
         assert_eq!((v.card.head.as_str(), v.card.tiles.len()), ("Alles vorbereitet. Starte jetzt einmal neu", 3));
-        assert_eq!((v.card.buttons[0].cmd.clone(), v.card.beside.len(), v.notice), (Cmd::Restart, 0, None));
+        assert_eq!((v.card.buttons[0].cmd.clone(), v.card.beside.len()), (Cmd::Restart, 0));
         assert!(!copies(&a) && v.remove.is_some() && v.switches.len() == 3 && v.strip.is_some());
         assert_eq!(v.tools.iter().map(|b| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Stick, Cmd::Dashboard, Cmd::SaveLog]);
         // The same after a try that failed, and on a new PC.
@@ -1143,6 +1166,12 @@ pub mod tests {
         assert!(a.view().card.lines[0].1.contains("aka.ms/myrecoverykey"));
         assert_eq!(a.press(Cmd::BiosNow), Action::Run(Job::BiosNow { pause: false }));
 
+        // "Jetzt neu starten" opens the blue menu, so that comes first.
+        let mut a = app(true, |_| ());
+        a.receive(Event::StickDone);
+        let v = a.view();
+        assert!(format!("{:?}", v.card.points[0]).contains("Ein Gerät verwenden") && v.card.under[0].contains("Kein blaues Menü?"));
+
         // The stick needs the same step, and my key is on it.
         let mut a = app(true, |p| p.key_missing = true);
         a.receive(Event::StickDone);
@@ -1151,6 +1180,61 @@ pub mod tests {
         assert_eq!(a.page, Page::Key { bitlocker: Lock::None, on_stick: true });
         a.press(Cmd::Back);
         assert_eq!(a.page, Page::StickDone);
+    }
+
+    #[test]
+    fn the_green_button_does_what_helps_now() {
+        let at = |boot: &'static str| {
+            app(true, move |p| {
+                installed(p);
+                (p.boot, p.boot_number, p.has_log) = (boot, "E13", false);
+            })
+        };
+        let measures = |a: &App| a.view().buttons().filter(|b| b.cmd == Cmd::Measure).count();
+        // After sleep mode the test shows if the card is still unlocked, and that is not an error.
+        let mut a = at("UNLOCKED_BEFORE_SLEEP");
+        assert_eq!((look_of(&a, &Cmd::Measure), look_of(&a, &Cmd::Restart), measures(&a)), (Some(Look::Main), Some(Look::Second), 1));
+        assert_eq!(a.view().card.inline.unwrap().text, "Was heißt das?");
+        a.receive(Event::Speed(speed(245.0, "UNLOCKED")));
+        assert_eq!((look_of(&a, &Cmd::Measure), a.view().card.tone), (Some(Look::Blue), Tone::Good));
+        // One step is missing, and before it the test could only show the old speed.
+        for boot in ["SKIPPED_ONCE", "MENU_NOT_STARTED", "CSM_STOPPED"] {
+            assert_eq!((boot, measures(&at(boot))), (boot, 0));
+        }
+        for change in [(|p| p.key_missing = true) as fn(&mut Pc), |p| p.fast_boot = true] {
+            let a = app(true, |p| {
+                installed(p);
+                p.has_log = false;
+                change(p);
+            });
+            assert_eq!((a.view().card.buttons[0].text.as_str(), measures(&a)), ("Zum letzten Schritt", 0));
+        }
+    }
+
+    #[test]
+    fn a_failed_download_can_be_tried_again() {
+        let no_download = || Event::Failed { message: "GitHub ist nicht erreichbar (12007).".into(), number: "E21", hint: Some(T::LoadFailed) };
+        // The setup, an update, and the files for a stick: always the same click once more.
+        let mut a = app(true, |_| ());
+        let first = a.press(Cmd::Setup);
+        a.receive(no_download());
+        let v = a.view();
+        assert!(v.card.lines[0].1.starts_with("Die Dateien ließen sich nicht von GitHub laden."));
+        assert_eq!(v.card.pair.iter().map(|(b, _)| b.text.as_str()).collect::<Vec<_>>(), ["Noch einmal versuchen", "Download-Seite öffnen"]);
+        assert_eq!(a.press(Cmd::Retry), first);
+
+        let mut a = app(true, |_| ());
+        a.files = None;
+        a.press(Cmd::Stick);
+        let first = a.press(Cmd::Load);
+        a.receive(no_download());
+        assert_eq!(a.press(Cmd::Retry), first);
+        assert_eq!(a.receive(Event::Loaded("C:/x".into())), Action::Run(Job::Sticks));
+
+        // Other technical messages have a plain sentence first too.
+        a.receive(Event::Failed { message: "Cannot write x (5).".into(), number: "E14", hint: None });
+        let v = a.view();
+        assert_eq!(v.card.lines, [(crate::view::Line::Normal, "Ich konnte das nicht zu Ende bringen.".into()), (crate::view::Line::Dim, "Cannot write x (5).".into())]);
     }
 
     #[test]

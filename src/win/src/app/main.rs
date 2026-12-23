@@ -94,6 +94,9 @@ mod pictures {
         for (name, mut app) in pages() {
             for lang in Lang::ALL {
                 app.lang = lang;
+                if let Page::Failed { message, number: "E21", .. } = &mut app.page {
+                    *message = crate::texts::fill(T::NoGitHub, lang, &["12007"]);
+                }
                 crate::draw::save_png(&app.view(), lang, 1.5, &folder.join(format!("{name}_{}.png", lang.code())));
             }
         }
@@ -155,7 +158,7 @@ mod pictures {
         let msi = |p: &mut Pc| p.board = Board::new("Micro-Star International Co., Ltd.", "MEG X570 ACE (MS-7C35)");
         let unknown = |p: &mut Pc| p.board = Board::default();
         let undo = UndoPlan { action: "delete".into(), size_mb: 512, grow: "D".into(), ..UndoPlan::default() };
-        let no_download = Page::Failed { message: "The connection to github.com failed (12007).".into(), number: "E21", hint: Some(T::LoadFailed) };
+        let no_download = Page::Failed { message: String::new(), number: "E21", hint: Some(T::LoadFailed) };
         let copy_failed = Page::Failed { message: "The file AdaUnlockDxe.efi could not be written (5).".into(), number: "E14", hint: None };
         let sticks = vec![stick(StickAction::Copy), stick(StickAction::Split)];
         let split = Stick { is_split: true, prepared: true, ..stick(StickAction::Copy) };
@@ -180,6 +183,10 @@ mod pictures {
             })),
             ("03d_fehler_vom_stick", start(&|p: &mut Pc| (p.boot, p.boot_number) = ("FAILED", "E02"))),
             ("04_26_nicht_gemeldet", after(start(&went_back), Event::Speed(speed(245.0, "UNLOCKED")))),
+            ("04a_26_freiwillig", after(start(&|p: &mut Pc| {
+                went_back(p);
+                p.instead_ran = true;
+            }), Event::Speed(speed(245.0, "UNLOCKED")))),
             ("04b_26_neuere_da", after(start(&went_back), Event::Release(Some(release("v9.1.0"))))),
             ("05_update", start(&quiet_update)),
             ("05a_update_von_github", after(start(&installed), Event::Release(Some(release("v9.1.0"))))),

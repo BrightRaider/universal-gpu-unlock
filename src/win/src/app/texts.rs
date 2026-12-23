@@ -65,8 +65,8 @@ texts! {
     ByCurrent: "{0} is the newest version", "{0} ist aktuell", "{0} 已是最新版本";
     ByOlder: "You are using {0}", "Du nutzt die {0}", "正在使用 {0}";
     ToNewest: "To the newest version", "Zur neuesten Version", "换回最新版本";
+    OlderVersion: "Older version", "Ältere Version", "旧版本";
     TryNew: "Try {0}", "{0} ausprobieren", "试用 {0}";
-    DidNotRun: "{0} did not work here. Help me to fix that.", "Die {0} lief hier nicht. Hilf mir, das zu beheben.", "{0} 在这台电脑上没有成功。请帮我修复它。";
     Checking: "Checking your PC...", "Ich prüfe kurz deinen PC...", "正在检查你的电脑...";
 
     // The start card
@@ -104,7 +104,6 @@ texts! {
     FastBoot: "Fast Boot is on in the BIOS and probably skipped the unlock.", "Fast Boot ist im BIOS an und hat die Entsperrung vermutlich übersprungen.", "BIOS 中的 Fast Boot 已开启，可能跳过了解锁。";
     OldBios: "Windows runs in the old BIOS mode (CSM). The unlock needs UEFI. Do not simply switch CSM off, because Windows would not start then.", "Windows läuft im alten BIOS-Modus (CSM). Die Entsperrung braucht UEFI. Schalte CSM nicht einfach aus, denn dann startet Windows nicht mehr.", "Windows 正在旧的 BIOS 模式（CSM）下运行，而解锁需要 UEFI。请不要直接关闭 CSM，否则 Windows 将无法启动。";
     NoSpace: "No drive in this PC has room for the small extra partition. It needs 1 GB of free space. You can use a USB stick instead.", "Auf keinem Laufwerk ist Platz für die kleine Extra-Partition. Sie braucht 1 GB freien Platz. Du kannst stattdessen einen USB-Stick nehmen.", "没有驱动器能容纳这个小型额外分区，它需要 1 GB 可用空间。你可以改用 U 盘。";
-    ShowMe: "Show me how", "Zeig mir, wie", "告诉我怎么做";
     TakeStick: "Use a USB stick", "USB-Stick nehmen", "使用 U 盘";
     NoCard: "No NVIDIA card found", "Keine NVIDIA-Karte gefunden", "未找到 NVIDIA 显卡";
     WrongCard: "This card is not supported", "Diese Karte wird nicht unterstützt", "不支持此显卡";
@@ -116,7 +115,10 @@ texts! {
     // Why the card is not unlocked
     WhySkipped: "The last start was interrupted, so the unlock was skipped once to be safe. Restart the PC.", "Der letzte Start wurde unterbrochen, deshalb wurde die Entsperrung zur Sicherheit einmal übersprungen. Starte den PC neu.", "上次启动被中断，为了安全，这次跳过了解锁。请重启电脑。";
     WhyThree: "It switched itself off after 3 interrupted starts, to be safe. Your card runs normally.", "Sie hat sich nach 3 abgebrochenen Starts zur Sicherheit ausgeschaltet. Deine Karte läuft normal.", "连续 3 次启动中断后，解锁为了安全自动关闭。你的显卡运行正常。";
-    WhySlept: "Your PC was in sleep mode since the unlock. Test the speed to see if it is still on.", "Dein PC war seit der Entsperrung im Standby. Miss das Tempo, dann siehst du, ob sie noch da ist.", "解锁之后电脑进入过睡眠。请测速，看看解锁是否仍然有效。";
+    WhySlept: "Your PC was in sleep mode since the unlock.", "Dein PC war seit der Entsperrung im Standby.", "解锁之后电脑进入过睡眠。";
+    WhatDoesItMean: "What does that mean?", "Was heißt das?", "这是什么意思？";
+    MeasureWhy: "Shows it in a few seconds.", "Zeigt es dir in ein paar Sekunden.", "几秒钟就能知道。";
+    RestartWhy: "Unlocks it again. Save your work first.", "Entsperrt sie neu. Speichere vorher alles.", "会重新解锁。请先保存你的工作。";
     WasAsleep: "Is your card still unlocked?", "Ist deine Karte noch entsperrt?", "你的显卡还是解锁状态吗？";
     WhyRestart: "Restart the PC. If that does not help, report the problem to me.", "Starte den PC neu. Hilft das nicht, melde mir das Problem.", "请重启电脑。如果仍然不行，请向我反馈问题。";
     RestartNow: "Restart now", "Jetzt neu starten", "立即重启";
@@ -131,6 +133,9 @@ texts! {
     ReportWhy: "The report is already filled in.", "Der Bericht ist schon fertig ausgefüllt.", "报告已经填好了。";
     TryAgain: "Try again", "Noch einmal versuchen", "再试一次";
     TryAgainWhy: "Sometimes a second start is enough.", "Manchmal reicht ein zweiter Start.", "有时再启动一次就好了。";
+    RetryWhy: "Check your internet connection first.", "Prüfe vorher deine Internetverbindung.", "请先检查网络连接。";
+    LastStep: "To the last step", "Zum letzten Schritt", "前往最后一步";
+    OpenGuide: "Open the guide", "Anleitung öffnen", "打开说明";
     BackOnly: "Back to {0} without a report", "Ohne Melden zurück zur {0}", "只换回 {0}，不反馈";
     TryOlder: "Try an older version", "Ältere Version probieren", "试试旧版本";
 
@@ -214,7 +219,9 @@ texts! {
     NeedFiles: "I need the files of {0} for that", "Dafür brauche ich die Dateien von {0}", "这需要 {0} 的文件";
     NeedFilesWhy: "I download them from GitHub and check them. The folder is placed next to this program.", "Ich lade sie von GitHub und prüfe sie. Der Ordner kommt neben dieses Programm.", "我会从 GitHub 下载并检查文件。文件夹会放在本程序旁边。";
     Download: "Download", "Herunterladen", "下载";
-    LoadFailed: "Nothing was changed. You can also download the ZIP file yourself, extract it and start this program from there.", "Es wurde nichts geändert. Du kannst die ZIP-Datei auch selbst herunterladen, entpacken und dieses Programm daraus starten.", "没有任何改变。你也可以自己下载 ZIP 文件，解压后从中运行本程序。";
+    NoDownload: "The files could not be downloaded from GitHub. Nothing was changed.", "Die Dateien ließen sich nicht von GitHub laden. Es wurde nichts geändert.", "无法从 GitHub 下载文件。没有任何改变。";
+    NotDone: "I could not finish this.", "Ich konnte das nicht zu Ende bringen.", "我没能完成这一步。";
+    LoadFailed: "Or download the ZIP file yourself, extract it and start this program from there.", "Oder lade die ZIP-Datei selbst herunter, entpacke sie und starte dieses Programm daraus.", "或者自己下载 ZIP 文件，解压后从那里启动本程序。";
     OpenDownload: "Open the download page", "Download-Seite öffnen", "打开下载页面";
     NoGitHub: "GitHub cannot be reached ({0}).", "GitHub ist nicht erreichbar ({0}).", "无法连接 GitHub（{0}）。";
     NotOnGitHub: "This version is not on GitHub.", "Diese Version gibt es auf GitHub nicht.", "GitHub 上没有这个版本。";
@@ -230,7 +237,6 @@ texts! {
     StickKeeps: "Your files stay. If I have to delete something, I ask first.", "Deine Dateien bleiben. Muss ich etwas löschen, frage ich vorher.", "你的文件会保留。如果需要删除内容，我会先询问。";
     StickNewest: "The newest version goes on the stick, {0}.", "Auf den Stick kommt die neueste Version, {0}.", "U 盘上会放入最新版本 {0}。";
     StickVersion: "Version {0} goes on the stick.", "Auf den Stick kommt die Version {0}.", "U 盘上会放入版本 {0}。";
-    TakeOlder: "Use an older version", "Ältere Version nehmen", "使用旧版本";
     TakeNewest: "Use the newest version", "Neueste Version nehmen", "使用最新版本";
     StickStays: "Your files on it stay.", "Deine Dateien darauf bleiben.", "里面的文件会保留。";
     Copy: "Prepare the stick", "Stick vorbereiten", "制作 U 盘";
@@ -250,7 +256,8 @@ texts! {
     StickDone: "Your USB stick is ready", "Dein USB-Stick ist bereit", "U 盘已准备好";
     StickDone1: "Restart and start from the stick. If it is not offered, tap **{0}** at the start.", "Starte neu, und zwar vom Stick. Wird er nicht angeboten, drücke beim Start mehrmals **{0}**.", "重启电脑并从 U 盘启动。如果没有列出，请在启动时反复按 **{0}**。";
     StickDone2: "Press **U** in the menu. Windows then starts with your card unlocked.", "Drücke im Menü **U**. Danach startet Windows, und deine Karte ist entsperrt.", "在菜单中按 **U**。之后 Windows 会启动，显卡已解锁。";
-    StickDone3: "With \"Restart now\" a blue menu appears. Choose \"Use a device\" and then your USB stick.", "Bei „Jetzt neu starten“ kommt ein blaues Menü. Wähle „Ein Gerät verwenden“ und dann deinen USB-Stick.", "点击“立即重启”后会出现蓝色菜单，请选择“使用设备”，然后选择你的 U 盘。";
+    StickDone3: "Click **Restart now**. In the blue menu, choose **Use a device** and then your USB stick.", "Klicke auf **Jetzt neu starten**. Wähle im blauen Menü **Ein Gerät verwenden** und dann deinen USB-Stick.", "点击**立即重启**。在蓝色菜单中选择**使用设备**，然后选择你的 U 盘。";
+    StickNoMenu: "No blue menu? Tap {0} at the start and choose the stick.", "Kein blaues Menü? Drücke beim Start mehrmals {0} und wähle den Stick.", "没有蓝色菜单？请在启动时反复按 {0} 并选择 U 盘。";
     StickGsp: "Your RTX 20 card needs one more setting: click \"Back\" and switch it on before you restart.", "Deine RTX-20-Karte braucht noch eine Einstellung: Klicke auf „Zurück“ und schalte sie ein, bevor du neu startest.", "你的 RTX 20 显卡还需要一项设置：请点击“返回”，在重启前开启它。";
     StickNeedsBios: "Secure Boot is on in this PC, so there is one step in the BIOS first.", "In diesem PC ist Secure Boot an, deshalb kommt zuerst ein Schritt im BIOS.", "这台电脑开启了安全启动，所以需要先在 BIOS 中操作一步。";
 
@@ -294,6 +301,8 @@ texts! {
     // A report for GitHub
     DoReport: "Writing the report...", "Ich schreibe den Bericht...", "正在生成报告...";
     ReportDone: "Your report is ready", "Dein Bericht ist fertig", "你的报告已准备好";
+    ResultDone: "Your result is ready", "Dein Ergebnis ist fertig", "你的结果已准备好";
+    ReportVersion: "Report a problem with {0}", "Problem mit {0} melden", "报告 {0} 的问题";
     ReportOpen: "The page on GitHub is already open.", "Die Seite auf GitHub ist schon offen.", "GitHub 页面已经打开。";
     ReportPaste: "Click into the large field there and press **Ctrl+V**.", "Klicke dort in das große Feld und drücke **Strg+V**.", "点击页面上的大输入框，然后按 **Ctrl+V**。";
     ReportSend: "Click **{0}** at the bottom.", "Klicke unten auf **{0}**.", "点击下方的 **{0}**。";

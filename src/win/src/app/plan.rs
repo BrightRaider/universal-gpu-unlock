@@ -128,7 +128,7 @@ impl Board {
 pub struct Choice {
     /// For example v2.6.0.
     pub version: String,
-    /// The version that did not work here.
+    /// The version that was set up before. It may have worked, see `Pc::instead_ran`.
     pub instead_of: String,
     pub reported: bool,
 }
@@ -169,6 +169,8 @@ pub struct Pc {
     pub version: String,
     pub older: Option<Choice>,
     pub worked: Option<Worked>,
+    /// The version that the chosen older one replaced has unlocked the card here, so there is nothing to report.
+    pub instead_ran: bool,
     pub switches: Vec<(Switch, bool)>,
     pub board: Board,
     /// A measured value of the locked card from an earlier test, in TFLOPS.
