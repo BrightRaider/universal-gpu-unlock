@@ -91,9 +91,14 @@ typedef enum {
   GU_STR_CONFIRM_INSTALL,
   GU_STR_CONFIRM_REMOVE,
   GU_STR_CONFIRM_CANCELLED,
-  GU_STR_AUTO_INFO,
+  GU_STR_AUTO_TITLE,
+  GU_STR_AUTO_OK,
+  GU_STR_AUTO_NO_KEY,
   GU_STR_AUTO_PFX,
   GU_STR_AUTO_SFX,
+  GU_STR_AUTO_SFX_ONE,
+  GU_STR_AUTO_INFO,
+  GU_STR_AUTO_CSM,
   GU_STR_COUNT
 } GU_STR_ID;
 #endif /* GU_UEFI_LANG_H */
@@ -978,26 +983,92 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
      L"\x672A" L"\x6267" L"\x884C" L"\x3002" L"\r\n",
      L"Abgebrochen.\r\n",
   },
-  /* AUTO_INFO: the user confirmed the setup in Windows, see GuTakeAutoInstall */
+  /* AUTO_TITLE: the user confirmed the setup in Windows, see GuTakeAutoInstall */
   {
-     L" You started the setup in Windows.\r\n"
-     L" Now the automatic unlock is installed. Press Esc to cancel.\r\n",
-     L" " L"\x5DF2" L"\x5728" L" Windows " L"\x4E2D" L"\x9009" L"\x62E9" L"\x5B89" L"\x88C5" L"\x81EA" L"\x52A8" L"\x89E3" L"\x9501" L"\x3002" L"\r\n"
-     L" " L"\x6309" L" Esc " L"\x4E0D" L"\x5B89" L"\x88C5" L"\x3002" L"\r\n",
-     L" Du hast die Einrichtung in Windows gestartet.\r\n"
-     L" Jetzt wird das automatische Entsperren eingerichtet. Esc = Abbrechen.\r\n",
+     L"\r\n"
+     L" Universal GPU Unlock\r\n"
+     L"\r\n",
+     L"\r\n"
+     L" Universal GPU Unlock\r\n"
+     L"\r\n",
+     L"\r\n"
+     L" Universal GPU Unlock\r\n"
+     L"\r\n",
+  },
+  /* AUTO_OK */
+  {
+     L" Everything is fine.\r\n",
+     L" " L"\x4E00" L"\x5207" L"\x6B63" L"\x5E38" L"\x3002" L"\r\n",
+     L" Alles in Ordnung.\r\n",
+  },
+  /* AUTO_NO_KEY */
+  {
+     L" You do not have to press anything.\r\n"
+     L"\r\n",
+     L" " L"\x65E0" L"\x9700" L"\x6309" L"\x952E" L"\x3002" L"\r\n"
+     L"\r\n",
+     L" Du musst nichts dr" L"\x00FC" L"cken.\r\n"
+     L"\r\n",
   },
   /* AUTO_PFX */
   {
-     L"--> The installation starts in ",
-     L"--> ",
-     L"--> Die Einrichtung startet in ",
+     L" Your card will be unlocked in ",
+     L" " L"\x663E" L"\x5361" L"\x5C06" L"\x5728" L" ",
+     L" Deine Karte wird in ",
   },
   /* AUTO_SFX */
   {
-     L" s. Esc = cancel ",
-     L" " L"\x79D2" L"\x540E" L"\x5B89" L"\x88C5" L"\x3002" L"Esc = " L"\x4E0D" L"\x5B89" L"\x88C5" L" ",
-     L" s. Esc = Abbrechen ",
+     L" seconds.\r\n",
+     L" " L"\x79D2" L"\x540E" L"\x89E3" L"\x9501" L"\x3002" L"\r\n",
+     L" Sekunden entsperrt.\r\n",
+  },
+  /* AUTO_SFX_ONE */
+  {
+     L" second.\r\n",
+     L" " L"\x79D2" L"\x540E" L"\x89E3" L"\x9501" L"\x3002" L"\r\n",
+     L" Sekunde entsperrt.\r\n",
+  },
+  /* AUTO_INFO */
+  {
+     L" Then Windows starts by itself.\r\n"
+     L"\r\n"
+     L" Please do not switch off the PC.\r\n"
+     L"\r\n"
+     L" Esc = cancel\r\n",
+     L" " L"\x4E4B" L"\x540E" L" Windows " L"\x81EA" L"\x52A8" L"\x542F" L"\x52A8" L"\x3002" L"\r\n"
+     L"\r\n"
+     L" " L"\x4E0D" L"\x53EF" L"\x5173" L"\x673A" L"\x3002" L"\r\n"
+     L"\r\n"
+     L" Esc = " L"\x505C" L"\x6B62" L"\r\n",
+     L" Danach startet Windows von selbst.\r\n"
+     L"\r\n"
+     L" Bitte den PC nicht ausschalten.\r\n"
+     L"\r\n"
+     L" Esc = Abbrechen\r\n",
+  },
+  /* AUTO_CSM */
+  {
+     L" [!] CSM is on in the BIOS. Your card is not unlocked now.\r\n"
+     L"\r\n"
+     L" With CSM the screen could stay black.\r\n"
+     L"\r\n"
+     L" Windows now starts normally. Open the program there once more.\r\n"
+     L" It shows you what to change.\r\n"
+     L"\r\n",
+     L" [!] BIOS " L"\x4E2D" L"\x5DF2" L"\x5F00" L"\x542F" L" CSM" L"\x3002" L"\x6B64" L"\x6B21" L"\x4E0D" L"\x89E3" L"\x9501" L"\x663E" L"\x5361" L"\x3002" L"\r\n"
+     L"\r\n"
+     L" " L"\x5F00" L"\x542F" L" CSM " L"\x65F6" L"\x53EF" L"\x80FD" L"\x65E0" L"\x663E" L"\x793A" L"\x3002" L"\r\n"
+     L"\r\n"
+     L" Windows " L"\x73B0" L"\x5728" L"\x6B63" L"\x5E38" L"\x542F" L"\x52A8" L"\x3002" L"\x8BF7" L"\x5728" L" Windows " L"\x4E2D" L"\x542F" L"\x52A8" L"\x672C" L"\x7A0B" L"\x5E8F" L"\xFF0C" L"\r\n"
+     L" " L"\x7A0B" L"\x5E8F" L"\x5C06" L"\x63D0" L"\x793A" L"\x9700" L"\x66F4" L"\x6539" L"\x7684" L"\x8BBE" L"\x7F6E" L"\x3002" L"\r\n"
+     L"\r\n",
+     L" [!] Im BIOS ist CSM an. Deine Karte wird deshalb jetzt nicht entsperrt.\r\n"
+     L"\r\n"
+     L" Mit CSM k" L"\x00F6" L"nnte der Bildschirm schwarz bleiben.\r\n"
+     L"\r\n"
+     L" Windows startet jetzt normal. " L"\x00D6" L"ffne dort das Programm noch einmal.\r\n"
+     L" Es zeigt dir, was du umstellen musst.\r\n"
+     L"\r\n",
   },
 };
 

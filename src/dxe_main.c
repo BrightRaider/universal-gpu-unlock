@@ -341,11 +341,7 @@ static VOID EFIAPI AdaUnlockOnReadyToBoot(EFI_EVENT event, VOID *context) {
   s = GuDiscoverAllGpus(mDxeImage, mDxeTable, devices, GU_MAX_DISCOVERED_DEVICES, &device_count);
   if (s != EFI_SUCCESS || device_count == 0) goto finish;
 
-  if (device_count > 1) {
-    GU_DISCOVERED_DEVICE display = devices[0];
-    for (UINTN i = 1; i < device_count; i++) devices[i - 1] = devices[i];
-    devices[device_count - 1] = display;
-  }
+  GuDisplayGpuFirst(mDxeTable, devices, device_count);
 
   /* Bind primary GPU for initial assets & cold profile */
   GuBindDevice(mDxeTable->BootServices, mDxeImage, &devices[0]);
@@ -446,11 +442,11 @@ finish:
 
     /* Reconnect every unlocked GPU, not only the one assumed to drive the display:
      * discovery order (PCI bus) need not match the firmware's primary display, and a
-     * GPU left disconnected after its FLR loses its GOP, moving the boot console. */
-    for (UINTN g = 0; g < device_count; g++) {
-      if (devices[g].handle) {
-        (VOID)GuReconnectDisplayAfterUnlock(mDxeTable, mDxeImage, devices[g].handle,
-                                            g + 1 == device_count);
+     * GPU left disconnected after its FLR loses its GOP, moving the boot console.
+     * The display GPU is the first one, so it is connected last. */
+    for (UINTN g = device_count; g > 0; g--) {
+      if (devices[g - 1].handle) {
+        (VOID)GuReconnectDisplayAfterUnlock(mDxeTable, mDxeImage, devices[g - 1].handle, g == 1);
       }
     }
   }

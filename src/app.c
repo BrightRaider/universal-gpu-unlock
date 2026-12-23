@@ -10,6 +10,9 @@
 #include "driver_nvram.h"
 #include "multi_gpu.h"
 
+/* The setup was confirmed in Windows: install the driver and unlock in the same start. */
+static BOOLEAN Automatic;
+
 static EFI_STATUS GuRebootSystem(EFI_SYSTEM_TABLE *t, EFI_STATUS s) {
   (VOID) GuBootClose();
   if (t->BootServices->Stall)
@@ -41,12 +44,19 @@ static EFI_STATUS RunFailure(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
     (VOID) GuBootSyncLog();
 
     if (gpu && gpu->handle && !Gu.retained) {
-      if (!GuUnlockIsCsmVideo() || Gu.flrs == 1) {
+      if (!GuUnlockIsCsmVideo(gpu->handle) || Gu.flrs == 1) {
         (VOID) GuReconnectDisplayAfterUnlock(t, image, gpu->handle, FALSE);
       }
     }
 
     GuReleaseStagedVbiosEfiImage();
+
+    if (Automatic) {
+      /* The driver was installed a moment ago. It would stop in the same way at the next start. */
+      EFI_STATUS disabled = GuDisableDriverOption(t);
+      GuLog("Setup from Windows: driver switched off after the failed unlock: status=%#llx\n",
+            (unsigned long long)disabled);
+    }
 
     (VOID) GuBootClose();
     GuBootHalt();
@@ -68,28 +78,49 @@ static EFI_STATUS RunFailure(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   return GuBootWindows();
 }
 
+/* Registers the DXE driver for these GPUs. A failure is shown and logged. */
+static EFI_STATUS InstallDriver(EFI_HANDLE image, EFI_SYSTEM_TABLE *t,
+                                const GU_DISCOVERED_DEVICE *devices, UINTN count) {
+  /* Mixed architectures are supported: GuUnlockAllGpus() reloads assets per
+   * architecture, so stage every detected architecture's asset set with the driver. */
+  UINT32 arch_mask = 0;
+  for (UINTN i = 0; i < count; i++) {
+    arch_mask |= devices[i].is_turing ? GU_ARCH_BIT_TURING
+               : devices[i].is_ampere ? GU_ARCH_BIT_AMPERE : GU_ARCH_BIT_ADA;
+  }
+  if (arch_mask & (arch_mask - 1U))
+    GuLog("DXE installation: mixed GPU architectures (mask=%#x); staging all required asset sets\n",
+          (unsigned)arch_mask);
+
+  GuSetInstallArchMask(arch_mask);
+  EFI_STATUS s = GuInstallDriverOption(image, t);
+  GuSetInstallArchMask(0);
+
+  if (s == EFI_SUCCESS) {
+    GuLog(GuDriverInstalledOnEsp()
+              ? "DXE Driver installed to the internal ESP (Driver#### / DriverOrder)\n"
+              : "DXE Driver registered on the USB drive (Driver#### / DriverOrder)\n");
+    return s;
+  }
+  GuLog("ERROR: Failed to install DXE Driver: %#llx\n", (unsigned long long)s);
+  GuBootSay(GuBootUiStr(s == EFI_INCOMPATIBLE_VERSION ? GU_STR_INST_DRIVER_CONFLICT
+                      : s == EFI_VOLUME_FULL ? GU_STR_INST_VOLUME_FULL
+                      : GU_STR_INST_ERR));
+  if (t->BootServices->Stall)
+    t->BootServices->Stall(2000000);
+  return s;
+}
+
 /* [I]: register the DXE driver, say where it went, reboot. */
-static EFI_STATUS RunInstall(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
+static EFI_STATUS RunInstall(EFI_HANDLE image, EFI_SYSTEM_TABLE *t,
+                             const GU_DISCOVERED_DEVICE *devices, UINTN count) {
   GuLog("Operator I: Requesting DXE Driver NVRAM installation\n");
 
-  EFI_STATUS s = GuInstallDriverOption(image, t);
-
-  if (s == EFI_SUCCESS && GuDriverInstalledOnEsp()) {
-    GuLog("DXE Driver installed to the internal ESP (Driver#### / DriverOrder)\n");
-    GuBootSay(GuBootUiStr(GuDriverInstalledInPlace() ? GU_STR_INST_PART_OK
-                                                     : GU_STR_INST_ESP_OK));
-  } else if (s == EFI_SUCCESS) {
-    GuLog("DXE Driver registered on the USB drive (Driver#### / DriverOrder)\n");
-    GuBootSay(GuBootUiStr(GU_STR_INST_USB_OK));
-  } else {
-    GuLog("ERROR: Failed to install DXE Driver: %#llx\n", (unsigned long long)s);
-    GuBootSay(GuBootUiStr(s == EFI_INCOMPATIBLE_VERSION ? GU_STR_INST_DRIVER_CONFLICT
-                        : s == EFI_VOLUME_FULL ? GU_STR_INST_VOLUME_FULL
-                        : GU_STR_INST_ERR));
-    if (t->BootServices->Stall)
-      t->BootServices->Stall(2000000);
-  }
-
+  EFI_STATUS s = InstallDriver(image, t, devices, count);
+  if (s == EFI_SUCCESS)
+    GuBootSay(GuBootUiStr(!GuDriverInstalledOnEsp()   ? GU_STR_INST_USB_OK
+                          : GuDriverInstalledInPlace() ? GU_STR_INST_PART_OK
+                                                       : GU_STR_INST_ESP_OK));
   return GuRebootSystem(t, s);
 }
 
@@ -153,34 +184,38 @@ static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
                    (enable_s3 ? GU_UNLOCK_REGISTER_S3 : 0U);
   s = GuUnlockAllGpus(t, image, gpu, device_count, options, "", &stage,
                       &unlocked_count, &failed);
-  if (s != EFI_SUCCESS)
+  if (s != EFI_SUCCESS) {
+    /* The display GPU is finished by then. Without it nobody could read the message. */
+    if (failed > 0 && GuUnlockMutated())
+      (VOID) GuReconnectDisplayAfterUnlock(t, image, gpu[0].handle, FALSE);
     return RunFailure(t, image, &gpu[failed], stage, s);
+  }
 
   (VOID) GuBootSyncLog();
 
-  /* Reconnect every GPU (see dxe_main.c): the primary display is not necessarily
-   * the first discovered GPU. The fallback GOP is only offered on the last call. */
-  for (UINTN g = 0; g < device_count; g++) {
-    if (gpu[g].handle) {
-      (VOID) GuReconnectDisplayAfterUnlock(t, image, gpu[g].handle, g + 1 == device_count);
-    }
+  /* Reconnect every GPU (see dxe_main.c). The display GPU is the first one, so it is
+   * connected last. The fallback GOP is only offered on that call. */
+  for (UINTN g = device_count; g > 0; g--) {
+    if (gpu[g - 1].handle)
+      (VOID) GuReconnectDisplayAfterUnlock(t, image, gpu[g - 1].handle, g == 1);
   }
 
   (VOID) GuClearSafeguardFlag();
 
   GuBootUnsilence();
   GuBootSay(GuBootUiStr(GU_STR_ST_DISP_OK));
-  if (enable_s3) {
+  /* Nobody asked for sleep mode in the automatic setup, so only [P] reports that it failed. */
+  if (enable_s3 && (Gu.s3_registered || !Automatic)) {
     GuBootSay(GuBootUiStr(Gu.s3_registered ? GU_STR_ST_S3_DONE : GU_STR_ST_S3_FAIL));
   } else {
     GuBootSay(GuBootUiStr(GU_STR_ST_UNLOCK_OK));
   }
 
-  if (GuUnlockIsCsmVideo()) {
+  if (GuUnlockIsCsmVideo(NULL)) {
     GuBootSay(GuBootUiStr(GU_STR_WARN_CSM_POST));
   }
 
-  if (enable_s3 && Gu.s3_s0ix_warning) {
+  if (enable_s3 && Gu.s3_s0ix_warning && !Automatic) {
     GuBootSay(GuBootUiStr(GU_STR_WARN_S0IX));
   }
 
@@ -233,6 +268,7 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     return s == EFI_SUCCESS ? GuBootWindows() : s;
   }
 
+  Automatic = FALSE;
   GU_DISCOVERED_DEVICE devices[GU_MAX_DISCOVERED_DEVICES];
   UINTN device_count = 0;
   EFI_STATUS inventory = GuDiscoverGpusReadOnly(image, t, devices, GU_MAX_DISCOVERED_DEVICES, &device_count);
@@ -249,33 +285,34 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   EFI_STATUS menu_status = GuBootChoose(&choice);
   if (menu_status != EFI_SUCCESS) return RunStock();
   if (choice == L'R') return RunRemove(t);
-  if (choice != L'I' && choice != L'U' && choice != L'P') return RunStock();
+  Automatic = choice == GU_CHOICE_AUTOMATIC;
+  if (choice != L'I' && choice != L'U' && choice != L'P' && !Automatic) return RunStock();
 
-  BOOLEAN install = choice == L'I';
-  if (!install && s != EFI_SUCCESS)
-    return RunFailure(t, image, NULL, "stage-windows-image", s);
-  if (!install) {
-    s = GuSetSafeguardFlag();
-    if (s != EFI_SUCCESS)
-      return RunFailure(t, image, NULL, "safeguard", s);
-  }
-
-  s = install
-      ? inventory
-      : GuDiscoverAllGpus(image, t, devices, GU_MAX_DISCOVERED_DEVICES, &device_count);
-  if (s != EFI_SUCCESS || device_count == 0) {
-    if (install) {
+  if (choice == L'I' || Automatic) {
+    if (inventory != EFI_SUCCESS || device_count == 0) {
+      GuLog("DXE installation: no supported GPU found (%#llx)\n", (unsigned long long)inventory);
       GuBootSay(GuBootUiStr(GU_STR_INST_ERR));
       return RunStock();
     }
-    return RunFailure(t, image, NULL, "discover", s);
+    GuLogInventory("", devices, device_count);
+    /* Without a Windows image to start from here, the driver does its work at the next start. */
+    if (!Automatic || s != EFI_SUCCESS)
+      return RunInstall(image, t, devices, device_count);
+    GuLog("Setup from Windows: installing the driver, then unlocking in the same start\n");
+    if (InstallDriver(image, t, devices, device_count) != EFI_SUCCESS)
+      return RunStock();
   }
 
-  if (device_count > 1) {
-    GU_DISCOVERED_DEVICE display = devices[0];
-    for (UINTN i = 1; i < device_count; i++) devices[i - 1] = devices[i];
-    devices[device_count - 1] = display;
-  }
+  if (s != EFI_SUCCESS)
+    return RunFailure(t, image, NULL, "stage-windows-image", s);
+  s = GuSetSafeguardFlag();
+  if (s != EFI_SUCCESS)
+    return RunFailure(t, image, NULL, "safeguard", s);
+  s = GuDiscoverAllGpus(image, t, devices, GU_MAX_DISCOVERED_DEVICES, &device_count);
+  if (s != EFI_SUCCESS || device_count == 0)
+    return RunFailure(t, image, NULL, "discover", s);
+
+  GuDisplayGpuFirst(t, devices, device_count);
 
   const GU_DISCOVERED_DEVICE *gpu = &devices[0];
 
@@ -287,21 +324,7 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     GuBootSay(GuBootUiStr(GU_STR_MULTIGPU_INFO));
   }
 
-  if (install) {
-    /* Mixed architectures are supported: GuUnlockAllGpus() reloads assets per
-     * architecture, so stage every detected architecture's asset set with the driver. */
-    UINT32 arch_mask = 0;
-    for (UINTN i = 0; i < device_count; i++) {
-      arch_mask |= devices[i].is_turing ? GU_ARCH_BIT_TURING
-                 : devices[i].is_ampere ? GU_ARCH_BIT_AMPERE : GU_ARCH_BIT_ADA;
-    }
-    if (arch_mask & (arch_mask - 1U))
-      GuLog("DXE installation: mixed GPU architectures (mask=%#x); staging all required asset sets\n",
-            (unsigned)arch_mask);
-    GuSetInstallArchMask(arch_mask);
-    EFI_STATUS inst_s = RunInstall(image, t);
-    GuSetInstallArchMask(0);
-    return inst_s;
-  }
-  return RunUnlock(t, image, devices, device_count, choice == L'P');
+  /* The driver keeps the unlock through sleep mode from the next start on, so do the same now. */
+  return RunUnlock(t, image, devices, device_count,
+                   choice == L'P' || (Automatic && !AllGpusTuring(devices, device_count)));
 }

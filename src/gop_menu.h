@@ -213,7 +213,8 @@ static UINT32 GuGopPickLineColor(const CHAR16 *line) {
     return 0xF85149U;
   if (GuGopStrHas(line, L"[ OK ]") || GuGopStrHas(line, L"[OK]") ||
       GuGopStrHas(line, L"ALREADY UNLOCKED") || GuGopStrHas(line, L"BEREITS ENTSPERRT") ||
-      GuGopStrHas(line, L"\x5DF2\x89E3\x9501") || GuGopStrHas(line, L"TRANSACTION OK"))
+      GuGopStrHas(line, L"\x5DF2\x89E3\x9501") || GuGopStrHas(line, L"TRANSACTION OK") ||
+      GuGopStrHas(line, L"Universal GPU Unlock"))
     return 0x3FB950U;
   if (GuGopStrHas(line, L"[!]") || GuGopStrHas(line, L"WARNING") ||
       GuGopStrHas(line, L"WARNUNG") || GuGopStrHas(line, L"\x8B66\x544A") ||

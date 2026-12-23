@@ -617,7 +617,7 @@ static void TestValidatePeImage(void) {
 static void TestNativeUefiReconnect(void) {
   printf("Running TestNativeUefiReconnect...\n");
   SetupMocks();
-  Plan.csm_video = FALSE;
+  CsmCardCount = 0;
 
   EFI_STATUS s = GuReconnectDisplayAfterUnlock(&MockSystemTable, (EFI_HANDLE)(UINTN)0x4000, MockPciHandle, TRUE);
   CHECK(s == EFI_SUCCESS);
@@ -632,7 +632,8 @@ static void TestNativeUefiReconnect(void) {
 static void TestCsmLayer1OptionRomBind(void) {
   printf("Running TestCsmLayer1OptionRomBind...\n");
   SetupMocks();
-  Plan.csm_video = TRUE;
+  CsmCardCount = 0;
+  RememberCsmCard(MockPciHandle);
 
   /* Synthetic uncompressed PE image staged */
   UINT8 pe[512];
@@ -671,7 +672,8 @@ static void TestCsmLayer1OptionRomBind(void) {
 static void TestCsmLayer2FallbackGop(void) {
   printf("Running TestCsmLayer2FallbackGop...\n");
   SetupMocks();
-  Plan.csm_video = TRUE;
+  CsmCardCount = 0;
+  RememberCsmCard(MockPciHandle);
 
   /* No staged VBIOS GOP available, and no existing GOPs */
   GuReleaseStagedVbiosEfiImage();
@@ -724,7 +726,8 @@ static void TestCsmLayer2FallbackGop(void) {
 static void TestCsmHaltNoFallback(void) {
   printf("Running TestCsmHaltNoFallback...\n");
   SetupMocks();
-  Plan.csm_video = TRUE;
+  CsmCardCount = 0;
+  RememberCsmCard(MockPciHandle);
 
   /* Failed transaction path: allow_fallback_gop == FALSE */
   GuReleaseStagedVbiosEfiImage();

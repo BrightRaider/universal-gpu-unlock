@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #pragma once
 #include "port.h"
+#include "gpu_discovery.h"
 EFI_STATUS GuUnlockPreflight(EFI_SYSTEM_TABLE *,EFI_HANDLE,EFI_HANDLE);
 EFI_STATUS GuUnlockRelease(VOID);
 BOOLEAN GuUnlockReleased(VOID);
@@ -10,7 +11,11 @@ BOOLEAN GuUnlockMutated(VOID);
 #define GU_HAVE_NEXT_GPU_RESET 1
 BOOLEAN GuUnlockClaimed(VOID);
 BOOLEAN GuUnlockPrepareNextGpu(VOID);
-BOOLEAN GuUnlockIsCsmVideo(VOID);
+/* Moves the GPU that drives the display to the front, the others keep their order.
+ * Call it once before GuUnlockAllGpus. The display GPU is then reconnected last. */
+VOID GuDisplayGpuFirst(EFI_SYSTEM_TABLE *t, GU_DISCOVERED_DEVICE *devices, UINTN count);
+/* TRUE if this GPU had a legacy CSM video driver. NULL asks for any GPU of this run. */
+BOOLEAN GuUnlockIsCsmVideo(EFI_HANDLE pci);
 BOOLEAN GuDetectCsmVideoDriver(UINT64 pci_attributes, BOOLEAN has_nv_agent,
                                UINT32 driver_ver, UINTN driver_size);
 #ifndef GU_CSM_DISABLED

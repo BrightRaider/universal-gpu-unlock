@@ -1376,7 +1376,8 @@ static EFI_STATUS GuConfirmNvramAction(CHAR16 action, BOOLEAN *confirmed) {
   return EFI_SUCCESS;
 }
 
-#define GU_AUTO_INSTALL_SEC 10U
+#define GU_AUTO_INSTALL_SEC 5U
+#define GU_AUTO_CSM_SEC 12U
 #define GU_AUTO_INSTALL_FLAG L"\\GPU-UNLOCK\\AUTOINST.FLG"
 
 /* One-time permission to install without typing INSTALL. gpu-unlock.exe writes the file after the
@@ -1404,30 +1405,19 @@ static BOOLEAN GuTakeAutoInstall(VOID) {
   return gone;
 }
 
-/* Counts down and installs. Esc goes to the normal menu, Enter does not wait. */
-static EFI_STATUS GuAutoInstallCountdown(BOOLEAN *install) {
-  *install = FALSE;
-  if (GopCon.enabled && GopCon.gop)
-    GuGopConClear(&GopCon, Table);
-  GuBootSay(GuBootUiStr(GU_STR_SEP_LINE));
-  GuBootSay(GuBootUiStr(GU_STR_MENU_TITLE));
-  GuBootSay(GuBootUiStr(GU_STR_SEP_LINE));
-  GuBootSay(GuBootUiStr(GU_STR_AUTO_INFO));
-  GuBootSay(L"\r\n");
-
-  for (UINTN tick = 0; tick < GU_AUTO_INSTALL_SEC * 10U; tick++) {
-    if (tick % 10U == 0) {
-      CHAR16 prefix[64] = L"\r";
-      (VOID)GuStrCopy(prefix + 1, 63U, GuBootUiStr(GU_STR_AUTO_PFX));
-      GuBootSayCountdown(prefix, GU_AUTO_INSTALL_SEC - tick / 10U, GuBootUiStr(GU_STR_AUTO_SFX));
-    }
-    EFI_INPUT_KEY key;
-    EFI_STATUS s = Table->ConIn->ReadKeyStroke(Table->ConIn, &key);
+/* Waits one second. key becomes Enter or Esc if the user pressed one of them, other keys do nothing. */
+static EFI_STATUS GuWaitSecond(CHAR16 *key) {
+  *key = 0;
+  for (UINTN tick = 0; tick < 10U; tick++) {
+    EFI_INPUT_KEY k;
+    EFI_STATUS s = Table->ConIn->ReadKeyStroke(Table->ConIn, &k);
     if (s == EFI_SUCCESS) {
-      if (key.ScanCode == SCAN_ESC || key.UnicodeChar == 27)
+      if (k.ScanCode == SCAN_ESC || k.UnicodeChar == 27)
+        *key = 27;
+      else if (k.UnicodeChar == L'\r')
+        *key = L'\r';
+      if (*key)
         return EFI_SUCCESS;
-      if (key.UnicodeChar == L'\r')
-        break;
     } else if (s != EFI_NOT_READY) {
       return s;
     }
@@ -1435,8 +1425,79 @@ static EFI_STATUS GuAutoInstallCountdown(BOOLEAN *install) {
     if (s != EFI_SUCCESS)
       return s;
   }
-  GuBootSay(L"\r\n");
+  return EFI_SUCCESS;
+}
+
+static VOID GuSayAutoCountdown(UINTN sec) {
+  CHAR16 line[128];
+  UINTN pos = GuStrCopy(line, 126U, GuBootUiStr(GU_STR_AUTO_PFX));
+  line[pos++] = (CHAR16)(L'0' + sec);
+  (VOID)GuStrCopy(line + pos, 128U - pos,
+                  GuBootUiStr(sec == 1U ? GU_STR_AUTO_SFX_ONE : GU_STR_AUTO_SFX));
+  GuBootSay(line);
+}
+
+static VOID GuAutoScreen(VOID) {
+  if (GopCon.enabled && GopCon.gop)
+    GuGopConClear(&GopCon, Table);
+  GuBootSay(GuBootUiStr(GU_STR_AUTO_TITLE));
+}
+
+/* Counts down, then the driver is installed and the card is unlocked in the same start.
+ * Esc goes to the normal menu, Enter does not wait. */
+static EFI_STATUS GuAutoInstallCountdown(BOOLEAN *install) {
+  *install = FALSE;
+  GuAutoScreen();
+  /* The same warnings as in the menu of the USB stick, but only if there is something to say. */
+  if (MenuCsmStatus == GU_CSM_LEGACY_BIOS)
+    GuBootSay(GuBootUiStr(GU_STR_CSM_LEGACY_BIOS));
+  else
+    GuBootSay(GuBootUiStr(GU_STR_AUTO_OK));
+  if (MenuRebarStatus == GU_REBAR_DISABLED)
+    GuBootSay(GuBootUiStr(GU_STR_REBAR_OFF));
+  GuBootSay(GuBootUiStr(GU_STR_AUTO_NO_KEY));
+
+  UINT32 row = GopCon.cur_row;
+  GuSayAutoCountdown(GU_AUTO_INSTALL_SEC);
+  GuBootSay(GuBootUiStr(GU_STR_AUTO_INFO));
+
+  for (UINTN sec = GU_AUTO_INSTALL_SEC; sec > 0; sec--) {
+    if (sec < GU_AUTO_INSTALL_SEC && GopCon.enabled && GopCon.gop) {
+      /* Only the large console can go back to the line with the number. */
+      UINT32 end_row = GopCon.cur_row;
+      GopCon.cur_row = row;
+      GopCon.cur_col = 0U;
+      GuSayAutoCountdown(sec);
+      GopCon.cur_row = end_row;
+      GopCon.cur_col = 0U;
+    }
+    CHAR16 key;
+    EFI_STATUS s = GuWaitSecond(&key);
+    if (s != EFI_SUCCESS)
+      return s;
+    if (key == 27)
+      return EFI_SUCCESS;
+    if (key == L'\r')
+      break;
+  }
   *install = TRUE;
+  return EFI_SUCCESS;
+}
+
+/* With legacy CSM video the screen may stay black after the unlock, and nobody chose it here.
+ * So nothing is installed and nothing is unlocked. The program in Windows reads the log line
+ * (src/win/src/logs.rs) and says what to change in the BIOS. */
+static EFI_STATUS GuAutoStopForCsm(VOID) {
+  GuLog("Setup from Windows: stopped, legacy CSM video is active in the BIOS; nothing was changed\n");
+  GuAutoScreen();
+  GuBootSay(GuBootUiStr(GU_STR_AUTO_CSM));
+  GuBootSay(GuBootUiStr(GU_STR_AUTO_NO_KEY));
+  for (UINTN sec = 0; sec < GU_AUTO_CSM_SEC; sec++) {
+    CHAR16 key;
+    EFI_STATUS s = GuWaitSecond(&key);
+    if (s != EFI_SUCCESS || key)
+      return s;
+  }
   return EFI_SUCCESS;
 }
 
@@ -1480,13 +1541,13 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
 
   BOOLEAN cancelled = FALSE;
   if (GuTakeAutoInstall()) {
-    BOOLEAN install;
-    EFI_STATUS s = GuAutoInstallCountdown(&install);
-    if (s != EFI_SUCCESS || install) {
+    BOOLEAN csm = MenuCsmStatus == GU_CSM_VIDEO_ACTIVE, install = FALSE;
+    EFI_STATUS s = csm ? GuAutoStopForCsm() : GuAutoInstallCountdown(&install);
+    if (s != EFI_SUCCESS || csm || install) {
       if (GopCon.enabled && GopCon.gop)
         GuGopConClear(&GopCon, Table);
-      if (s == EFI_SUCCESS)
-        *choice = L'I';
+      if (s == EFI_SUCCESS && install)
+        *choice = GU_CHOICE_AUTOMATIC;
       return s;
     }
     cancelled = TRUE;

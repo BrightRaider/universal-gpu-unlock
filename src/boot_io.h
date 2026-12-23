@@ -5,6 +5,8 @@
 EFI_STATUS GuBootOpen(EFI_HANDLE,EFI_SYSTEM_TABLE *);
 EFI_STATUS GuBootLoadAssets(VOID);
 EFI_STATUS GuBootLoadWindows(VOID);
+/* The operator's key, or GU_CHOICE_AUTOMATIC after a setup that was confirmed in Windows. */
+#define GU_CHOICE_AUTOMATIC L'A'
 EFI_STATUS GuBootChoose(CHAR16 *);
 EFI_STATUS GuBootWindows(VOID);
 EFI_STATUS GuBootSyncLog(VOID);

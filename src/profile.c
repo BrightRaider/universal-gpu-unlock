@@ -215,6 +215,8 @@ BOOLEAN GuColdEntry(VOID) {
 static UINT8 *StagedVbiosEfiPayload = NULL;
 static GU_VBIOS_EFI_IMAGE StagedVbiosEfiInfo;
 static BOOLEAN StagedVbiosEfiValid = FALSE;
+/* The display GPU is prepared first and reconnected last, so its image must survive the other GPUs. */
+static EFI_HANDLE StagedVbiosEfiOwner = NULL;
 
 VOID GuReleaseStagedVbiosEfiImage(VOID) {
   if (StagedVbiosEfiPayload && Gu.bs && Gu.bs->FreePool) {
@@ -223,6 +225,14 @@ VOID GuReleaseStagedVbiosEfiImage(VOID) {
   StagedVbiosEfiPayload = NULL;
   memset(&StagedVbiosEfiInfo, 0, sizeof(StagedVbiosEfiInfo));
   StagedVbiosEfiValid = FALSE;
+  StagedVbiosEfiOwner = NULL;
+}
+
+/* FALSE if another GPU of this run has staged its image. */
+static BOOLEAN ReleaseOwnVbiosEfiImage(VOID) {
+  if (StagedVbiosEfiValid && StagedVbiosEfiOwner != Gu.handle) return FALSE;
+  GuReleaseStagedVbiosEfiImage();
+  return TRUE;
 }
 
 BOOLEAN GuGetStagedVbiosEfiImage(const UINT8 **payload, UINTN *bytes,
@@ -238,7 +248,7 @@ BOOLEAN GuGetStagedVbiosEfiImage(const UINT8 **payload, UINTN *bytes,
 
 static VOID StageVbiosEfiImage(const UINT8 *prom, UINTN prom_len) {
   GU_VBIOS_EFI_IMAGE info;
-  GuReleaseStagedVbiosEfiImage();
+  if (!ReleaseOwnVbiosEfiImage()) return;
   if (!prom || !Gu.bs || !Gu.bs->AllocatePool)
     return;
   if (!GuFindVbiosEfiOptionRom(prom, prom_len, &info))
@@ -252,6 +262,7 @@ static VOID StageVbiosEfiImage(const UINT8 *prom, UINTN prom_len) {
   StagedVbiosEfiPayload = (UINT8 *)copy;
   StagedVbiosEfiInfo = info;
   StagedVbiosEfiValid = TRUE;
+  StagedVbiosEfiOwner = Gu.handle;
   GuLog("VBIOS EFI GOP staged: pos=%#x rom_bytes=%zu payload=%zu machine=%#x compressed=%u\n",
         (unsigned)info.rom_offset, (size_t)info.rom_bytes,
         (size_t)info.payload_bytes, (unsigned)info.machine_type,
@@ -275,7 +286,7 @@ EFI_STATUS GuPrepare(VOID) {
   UINT32 ss0,ss1,after0,after1;VOID *prom=NULL;struct gpu_unlock_fwsec fw;
   BOOLEAN prom_ok = FALSE, fwsec_match = FALSE;
   int fwsec_res = 0;
-  GuReleaseStagedVbiosEfiImage();
+  (VOID)ReleaseOwnVbiosEfiImage();
   GuLog("GuPrepare: start\n");
   if(Gu.started || Gu.fault || Gu.retained || Gu.allocations || Gu.profile_verified || Gu.prom_checked) {
     GuLog("GuPrepare: state invalid (started=%u fault=%u retained=%u alloc=%p prof=%u prom=%u)\n",
@@ -315,7 +326,7 @@ EFI_STATUS GuPrepare(VOID) {
   }
   if(!GuLatchEntrySelectors(ss0,ss1)) {
     Gu.prom_checked=FALSE;
-    GuReleaseStagedVbiosEfiImage();
+    (VOID)ReleaseOwnVbiosEfiImage();
     GuLog("GuPrepare: GuLatchEntrySelectors failed\n");
     return EFI_NOT_READY;
   }

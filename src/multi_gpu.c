@@ -77,8 +77,12 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
       continue;
     }
 
-    GuLog("%s--- Processing GPU [%u/%u]: DevID 0x%04x (%s) ---\n", log_prefix,
-          (unsigned)(g + 1), (unsigned)count, (unsigned)dev->device_id, GuArchName(dev));
+    UINTN seg = 0, bus = 0, slot = 0, fun = 0;
+    if (dev->io && dev->io->GetLocation)
+      (VOID)dev->io->GetLocation(dev->io, &seg, &bus, &slot, &fun);
+    GuLog("%s--- Processing GPU [%u/%u]: DevID 0x%04x (%s) loc=%u:%u:%u:%u ---\n", log_prefix,
+          (unsigned)(g + 1), (unsigned)count, (unsigned)dev->device_id, GuArchName(dev),
+          (unsigned)seg, (unsigned)bus, (unsigned)slot, (unsigned)fun);
     if ((options & GU_UNLOCK_REGISTER_S3) && dev->is_turing) {
       /* Log only: the S3 decision itself is register_this_s3 above. */
       GuLog("%sGPU [%u/%u] is Turing: ACPI S3 persistence is not supported, S3 registration skipped\n",

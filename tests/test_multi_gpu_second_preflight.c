@@ -47,7 +47,10 @@ static int failures = 0;
 /* ---- Console preflight & Alive() mocks (refs #24) ---- */
 static EFI_HANDLE const MOCK_SELF      = (EFI_HANDLE)(UINTN)0x1000;
 static EFI_HANDLE const MOCK_PCI_H     = (EFI_HANDLE)(UINTN)0x2000;
+static EFI_HANDLE const MOCK_PCI2_H    = (EFI_HANDLE)(UINTN)0x2002;
+static EFI_HANDLE const MOCK_PCI3_H    = (EFI_HANDLE)(UINTN)0x2003;
 static EFI_HANDLE const MOCK_GOP_H     = (EFI_HANDLE)(UINTN)0x2001;
+static EFI_HANDLE const MOCK_GOP2_H    = (EFI_HANDLE)(UINTN)0x2004;
 static EFI_HANDLE const MOCK_NV_AGENT  = (EFI_HANDLE)(UINTN)0x3001;
 static EFI_HANDLE const MOCK_GFX_AGENT = (EFI_HANDLE)(UINTN)0x3002;
 static EFI_HANDLE const MOCK_OUT_H     = (EFI_HANDLE)(UINTN)0x4001;
@@ -67,9 +70,15 @@ static UINT64 MockPciSupported = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_
 static UINT32 MockDisconnectClearCmdMask = 0;
 static UINT64 MockDisconnectClearAttrMask = 0;
 static int MockHeadless = 0;
+static int MockHeadlessManaged = 0; /* the NVIDIA driver is bound to the headless card */
+static int MockNoGop = 0;
+static int MockSecondGop = 0;
+static EFI_HANDLE MockConsoleTag = NULL; /* the console splitter uses this GOP */
 static int MockStage2Detached = 0;
 static int MockStage3Detached = 0;
 static const UINT8 MockPciPath[] = { 1, 1, 6, 0, 0, 1, 0x7f, 0xff, 4, 0 };
+static const UINT8 MockPci2Path[] = { 1, 1, 6, 0, 0, 2, 0x7f, 0xff, 4, 0 }; /* same bridge as MockIgpuGopPath */
+static const UINT8 MockPci3Path[] = { 1, 1, 6, 0, 0, 3, 0x7f, 0xff, 4, 0 };
 static const UINT8 MockGopPath[] = { 1, 1, 6, 0, 0, 1, 2, 0x10, 8, 0, 0, 0, 0, 0, 0x7f, 0xff, 4, 0 };
 static const UINT8 MockIgpuGopPath[] = { 1, 1, 6, 0, 0, 2, 2, 0x10, 8, 0, 0, 0, 0, 0, 0x7f, 0xff, 4, 0 };
 static int MockPciClaimed = 0;
@@ -185,9 +194,14 @@ static EFI_STATUS EFIAPI StubGetMemoryMap(UINTN *Size, EFI_MEMORY_DESCRIPTOR *Ma
 }
 static EFI_STATUS EFIAPI StubHandleProto(EFI_HANDLE H, EFI_GUID *P, VOID **I) {
   *I = NULL;
+  if (Guid(P, &ConsoleOutDevGuid)) return H && H == MockConsoleTag ? EFI_SUCCESS : EFI_NOT_FOUND;
+  if (Guid(P, &GopGuid) && H == MOCK_GOP2_H) { *I = &MockGopProto; return EFI_SUCCESS; }
+  if (Guid(P, &PathGuid) && H == MOCK_GOP2_H) { *I = (VOID *)MockIgpuGopPath; return EFI_SUCCESS; }
   if (Guid(P, &GopGuid) && H == MOCK_GOP_H) { *I = &MockGopProto; return EFI_SUCCESS; }
   if (Guid(P, &PathGuid)) {
     if (H == MOCK_PCI_H) { *I = (VOID *)MockPciPath; return EFI_SUCCESS; }
+    if (H == MOCK_PCI2_H) { *I = (VOID *)MockPci2Path; return EFI_SUCCESS; }
+    if (H == MOCK_PCI3_H) { *I = (VOID *)MockPci3Path; return EFI_SUCCESS; }
     if (H == MOCK_GOP_H) { *I = (VOID *)(MockHeadless ? MockIgpuGopPath : MockGopPath); return EFI_SUCCESS; }
   }
   if (Guid(P, &PciGuid) && H == MOCK_PCI_H) { *I = &MockPciIo; return EFI_SUCCESS; }
@@ -212,8 +226,11 @@ static EFI_STATUS EFIAPI StubHandleProto(EFI_HANDLE H, EFI_GUID *P, VOID **I) {
 static EFI_STATUS EFIAPI StubLocateHandles(EFI_LOCATE_SEARCH_TYPE Type, EFI_GUID *P, VOID *Key, UINTN *Count, EFI_HANDLE **Buf) {
   (void)Key;
   if (Type == ByProtocol && P && Guid(P, &GopGuid)) {
-    EFI_HANDLE *h = (EFI_HANDLE *)malloc(sizeof(EFI_HANDLE));
-    h[0] = MOCK_GOP_H; *Count = 1; *Buf = h; return EFI_SUCCESS;
+    if (MockNoGop) { *Count = 0; *Buf = NULL; return EFI_NOT_FOUND; }
+    EFI_HANDLE *h = (EFI_HANDLE *)malloc(2 * sizeof(EFI_HANDLE));
+    UINTN n = 0;
+    if (MockSecondGop) h[n++] = MOCK_GOP2_H;
+    h[n++] = MOCK_GOP_H; *Count = n; *Buf = h; return EFI_SUCCESS;
   }
   if (Type == ByProtocol && P && Guid(P, &ImageGuid) && MockEnableSiblingImage) {
     EFI_HANDLE *h = (EFI_HANDLE *)malloc(sizeof(EFI_HANDLE));
@@ -243,7 +260,7 @@ static EFI_STATUS EFIAPI StubOpenInfo(EFI_HANDLE H, EFI_GUID *P, EFI_OPEN_PROTOC
       e->OpenCount = 1;
       *Count = 1; *Buf = e; return EFI_SUCCESS;
     }
-    if (!MockHeadless && !MockStage3Detached) {
+    if ((!MockHeadless || MockHeadlessManaged) && !MockStage3Detached) {
       EFI_OPEN_PROTOCOL_INFORMATION_ENTRY *e = (EFI_OPEN_PROTOCOL_INFORMATION_ENTRY *)malloc(sizeof(*e));
       memset(e, 0, sizeof(*e));
       e->AgentHandle = MOCK_NV_AGENT;
@@ -306,6 +323,8 @@ static void InitConsolePreflightMocks(void) {
   MockDisconnectClearCmdMask = 0;
   MockDisconnectClearAttrMask = 0;
   MockHeadless = 0;
+  MockHeadlessManaged = 0;
+  MockNoGop = 0;
   MockStage2Detached = 0;
   MockStage3Detached = 0;
   MockPciClaimed = 0;
@@ -607,6 +626,143 @@ int main(void) {
     MockPciAttrs = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY;
     MockPciSupported = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY; /* BUS_MASTER unsupported */
     CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_NOT_READY);
+  }
+
+  /* Two cards, the one with the monitor first (issue #49) */
+  {
+    GU_DISCOVERED_DEVICE d[3];
+#define ORDER(a, b, c) do { memset(d, 0, sizeof(d)); d[0].handle = (a); d[1].handle = (b); d[2].handle = (c); } while (0)
+    /* The monitor is on the first, the second and the third discovered card. */
+    InitConsolePreflightMocks();
+    ORDER(MOCK_PCI_H, MOCK_PCI2_H, MOCK_PCI3_H);
+    GuDisplayGpuFirst(&MockPfSt, d, 3);
+    CHECK(d[0].handle == MOCK_PCI_H && d[1].handle == MOCK_PCI2_H && d[2].handle == MOCK_PCI3_H);
+    ORDER(MOCK_PCI2_H, MOCK_PCI_H, MOCK_PCI3_H);
+    GuDisplayGpuFirst(&MockPfSt, d, 3);
+    CHECK(d[0].handle == MOCK_PCI_H && d[1].handle == MOCK_PCI2_H && d[2].handle == MOCK_PCI3_H);
+    ORDER(MOCK_PCI2_H, MOCK_PCI3_H, MOCK_PCI_H);
+    GuDisplayGpuFirst(&MockPfSt, d, 3);
+    CHECK(d[0].handle == MOCK_PCI_H && d[1].handle == MOCK_PCI2_H && d[2].handle == MOCK_PCI3_H);
+    CHECK(Plan.table == NULL);
+    /* The monitor is on another adapter (iGPU), or there is no GOP at all: nothing moves. */
+    MockHeadless = 1;
+    ORDER(MOCK_PCI_H, MOCK_PCI3_H, NULL);
+    GuDisplayGpuFirst(&MockPfSt, d, 2);
+    CHECK(d[0].handle == MOCK_PCI_H && d[1].handle == MOCK_PCI3_H);
+    MockNoGop = 1;
+    GuDisplayGpuFirst(&MockPfSt, d, 2);
+    CHECK(d[0].handle == MOCK_PCI_H && d[1].handle == MOCK_PCI3_H);
+    MockNoGop = 0; MockHeadless = 0;
+
+    /* Two monitors: the GPU that shows the console wins, not the one that is found first. */
+    MockSecondGop = 1; /* MOCK_GOP2_H belongs to MOCK_PCI2_H and is listed first */
+    ORDER(MOCK_PCI2_H, MOCK_PCI_H, NULL);
+    GuDisplayGpuFirst(&MockPfSt, d, 2);
+    CHECK(d[0].handle == MOCK_PCI2_H); /* no console known: the first picture */
+    MockPfSt.ConsoleOutHandle = MOCK_GOP_H;
+    GuDisplayGpuFirst(&MockPfSt, d, 2);
+    CHECK(d[0].handle == MOCK_PCI_H && d[1].handle == MOCK_PCI2_H);
+    MockPfSt.ConsoleOutHandle = MOCK_OUT_H; MockConsoleTag = MOCK_GOP2_H;
+    GuDisplayGpuFirst(&MockPfSt, d, 2);
+    CHECK(d[0].handle == MOCK_PCI2_H && d[1].handle == MOCK_PCI_H);
+    MockSecondGop = 0; MockConsoleTag = NULL;
+#undef ORDER
+
+    /* Without a released display card, a card without any GOP is still refused. */
+    InitConsolePreflightMocks();
+    DisplayReleased = FALSE; MockNoGop = 1; MockHeadless = 1; MockHeadlessManaged = 1;
+    CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_NOT_FOUND);
+    CHECK(Plan.ready == FALSE);
+
+    /* A finished headless card does not count as released display, the display card does. */
+    FinishedFirstGpu(); Plan.headless = TRUE;
+    CHECK(GuUnlockPrepareNextGpu() && !DisplayReleased);
+    memset(&Plan, 0, sizeof(Plan)); memset(&Gu, 0, sizeof(Gu)); /* refused before any change */
+    CHECK(GuUnlockPrepareNextGpu() && !DisplayReleased);
+    FinishedFirstGpu();
+    CHECK(GuUnlockPrepareNextGpu() && DisplayReleased);
+
+    /* Then the next card passes as headless and its driver is detached normally. */
+    InitConsolePreflightMocks();
+    MockNoGop = 1; MockHeadless = 1; MockHeadlessManaged = 1;
+    MockPfSt.ConsoleOutHandle = MOCK_OUT_H; MockPfSt.ConOut = &MockTextOut;
+    CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_SUCCESS);
+    CHECK(Plan.headless && Plan.nv_agent == MOCK_NV_AGENT && !Plan.gop);
+    CHECK(GuUnlockRelease() == EFI_SUCCESS);
+    CHECK(MockStage3Detached && !MockStage2Detached && GuUnlockReleased());
+
+    /* The same if only the virtual console GOP without a framebuffer is left. */
+    InitConsolePreflightMocks();
+    MockHeadless = 1; MockHeadlessManaged = 1;
+    MockGopMode.FrameBufferBase = 0; MockGopMode.FrameBufferSize = 0;
+    CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_SUCCESS && Plan.headless);
+    CHECK(GuUnlockRelease() == EFI_SUCCESS);
+
+    /* A second card with its own monitor stays a display card, and losing its GOP stops it. */
+    InitConsolePreflightMocks();
+    CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_SUCCESS && !Plan.headless && Plan.gop == MOCK_GOP_H);
+    MockNoGop = 1;
+    CHECK(GuUnlockRelease() != EFI_SUCCESS && !Plan.mutated);
+
+    /* Its own GOP without a framebuffer does not make it headless either. */
+    InitConsolePreflightMocks();
+    MockGopMode.FrameBufferBase = 0; MockGopMode.FrameBufferSize = 0;
+    CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) != EFI_SUCCESS && !Plan.headless);
+
+    /* The order for a new run starts without the state of the last one. */
+    CsmCardCount = 0;
+    RememberCsmCard(MOCK_PCI2_H);
+    CHECK(GuUnlockIsCsmVideo(MOCK_PCI2_H) && !GuUnlockIsCsmVideo(MOCK_PCI_H) && GuUnlockIsCsmVideo(NULL));
+    CHECK(GuUnlockPrepareNextGpu() && GuUnlockIsCsmVideo(MOCK_PCI2_H)); /* survives the next GPU */
+    memset(d, 0, sizeof(d)); d[0].handle = MOCK_PCI_H;
+    GuDisplayGpuFirst(&MockPfSt, d, 1);
+    CHECK(!DisplayReleased && !GuUnlockIsCsmVideo(NULL));
+  }
+
+  /* PCIe DEVSTA non-fatal latch tolerance (issue #49) */
+  {
+    UINT32 cfg[64];
+    UINT64 mask = 0;
+    memset(&Plan, 0, sizeof(Plan));
+    memset(&Gu, 0, sizeof(Gu));
+    Plan.config[1] = 0x00100143U;
+    Plan.config[0x34 / 4] = 0x78U;
+    Plan.config[0x78 / 4] = 0x00020010U; /* PCIe Cap ID 0x10, next=0 */
+    Plan.config[0x80 / 4] = 0x00192916U; /* DEVCTL=0x2916, DEVSTA=0x0019 */
+    CHECK(FindPcieCapInConfig(Plan.config) == 0x78U);
+
+    memcpy(cfg, Plan.config, sizeof(cfg));
+    cfg[1] = 0x00100140U; /* IO/MEM cleared by Stop(), BME still 0 */
+    cfg[0x80 / 4] = 0x001b2916U; /* DEVSTA.NFED (0x00020000) latched */
+    CHECK(DecodeMask(cfg, &mask) && mask == (EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY));
+    cfg[1] = 0x00100143U;
+    CHECK(ConfigStable(cfg));
+
+    /* Fatal Error (0x00040000) must still be refused */
+    memcpy(cfg, Plan.config, sizeof(cfg));
+    cfg[0x80 / 4] = 0x001d2916U;
+    CHECK(!DecodeMask(cfg, &mask) && !ConfigStable(cfg));
+
+    /* Transactions Pending (0x00200000) must still be refused */
+    memcpy(cfg, Plan.config, sizeof(cfg));
+    cfg[0x80 / 4] = 0x00392916U;
+    CHECK(!DecodeMask(cfg, &mask) && !ConfigStable(cfg));
+
+    /* DEVCTL (low 16 bits) must still be refused */
+    memcpy(cfg, Plan.config, sizeof(cfg));
+    cfg[0x80 / 4] = 0x00192917U;
+    CHECK(!DecodeMask(cfg, &mask) && !ConfigStable(cfg));
+
+    /* Adjacent DWORD (c[33]) must still be refused */
+    memcpy(cfg, Plan.config, sizeof(cfg));
+    cfg[0x84 / 4] = 1U;
+    CHECK(!DecodeMask(cfg, &mask) && !ConfigStable(cfg));
+
+    /* Missing PCIe Cap 0x10 must refuse offset 0x80 */
+    Plan.config[0x34 / 4] = 0U;
+    memcpy(cfg, Plan.config, sizeof(cfg));
+    cfg[0x80 / 4] = 0x001b2916U;
+    CHECK(!DecodeMask(cfg, &mask) && !ConfigStable(cfg));
   }
 
   if (failures) { printf("test_multi_gpu_second_preflight: %d failure(s)\n", failures); return 1; }

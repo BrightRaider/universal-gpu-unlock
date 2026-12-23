@@ -749,9 +749,9 @@ int main(void) {
       CHAR16 expected;
       UINTN ticks;
     } auto_cases[] = {
-      {L"", FALSE, TRUE, FALSE, L'I', 100U},      /* no key: installs after 10 seconds */
+      {L"", FALSE, TRUE, FALSE, L'A', 50U},       /* no key: starts after 5 seconds */
       {L"", FALSE, FALSE, FALSE, L'S', 300U},     /* no flag: normal menu, starts Windows */
-      {L"xuS\r", FALSE, TRUE, FALSE, L'I', 3U},   /* other keys do nothing, Enter does not wait */
+      {L"xuS\r", FALSE, TRUE, FALSE, L'A', 3U},   /* other keys do nothing, Enter does not wait */
       {L"\x1b" L"u", FALSE, TRUE, FALSE, L'U', 0U}, /* Esc: normal menu */
       {L"\x1b", FALSE, TRUE, FALSE, L'S', 300U},  /* Esc and nothing else: normal menu runs out */
       {L"", TRUE, TRUE, FALSE, L'S', 300U},       /* never on a USB stick */
@@ -777,16 +777,57 @@ int main(void) {
       CHECK(MockGopOobCalls == 0U);
       /* Used up by the first start, so the next one shows the normal menu again. */
       CHECK(HasAliveEntry(L"AUTOINST.FLG") == (auto_cases[i].flag && (auto_cases[i].usb || auto_cases[i].stuck)));
-      if (auto_cases[i].expected == L'I') {
+      if (auto_cases[i].expected == GU_CHOICE_AUTOMATIC) {
         memset(MockGopKeys, 0, sizeof(MockGopKeys));
         MockGopKeyPos = 0;
         picked = 0;
         CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'S');
       }
     }
+    /* The seconds count down in their own line, and the lines below stay where they are. */
+    for (UINT32 l = 0; l < GU_LANG_COUNT; l++) {
+      InitMockLogFs(); Root = &MockRootDir; Table = &gm_st;
+      OwnVolumeIsUsb = FALSE;
+      SeedRunEntry(L"AUTOINST.FLG");
+      memset(MockGopKeys, 0, sizeof(MockGopKeys)); MockGopKeyPos = 0; MockGopStallTicks = 0;
+      GuBootEnableLargeConsole();
+      (VOID)GuGopConAttach(&GopCon, Table, TRUE);
+      GopConNeedsInit = FALSE;
+      GuBootSetLanguage(l);
+      GuBootSetRebarStatus(GU_REBAR_DISABLED);
+      BOOLEAN go = FALSE;
+      CHECK(GuAutoInstallCountdown(&go) == EFI_SUCCESS && go && MockGopStallTicks == 50U);
+      UINT32 found = 0, tips = 0;
+      for (UINT32 r = 0; r < GU_GOP_CON_ROWS; r++) {
+        CHAR16 line[GU_GOP_CON_COLS + 1U];
+        UINTN n = 0;
+        for (UINTN k = 0; GopCon.rows[r][k]; k++)
+          if (GopCon.rows[r][k] != GU_GOP_WIDE_TRAIL) line[n++] = GopCon.rows[r][k];
+        line[n] = L'\0';
+        if (GuGopStrHas(line, L" 1 ") && GuGopStrHas(GuTr(l, GU_STR_AUTO_SFX_ONE), line + n - 5U)) {
+          found++;
+          CHECK(GopCon.rows[r + 1U][0] != L'\0' && GopCon.rows[r + 2U][0] == L'\0');
+        }
+        if (GuGopStrHas(line, L"Resizable BAR")) tips++;
+      }
+      CHECK(found == 1U && tips == 1U);
+      CHECK(GuGopPickLineColor(GuTr(l, GU_STR_AUTO_TITLE)) == 0x3FB950U);
+      CHECK(GuGopPickLineColor(GuTr(l, GU_STR_AUTO_CSM)) == 0xD29922U);
+
+      /* Legacy CSM video: Windows starts, nothing is chosen, and the permission is used up. */
+      InitMockLogFs(); Root = &MockRootDir; Table = &gm_st;
+      SeedRunEntry(L"AUTOINST.FLG");
+      GuBootSetCsmStatus(GU_CSM_VIDEO_ACTIVE);
+      MockGopKeyPos = 0; MockGopStallTicks = 0;
+      picked = 0;
+      CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'S' && MockGopStallTicks == 120U);
+      CHECK(!HasAliveEntry(L"AUTOINST.FLG"));
+      GuBootSetCsmStatus(GU_CSM_DISABLED);
+      GuBootSetRebarStatus(GU_REBAR_UNKNOWN);
+    }
     OwnVolumeIsUsb = TRUE;
     for (UINT32 l = 0; l < GU_LANG_COUNT; l++) {
-      UINT32 col = 2U;
+      UINT32 col = 1U;
       const CHAR16 *parts[2] = {GuTr(l, GU_STR_AUTO_PFX), GuTr(l, GU_STR_AUTO_SFX)};
       CHECK(GuStrLen(parts[0]) < 62U);
       for (UINTN p = 0; p < 2U; p++)

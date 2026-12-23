@@ -157,9 +157,20 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   return EFI_SUCCESS;
 }
 
+/* The last discovered GPU has the monitor. */
+static EFI_HANDLE reconnected[4];
+static UINTN reconnect_calls, fallback_calls;
+VOID GuDisplayGpuFirst(EFI_SYSTEM_TABLE *t, GU_DISCOVERED_DEVICE *devices, UINTN count) {
+  (void)t;
+  GU_DISCOVERED_DEVICE last = devices[count - 1];
+  for (UINTN i = count - 1; i > 0; i--) devices[i] = devices[i - 1];
+  devices[0] = last;
+}
 EFI_STATUS GuReconnectDisplayAfterUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
                                          EFI_HANDLE pci_handle, BOOLEAN allow_fallback_gop) {
-  (void)t; (void)image; (void)pci_handle; (void)allow_fallback_gop;
+  (void)t; (void)image;
+  reconnected[reconnect_calls++ % 4U] = pci_handle;
+  if (allow_fallback_gop) fallback_calls++;
   return EFI_SUCCESS;
 }
 
@@ -572,6 +583,14 @@ int main(void) {
   mock_s3_armed = FALSE;
   CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
   CHECK(init_key_notify_calls == 1 && cleanup_key_notify_calls == 1);
+
+  /* Several GPUs: the one with the monitor is unlocked first and connected last. */
+  ResetTestState(TRUE);
+  mock_discover_count = 3; reconnect_calls = 0; fallback_calls = 0;
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(reconnect_calls == 3 && fallback_calls == 1);
+  CHECK(reconnected[2] == (EFI_HANDLE)(UINTN)0x202 && reconnected[0] == (EFI_HANDLE)(UINTN)0x201);
+  mock_discover_count = 1;
 
   if (failures) {
     printf("test_dxe_main: FAILED (%d failures)\n", failures);

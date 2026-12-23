@@ -37,7 +37,7 @@ typedef struct {
   UINT32 config[64];UINT64 attributes,sync_attrs;
   UINT32 nv_driver_ver;UINTN nv_driver_size;
   EFI_HANDLE stop_image[3];UINTN stop_addr[3];BOOLEAN stop_mem_verified[3];
-  UINTN stage,reported_additions,reported_removals;BOOLEAN ready,mutated,claimed,headless,csm_video;
+  UINTN stage,reported_additions,reported_removals;BOOLEAN ready,mutated,claimed,headless;
 } PLAN;
 static PLAN Plan;
 static GRAPH Original,Current;
@@ -57,16 +57,19 @@ static EFI_GUID StdErrDevGuid={0xd3b36f2d,0xd551,0x11d4,{0x9a,0x46,0,0x90,0x27,0
 static BOOLEAN Equal(const VOID *a,const VOID *b,UINTN n){return !memcmp(a,b,n);}
 static BOOLEAN Guid(const EFI_GUID *a,const EFI_GUID *b){return Equal(a,b,16);}
 static BOOLEAN PointerProto(const EFI_GUID *g){return Guid(g,&PointerGuid)||Guid(g,&AbsPointerGuid);}
-static EFI_STATUS Interface(EFI_HANDLE h,EFI_GUID *g,VOID **p) {
-  *p=NULL;EFI_STATUS s=Plan.table->BootServices->HandleProtocol(h,g,p);
+static EFI_STATUS InterfaceOf(EFI_BOOT_SERVICES *b,EFI_HANDLE h,EFI_GUID *g,VOID **p) {
+  *p=NULL;EFI_STATUS s=b->HandleProtocol(h,g,p);
   return s==EFI_SUCCESS&&!*p?EFI_COMPROMISED_DATA:s;
 }
-/* A GOP belongs to the target GPU only if its device path extends the GPU's own
+static EFI_STATUS Interface(EFI_HANDLE h,EFI_GUID *g,VOID **p) {
+  return InterfaceOf(Plan.table->BootServices,h,g,p);
+}
+/* A GOP belongs to a GPU only if its device path extends the GPU's own
  * path. Without this, an iGPU GOP enumerated first would be detached instead. */
-static BOOLEAN GopOnTarget(EFI_HANDLE gop) {
+static BOOLEAN GopOnDevice(EFI_BOOT_SERVICES *b,EFI_HANDLE gop,EFI_HANDLE pci) {
   const UINT8 *g=NULL,*p=NULL;
-  if(Interface(gop,&PathGuid,(VOID **)&g)!=EFI_SUCCESS||
-     Interface(Plan.pci,&PathGuid,(VOID **)&p)!=EFI_SUCCESS)return FALSE;
+  if(InterfaceOf(b,gop,&PathGuid,(VOID **)&g)!=EFI_SUCCESS||
+     InterfaceOf(b,pci,&PathGuid,(VOID **)&p)!=EFI_SUCCESS)return FALSE;
   UINTN at=0;
   for(UINTN nodes=0;nodes<32;nodes++) {
     if(at>4096-4)return FALSE;
@@ -78,6 +81,16 @@ static BOOLEAN GopOnTarget(EFI_HANDLE gop) {
     at+=n;
   }
   return FALSE;
+}
+static BOOLEAN GopOnTarget(EFI_HANDLE gop) {return GopOnDevice(Plan.table->BootServices,gop,Plan.pci);}
+/* What must survive from one GPU to the next, because Plan starts empty for each of them.
+ * DisplayReleased: the GPU with the monitor was released earlier in this run, so no GOP may be left.
+ * The remaining GPUs are headless then. Without this they were refused (issue #49). */
+static BOOLEAN DisplayReleased;
+static EFI_HANDLE CsmCards[GU_MAX_DISCOVERED_DEVICES];
+static UINTN CsmCardCount;
+static VOID RememberCsmCard(EFI_HANDLE pci) {
+  if(!GuUnlockIsCsmVideo(pci)&&CsmCardCount<GU_MAX_DISCOVERED_DEVICES)CsmCards[CsmCardCount++]=pci;
 }
 static EFI_STATUS Snapshot(GRAPH *g) {
   EFI_BOOT_SERVICES *b=Plan.table->BootServices;EFI_HANDLE *handles=NULL;UINTN count=0;g->count=0;
@@ -478,8 +491,16 @@ static EFI_STATUS Alive(VOID) {
 }
 static EFI_STATUS Gops(BOOLEAN first) {
   EFI_BOOT_SERVICES *b=Plan.table->BootServices;EFI_HANDLE *h=NULL;UINTN count=0,physical=0;
+  BOOLEAN own=FALSE;
   EFI_STATUS s=b->LocateHandleBuffer(ByProtocol,&GopGuid,NULL,&count,&h);
   if(Plan.stage>=3&&s==EFI_NOT_FOUND)return EFI_SUCCESS;
+  if(s==EFI_NOT_FOUND&&DisplayReleased&&(first||Plan.headless)) {
+    if(first) {
+      Plan.headless = TRUE;
+      GuLog("Gops: target GPU is headless/compute-only (display GPU already released, no GOP left)\n");
+    }
+    return EFI_SUCCESS;
+  }
   if(s==EFI_SUCCESS&&count&&!h)s=EFI_UNSUPPORTED;
 
   /* When multiple GOPs are present on the target GPU (e.g. 1x DP + 1x HDMI),
@@ -502,6 +523,7 @@ static EFI_STATUS Gops(BOOLEAN first) {
 
   for(UINTN i=0;s==EFI_SUCCESS&&i<count;i++) {
     EFI_GRAPHICS_OUTPUT_PROTOCOL *g=NULL;s=Interface(h[i],&GopGuid,(VOID **)&g);if(s!=EFI_SUCCESS)break;
+    if(first&&GopOnTarget(h[i]))own=TRUE;
     if(h[i]==Plan.console&&g->Mode&&!g->Mode->FrameBufferBase&&!g->Mode->FrameBufferSize)continue;
     if(!g->Mode||!g->Mode->Info||g->Mode->SizeOfInfo<sizeof(*g->Mode->Info)||!g->Mode->FrameBufferBase||!g->Mode->FrameBufferSize)continue;
     if(Plan.stage>=3){continue;}
@@ -514,12 +536,16 @@ static EFI_STATUS Gops(BOOLEAN first) {
     if(physical>=1) {
       Plan.headless = TRUE;
       GuLog("Gops: target GPU is headless/compute-only (active console on secondary/iGPU GOP)\n");
+    } else if(DisplayReleased&&!own) {
+      /* A GPU with an output of its own is never treated as headless here. */
+      Plan.headless = TRUE;
+      GuLog("Gops: target GPU is headless/compute-only (display GPU already released, only virtual GOPs left)\n");
     } else {
       GuLog("Gops: no active GOP belongs to the target GPU\n");
       s=EFI_NOT_READY;
     }
   }
-  if(s==EFI_SUCCESS&&physical<(Plan.stage>=3?0u:1u))s=EFI_NOT_READY;
+  if(s==EFI_SUCCESS&&physical<(Plan.stage>=3||(DisplayReleased&&Plan.headless)?0u:1u))s=EFI_NOT_READY;
   return s;
 }
 static EFI_STATUS ReadConfig(UINT32 c[64]) {
@@ -551,10 +577,37 @@ static BOOLEAN ConfigInVendorCapPayload(const UINT32 cfg[64], UINTN off) {
   }
   return FALSE;
 }
+/* Offset of the PCI Express capability (ID 0x10) in a validated 256-byte config space, or 0. */
+static UINTN FindPcieCapInConfig(const UINT32 cfg[64]) {
+  UINTN ptr = (UINT8)(cfg[0x34 / 4] & 0xffU);
+  UINTN steps = 0;
+  while (ptr >= 0x40U && ptr <= 0xf0U && (ptr & 3U) == 0U && ++steps <= 64U) {
+    UINT32 hdr = cfg[ptr / 4U];
+    if ((hdr & 0xffU) == 0x10U) return ptr;
+    ptr = (UINT8)((hdr >> 8) & 0xffU);
+  }
+  return 0;
+}
+/* PCIe Device Status (DEVSTA, upper 16 bits of cap+0x08): only the RW1C bits for correctable and
+ * non-fatal errors and unsupported requests (CED=0x1, NFED=0x2, URD=0x8) may latch or clear while
+ * the firmware stops its display driver (issue #49). DEVCTL, Fatal Error (0x4) and
+ * Transactions Pending (0x20) stay strict. */
+#define GU_PCIE_DEVSTA_TOLERATED_MASK 0x000b0000U
+static BOOLEAN IsAllowedDevStaLatch(UINTN dword, UINT32 was, UINT32 now) {
+  UINTN cap = FindPcieCapInConfig(Plan.config);
+  return cap && dword == (cap + 8U) / 4U && was != now &&
+         ((was ^ now) & ~GU_PCIE_DEVSTA_TOLERATED_MASK) == 0U;
+}
+/* The config space as in the preflight, apart from such a status bit. */
+static BOOLEAN ConfigUntouched(const UINT32 c[64]) {
+  for(UINTN i=0;i<64;i++)
+    if(c[i]!=Plan.config[i]&&!IsAllowedDevStaLatch(i,Plan.config[i],c[i]))return FALSE;
+  return TRUE;
+}
 /* RUN0002 did not identify PCI drift: do not assume it caused the stop.
  * Only preexisting DevSta/LinkSta error/transaction bits and Vendor-Cap payload
  * status/telemetry bits (e.g. NVIDIA [b4] Len=14 payload at 0xb8, refs #36)
- * may clear after FLR. */
+ * may clear after FLR, plus the DEVSTA bits of IsAllowedDevStaLatch at any time. */
 static BOOLEAN ConfigStable(const UINT32 c[64]) {
   for(UINTN i=0;i<64;i++) {
     UINT32 drift=c[i]^Plan.config[i];
@@ -569,6 +622,9 @@ static BOOLEAN ConfigStable(const UINT32 c[64]) {
           ConfigInVendorCapPayload(Plan.config, i * 4U)) {
         allowed = TRUE;
       }
+    }
+    if (!allowed && IsAllowedDevStaLatch(i, Plan.config[i], c[i])) {
+      allowed = TRUE;
     }
     /* Command register (offset 0x4, Dword 1): Bus Master bit (bit 2) is
      * legitimately cleared during pre-FLR quiescence (e.g. pci_clear_master()). */
@@ -756,10 +812,9 @@ EFI_STATUS GuUnlockPreflight(EFI_SYSTEM_TABLE *t,EFI_HANDLE self,EFI_HANDLE pci)
   if(s==EFI_SUCCESS) { s=Snapshot(&Original); if(s!=EFI_SUCCESS) GuLog("Preflight failed at Snapshot(): %#llx\n", (unsigned long long)s); }
   if(s==EFI_SUCCESS) { s=Consumers(); if(s!=EFI_SUCCESS) GuLog("Preflight failed at Consumers(): %#llx\n", (unsigned long long)s); }
   if(s==EFI_SUCCESS) {
-    Plan.csm_video = GuDetectCsmVideoDriver(
-        Plan.attributes, Plan.nv_agent != NULL,
-        Plan.nv_driver_ver, Plan.nv_driver_size);
-    if (Plan.csm_video) {
+    if (GuDetectCsmVideoDriver(Plan.attributes, Plan.nv_agent != NULL,
+                               Plan.nv_driver_ver, Plan.nv_driver_size)) {
+      RememberCsmCard(Plan.pci);
       GuLog("Display topology: Legacy CSM video detected (attrs=%#llx ver=%#x size=%zu); post-FLR CsmVideo reconnect disabled\n",
             (unsigned long long)Plan.attributes, (unsigned)Plan.nv_driver_ver, Plan.nv_driver_size);
     }
@@ -778,7 +833,10 @@ EFI_STATUS GuUnlockPreflight(EFI_SYSTEM_TABLE *t,EFI_HANDLE self,EFI_HANDLE pci)
 static BOOLEAN DecodeMask(const UINT32 c[64],UINT64 *mask) {
   *mask=0;UINT32 missing=Plan.config[1]&~c[1]&7;
   if((Plan.config[1]&2)!=2||(!(Plan.config[1]&4)&&(c[1]&4)))return FALSE;
-  for(UINTN i=0;i<64;i++)if((c[i]|(i==1?missing:0))!=Plan.config[i])return FALSE;
+  for(UINTN i=0;i<64;i++) {
+    UINT32 now=c[i]|(i==1?missing:0);
+    if(now!=Plan.config[i]&&!IsAllowedDevStaLatch(i,Plan.config[i],now))return FALSE;
+  }
   *mask=(missing&1?EFI_PCI_IO_ATTRIBUTE_IO:0)|
         (missing&2?EFI_PCI_IO_ATTRIBUTE_MEMORY:0)|
         (missing&4?EFI_PCI_IO_ATTRIBUTE_BUS_MASTER:0);
@@ -792,6 +850,10 @@ static EFI_STATUS ClaimRestore(VOID) {
   BOOLEAN pre_decode_ok = pre_read_ok && DecodeMask(c,&mask);
   if(pre_read_ok&&!pre_decode_ok)s=EFI_NOT_READY;
   GuLog("Decode restore intent: status=%#llx IO_MEM_mask=%#llx\n",(unsigned long long)s,(unsigned long long)mask);
+  UINTN devsta=(FindPcieCapInConfig(Plan.config)+8U)/4U;
+  if(pre_decode_ok&&IsAllowedDevStaLatch(devsta,Plan.config[devsta],c[devsta]))
+    GuLog("PCIe DEVSTA latch tolerated: off=%#x was=%#x now=%#x\n",
+          (unsigned)(devsta*4U),Plan.config[devsta],c[devsta]);
   if(!pre_read_ok) {
     EFI_PCI_IO_PROTOCOL *chk_io=NULL;
     EFI_STATUS if_s=Interface(Plan.pci,&PciGuid,(VOID **)&chk_io);
@@ -911,10 +973,10 @@ EFI_STATUS GuUnlockRelease(VOID) {
   EFI_BOOT_SERVICES *b=Plan.table->BootServices;
   UINTN start_stage = Plan.headless ? 3 : 1;
   for(UINTN stage=start_stage;stage<=3;stage++) {
-    GuLog("Driver detach intent: stage=%zu\n",(size_t)stage);
+    GuLog("Driver detach intent: stage=%zu role=%s\n",(size_t)stage,Plan.headless?"headless":"display");
     EFI_STATUS s=Alive();UINT32 c[64];
     if(s==EFI_SUCCESS)s=ReadConfig(c);
-    if(s==EFI_SUCCESS&&!Equal(c,Plan.config,sizeof(c)))s=EFI_NOT_READY;
+    if(s==EFI_SUCCESS&&!ConfigUntouched(c))s=EFI_NOT_READY;
     if(s==EFI_SUCCESS&&!GuColdEntry())s=EFI_NOT_READY;
     if(s==EFI_SUCCESS)s=Gops(FALSE);
     BOOLEAN pre_detach_diff = FALSE;
@@ -1010,9 +1072,57 @@ BOOLEAN GuUnlockPrepareNextGpu(VOID) {
           (unsigned)GuHardwareVerified);
     return FALSE;
   }
+  if (finished && !Plan.headless) DisplayReleased = TRUE;
   memset(&Plan, 0, sizeof(Plan));
   GuHardwareVerified = FALSE;
   return TRUE;
+}
+
+/* How sure it is that this GOP shows the boot console: 3 = it is the console itself,
+ * 2 = the console splitter uses it, 1 = it has a text screen, 0 = only a picture. */
+static UINTN ConsoleRank(EFI_SYSTEM_TABLE *t, EFI_HANDLE gop) {
+  VOID *found = NULL;
+  if (gop == t->ConsoleOutHandle) return 3;
+  /* A tag without an interface, so only the status counts. */
+  if (t->BootServices->HandleProtocol(gop, &ConsoleOutDevGuid, &found) == EFI_SUCCESS) return 2;
+  return InterfaceOf(t->BootServices, gop, &TextGuid, &found) == EFI_SUCCESS ? 1 : 0;
+}
+
+VOID GuDisplayGpuFirst(EFI_SYSTEM_TABLE *t, GU_DISCOVERED_DEVICE *devices, UINTN count) {
+  DisplayReleased = FALSE;
+  CsmCardCount = 0;
+  if (!t || !t->BootServices || !t->BootServices->LocateHandleBuffer || !devices || count < 2) return;
+
+  EFI_BOOT_SERVICES *b = t->BootServices;
+  EFI_HANDLE *handles = NULL;
+  UINTN gops = 0, display = count, best = 0;
+  if (b->LocateHandleBuffer(ByProtocol, &GopGuid, NULL, &gops, &handles) == EFI_SUCCESS && handles) {
+    for (UINTN i = 0; i < gops; i++) {
+      EFI_GRAPHICS_OUTPUT_PROTOCOL *g = NULL;
+      if (InterfaceOf(b, handles[i], &GopGuid, (VOID **)&g) != EFI_SUCCESS || !g->Mode ||
+          !g->Mode->FrameBufferBase || !g->Mode->FrameBufferSize) continue;
+      for (UINTN d = 0; d < count; d++) {
+        if (!GopOnDevice(b, handles[i], devices[d].handle)) continue;
+        UINTN rank = ConsoleRank(t, handles[i]);
+        if (display == count || rank > best) {
+          display = d;
+          best = rank;
+        }
+        break;
+      }
+    }
+    if (b->FreePool) (VOID)b->FreePool(handles);
+  }
+
+  if (display == count) {
+    GuLog("Display order: no supported GPU drives the display; order unchanged\n");
+    return;
+  }
+  GU_DISCOVERED_DEVICE first = devices[display];
+  for (UINTN d = display; d > 0; d--) devices[d] = devices[d - 1];
+  devices[0] = first;
+  GuLog("Display order: discovered GPU %u of %u drives the display (console rank %u) and is unlocked first\n",
+        (unsigned)(display + 1), (unsigned)count, (unsigned)best);
 }
 /* PMC_BOOT_0 bits 31:24 name the architecture: Turing 0x16, Ampere 0x17/0xb7, Ada 0x19. */
 static BOOLEAN ChipMatchesTarget(UINT32 chip) {
@@ -1152,8 +1262,11 @@ BOOLEAN GuDetectCsmVideoDriver(UINT64 pci_attributes, BOOLEAN has_nv_agent,
   return FALSE;
 }
 
-BOOLEAN GuUnlockIsCsmVideo(VOID) {
-  return Plan.csm_video;
+BOOLEAN GuUnlockIsCsmVideo(EFI_HANDLE pci) {
+  if (!pci) return CsmCardCount > 0;
+  for (UINTN i = 0; i < CsmCardCount; i++)
+    if (CsmCards[i] == pci) return TRUE;
+  return FALSE;
 }
 
 UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {
@@ -1840,7 +1953,7 @@ static EFI_STATUS InstallFallbackGop(EFI_SYSTEM_TABLE *t) {
 
 EFI_STATUS GuReconnectDisplayAfterUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
                                          EFI_HANDLE pci_handle, BOOLEAN allow_fallback_gop) {
-  if (!Plan.csm_video) {
+  if (!GuUnlockIsCsmVideo(pci_handle)) {
     if (t && t->BootServices && t->BootServices->ConnectController && pci_handle) {
       (VOID)t->BootServices->ConnectController(pci_handle, NULL, NULL, TRUE);
     }
