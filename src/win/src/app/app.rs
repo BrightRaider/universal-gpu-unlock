@@ -568,8 +568,10 @@ pub enum Look {
     Tile(bool),
     Switch(bool),
     Language(bool),
-    /// Two lines: a name and what it is.
-    Project,
+    /// A name and what it is, in two lines or, if true, in one.
+    Project(bool),
+    /// Only a blue frame, for the strip at the bottom.
+    Framed,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -630,6 +632,14 @@ pub struct SwitchView {
     pub button: Button,
 }
 
+/// The quiet strip about BrightRaider at the bottom.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Strip {
+    pub head: String,
+    pub what: String,
+    pub button: Button,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct View {
     pub by: String,
@@ -640,6 +650,7 @@ pub struct View {
     pub tools: Vec<Button>,
     pub footer: String,
     pub footer_button: Option<Button>,
+    pub strip: Option<Strip>,
     pub more: String,
     pub projects: Vec<Button>,
 }
@@ -655,6 +666,7 @@ impl View {
             .chain(self.switches.iter().map(|s| &s.button))
             .chain(&self.tools)
             .chain(&self.footer_button)
+            .chain(self.strip.iter().map(|s| &s.button))
             .chain(&self.projects)
             .chain([&self.help])
             .chain(&self.languages)
@@ -697,10 +709,17 @@ impl App {
             .iter()
             .map(|&l| Button::new(Cmd::Language(l), l.label(), Look::Language(l == self.lang)))
             .collect();
-        let projects = PROJECTS
+        // Only when the card is unlocked and there is nothing left to do or to read.
+        let calm = start && card.tone == Tone::Good && card.buttons.is_empty() && card.lines.iter().all(|(kind, _)| *kind != Line::Warn);
+        let strip = calm.then(|| Strip {
+            head: self.t(T::StripHead),
+            what: self.t(T::StripWhat),
+            button: self.button(Cmd::Link(PROJECTS[0].2.into()), T::StripButton, Look::Framed),
+        });
+        let projects = PROJECTS[usize::from(calm)..]
             .iter()
             .map(|&(name, what, url)| {
-                let mut b = Button::new(Cmd::Link(url.into()), name, Look::Project);
+                let mut b = Button::new(Cmd::Link(url.into()), name, Look::Project(calm));
                 b.small = self.t(what);
                 b.name = format!("{name}: {}", b.small);
                 b
@@ -716,6 +735,7 @@ impl App {
             footer_button: self.newer().filter(|_| start).map(|r| {
                 Button::new(Cmd::Update, self.f(T::GetNew, &[&r.tag]), Look::Link)
             }),
+            strip,
             more: self.t(T::MoreFromMe),
             projects,
             card,
@@ -1344,6 +1364,33 @@ pub mod tests {
             let v = app(false, change).view();
             assert_eq!(v.buttons().filter(|b| b.cmd == Cmd::Stick).count(), 1);
         }
+    }
+
+    #[test]
+    fn the_strip_only_shows_when_there_is_nothing_to_do() {
+        let links = |v: &View| v.buttons().filter(|b| b.cmd == Cmd::Link(PROJECTS[0].2.into())).count();
+        let mut a = app(false, installed);
+        assert!(a.view().strip.is_some());
+        a.receive(Event::Speed(speed(245.0, "UNLOCKED")));
+        assert!(a.view().strip.is_some());
+        assert_eq!(links(&a.view()), 1);
+        a.note = Some(T::Stopped);
+        assert!(a.view().strip.is_none());
+        a.note = None;
+        a.receive(Event::Speed(speed(149.0, "STOCK")));
+        assert!(a.view().strip.is_none());
+
+        let paused = |p: &mut Pc| {
+            installed(p);
+            p.paused = true;
+        };
+        for change in [|_: &mut Pc| (), |p: &mut Pc| p.boot = "UNLOCKED", |p: &mut Pc| p.key_missing = true, |p: &mut Pc| p.cards.clear(), paused] {
+            let v = app(false, change).view();
+            assert_eq!((v.strip.is_none(), links(&v)), (true, 1));
+        }
+        let mut a = app(true, installed);
+        a.page = Page::UndoDone;
+        assert!(a.view().strip.is_none());
     }
 
     #[test]

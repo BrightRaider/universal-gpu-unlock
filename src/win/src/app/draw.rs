@@ -1,5 +1,5 @@
 //! Places a view on the window and paints it. Text with GDI, shapes and the logo with GDI+.
-use crate::app::{Button, CardView, Line, Look, Tone, View};
+use crate::app::{Button, CardView, Line, Look, Strip, Tone, View};
 use crate::texts::Lang;
 use gpu_unlock::qr;
 use gpu_unlock::win32::to_wide_null;
@@ -27,6 +27,12 @@ const WARN_TEXT: u32 = 0xffc95c;
 const BAD_TEXT: u32 = 0xffab91;
 const LINK: u32 = 0x90b8ff;
 const FOCUS: u32 = 0xffffff;
+const STRIP: u32 = 0x17202e;
+const STRIP_EDGE: u32 = 0x2b4468;
+const FRAME: u32 = 0x5b8fd6;
+const FRAME_TEXT: u32 = 0xa9c8ff;
+const STRIP_INSET: f32 = 14.0;
+const STRIP_LOGO: f32 = 36.0;
 
 /// Inner size of the window at 100 % scaling.
 pub const WIDTH: f32 = 760.0;
@@ -180,6 +186,11 @@ impl Pen {
         self.measure(text, f, 100_000).cx
     }
 
+    /// What is left for text in the strip, next to the logo and the button.
+    fn strip_room(&self, width: i32, button: i32) -> i32 {
+        width - 4 * self.px(STRIP_INSET) - self.px(STRIP_LOGO) - button
+    }
+
     fn draw(&self, text: &str, rect: Rect, f: Font, color: u32, align: Align, middle: bool) {
         self.select(f);
         let wide = to_wide_null(text);
@@ -285,7 +296,9 @@ impl Builder<'_> {
             Look::Language(_) => (self.pen.width(&b.text, SMALL) + p(22.0), p(28.0)),
             Look::Switch(_) => (p(106.0), p(34.0)),
             Look::Tile(_) => ((self.out.width - 2 * p(PAD) - p(8.0)) / 2, p(58.0)),
-            Look::Project => {
+            Look::Framed => (self.pen.width(&b.text, font(14)) + p(26.0), p(34.0)),
+            Look::Project(true) => (self.pen.width(&b.text, SMALL) + self.pen.width(&b.small, SMALL) + p(16.0), p(28.0)),
+            Look::Project(false) => {
                 let w = self.pen.width(&b.text, bold(15)).max(self.pen.width(&b.small, SMALL));
                 (w + p(12.0), p(46.0))
             }
@@ -513,21 +526,49 @@ impl Builder<'_> {
             self.y += h + self.px(14.0);
         }
         // The projects always stand at the bottom.
-        let (row, end) = (self.px(46.0), self.px(12.0));
-        self.y = self.y.max(min_height - row - end - self.px(12.0));
-        self.out.shapes.push(Shape::Fill(Rect { x, y: self.y, w: width, h: 1 }, 0x2c2c2c));
-        self.y += self.px(12.0);
-        let label = self.pen.measure(&view.more, NORMAL, width);
+        let end = self.px(12.0);
+        let (row, label_font, gap) = if let Some(strip) = &view.strip {
+            let row = self.px(28.0);
+            self.y = self.y.max(min_height - row - end - self.px(68.0));
+            self.strip(strip, x, width);
+            self.y += self.px(8.0);
+            (row, SMALL, self.px(20.0))
+        } else {
+            let row = self.px(46.0);
+            self.y = self.y.max(min_height - row - end - self.px(12.0));
+            self.out.shapes.push(Shape::Fill(Rect { x, y: self.y, w: width, h: 1 }, 0x2c2c2c));
+            self.y += self.px(12.0);
+            (row, NORMAL, self.px(34.0))
+        };
+        let label = self.pen.measure(&view.more, label_font, width);
         let rect = Rect { x, y: self.y + (row - label.cy) / 2, w: label.cx, h: label.cy };
-        self.out.shapes.push(Shape::Text { rect, text: view.more.clone(), font: NORMAL, color: DIM, align: Align::Left });
-        let mut left = rect.right() + self.px(34.0);
+        self.out.shapes.push(Shape::Text { rect, text: view.more.clone(), font: label_font, color: DIM, align: Align::Left });
+        let mut left = rect.right() + gap;
         for b in &view.projects {
             let (w, h) = self.button_size(b);
             self.place(Rect { x: left, y: self.y, w, h }, b, WINDOW);
-            left += w + self.px(30.0);
+            left += w + gap.min(self.px(30.0));
         }
         self.y += row + end;
         self.out.height = self.y;
+    }
+
+    /// Logo, two short lines and one button. Flat, because the page is about the unlock.
+    fn strip(&mut self, strip: &Strip, x: i32, width: i32) {
+        let (inset, gap, logo) = (self.px(STRIP_INSET), self.px(STRIP_INSET), self.px(STRIP_LOGO));
+        let (w, h) = self.button_size(&strip.button);
+        let left = x + inset + logo + gap;
+        let (top, frame) = (self.y, self.out.shapes.len());
+        self.y += self.px(10.0);
+        let text_width = self.pen.strip_room(width, w);
+        self.y += self.text(left, text_width, &strip.head, bold(15), TEXT);
+        self.y += self.text(left, text_width, &strip.what, SMALL, DIM);
+        self.y += self.px(11.0);
+        let rect = Rect { x, y: top, w: width, h: self.y - top };
+        let middle = |h: i32| top + (rect.h - h) / 2;
+        self.place(Rect { x: rect.right() - inset - w, y: middle(h), w, h }, &strip.button, STRIP);
+        let shapes = [Shape::Fill(rect, STRIP_EDGE), Shape::Fill(rect.shrink(1), STRIP), Shape::Logo(Rect { x: x + inset, y: middle(logo), w: logo, h: logo })];
+        self.out.shapes.splice(frame..frame, shapes);
     }
 }
 
@@ -628,7 +669,19 @@ pub fn paint_button(hdc: HDC, placed: &Placed, lang: Lang, scale: f32, state: Bu
             pen.draw(&b.text, line(8.0, 22.0), NORMAL, if takes_away { BAD_TEXT } else { TEXT }, Align::Left, true);
             pen.draw(&b.small, line(30.0, 19.0), SMALL, DIM, Align::Left, true);
         }
-        Look::Project => {
+        Look::Framed => {
+            pen.fill(area, shade(placed.back));
+            pen.outline(area, FRAME, pen.px(1.0).max(1));
+            pen.draw(&b.text, area, font(14), FRAME_TEXT, Align::Center, true);
+        }
+        Look::Project(true) => {
+            pen.fill(area, placed.back);
+            let x = pen.px(6.0);
+            let name = pen.width(&b.text, SMALL);
+            pen.draw(&b.text, Rect { x, w: name, ..area }, SMALL, if state.hot { TEXT } else { LINK }, Align::Left, true);
+            pen.draw(&b.small, Rect { x: x + name + pen.px(4.0), w: area.w, ..area }, SMALL, DIM, Align::Left, true);
+        }
+        Look::Project(false) => {
             pen.fill(area, placed.back);
             let color = if state.hot { TEXT } else { LINK };
             let half = area.h / 2;
@@ -671,6 +724,31 @@ pub fn buffered(target: HDC, width: i32, height: i32, draw: impl FnOnce(HDC)) {
         SelectObject(memory, old);
         DeleteObject(bitmap);
         DeleteDC(memory);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::texts::{text, T};
+
+    #[test]
+    fn the_strip_fits_in_one_line_next_to_its_button() {
+        let hdc = unsafe { CreateCompatibleDC(null_mut()) };
+        let mut failed = Vec::new();
+        for lang in Lang::ALL {
+            for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 3.0] {
+                let pen = Pen { hdc, scale, lang };
+                let button = pen.width(text(T::StripButton, lang), font(14)) + pen.px(26.0);
+                let room = pen.strip_room(pen.px(WIDTH) - 2 * pen.px(PAD), button);
+                let used = pen.width(text(T::StripWhat, lang), SMALL);
+                if used > room {
+                    failed.push(format!("{} at {scale}: {used} of {room}", lang.code()));
+                }
+            }
+        }
+        unsafe { DeleteDC(hdc) };
+        assert!(failed.is_empty(), "{failed:#?}");
     }
 }
 

@@ -157,7 +157,11 @@ texts! {
     ThisVersion: "Version {0}", "Version {0}", "版本 {0}";
     GetNew: "Get the new version {0}", "Neue Version {0} holen", "获取新版本 {0}";
     MoreFromMe: "More from me", "Mehr von mir", "我的其他项目";
-    ProjectDisplay: "Colors and FPS for games", "Farben und FPS für Spiele", "游戏色彩与帧率工具";
+    ProjectDisplay: "Adds what games are missing", "Rüstet nach, was Spielen fehlt", "补上游戏缺少的功能";
+    StripHead: "Everything your game is missing", "Alles, was deinem Spiel fehlt", "你的游戏缺少的，这里都有";
+    // One line next to the button. Crosshair and autorun belong to Pro, so the last part must stay.
+    StripWhat: "Vibrance · autorun · crosshair · FPS limit · start free, Pro is optional", "Vibrance · Autorun · Fadenkreuz · FPS-Limit · kostenlos starten, Pro optional", "鲜艳度 · 自动奔跑 · 准星 · 帧率限制 · 免费开始，Pro 可选";
+    StripButton: "Discover BrightRaider", "BrightRaider entdecken", "了解 BrightRaider";
     ProjectRyzen: "Tune AMD Ryzen", "AMD Ryzen einstellen", "AMD Ryzen 调校";
     ProjectAll: "All projects", "Alle Projekte", "全部项目";
 

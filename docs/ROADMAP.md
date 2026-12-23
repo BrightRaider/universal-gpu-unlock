@@ -33,7 +33,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Error numbers `E01` to `E22`** in the boot menu, the check and the setup, explained on the project page.
 - **Setup help:** Secure Boot steps with the menu names of ASUS and ASRock, another drive for the partition, or a USB stick instead.
 - **Dashboard:** remembers the locked speed by itself, *Copy Result* shows before and after.
-- **Logo and icon** in both programs, the Dashboard and `docs/technical.html`, and links to my other projects in the program.
+- **Logo and icon** in both programs, the Dashboard and `docs/technical.html`, and links to my other projects in the program, with a small strip about BrightRaider once the card is unlocked.
 - **Document test** `tests/check_docs.py` for links, headings, old project names and error numbers.
 
 ### Remaining before `v3.0.0`
