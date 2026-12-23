@@ -64,7 +64,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 > **Checkliste vor dem ersten Start:**
 > - **BIOS:** **CSM = Disabled** einstellen (Pure UEFI). Das ist nötig für ein Bild und einen sauberen Treiberstart. **Above 4G Decoding** + **Resizable BAR** sind optional und bringen Tempo.
 > - **Secure Boot:** Ausschalten oder [meinen Schlüssel hinzufügen](#secure-boot--anti-cheat). Mit BitLocker den Wiederherstellungsschlüssel bereithalten.
-> - **RTX 20:** Die Extra-Einstellung für diese Karten schaltet das Einrichten von selbst ein. Mit USB-Stick schaltest du sie vorher im Programm ein. Für den Standby den **Ruhezustand** nutzen (das Programm legt dir auf Wunsch einen Knopf dafür auf den Desktop).
+> - **RTX 20:** Die Extra-Einstellung für diese Karten schaltet das Einrichten von selbst ein. Mit USB-Stick schaltest du sie vorher im Programm ein. Für den Standby den **Ruhezustand** nutzen (das Programm zeigt ihn dir auf Wunsch im Startmenü an).
 
 ---
 

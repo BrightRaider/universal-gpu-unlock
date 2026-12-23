@@ -81,6 +81,9 @@ pub struct UserConfig {
     pub clock_lock: ClockLockConfig,
     #[serde(default, skip_serializing_if = "IdleGuardBackupConfig::is_empty")]
     pub idle_guard_backup: IdleGuardBackupConfig,
+    /// Hibernate in the Start menu, as it was before this tool changed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hibernate_backup: Option<RegDwordBackupEntry>,
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }

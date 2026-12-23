@@ -287,8 +287,7 @@ fn toggle(switch: Switch, on: bool) -> Result<Event, String> {
     match (switch, on) {
         (Switch::Unlock, true) => ThisPc.resume()?,
         (Switch::Unlock, false) => logs::auto_unlock().pause(false).map(|_| ())?,
-        (Switch::Hibernate, true) => tweak(tweak::tweak_hibernate("enable", true, false))?,
-        (Switch::Hibernate, false) => tweak(tweak::tweak_hibernate("disable", false, false))?,
+        (Switch::Hibernate, _) => tweak(tweak::tweak_hibernate(if on { "enable" } else { "disable" }, false))?,
         (Switch::Awake, _) => tweak(tweak::tweak_idle_guard(if on { "enable" } else { "disable" }, false))?,
         (Switch::Sleep, _) => tweak(tweak::tweak_sleep_button(if on { "hide" } else { "show" }, false, false))?,
         (Switch::Gsp, _) => tweak(tweak::tweak_gsp(if on { "enable" } else { "disable" }, false))?,

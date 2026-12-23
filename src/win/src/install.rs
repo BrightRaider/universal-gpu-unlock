@@ -1584,9 +1584,9 @@ fn uninstall_windows_settings(dry_run: bool, log: &mut UninstallLog) {
     for (name, result) in [
         ("idle-guard", tweak::tweak_idle_guard("disable", dry_run)),
         ("gsp", tweak::tweak_gsp("disable", dry_run)),
-        // The entry in the Start menu and the button on the desktop.
+        // Sleep and Hibernate in the Start menu.
         ("sleep-button", tweak::tweak_sleep_button("show", false, dry_run)),
-        ("hibernate", tweak::tweak_hibernate("disable", false, dry_run)),
+        ("hibernate", tweak::tweak_hibernate("restore", dry_run)),
     ] {
         match result {
             Ok(r) => log.windows_cleaned.push(format!("{name}: {}", r.message)),

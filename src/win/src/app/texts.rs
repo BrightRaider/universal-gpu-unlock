@@ -149,7 +149,7 @@ texts! {
     // The switches
     SwUnlock: "Unlock at every start", "Bei jedem Start entsperren", "每次启动都解锁";
     SwUnlockWhy: "Off means pause", "Aus heißt Pause", "关闭即暂停";
-    SwHibernate: "Hibernate button on the desktop", "Ruhezustand-Knopf auf dem Desktop", "桌面休眠按钮";
+    SwHibernate: "Show Hibernate in the Start menu", "Ruhezustand im Startmenü anzeigen", "在开始菜单中显示休眠";
     SwHibernateWhy: "Needs no power, card stays unlocked", "Braucht keinen Strom, Karte bleibt entsperrt", "不耗电，显卡保持解锁";
     SwAwake: "Keep the card awake", "Karte wach halten", "保持显卡唤醒";
     SwAwakeWhy: "For laptops, costs battery", "Für Laptops, kostet Akku", "用于笔记本，会耗电";

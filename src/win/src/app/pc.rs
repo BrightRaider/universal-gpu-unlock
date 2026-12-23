@@ -150,11 +150,9 @@ fn version_in(driver: &[u8]) -> Option<[u32; 3]> {
 pub fn switches(turing: bool) -> Vec<(Switch, bool)> {
     let unlock = logs::auto_unlock();
     let active = |report: Result<tweak::TweakReport, String>| report.ok().and_then(|r| r.active);
-    // Hibernation itself may be on for other reasons, so the button on the desktop counts.
-    let button = tweak::tweak_hibernate("status", false, true).ok().map(|r| r.affected.iter().any(|p| Path::new(p).is_file()));
     let found = [
         (Switch::Unlock, (!unlock.folders.is_empty()).then_some(!unlock.paused)),
-        (Switch::Hibernate, button),
+        (Switch::Hibernate, active(tweak::tweak_hibernate("status", true))),
         (Switch::Awake, active(tweak::tweak_idle_guard("status", true))),
         (Switch::Sleep, active(tweak::tweak_sleep_button("status", false, true))),
         (Switch::Gsp, if turing { active(tweak::tweak_gsp("status", true)) } else { None }),

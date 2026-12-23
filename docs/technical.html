@@ -621,9 +621,9 @@
       if (state.mode === "laptop") {
         steps.push("<strong>Laptop Hybrid Power &amp; Idle Guard:</strong> If your notebook has a BIOS MUX switch, prefer <strong>dGPU-Direct</strong>. On Hybrid/Optimus laptops, turn on <strong>Idle Guard</strong> in the Dashboard (sets <code>RMDisableRtd3=1</code> and suppresses parent PCIe Root-Port <code>D3cold</code>).");
       } else if (isTuring) {
-        steps.push("<strong>Sleep Persistence on RTX 20:</strong> Classic Windows Sleep (<code>[P]</code>) resets Turing cards and is intentionally hidden when only RTX 20 GPUs are present. Use a cold restart or <strong>S4 Hibernate</strong> (hibernate button of <code>Universal-GPU-Unlock.exe</code>).");
+        steps.push("<strong>Sleep Persistence on RTX 20:</strong> Classic Windows Sleep (<code>[P]</code>) resets Turing cards and is intentionally hidden when only RTX 20 GPUs are present. Use a cold restart or <strong>S4 Hibernate</strong> (the switch in <code>Universal-GPU-Unlock.exe</code> shows it in the Start menu).");
       } else if (state.mode === "auto_sleep") {
-        steps.push("<strong>Windows Sleep Persistence:</strong> Stickless <code>[I]</code> (and USB <code>[P]</code>) arms Tier-2 ACPI <code>ShadowFACS</code> automatically across single and multi-GPU RTX 30/40 setups (requires classic <strong>ACPI S3</strong> in BIOS; on <strong>Modern Standby S0ix</strong> boards, use <strong>S4 Hibernate</strong> with the hibernate button of <code>Universal-GPU-Unlock.exe</code>).");
+        steps.push("<strong>Windows Sleep Persistence:</strong> Stickless <code>[I]</code> (and USB <code>[P]</code>) arms Tier-2 ACPI <code>ShadowFACS</code> automatically across single and multi-GPU RTX 30/40 setups (requires classic <strong>ACPI S3</strong> in BIOS; on <strong>Modern Standby S0ix</strong> boards, use <strong>S4 Hibernate</strong>; a switch in <code>Universal-GPU-Unlock.exe</code> shows it in the Start menu).");
       }
 
       steps.push("<strong>Verify &amp; Tune:</strong> Open <code>Universal-GPU-Unlock.exe</code> in Windows: <strong>Test the speed</strong> measures the TFLOPS, and in the Dashboard you can pick <strong>Balanced</strong> or <strong>Economical</strong> clock caps.");

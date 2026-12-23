@@ -1,5 +1,5 @@
 use crate::model::{
-    get_config_dir, load_user_config_for_write, normalize_gpu_uuid, save_user_config_to,
+    get_config_dir, load_user_config_for_write, load_user_config_from, normalize_gpu_uuid, save_user_config_to,
     IdleGuardBackupConfig, RegDwordBackupEntry,
 };
 use crate::nvml::NvmlSession;
@@ -714,115 +714,110 @@ pub fn tweak_sleep_button(
     }
 }
 
-pub fn tweak_hibernate(
-    action: &str,
-    create_shortcut: bool,
-    dry_run: bool,
-) -> Result<TweakReport, String> {
-    let caps = win32::get_s3_capabilities();
-    let s4 = caps.s4_supported.unwrap_or(false);
-    let desktop = win32::get_desktop_dir();
-    let shortcut_path = desktop.as_ref().map(|d| d.join("Fast-Unlock-Sleep.lnk"));
-    let shortcut_exists = shortcut_path.as_ref().is_some_and(|p| p.is_file());
+const HIBERNATE_ENTRY: &str = "ShowHibernateOption";
 
-    match action {
-        "status" => Ok(TweakReport {
-            ok: true,
-            dry_run,
-            target: "hibernate".into(),
-            action: "status".into(),
-            active: Some(s4),
-            changed: false,
-            affected: shortcut_path
-                .iter()
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect(),
-            message: format!(
-                "System S4 Hibernate={}, Desktop shortcut={}",
-                if s4 { "SUPPORTED/ENABLED" } else { "OFF/UNSUPPORTED" },
-                if shortcut_exists { "present" } else { "absent" }
-            ),
-        }),
-        "enable" | "on" => {
-            let mut affected = vec!["powercfg /hibernate on + /h /type full".to_string()];
-            if create_shortcut {
-                if let Some(ref p) = shortcut_path {
-                    affected.push(p.to_string_lossy().into_owned());
-                }
-            }
-            if dry_run {
-                return Ok(TweakReport {
-                    ok: true,
-                    dry_run: true,
-                    target: "hibernate".into(),
-                    action: "enable".into(),
-                    active: Some(true),
-                    changed: true,
-                    affected,
-                    message: format!(
-                        "Dry-run: would enable full Windows hibernation{}.",
-                        if create_shortcut { " and create Fast-Unlock-Sleep.lnk" } else { "" }
-                    ),
-                });
-            }
-            if !win32::is_elevated() {
-                return Err("Administrator privileges required for powercfg /hibernate.".into());
-            }
-            let powercfg = win32::trusted_windows_exe("powercfg.exe")
-                .ok_or_else(|| "System32\\powercfg.exe not found.".to_string())?;
-            run_checked(&powercfg, &["/hibernate", "on"])?;
-            run_checked(&powercfg, &["/h", "/type", "full"])?;
-
-            if create_shortcut {
-                if let Some(ref lnk) = shortcut_path {
-                    let ps = "$ErrorActionPreference='Stop'; \
-                         $wsh=New-Object -ComObject WScript.Shell; \
-                         $sc=$wsh.CreateShortcut($env:GU_SHORTCUT_PATH); \
-                         $sc.TargetPath=\"$env:SystemRoot\\System32\\shutdown.exe\"; \
-                         $sc.Arguments='/h'; \
-                         $sc.IconLocation=\"$env:SystemRoot\\System32\\shell32.dll, 27\"; \
-                         $sc.Description='Hibernate PC while preserving GPU rate-limiter unlock'; \
-                         $sc.Save()";
-                    let lnk_str = lnk.to_string_lossy();
-                    win32::run_powershell_encoded_with_env(ps, &[("GU_SHORTCUT_PATH", &lnk_str)])?;
-                }
-            }
-            Ok(TweakReport {
-                ok: true,
-                dry_run: false,
-                target: "hibernate".into(),
-                action: "enable".into(),
-                active: Some(true),
-                changed: true,
-                affected,
-                message: "Enabled full Windows hibernation.".into(),
-            })
-        }
-        // Windows may use hibernation for other things, so only the shortcut goes.
-        "disable" | "off" => {
-            if !dry_run && shortcut_exists {
-                if let Some(ref p) = shortcut_path {
-                    std::fs::remove_file(p).map_err(|e| format!("Cannot delete {}: {e}", p.display()))?;
-                }
-            }
-            Ok(TweakReport {
-                ok: true,
-                dry_run,
-                target: "hibernate".into(),
-                action: "disable".into(),
-                active: Some(s4),
-                changed: shortcut_exists && !dry_run,
-                affected: shortcut_path.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
-                message: format!(
-                    "{}Windows hibernation stays as it is.",
-                    if dry_run { "Dry-run: would remove the desktop shortcut. " } else { "Desktop shortcut removed. " }
-                ),
-            })
-        }
-        other => Err(format!(
-            "Unknown hibernate action '{other}' (expected status|enable|disable)."
-        )),
+/// What to write for the entry in the Start menu: a number, or nothing for the default of Windows.
+/// The first change remembers the value from before, and `restore` gives it back.
+/// `None` means that this tool has never changed it, so there is nothing to restore.
+fn hibernate_entry(action: &str, now: Option<u32>, backup: &mut Option<RegDwordBackupEntry>) -> Option<Option<u32>> {
+    if action == "restore" {
+        return backup.take().map(|b| b.previous);
     }
+    backup.get_or_insert_with(|| RegDwordBackupEntry {
+        key_path: SLEEP_FLYOUT_KEY.into(),
+        value_name: HIBERNATE_ENTRY.into(),
+        previous: now,
+    });
+    Some(Some(u32::from(action == "enable")))
+}
+
+/// Shows or hides Hibernate in the power menu of the Start menu. Hibernation itself is only ever
+/// switched on, because Windows may use it for other things.
+pub fn tweak_hibernate(action: &str, dry_run: bool) -> Result<TweakReport, String> {
+    let supported = win32::get_s3_capabilities().s4_supported.unwrap_or(false);
+    let now = win32::reg_read_hklm_dword(SLEEP_FLYOUT_KEY, HIBERNATE_ENTRY);
+    let shown = supported && now == Some(1);
+    let entry = format!("HKLM\\{SLEEP_FLYOUT_KEY}\\{HIBERNATE_ENTRY}");
+    // Older versions put a button on the desktop instead.
+    let old_button = win32::get_desktop_dir().map(|d| d.join("Fast-Unlock-Sleep.lnk")).filter(|p| p.is_file());
+    let report = |action: &str, active: bool, changed: bool, affected: Vec<String>, message: String| TweakReport {
+        ok: true,
+        dry_run,
+        target: "hibernate".into(),
+        action: action.into(),
+        active: Some(active),
+        changed,
+        affected,
+        message,
+    };
+
+    let action = match action {
+        "status" => {
+            let message = format!(
+                "Hibernate is {} in the Start menu (S4 {}).",
+                if shown { "SHOWN" } else { "NOT SHOWN" },
+                if supported { "on" } else { "off or not supported" }
+            );
+            return Ok(report("status", shown, false, vec![entry], message));
+        }
+        "enable" | "on" | "show" => "enable",
+        "disable" | "off" | "hide" => "disable",
+        "restore" => "restore",
+        other => return Err(format!("Unknown hibernate action '{other}' (expected status|enable|disable|restore).")),
+    };
+
+    let config_dir = get_config_dir();
+    let load = if dry_run { load_user_config_from } else { load_user_config_for_write };
+    let mut config = load(&config_dir);
+    let target = hibernate_entry(action, now, &mut config.hibernate_backup);
+
+    let mut affected = Vec::new();
+    if action == "enable" {
+        affected.push("powercfg /hibernate on + /h /type full".to_string());
+    }
+    if let Some(value) = target {
+        affected.push(format!("{entry}={}", value.map_or("(Windows default)".into(), |v| v.to_string())));
+    }
+    affected.extend(old_button.iter().map(|p| p.to_string_lossy().into_owned()));
+    let done = match (action, target) {
+        ("enable", _) => "Hibernate is in the Start menu",
+        ("disable", _) => "Hibernate is hidden in the Start menu",
+        (_, Some(_)) => "Hibernate in the Start menu is as before",
+        _ => "Hibernate in the Start menu was never changed",
+    };
+    let active = if action == "enable" { true } else { supported && target.unwrap_or(now) == Some(1) };
+    let changed = target.is_some_and(|value| value != now) || (action == "enable" && !supported) || old_button.is_some();
+    if dry_run {
+        return Ok(report(action, active, changed, affected, format!("Dry-run, nothing was changed. The result would be: {done}.")));
+    }
+
+    if target.is_some() && !win32::is_elevated() {
+        return Err("Administrator privileges required to change Hibernate in the Start menu.".into());
+    }
+    if action == "enable" {
+        let powercfg = win32::trusted_windows_exe("powercfg.exe")
+            .ok_or_else(|| "System32\\powercfg.exe not found.".to_string())?;
+        run_checked(&powercfg, &["/hibernate", "on"])?;
+        run_checked(&powercfg, &["/h", "/type", "full"])?;
+    }
+    if let Some(value) = target {
+        let save = || save_user_config_to(&config_dir, &config).map(|_| ());
+        // The value from before is saved first and only forgotten once it is back.
+        if action != "restore" {
+            save()?;
+        }
+        match value {
+            Some(v) => win32::reg_write_hklm_dword(SLEEP_FLYOUT_KEY, HIBERNATE_ENTRY, v)?,
+            None => win32::reg_delete_hklm_value(SLEEP_FLYOUT_KEY, HIBERNATE_ENTRY).map(|_| ())?,
+        }
+        if action == "restore" {
+            save()?;
+        }
+    }
+    if let Some(p) = &old_button {
+        fs::remove_file(p).map_err(|e| format!("Cannot delete {}: {e}", p.display()))?;
+    }
+    Ok(report(action, active, changed, affected, format!("{done}. Windows shows it after you sign out and in again.")))
 }
 
 pub fn tweak_wake_task(
@@ -1313,6 +1308,33 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn hibernate_entry_goes_back_to_what_it_was_before_the_first_change() {
+        for before in [None, Some(0), Some(1)] {
+            let mut backup = None;
+            assert_eq!(hibernate_entry("restore", before, &mut backup), None, "never changed, so it stays");
+            assert_eq!(hibernate_entry("enable", before, &mut backup), Some(Some(1)));
+            assert_eq!(hibernate_entry("disable", Some(1), &mut backup), Some(Some(0)));
+            assert_eq!(hibernate_entry("restore", Some(0), &mut backup), Some(before));
+            assert!(backup.is_none());
+        }
+    }
+
+    #[test]
+    fn hibernate_dry_run_names_every_change_and_makes_none() {
+        let now = || win32::reg_read_hklm_dword(SLEEP_FLYOUT_KEY, HIBERNATE_ENTRY);
+        let before = now();
+        let on = tweak_hibernate("enable", true).unwrap();
+        assert!(on.dry_run && on.active == Some(true));
+        assert!(on.affected.iter().any(|a| a.ends_with("ShowHibernateOption=1")), "{:?}", on.affected);
+        let off = tweak_hibernate("disable", true).unwrap();
+        assert_eq!(off.active, Some(false));
+        assert!(off.affected.iter().any(|a| a.ends_with("ShowHibernateOption=0")), "{:?}", off.affected);
+        assert!(tweak_hibernate("restore", true).is_ok());
+        assert!(tweak_hibernate("sometimes", true).is_err());
+        assert_eq!(now(), before);
     }
 
     #[test]

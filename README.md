@@ -64,7 +64,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 > **First-Boot Checklist:**
 > - **BIOS:** Set **CSM = Disabled** (Pure UEFI). This is required for a picture and a clean driver start. **Above 4G Decoding** + **Resizable BAR** are optional and add speed.
 > - **Secure Boot:** Switch it off or [add my key](#secure-boot--anti-cheat). With BitLocker, keep your recovery key at hand.
-> - **RTX 20:** The setup switches on the extra setting for these cards by itself. With a USB stick, switch it on in the program first. For sleep, use **Hibernate** (the program can put a button for it on the desktop).
+> - **RTX 20:** The setup switches on the extra setting for these cards by itself. With a USB stick, switch it on in the program first. For sleep, use **Hibernate** (the program can show it in the Start menu).
 
 ---
 

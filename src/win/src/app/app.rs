@@ -636,8 +636,8 @@ impl App {
                 }
                 self.note = match switch {
                     Switch::Unlock | Switch::Gsp => Some(T::NextStart),
-                    Switch::Sleep => Some(T::NextSignIn),
-                    _ => None,
+                    Switch::Sleep | Switch::Hibernate => Some(T::NextSignIn),
+                    Switch::Awake => None,
                 };
             }
             Event::Loaded(folder) => {

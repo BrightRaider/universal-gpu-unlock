@@ -197,6 +197,8 @@ impl Pc {
             Switch::Unlock => false,
             // The setup switches it on by itself, and the removal switches it off again.
             Switch::Gsp => !(on && self.installed),
+            // Many people have Hibernate in the Start menu anyway. That says nothing about the unlock.
+            Switch::Hibernate => in_use,
             _ => on || in_use,
         })
     }
@@ -400,6 +402,7 @@ mod tests {
         // Before that only what is on, so that it can be switched off again, and what an RTX 20 card needs.
         assert_eq!(shown(|p| p.installed = false), []);
         assert_eq!(shown(|p| (p.installed, p.switches[3].1) = (false, true)), [Sleep]);
+        assert_eq!(shown(|p| (p.installed, p.switches[1].1) = (false, true)), []);
         assert_eq!(shown(|p| {
             p.installed = false;
             p.switches.push((Gsp, false));

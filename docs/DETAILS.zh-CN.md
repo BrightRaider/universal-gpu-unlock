@@ -45,7 +45,7 @@
 > **首次启动 BIOS 与 RTX 20（Turing）检查项：**
 > - 务必在 BIOS 中设置 **CSM = Disabled（纯 UEFI）**，否则可能黑屏或报 Error Code 43。**Above 4G Decoding** 与 **Resizable BAR** 属于可选加速项（+10–15% 带宽），关闭也不会阻止解锁。
 > - **RTX 20 / `CMP 40HX`（Turing）：** **解锁显卡**会自动开启 RTX 20 所需的设置。使用 U 盘时，请先在程序中开启它并重启，否则 Windows 驱动会报 **Error Code 43**（见 [#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)）。
-> - **RTX 20 / Turing 睡眠：** 传统 Windows 睡眠会重置 RTX 20 显卡寄存器（仅含 RTX 20 的机器会在菜单中自动隐藏 `[P]`）。如需跨休眠保持解锁，请使用**重启**或**休眠（`[I]` + 程序提供的休眠按钮）**（见 [#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)）。
+> - **RTX 20 / Turing 睡眠：** 传统 Windows 睡眠会重置 RTX 20 显卡寄存器（仅含 RTX 20 的机器会在菜单中自动隐藏 `[P]`）。如需跨休眠保持解锁，请使用**重启**或**休眠（`[I]` + 程序中的休眠开关）**（见 [#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)）。
 
 ---
 
@@ -171,7 +171,7 @@
 
 - **纯内存修改（`0` VBIOS 刷写）：** 不会对显卡写入任何永久改动，完全断电关机即恢复出厂状态；内置启动标记（`ATTEMPT.FLG`）会在异常中断后自动回退，防止卡死重启。
 - **官方原版驱动：** 直接兼容未修改的 NVIDIA Game Ready / Studio 驱动。控制面板与命令行会自动检测后台 GPU 负载（`> 15%`），避免误报。
-- **休眠与笔记本辅助：** 程序中的开关可以在桌面上放置 Windows **S4 休眠**按钮（休眠功耗 `0 W`）、在开始菜单中隐藏睡眠，并保持显卡唤醒（**Idle Guard**，控制面板中也有），防止混合模式笔记本在空闲时重置解锁。程序只在有用的电脑上显示相应的开关。*（注意：在笔记本上保持 Idle Guard 开启会阻止独立显卡进入 `D3cold` `0 W` 断电状态，从而增加纯电池空载耗电——外出使用电池时可在控制面板中一键关闭。）*
+- **休眠与笔记本辅助：** 程序中的开关可以在开始菜单中显示 Windows **S4 休眠**（休眠功耗 `0 W`）、隐藏睡眠，并保持显卡唤醒（**Idle Guard**，控制面板中也有），防止混合模式笔记本在空闲时重置解锁。程序只在有用的电脑上显示相应的开关。*（注意：在笔记本上保持 Idle Guard 开启会阻止独立显卡进入 `D3cold` `0 W` 断电状态，从而增加纯电池空载耗电——外出使用电池时可在控制面板中一键关闭。）*
 
 ### 安全启动与反作弊
 

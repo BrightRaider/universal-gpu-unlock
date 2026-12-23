@@ -909,10 +909,7 @@ fn cmd_tweak(
             let restart = raw_args.iter().any(|a| a == "--restart-explorer");
             tweak::tweak_sleep_button(action, restart, dry_run)
         }
-        "hibernate" => {
-            let shortcut = raw_args.iter().any(|a| a == "--shortcut");
-            tweak::tweak_hibernate(action, shortcut, dry_run)
-        }
+        "hibernate" => tweak::tweak_hibernate(action, dry_run),
         "wake-task" => {
             let gpu = flag_value(raw_args, "--gpu");
             let watts = match flag_value(raw_args, "--watts") {

@@ -45,7 +45,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 > **BIOS- & RTX-20-Checkliste vor dem ersten Start:**
 > - **BIOS CSM = Disabled (Pure UEFI)** ist **zwingend** nötig, um schwarze Bildschirme oder Error Code 43 zu vermeiden. **Above 4G Decoding** + **Resizable BAR** bringen optional +10–15 % Speed und blockieren den Unlock nicht, wenn sie aus sind.
 > - **RTX 20 / `CMP 40HX` (Turing):** **Karte entsperren** schaltet die Einstellung für RTX-20-Karten von selbst ein. Nutzt du einen USB-Stick, schalte sie vorher im Programm ein und starte neu, damit Windows nicht mit **Error Code 43** stoppt ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
-> - **RTX 20 / Turing Standby:** Klassischer Windows-Standby setzt RTX-20-Karten zurück (deshalb ist `[P]` bei reinen RTX-20-Systemen ausgeblendet). Nutze **Neustart** oder **Ruhezustand (`[I]` + der Knopf dafür aus dem Programm)**, falls der Unlock über den Schlafzustand bleiben soll ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
+> - **RTX 20 / Turing Standby:** Klassischer Windows-Standby setzt RTX-20-Karten zurück (deshalb ist `[P]` bei reinen RTX-20-Systemen ausgeblendet). Nutze **Neustart** oder **Ruhezustand (`[I]` + der Schalter dafür im Programm)**, falls der Unlock über den Schlafzustand bleiben soll ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
 
 ---
 
@@ -171,7 +171,7 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 
 - **Nur im RAM (`0` VBIOS-Schreibzugriffe):** Es wird nichts dauerhaft auf die Grafikkarte geflasht. Nach komplettem Ausschalten ist alles wieder im Werkszustand; ein temporäres Boot-Flag (`ATTEMPT.FLG`) schützt bei abgebrochenem Start vor Boot-Loops.
 - **Offizielle NVIDIA-Treiber:** Läuft mit unveränderten Game-Ready- und Studio-Treibern. Dashboard und CLI prüfen Hintergrundlast (`> 15 %`), damit laufende Programme keine falschen Warnungen auslösen.
-- **Standby-, Ruhezustand- & Laptop-Helfer:** Die Schalter im Programm legen einen Knopf für den **S4-Ruhezustand** (`0 W` im Schlafzustand) auf den Desktop, blenden „Energie sparen“ im Startmenü aus und halten die Karte wach (**Idle Guard**, auch im Dashboard), damit Hybrid-Notebooks den Unlock im Leerlauf nicht zurücksetzen. Das Programm zeigt jeden Schalter nur auf PCs, auf denen er hilft. *(Auf Laptops verhindert ein aktiver Idle Guard das komplette `0 W`-Abschalten per `D3cold` und verbraucht dadurch im Akkubetrieb mehr Idle-Strom – unterwegs bei Bedarf einfach im Dashboard wieder ausschalten.)*
+- **Standby-, Ruhezustand- & Laptop-Helfer:** Die Schalter im Programm zeigen den **S4-Ruhezustand** (`0 W` im Schlafzustand) im Startmenü an, blenden dort „Energie sparen“ aus und halten die Karte wach (**Idle Guard**, auch im Dashboard), damit Hybrid-Notebooks den Unlock im Leerlauf nicht zurücksetzen. Das Programm zeigt jeden Schalter nur auf PCs, auf denen er hilft. *(Auf Laptops verhindert ein aktiver Idle Guard das komplette `0 W`-Abschalten per `D3cold` und verbraucht dadurch im Akkubetrieb mehr Idle-Strom – unterwegs bei Bedarf einfach im Dashboard wieder ausschalten.)*
 
 ### Secure Boot & Anti-Cheat
 

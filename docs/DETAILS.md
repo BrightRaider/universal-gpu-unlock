@@ -45,7 +45,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 > **First-Boot BIOS & RTX 20 (Turing) Checklist:**
 > - **BIOS CSM = Disabled (Pure UEFI)** is **required** to avoid blank screens or Error Code 43. **Above 4G Decoding** + **Resizable BAR** add optional speed (+10–15%) and won't block the unlock if disabled.
 > - **RTX 20 / `CMP 40HX` (Turing):** **Unlock my card** switches the RTX 20 setting on by itself. If you use a USB drive, switch it on in the program first (and reboot) so Windows does not hit **Error Code 43** ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31), [#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)).
-> - **RTX 20 / Turing Sleep:** Standard Windows Sleep resets RTX 20 cards (`[P]` is hidden in the menu when only RTX 20 cards are present). Use **Restart** or **Hibernate (`[I]` + the hibernate button of the program)** if you need sleep persistence ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
+> - **RTX 20 / Turing Sleep:** Standard Windows Sleep resets RTX 20 cards (`[P]` is hidden in the menu when only RTX 20 cards are present). Use **Restart** or **Hibernate (`[I]` + the switch for it in the program)** if you need sleep persistence ([#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)).
 
 ---
 
@@ -171,7 +171,7 @@ Full ID definitions live in [src/gpu_device_ids.h](../src/gpu_device_ids.h):
 
 - **RAM-only (0 VBIOS writes):** Nothing is ever permanently written to your GPU. Shutting down restores 100% factory stock, and a temporary boot flag (`ATTEMPT.FLG`) automatically reverts if a boot fails midway.
 - **Official NVIDIA Drivers:** Uses unmodified Game Ready / Studio drivers. The Dashboard and CLI check background GPU load (`> 15%`) so running apps don't trigger false stock warnings.
-- **Sleep, Hibernate & Laptop Helpers:** The switches of the program put a button for Windows **S4 Hibernate** (`0 W` when asleep) on the desktop, hide *Sleep* in the Start menu, and keep the card awake (**Idle Guard**, also in the Dashboard), so that hybrid laptops do not reset the unlock while idle. The program shows each switch only on PCs where it helps. *(On laptops, leaving Idle Guard on prevents `D3cold` `0 W` power-off and uses more idle battery — switch it off in the Dashboard when running unplugged for maximum battery life.)*
+- **Sleep, Hibernate & Laptop Helpers:** The switches of the program show Windows **S4 Hibernate** (`0 W` when asleep) in the Start menu, hide *Sleep* there, and keep the card awake (**Idle Guard**, also in the Dashboard), so that hybrid laptops do not reset the unlock while idle. The program shows each switch only on PCs where it helps. *(On laptops, leaving Idle Guard on prevents `D3cold` `0 W` power-off and uses more idle battery — switch it off in the Dashboard when running unplugged for maximum battery life.)*
 
 ### Secure Boot & Anti-Cheat
 
