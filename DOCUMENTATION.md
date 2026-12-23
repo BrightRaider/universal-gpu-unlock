@@ -8,6 +8,7 @@
 ---
 
 ### `v3.0.0` (branch `feat/v2.7.0`, unreleased)
+- **Lean repository & single changelog (`CHANGELOG.md`, `src/Build-Release-Zip.ps1`, `.gitignore`):** Merged `docs/CHANGELOG_ARCHIVE.md` (`v1.5–v1.7.9`) into `CHANGELOG.md` so one file holds the entire history, untracked the duplicate `bin/README.md`, `bin/DOCUMENTATION.md`, and `bin/CHANGELOG.md` mirrors (now auto-copied into `bin/` and added to `bin/` inside the ZIP by `src/Build-Release-Zip.ps1`), and removed obsolete `docs/DUAL_GPU_61742_REMEDIATION_PLAN.md` plus `70` unreferenced legacy files under `docs/telemetry/` (all preserved in Git history).
 - **One program with a window (`Universal-GPU-Unlock.exe`, `src/win/src/app/`):** replaces `Setup.bat`, seven PowerShell scripts and their menus. It needs no Python and no runtime, is less than 1 MB and shares its code with `gpu-unlock.exe` through the library crate in `src/win/src/lib.rs`.
   - **Parts:** `plan.rs` decides what the main button does, `app.rs` holds the pages and what a click does, `texts.rs` has every text in EN, DE and ZH in one line, `pc.rs` reads the PC, `jobs.rs` does the work on a second thread, `release.rs` and `zip.rs` get the files, `draw.rs` and `window.rs` draw the window with GDI and no extra library. `plan.rs` and `app.rs` never touch Windows, so the tests click through them with simulated PCs.
   - **Decision:** `make_plan()` turns the state of the PC into one offer. Order: card, UEFI mode, finished installation (paused, switched off, skipped by Fast Boot), Secure Boot key, room for the partition.

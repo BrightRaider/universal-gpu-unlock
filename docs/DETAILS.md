@@ -221,7 +221,7 @@ Requires Visual Studio 2022 C++ Build Tools (x64); `src\Build-Gpu-Unlock-Cli.ps1
 ├── tools/                       <- Dashboard and diagnostic tools (Python)
 ├── AdaUnlock_SecureBoot.cer     <- Authenticode certificate for Secure Boot db enrollment
 ├── DOCUMENTATION.md             <- Full English technical documentation
-└── CHANGELOG.md                 <- Recent release history (older entries in docs/CHANGELOG_ARCHIVE.md)
+└── CHANGELOG.md                 <- Complete release history (v1.5 - current)
 ```
 
 </details>

@@ -221,7 +221,7 @@
 ├── tools/                       <- 控制面板与诊断工具（Python）
 ├── AdaUnlock_SecureBoot.cer     <- Secure Boot db 签名导入证书
 ├── DOCUMENTATION.md             <- 英文完整技术文档
-└── CHANGELOG.md                 <- 近期更新记录（早期归档见 docs/CHANGELOG_ARCHIVE.md）
+└── CHANGELOG.md                 <- 完整更新记录（v1.5 - 当前）
 ```
 
 </details>

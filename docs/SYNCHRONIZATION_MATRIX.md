@@ -41,11 +41,10 @@ flowchart TD
     end
 
     subgraph DOCS["Documentation & Release"]
-        README["README.md / docs/README.*.md<br/>bin/README.md"]
+        README["README.md / docs/README.*.md"]
         DOC["DOCUMENTATION.md"]
-        BIN_DOC["bin/DOCUMENTATION.md"]
-        CHANGELOG["CHANGELOG.md / bin/CHANGELOG.md"]
-        ZIP["Universal_GPU_Unlock_vX.X.X.zip<br/>(Unified Release Package)"]
+        CHANGELOG["CHANGELOG.md"]
+        ZIP["Universal_GPU_Unlock_vX.X.X.zip<br/>(Unified Release Package + bin/*.md)"]
     end
 
     VH --> APP & NVRAM & RUST_WIN & README & CHANGELOG & ZIP
@@ -56,8 +55,7 @@ flowchart TD
     RUST_APP --> BIN_APP
     BIN_APP --> COCKPIT
     BIN_BOOT & BIN_DXE & BIN_WIN & BIN_APP --> ZIP
-    DOC --> BIN_DOC & ZIP
-    README & CHANGELOG --> ZIP
+    DOC & README & CHANGELOG --> ZIP
 ```
 
 ---
@@ -76,13 +74,13 @@ flowchart TD
 | **Files on the `GPU_UNLOCK` partition** | 1. `src/win/src/internal_boot.rs` (`internal_manifest`)<br/>2. `src/win/src/install.rs` (`collect_internal_uninstall_paths`)<br/>3. `src/win/src/app/disk.ps1` (`Get-GuForeignEntries`; an unknown name keeps the partition) | `tests/Run-WindowsHostTests.ps1` |
 | **Name or layout of the release ZIP, signing certificate** | `src/win/src/app/release.rs` (older versions check the new release with their own rules). A release needs two files: the ZIP and `Universal-GPU-Unlock.exe` from it | `cargo test --locked` |
 | **New C source file for `BOOTX64.EFI` / `AdaUnlockDxe.efi`** | 1. `src/Build-EfiCommon.ps1` (`$GuEfiSharedSources`, used by both images)<br/>2. `tests/Run-MsvcHostTests.ps1` (only if a host test links the file) | Run `src\Build-Experimental-MSVC.ps1` and `src\Build-Dxe-Driver.ps1`. |
-| **Version number (e.g., bump from v2.0.0 to v2.0.1)** | 1. `src/version.h` & `bin/version.h` (`GU_VERSION_STRING`, `GU_VERSION_TAG`, etc.)<br/>2. `CHANGELOG.md` & `bin/CHANGELOG.md` (new version section with date; older history in `docs/CHANGELOG_ARCHIVE.md`)<br/>3. `docs/index.html` (`VERSION` and `SIZE_MB` at the top of the script)<br/>4. `src/win/Cargo.toml` & `src/win/Cargo.lock`<br/>5. `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi` (recompile & sign), `bin/gpu-unlock.exe` and `Universal-GPU-Unlock.exe` (rebuild)<br/>6. `Universal_GPU_Unlock_v<VERSION>.zip` (`src/Build-Release-Zip.ps1`, packs the last commit, so commit first) | `Select-String -Path "bin\*.EFI" -Pattern "vX.X.X"`<br/>`powershell tests/Run-MsvcHostTests.ps1` |
+| **Version number (e.g., bump from v2.0.0 to v2.0.1)** | 1. `src/version.h` & `bin/version.h` (`GU_VERSION_STRING`, `GU_VERSION_TAG`, etc.)<br/>2. `CHANGELOG.md` (single file holding full history `v1.5` to current)<br/>3. `docs/index.html` (`VERSION` and `SIZE_MB` at the top of the script)<br/>4. `src/win/Cargo.toml` & `src/win/Cargo.lock`<br/>5. `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi` (recompile & sign), `bin/gpu-unlock.exe` and `Universal-GPU-Unlock.exe` (rebuild)<br/>6. `Universal_GPU_Unlock_v<VERSION>.zip` (`src/Build-Release-Zip.ps1`, packs the last commit and copies `README.md`/`DOCUMENTATION.md`/`CHANGELOG.md` into `bin/`) | `Select-String -Path "bin\*.EFI" -Pattern "vX.X.X"`<br/>`powershell tests/Run-MsvcHostTests.ps1` |
 | **ESP capacity, partitioning, or cold-boot persistence** | 1. `src/driver_nvram.c` (`OpenOrCreateDirRecursive`, `StageArchAssetsToVolume`, `CopyFileBetweenVolumes`, `EFI_VOLUME_FULL` handling)<br/>2. `src/app.c` (`RunInstall`, screen message)<br/>3. `src/win/src/preflight.rs` (BitLocker, Secure Boot, ESP size, S0ix) & `src/win/src/app/disk.ps1` (hidden FAT32 partition)<br/>4. `src/win/src/logs.rs` (`logs export --include-esp`)<br/>5. `README.md`, `DOCUMENTATION.md`, `docs/OPERATIONS_AND_PERSISTENCE.md` & `bin/` copies | `tests/Run-WindowsHostTests.ps1`<br/>`tests/test_driver_nvram.c`<br/>`tests/test_s3_resume.c` |
 | **S3 Sleep Persistence (`[P]` / `[I]` mode & telemetry)** | 1. `src/s3_resume.c` / `src/s3_resume.h` / `src/s3_facs.c` / `src/s3_save.h`<br/>2. `src/port.h` / `src/port.c` / `src/vendor/unlock_610.c` (S3 Arena & IOMMU non-identity repack)<br/>3. `src/app.c` / `src/dxe_main.c` (`[P]` / `[I]` / `GuAcpiRefreshShadowChain`)<br/>4. `src/win/src/install.rs` (`hide_s3.cfg`, `TOOL_FILES`)<br/>5. Switches in `src/win/src/app/` (`plan.rs`, `pc.rs`, `jobs.rs`)<br/>6. `tools/gu_boot_logs.py`, `tools/gu_idle_guard.py`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, `tools/quick_check.py`, `src/win/` (`S3-ARMED` telemetry, trilingual UI, `--reapply-pl` & `-lgc` Clock Cap)<br/>7. `DOCUMENTATION.md` & `docs/OPERATIONS_AND_PERSISTENCE.md` | `tests/test_s3_resume.c`<br/>`tests/test_s3_non_identity.c`<br/>`tests/test_dxe_main.c`<br/>`tests/test_clock_cap.py`<br/>`cargo test --locked` (`src/win`)<br/>`python tools/quick_check.py --no-pause` |
 | **Silicon detection for already-unlocked GPUs (`already_unlocked`)** | 1. `src/port.h` (`already_unlocked` in `GU_PLATFORM`)<br/>2. `src/profile.h` & `src/profile.c` (`GuIsUnlocked()`, `Registers()`, `GuPrepare()` handover)<br/>3. `src/multi_gpu.c` (`GuUnlockAllGpus` bypass of redundant transactions & S3 registration)<br/>4. `src/app.c` (`RunUnlock` status monitor, `RunFailure` freeze protection via Windows boot)<br/>5. `src/boot_io.c` (live silicon status banner in menu)<br/>6. `DOCUMENTATION.md` (Section 11)<br/>7. `tests/test_already_unlocked.c` | `tests/test_already_unlocked.c` (MSVC Host Test Suite) |
 | **Multi-GPU / Headless / Framebuffer logic** | 1. `src/unlock_release.c` (`GuUnlockPrepareNextGpu`, GOP rotation)<br/>2. `src/gpu_discovery.c` (sequential loop & logging)<br/>3. `src/multi_gpu.c` / `src/multi_gpu.h`<br/>4. `tests/test_multi_gpu_second_preflight.c`<br/>5. `docs/DETAILS*.md` & `DOCUMENTATION.md` (Headless & Multi-GPU section) | `tests/test_multi_gpu_second_preflight.c` (MSVC Host Test Suite) |
 | **New supported GPUs / PCI Device IDs** | 1. `src/gpu_device_ids.h` (`GU_ADA_DEVICE_IDS`, `GU_AMPERE_DEVICE_IDS`, `GU_TURING_DEVICE_IDS`)<br/>2. `src/win/build.rs` (generates Rust lookup table from `src/gpu_device_ids.h` -> rebuild `bin/gpu-unlock.exe` and `Universal-GPU-Unlock.exe`)<br/>3. `tests/test_turing_local.c` / `tests/test_gpu_inventory.c`<br/>5. `docs/DETAILS*.md` (PCI ID and community tables)<br/>6. `docs/index.html` (`CARDS`) & `docs/technical.html` (`PCI_IDS`, `BENCHMARKS`) | `tests/test_gpu_inventory.c`<br/>`tests/test_turing_local.c`<br/>`src/Build-Gpu-Unlock-Cli.ps1` |
-| **Documentation & UI localization updates (`README`, `DOCUMENTATION`, `CHANGELOG`, i18n)** | 1. `README.md`, `docs/README.zh-CN.md`, `docs/README.de.md` (short, for new users), `docs/DETAILS*.md` (measurements and technical notes), `DOCUMENTATION.md`, `CHANGELOG.md`<br/>2. `bin/README.md`, `bin/DOCUMENTATION.md`, `bin/CHANGELOG.md` (copies must always remain bit-identical!)<br/>3. `tools/dashboard_i18n.py` and `src/win/src/app/texts.rs`<br/>4. `Universal_GPU_Unlock_v<VERSION>.zip` (contains all synchronized files) | SHA-256 / Diff against `bin/*`<br/>`python -m unittest tests.test_clock_cap -v` |
+| **Documentation & UI localization updates (`README`, `DOCUMENTATION`, `CHANGELOG`, i18n)** | 1. `README.md`, `docs/README.zh-CN.md`, `docs/README.de.md` (short, for new users), `docs/DETAILS*.md` (measurements and technical notes), `DOCUMENTATION.md`, `CHANGELOG.md`<br/>2. `bin/README.md`, `bin/DOCUMENTATION.md`, `bin/CHANGELOG.md` are gitignored and auto-synced into `bin/` and the release ZIP by `src/Build-Release-Zip.ps1`<br/>3. `tools/dashboard_i18n.py` and `src/win/src/app/texts.rs`<br/>4. `Universal_GPU_Unlock_v<VERSION>.zip` (contains all synchronized files) | `python tests/check_docs.py`<br/>`python -m unittest tests.test_clock_cap -v` |
 
 ---
 
@@ -93,7 +91,7 @@ flowchart TD
 - [ ] **3. Toolchain in Sync:**
   - Are both native programs (`src/win/` -> `Universal-GPU-Unlock.exe` and `bin/gpu-unlock.exe`) and the Dashboard (`tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, `tools/gu_system_info.py`) on the same revision, and are all tools listed in `TOOL_FILES`?
 - [ ] **4. Test Suite:** Do all 15 MSVC host test suites (`tests/Run-MsvcHostTests.ps1`), Rust tests (`cargo test --locked`), Python tests (`python -m unittest tests.test_clock_cap -v`), and Windows host checks (`tests/Run-WindowsHostTests.ps1`) pass? Does `python tests/check_docs.py` report 0 problems?
-- [ ] **5. Doc Copies:** Are `bin/README.md`, `bin/DOCUMENTATION.md`, and `bin/CHANGELOG.md` bit-identical to their root counterparts?
+- [ ] **5. Co-Located Doc Copies:** Are `README.md`, `DOCUMENTATION.md`, and `CHANGELOG.md` synced into `bin/` and the release ZIP by `src/Build-Release-Zip.ps1` (single tracked source in Git)?
 - [ ] **6. Release Package:** Was the all-in-one archive `Universal_GPU_Unlock_v<VERSION>.zip` packaged cleanly from `HEAD` via `src/Build-Release-Zip.ps1` (`git archive` + `.gitattributes` `export-ignore`, excluding `.github/`, `.gitignore`, `.gitattributes`, `REDDIT_POST.md`, `HANDOFF.md`, `scratch/`, `*.obj`)? Is `Universal-GPU-Unlock.exe` from the same commit attached to the release as a second file? The README and the project page link to it.
 - [ ] **7. Privacy & Security:** No local usernames, local paths, or private details in commit messages or files?
 - [ ] **8. Git Rules:** No auto-closing keywords (`fixes #X`), only non-closing references (`refs #X`)?

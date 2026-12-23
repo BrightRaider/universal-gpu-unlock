@@ -34,16 +34,12 @@ try {
         $hit = Select-String -Path $binFile -Pattern ([regex]::Escape($ver)) -Quiet
         if (-not $hit) { throw "$binFile does not contain version string '$ver'" }
     }
-    foreach ($pair in @(
-        @('README.md', 'bin\README.md'),
-        @('DOCUMENTATION.md', 'bin\DOCUMENTATION.md'),
-        @('CHANGELOG.md', 'bin\CHANGELOG.md'),
-        @('src\version.h', 'bin\version.h')
-    )) {
-        $h1 = (Get-FileHash -LiteralPath $pair[0] -Algorithm SHA256).Hash
-        $h2 = (Get-FileHash -LiteralPath $pair[1] -Algorithm SHA256).Hash
-        if ($h1 -ne $h2) { throw "Co-located copy out of sync: $($pair[0]) != $($pair[1])" }
+    foreach ($docName in @('README.md', 'DOCUMENTATION.md', 'CHANGELOG.md')) {
+        Copy-Item -LiteralPath $docName -Destination (Join-Path 'bin' $docName) -Force
     }
+    $vh1 = (Get-FileHash -LiteralPath 'src\version.h' -Algorithm SHA256).Hash
+    $vh2 = (Get-FileHash -LiteralPath 'bin\version.h' -Algorithm SHA256).Hash
+    if ($vh1 -ne $vh2) { throw "Co-located copy out of sync: src\version.h != bin\version.h" }
 
     $plainVer = $ver.TrimStart('v')
     $cargoVer = if ((Get-Content -LiteralPath 'src\win\Cargo.toml' -Raw) -match '(?m)^version\s*=\s*"([^"]+)"') { $matches[1] } else { '' }
@@ -82,8 +78,15 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "git archive failed with exit code $LASTEXITCODE" }
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zip = [System.IO.Compression.ZipFile]::OpenRead($OutPath)
+    $zip = [System.IO.Compression.ZipFile]::Open($OutPath, [System.IO.Compression.ZipArchiveMode]::Update)
     try {
+        $zipPrefix = if ($Prefix) { $Prefix.TrimEnd('/') + '/' } else { '' }
+        foreach ($docName in @('README.md', 'DOCUMENTATION.md', 'CHANGELOG.md')) {
+            $entryName = "${zipPrefix}bin/$docName"
+            if (-not $zip.GetEntry($entryName)) {
+                [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $repoRoot $docName), $entryName, [System.IO.Compression.CompressionLevel]::Optimal)
+            }
+        }
         $entries = @($zip.Entries | ForEach-Object { $_.FullName })
     } finally {
         $zip.Dispose()
