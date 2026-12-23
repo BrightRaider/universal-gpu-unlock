@@ -65,8 +65,6 @@ texts! {
     ByCurrent: "{0} is the newest version", "{0} ist aktuell", "{0} 已是最新版本";
     ByOlder: "You are using {0}", "Du nutzt die {0}", "正在使用 {0}";
     ToNewest: "To the newest version", "Zur neuesten Version", "换回最新版本";
-    NewIsHere: "{0} is here. You can go back to {1} at any time.", "Die {0} ist da. Zurück zur {1} geht es jederzeit.", "{0} 已发布。你可以随时换回 {1}。";
-    NewIsHereOnly: "{0} is here.", "Die {0} ist da.", "{0} 已发布。";
     TryNew: "Try {0}", "{0} ausprobieren", "试用 {0}";
     DidNotRun: "{0} did not work here. Help me to fix that.", "Die {0} lief hier nicht. Hilf mir, das zu beheben.", "{0} 在这台电脑上没有成功。请帮我修复它。";
     Checking: "Checking your PC...", "Ich prüfe kurz deinen PC...", "正在检查你的电脑...";
@@ -89,6 +87,7 @@ texts! {
     IsOlder: "An older version is set up on this PC", "Auf diesem PC ist eine ältere Version", "这台电脑上设置的是旧版本";
     ToThis: "One click changes it to {0}.", "Ein Klick wechselt auf die {0}.", "点击一下即可换成 {0}。";
     Refresh: "Update", "Aktualisieren", "更新";
+    UpdateTo: "Update to {0}", "Auf {0} aktualisieren", "更新到 {0}";
     IsOff: "The unlock is switched off", "Die Entsperrung ist ausgeschaltet", "解锁已关闭";
     IsOffWhy: "It is set up, but it does not run at the start.", "Sie ist eingerichtet, läuft beim Start aber nicht mit.", "已经设置好，但启动时不会运行。";
     IsPaused: "The unlock is paused", "Die Entsperrung macht Pause", "解锁已暂停";

@@ -818,7 +818,7 @@ pub mod tests {
         let mut a = app(false, installed);
         let v = a.view();
         assert_eq!((v.card.head.as_str(), v.card.tone), ("Deine Karte ist entsperrt", Tone::Good));
-        assert!(v.card.buttons.is_empty() && v.card.pair.is_empty() && v.card.beside.is_some());
+        assert!(v.card.buttons.is_empty() && v.card.pair.is_empty() && v.card.beside.len() == 1);
         // The switch for the unlock stands in the first card, the other three below. None is ever hidden.
         assert!(v.card.switch.is_some() && v.switches.len() == 3);
         assert_eq!(v.tools.iter().map(|b| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Stick, Cmd::Dashboard, Cmd::SaveLog]);
@@ -1036,7 +1036,7 @@ pub mod tests {
         let mut a = app(true, went_back);
         let v = a.view();
         let notice = v.notice.unwrap();
-        assert_eq!((notice.good, notice.text.as_str(), notice.button.cmd), (false, "Die 3.0 lief hier nicht. Hilf mir, das zu beheben.", Cmd::Report));
+        assert_eq!((notice.text.as_str(), notice.button.cmd), ("Die 3.0 lief hier nicht. Hilf mir, das zu beheben.", Cmd::Report));
         assert_eq!((v.by.as_str(), v.by_link.unwrap().cmd), ("Du nutzt die 2.6.0", Cmd::Newest));
         a.pc.as_mut().unwrap().older.as_mut().unwrap().reported = true;
         assert!(a.view().notice.is_none());
@@ -1044,22 +1044,44 @@ pub mod tests {
 
         let mut a = app(true, went_back);
         a.receive(Event::Release(Some(release("v9.1.0"))));
-        let notice = a.view().notice.unwrap();
-        assert_eq!((notice.good, notice.text.as_str(), notice.button.text.as_str()), (true, "Die 9.1 ist da. Zurück zur 2.6 geht es jederzeit.", "9.1 ausprobieren"));
-        assert_eq!(notice.button.cmd, Cmd::Update);
+        assert_eq!(update_of(&a), ("Du nutzt die 2.6.0".into(), Some(("9.1 ausprobieren".into(), Cmd::Update))));
+        // It is not lost if the card is not unlocked: then the line at the top has it.
+        a.pc.as_mut().unwrap().boot = "FAILED";
+        let v = a.view();
+        assert!(v.card.beside.is_empty() && v.by_link.unwrap().cmd == Cmd::Update);
+    }
 
-        // A normal update is a note too, because the card is unlocked and nothing is urgent.
-        let update = |version: &str| {
-            let a = app(true, |p| {
+    /// The line at the top and the green button beside "Tempo messen", which never replaces it.
+    fn update_of(a: &App) -> (String, Option<(String, Cmd)>) {
+        let v = a.view();
+        assert_eq!((v.card.tone, v.card.beside[0].cmd.clone(), v.notice, v.by_link), (Tone::Good, Cmd::Measure, None, None));
+        assert!(v.card.beside.len() <= 2);
+        (v.by, v.card.beside.get(1).map(|b| (b.text.clone(), b.cmd.clone())))
+    }
+
+    #[test]
+    fn an_update_is_a_button_beside_the_speed_test() {
+        let old = |version: &str| {
+            app(true, |p| {
                 went_back(p);
                 (p.older, p.version) = (None, version.into());
-            });
-            let v = a.view();
-            assert_eq!(v.card.tone, Tone::Good);
-            v.notice.map(|n| (n.text, n.button.cmd))
+            })
         };
-        assert_eq!(update("v2.6.0"), Some(("Die 3.0 ist da. Zurück zur 2.6 geht es jederzeit.".into(), Cmd::Setup)));
-        assert_eq!(update("v2.4.1"), Some(("Die 3.0 ist da.".into(), Cmd::Setup)));
+        let update = |text: &str, cmd: Cmd| Some((text.to_string(), cmd));
+        assert_eq!(update_of(&old("v2.6.0")), ("Du nutzt die 2.6.0".into(), update("Auf 3.0 aktualisieren", Cmd::Setup)));
+        // An earlier build of the same version, or a version that is not known.
+        for version in [VERSION_TAG, ""] {
+            assert_eq!(update_of(&old(version)), (VERSION_TAG.into(), update("Aktualisieren", Cmd::Setup)));
+        }
+        // GitHub has something newer than this program, which goes first.
+        let newer = |mut a: App| {
+            a.receive(Event::Release(Some(release("v9.1.0"))));
+            update_of(&a)
+        };
+        assert_eq!(newer(old("v2.6.0")), ("Du nutzt die 2.6.0".into(), update("Auf 9.1 aktualisieren", Cmd::Update)));
+        assert_eq!(newer(app(true, installed)), (VERSION_TAG.into(), update("Auf 9.1 aktualisieren", Cmd::Update)));
+        // Nothing newer: the button is not there.
+        assert_eq!(update_of(&app(true, installed)).1, None);
     }
 
     #[test]

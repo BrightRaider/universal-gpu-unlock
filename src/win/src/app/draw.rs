@@ -39,9 +39,7 @@ const FRAME_TEXT: u32 = 0xa9c8ff;
 /// A menu of the BIOS, and what to choose at the end of the way.
 const MENU: u32 = 0x0e2a4a;
 const GOAL: u32 = 0x12351f;
-/// The note above the card: good news, or a question to the user.
-const NEWS: u32 = 0x12261a;
-const NEWS_EDGE: u32 = 0x2c6b43;
+/// The note above the card.
 const ASK: u32 = 0x2b2413;
 const ASK_EDGE: u32 = 0x6b5a22;
 const CIRCLE: f32 = 30.0;
@@ -337,7 +335,7 @@ impl Builder<'_> {
             }
             Look::Row => (0, p(44.0)),
             Look::StickRow => (0, p(56.0)),
-            Look::Notice(_) => (self.pen.width(&b.text, NORMAL) + p(28.0), p(36.0)),
+            Look::Notice => (self.pen.width(&b.text, NORMAL) + p(28.0), p(36.0)),
             Look::Language(_) => (self.pen.width(&b.text, SMALL) + p(22.0), p(28.0)),
             Look::Switch(_) => (p(44.0 + 2.0 * LINK_EDGE), p(30.0)),
             Look::Framed => (self.pen.width(&b.text, font(14)) + p(26.0), p(34.0)),
@@ -417,11 +415,10 @@ impl Builder<'_> {
         let text_width = self.out.width - 2 * (pad + inset) - w - inset;
         let tall = self.pen.measure(&notice.text, NORMAL, text_width).cy;
         let rect = Rect { x: pad, y: self.y, w: self.out.width - 2 * pad, h: (tall + self.px(24.0)).max(self.px(60.0)) };
-        let (fill, edge) = if notice.good { (NEWS, NEWS_EDGE) } else { (ASK, ASK_EDGE) };
-        self.out.shapes.push(Shape::Frame(rect, fill, edge));
+        self.out.shapes.push(Shape::Frame(rect, ASK, ASK_EDGE));
         self.y = rect.y + (rect.h - tall) / 2;
         self.text(pad + inset, text_width, &notice.text, NORMAL, TEXT);
-        self.place(Rect { x: rect.right() - inset - w, y: rect.y + (rect.h - h) / 2, w, h }, &notice.button, fill);
+        self.place(Rect { x: rect.right() - inset - w, y: rect.y + (rect.h - h) / 2, w, h }, &notice.button, ASK);
         self.y = rect.bottom() + self.px(12.0);
     }
 
@@ -484,8 +481,17 @@ impl Builder<'_> {
                 below = rect.bottom();
             }
         }
+        let mut head_width = text_width;
+        for b in &card.beside {
+            let (w, h) = self.button_size(b);
+            self.place(Rect { x: x + head_width - w, y: top + self.px(28.0), w, h }, b, CARD);
+            head_width -= w + self.px(10.0);
+        }
+        if !card.beside.is_empty() {
+            head_width -= self.px(12.0);
+        }
         if !card.kicker.is_empty() {
-            self.y += self.text(x, text_width, &card.kicker, NORMAL, DIM);
+            self.y += self.text(x, head_width, &card.kicker, NORMAL, DIM);
         }
         let color = match card.tone {
             Tone::Plain => TEXT,
@@ -494,12 +500,6 @@ impl Builder<'_> {
             Tone::Failed => FAILED_TEXT,
             Tone::Bad => BAD_TEXT,
         };
-        let mut head_width = text_width;
-        if let Some(b) = &card.beside {
-            let (w, h) = self.button_size(b);
-            self.place(Rect { x: x + width - w, y: top + self.px(28.0), w, h }, b, CARD);
-            head_width -= w + inset;
-        }
         self.y += self.text(x, head_width, &card.head, HEAD, color) + self.px(2.0);
         let last = card.lines.iter().rposition(|(kind, _)| *kind == Line::Normal);
         for (i, (kind, line)) in card.lines.iter().enumerate() {
@@ -967,10 +967,9 @@ pub fn paint_button(hdc: HDC, placed: &Placed, lang: Lang, scale: f32, state: Bu
             pen.outline(area, FRAME, pen.px(1.0).max(1));
             pen.draw(&b.text, area, if b.look == Look::Second { bold(18) } else { NORMAL }, TEXT, Align::Center, true);
         }
-        Look::Notice(good) => {
-            let (back, edge) = if good { (0x1c4029, 0x2f9e5c) } else { (0x3f3519, 0xb5953a) };
-            pen.fill(area, shade(back));
-            pen.outline(area, edge, pen.px(1.0).max(1));
+        Look::Notice => {
+            pen.fill(area, shade(0x3f3519));
+            pen.outline(area, 0xb5953a, pen.px(1.0).max(1));
             pen.draw(&b.text, area, NORMAL, TEXT, Align::Center, true);
         }
         Look::Inline(small) => {
@@ -994,6 +993,7 @@ pub fn paint_button(hdc: HDC, placed: &Placed, lang: Lang, scale: f32, state: Bu
             let (back, color, f) = match look {
                 Look::Main => (shade(GREEN), 0x04210f, bold(18)),
                 Look::Blue => (shade(BLUE), 0xffffff, NORMAL),
+                Look::Green => (shade(GREEN), 0x04210f, NORMAL),
                 Look::Danger => (shade(ERASE), 0xffffff, NORMAL),
                 Look::Link => (placed.back, if state.hot { TEXT } else { LINK }, NORMAL),
                 Look::SmallLink => (placed.back, if state.hot { TEXT } else { LINK }, SMALL),

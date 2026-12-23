@@ -143,6 +143,10 @@ mod pictures {
             went_back(p);
             p.older = None;
         };
+        let two_cards = |p: &mut Pc| {
+            quiet_update(p);
+            p.cards.push(p.cards[0].clone());
+        };
         let old_update = |p: &mut Pc| {
             quiet_update(p);
             (p.boot, p.has_partition) = ("NO_LOG", false);
@@ -178,6 +182,8 @@ mod pictures {
             ("04_26_nicht_gemeldet", after(start(&went_back), Event::Speed(speed(245.0, "UNLOCKED")))),
             ("04b_26_neuere_da", after(start(&went_back), Event::Release(Some(release("v9.1.0"))))),
             ("05_update", start(&quiet_update)),
+            ("05a_update_von_github", after(start(&installed), Event::Release(Some(release("v9.1.0"))))),
+            ("05c_update_zwei_karten", start(&two_cards)),
             ("05b_update_laufwerk", start(&old_update)),
             ("06_pause", start(&paused)),
             ("07_langsam", after(start(&boot("NOT_UNLOCKED", "E11")), Event::Speed(speed(149.0, "STOCK")))),

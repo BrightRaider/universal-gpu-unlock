@@ -21,13 +21,13 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
    - **Save log:** Puts the newest boot logs into one ZIP file in `Boot-Logs\`.
    - **BIOS:** If something has to be changed there, the program shows the way in the menus for your mainboard and opens the BIOS for you. A QR code lets you read along on your phone. BitLocker is paused for the restart, so Windows does not ask for its key.
    - **Remove the unlock:** Removes everything that the program has set up: the unlock, its Windows settings and the small partition. The drive gets its space back.
-   - **New version:** A line at the top tells you when there is one. Nothing is updated by itself.
+   - **New version:** When there is one, a green button **Update to …** stands beside **Test the speed**. If your card is not unlocked yet, a link at the top leads to it. Nothing is updated by itself.
 2. **Boot & Unlock (`F8` / `F11` / `F12`):** The scaled UEFI menu checks **CSM & Resizable BAR** live on boot (press **`[L]`** to switch language `EN` / `简体中文` / `DE`, or **`[Space]`** to pause):
    - `[U]` **Unlock Once:** Unlocks for this session *(resets when you shut the PC down)*.
    - `[P]` **Unlock + Sleep:** Keeps the unlock active across Windows Sleep (`ACPI S3`) *(supported on all RTX 30/40 GPUs — single & multi-GPU; on RTX 20 use `[U]` or `[I]` + Hibernate)*.
    - `[I]` **Auto-Unlock Without USB (`Stickless`):** Installs a small UEFI boot driver so every startup unlocks automatically with no USB attached, and enables Sleep persistence on **RTX 30/40** *(confirm with `INSTALL` + Enter)*.
    - `[R]` **Uninstall** (`REMOVE` + Enter) / `[S]` **Boot Windows Normally (Stock)**.
-   - *Upgrading an existing Stickless `[I]` setup?* Open the new program and click **Update** or **Replace**. With a USB drive: boot from it and pick `[I]`. If the menu refuses because of an older version (`E16`), use `[R]` -> reboot -> `[I]`.
+   - *Upgrading an existing Stickless `[I]` setup?* Open the new program and click the green **Update** button. With a USB drive: boot from it and pick `[I]`. If the menu refuses because of an older version (`E16`), use `[R]` -> reboot -> `[I]`.
 
    <a id="demo--visual-preview"></a>
    <details>

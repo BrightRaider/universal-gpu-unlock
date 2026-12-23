@@ -21,13 +21,13 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
    - **Log speichern:** Packt die neuesten Boot-Logs in eine ZIP-Datei in `Boot-Logs\`.
    - **BIOS:** Ist dort etwas zu ändern, zeigt das Programm den Weg durch die Menüs deines Mainboards und öffnet das BIOS für dich. Mit QR-Code zum Mitlesen auf dem Handy. BitLocker pausiert für den Neustart, damit Windows nicht nach dem Schlüssel fragt.
    - **Entsperrung entfernen:** Entfernt alles, was das Programm eingerichtet hat: die Entsperrung, ihre Windows-Einstellungen und die kleine Partition. Das Laufwerk bekommt seinen Platz zurück.
-   - **Neue Version:** Gibt es eine, steht es oben in einer Zeile. Von selbst wird nichts aktualisiert.
+   - **Neue Version:** Gibt es eine, steht neben **Tempo messen** ein grüner Knopf **Auf … aktualisieren**. Ist deine Karte noch nicht entsperrt, führt oben ein Link dorthin. Von selbst wird nichts aktualisiert.
 2. **Booten & Entdrosseln (`F8` / `F11` / `F12`):** Das groß skalierte UEFI-Menü prüft beim Start live **CSM & Resizable BAR** (**`[L]`** schaltet `EN` / `简体中文` / `DE` um, **`[Space]`** pausiert):
    - `[U]` **Einmalig entsperren:** Nur für diese Sitzung *(nach komplettem Ausschalten wieder Werkszustand)*.
    - `[P]` **Unlock + Windows Standby:** Hält den Unlock über Windows Sleep (`ACPI S3`) aktiv *(unterstützt auf allen RTX 30/40 — Single- & Multi-GPU; auf RTX 20 stattdessen `[U]` oder `[I]` + Ruhezustand)*.
    - `[I]` **Auto-Unlock ohne USB (`Stickless`):** Installiert einen kleinen UEFI-Starttreiber, damit der PC künftig ohne USB-Stick automatisch entsperrt startet — inkl. Standby-Schutz auf **RTX 30/40** *(mit `INSTALL` + Enter bestätigen)*.
    - `[R]` **Deinstallieren** (`REMOVE` + Enter) / `[S]` **Normal (Stock) starten**.
-   - *Bestehendes Stickless `[I]` aktualisieren?* Das neue Programm öffnen und auf **Aktualisieren** oder **Austauschen** klicken. Mit USB-Stick: vom Stick starten und `[I]` wählen. Lehnt das Menü wegen einer älteren Version ab (`E16`), hilft `[R]` -> Neustart -> `[I]`.
+   - *Bestehendes Stickless `[I]` aktualisieren?* Das neue Programm öffnen und auf den grünen Knopf **Aktualisieren** klicken. Mit USB-Stick: vom Stick starten und `[I]` wählen. Lehnt das Menü wegen einer älteren Version ab (`E16`), hilft `[R]` -> Neustart -> `[I]`.
 
    <a id="demo--vorschau"></a>
    <details>

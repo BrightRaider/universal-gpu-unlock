@@ -1,6 +1,6 @@
 //! What the window shows for the state in app.rs: texts and buttons, but no places and no colors.
 use crate::app::{App, Cmd, Lock, Page, Stick, StickAction, UndoPlan};
-use crate::plan::{short, Offer, Pc, Plan, Step, Switch, Topic, Worked};
+use crate::plan::{is_newer, short, Offer, Pc, Plan, Step, Switch, Topic, Worked};
 use crate::texts::{fill, text, Lang, T};
 use gpu_unlock::model::VERSION_TAG;
 use gpu_unlock::older::{Older, VERSIONS};
@@ -32,6 +32,8 @@ pub enum Look {
     /// The other way, next to the green button.
     Second,
     Blue,
+    /// An update, next to the blue button.
+    Green,
     Plain,
     Danger,
     /// Text without a background.
@@ -51,8 +53,8 @@ pub enum Look {
     Project,
     /// Only a blue frame, for the strip at the bottom.
     Framed,
-    /// In the note above the card. True for good news.
-    Notice(bool),
+    /// In the note above the card.
+    Notice,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -132,8 +134,8 @@ pub struct CardView {
     pub kicker: String,
     pub head: String,
     pub tone: Tone,
-    /// Next to the headline.
-    pub beside: Option<Button>,
+    /// Next to the headline, from the right to the left.
+    pub beside: Vec<Button>,
     pub lines: Vec<(Line, String)>,
     /// Right after the last normal line.
     pub inline: Option<Button>,
@@ -173,10 +175,9 @@ pub struct Strip {
     pub button: Button,
 }
 
-/// A colored line above the card.
+/// A yellow line above the card that asks for something.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Notice {
-    pub good: bool,
     pub text: String,
     pub button: Button,
 }
@@ -299,8 +300,8 @@ impl App {
                 b
             })
             .collect();
-        let notice = plan.as_ref().and_then(|p| self.notice(p));
-        let (by, by_link) = self.by(start, notice.as_ref());
+        let notice = self.pc.as_ref().filter(|_| start).and_then(|p| self.notice(p));
+        let (by, by_link) = self.by(plan.as_ref(), &card);
         View {
             by,
             by_link,
@@ -319,38 +320,44 @@ impl App {
         }
     }
 
-    /// Which version this is, and the way to a newer one.
-    fn by(&self, start: bool, notice: Option<&Notice>) -> (String, Option<Button>) {
+    /// Which version this is, and the way to a newer one if the card below does not show it.
+    fn by(&self, plan: Option<&Plan>, card: &CardView) -> (String, Option<Button>) {
         let link = |cmd: Cmd, text: String| Some(Button::new(cmd, text, Look::Inline(true)));
-        let offered = |cmd: Cmd| notice.is_some_and(|n| n.button.cmd == cmd);
-        let older = self.pc.as_ref().and_then(|p| p.older.as_ref()).filter(|_| start);
-        match (older, self.newer()) {
-            (Some(o), None) => (self.f(T::ByOlder, &[o.version.trim_start_matches('v')]), link(Cmd::Newest, self.t(T::ToNewest))),
-            (Some(o), Some(_)) => (self.f(T::ByOlder, &[o.version.trim_start_matches('v')]), None),
-            (None, Some(r)) if start && !offered(Cmd::Update) => (VERSION_TAG.into(), link(Cmd::Update, self.f(T::GetNew, &[&r.tag]))),
-            (None, Some(_)) => (VERSION_TAG.into(), None),
-            (None, None) if self.release.is_some() => (self.f(T::ByCurrent, &[VERSION_TAG]), None),
-            (None, None) => (VERSION_TAG.into(), None),
-        }
+        let on_start = plan.zip(self.pc.as_ref());
+        let chosen = on_start.and_then(|(_, pc)| pc.older.as_ref()).map(|o| &o.version);
+        let old = on_start.filter(|(plan, pc)| self.is_quiet_update(pc, plan) && is_newer(&pc.version, VERSION_TAG)).map(|(_, pc)| &pc.version);
+        let by = match chosen.or(old) {
+            Some(version) => self.f(T::ByOlder, &[version.trim_start_matches('v')]),
+            None if self.release.is_some() && self.newer().is_none() => self.f(T::ByCurrent, &[VERSION_TAG]),
+            None => VERSION_TAG.into(),
+        };
+        let in_card = card.beside.iter().any(|b| b.cmd == Cmd::Update);
+        let way = match self.newer() {
+            Some(r) if plan.is_some() && !in_card => link(Cmd::Update, self.f(T::GetNew, &[&r.tag])),
+            None if chosen.is_some() => link(Cmd::Newest, self.t(T::ToNewest)),
+            _ => None,
+        };
+        (by, way)
     }
 
-    fn notice(&self, plan: &Plan) -> Option<Notice> {
-        let pc = self.pc.as_ref()?;
-        let new = |good: bool, text: String, cmd: Cmd, button: String| Some(Notice { good, text, button: Button::new(cmd, button, Look::Notice(good)) });
-        if let Some(older) = &pc.older {
-            if let Some(newer) = self.newer() {
-                let tag = short(&newer.tag);
-                return new(true, self.f(T::NewIsHere, &[tag, short(&older.version)]), Cmd::Update, self.f(T::TryNew, &[tag]));
+    /// After the way back to an older version: the one that did not run here is not reported yet.
+    fn notice(&self, pc: &Pc) -> Option<Notice> {
+        let older = pc.older.as_ref().filter(|o| !o.reported && !pc.failed() && self.newer().is_none())?;
+        Some(Notice { text: self.f(T::DidNotRun, &[short(&older.instead_of)]), button: self.button(Cmd::Report, T::Report, Look::Notice) })
+    }
+
+    /// The card is unlocked, so an update is not urgent and only a button beside the other one.
+    fn update_button(&self, pc: &Pc, plan: &Plan) -> Option<Button> {
+        let to = |cmd: Cmd, key: T, tag: &str| Some(Button::new(cmd, self.f(key, &[short(tag)]), Look::Green));
+        let quiet = self.is_quiet_update(pc, plan);
+        match self.newer() {
+            Some(r) if quiet || (plan.offer == Offer::Done && self.is_unlocked(pc)) => {
+                to(Cmd::Update, if pc.older.is_some() { T::TryNew } else { T::UpdateTo }, &r.tag)
             }
-            let text = self.f(T::DidNotRun, &[short(&older.instead_of)]);
-            return if older.reported || pc.failed() { None } else { new(false, text, Cmd::Report, self.t(T::Report)) };
+            None if quiet && is_newer(&pc.version, VERSION_TAG) => to(Cmd::Setup, T::UpdateTo, VERSION_TAG),
+            None if quiet => to(Cmd::Setup, T::Refresh, VERSION_TAG),
+            _ => None,
         }
-        if self.is_quiet_update(pc, plan) {
-            let can_return = Older::find(&pc.version).is_some_and(|o| o.on_pc);
-            let text = if can_return { self.f(T::NewIsHere, &[short(VERSION_TAG), short(&pc.version)]) } else { self.f(T::NewIsHereOnly, &[short(VERSION_TAG)]) };
-            return new(true, text, Cmd::Setup, self.t(T::Refresh));
-        }
-        None
     }
 
     fn is_unlocked(&self, pc: &Pc) -> bool {
@@ -721,8 +728,9 @@ impl App {
         card.lines.extend(self.note.map(|n| (Line::Warn, self.t(n))));
         // Beside the head as soon as there is something to measure, so that the row below stays short.
         if (unlocked || pc.installed || pc.has_partition) && pc.cards.iter().any(|c| c.supported) && plan.offer != Offer::Failed {
-            card.beside = Some(self.button(Cmd::Measure, T::Measure, Look::Blue));
+            card.beside.push(self.button(Cmd::Measure, T::Measure, Look::Blue));
         }
+        card.beside.extend(self.update_button(pc, &plan));
         let can_pause = matches!(plan.offer, Offer::Done | Offer::Older | Offer::Replace) && pc.switches.contains(&(Switch::Unlock, true));
         card.switch = can_pause.then(|| self.switch(Switch::Unlock, true));
         card
