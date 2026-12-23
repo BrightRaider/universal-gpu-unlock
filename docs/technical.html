@@ -3,14 +3,18 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Universal GPU Unlock: measurements and technical details</title>
-  <meta name="description" content="RAM-only pre-boot UEFI Tensor Core unlocker for NVIDIA RTX 40, RTX 30, and RTX 20 GPUs. Persistent ACPI S3 sleep, stickless auto-boot, Secure Boot &amp; Riot Vanguard compatible, zero VBIOS writes." />
+  <title>Universal GPU Unlock v3.0: Windows UEFI GPU unlock benchmarks &amp; technical details</title>
+  <meta name="description" content="RAM-only Windows 11/10 UEFI GPU unlock for RTX 40, 30 &amp; 20 (91 PCI IDs incl. RTX 2050 0x25AD, RTX 4070 AD103 0x2709, RTX 2060 0x1F08/0x1F11, RTX 4060 Laptop InsydeH2O, mixed Ada + Turing). Single setup window, prebuilt self-signed boot files, no compiling, RTX 30/40 S3 sleep auto-boot." />
   <link rel="icon" type="image/png" href="images/brightraider-logo.png" />
-  <meta property="og:title" content="Universal GPU Unlock: measurements and technical details" />
-  <meta property="og:description" content="Unlock full AI speed on GeForce RTX 40, 30 and 20 under Windows. RAM-only, no VBIOS flash, S3 sleep support." />
+  <meta property="og:title" content="Universal GPU Unlock v3.0 — Benchmarks &amp; Technical Details" />
+  <meta property="og:description" content="Windows UEFI GPU unlock with one setup window, prebuilt self-signed EFI files, zero VBIOS writes, laptop Idle Guard/D3cold, and RTX 30/40 S3 sleep auto-boot." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://brightraider.github.io/universal-gpu-unlock/technical.html" />
   <meta property="og:image" content="https://brightraider.github.io/universal-gpu-unlock/images/og-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Universal GPU Unlock v3.0 — Benchmarks &amp; Technical Details" />
+  <meta name="twitter:description" content="91 verified NVIDIA PCI IDs, real-world FLUX/ComfyUI/SDXL/Strata gains, single setup window, RAM-only, RTX 30/40 S3 sleep persistence." />
+  <meta name="twitter:image" content="https://brightraider.github.io/universal-gpu-unlock/images/og-preview.png" />
   <style>
     :root {
       --bg: #0b0f17;
@@ -380,9 +384,9 @@
         </thead>
         <tbody>
           <tr>
-            <td><strong>Zero-Compile Ready ZIP</strong></td>
-            <td>Prebuilt <code>BOOTX64.EFI</code> &amp; <code>AdaUnlockDxe.efi</code> (Authenticode-signed for Secure Boot <code>db</code>), native Rust <code>gpu-unlock.exe</code>, plus trilingual GUI Dashboard.</td>
-            <td>Often requires local compiler setup, manual DKMS/kernel module builds, or extracting binary blobs manually.</td>
+            <td><strong>Zero-Compile Single Window</strong></td>
+            <td>One <code>Universal-GPU-Unlock.exe</code> setup window (&lt; 1 MB), prebuilt <code>BOOTX64.EFI</code> &amp; <code>AdaUnlockDxe.efi</code> (signed with my self-signed <code>AdaUnlock_SecureBoot.cer</code> for Secure Boot <code>db</code>), native Rust <code>gpu-unlock.exe</code> with built-in Vulkan speed test (no Python needed), and optional Dashboard.</td>
+            <td>Often requires local compiler setup (Visual Studio/EDK2/LLVM), manual DKMS/kernel module builds, or extracting binary blobs manually.</td>
           </tr>
           <tr>
             <td><strong>Hardware &amp; BIOS Safety</strong></td>
@@ -430,6 +434,10 @@
     </p>
     <div class="demo-grid">
       <div class="frame-card">
+        <img src="images/program.png" alt="Universal GPU Unlock v3.0 single setup window (Universal-GPU-Unlock.exe) on Windows" />
+        <div class="frame-cap">Single Setup Window (<code>Universal-GPU-Unlock.exe</code>): Checks the PC, downloads &amp; verifies the release files, runs the speed test, and opens settings/undo.</div>
+      </div>
+      <div class="frame-card">
         <img src="images/uefi-boot-menu.png" alt="Universal GPU Unlock scaled UEFI pre-boot menu with [U], [P], [I], [R], [S], and live CSM/ReBAR probes" />
         <div class="frame-cap">Scaled UEFI Pre-Boot Menu (<code>BOOTX64.EFI</code>): live CSM, ReBAR &amp; multi-language support.</div>
       </div>
@@ -437,6 +445,57 @@
         <img src="images/dashboard.png" alt="Universal GPU Unlock Dashboard with live benchmark, S3 Armed badge, Power Limit slider, and clock lock buttons" />
         <div class="frame-cap">Windows Dashboard (opened from <code>Universal-GPU-Unlock.exe</code>): quick TFLOPS check, Balanced presets &amp; Idle Guard.</div>
       </div>
+    </div>
+    <!-- TODO(v3.0): Embed 60-90s YouTube demo video / GIF here once recorded -->
+    <p class="sec-sub" style="margin-top:14px;">
+      <strong>60–90s Walkthrough Video:</strong> Planned right after recording (setup window &rarr; reboot countdown &rarr; Windows speed check &rarr; before/after).
+    </p>
+  </section>
+
+  <section id="hardware-faq">
+    <h2>Hardware &amp; Compatibility Notes (FAQ)</h2>
+    <p class="sec-sub">
+      Short answers for common Windows 11 UEFI GPU unlock setups, laptop firmware quirks, and multi-GPU configurations.
+    </p>
+    <div style="overflow-x:auto;">
+      <table class="matrix">
+        <thead>
+          <tr>
+            <th>Topic</th>
+            <th>Verified Status &amp; Practical Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>RTX 2050 Laptop (<code>10DE:25AD</code>)</strong></td>
+            <td>GA107 Ampere mobile silicon (not Turing). Hardware-verified on ASUS TUF A15 (<code>15.44 &rarr; 26.65 TFLOPS BF16</code>, <code>+72.6%</code>, <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/40">#40</a>).</td>
+          </tr>
+          <tr>
+            <td><strong>RTX 4070 AD103 (<code>10DE:2709</code>) &amp; RTX 2060 (<code>0x1F08</code> / <code>0x1F11</code>)</strong></td>
+            <td>Included in the 91 supported PCI Device IDs (<code>src/gpu_device_ids.h</code>). <code>RTX 2060 0x1F08</code> is benchmark-verified (<code>26.4 &rarr; 40.01 TFLOPS</code>, <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/38">#38</a>); <code>0x2709</code> (AD103) and <code>0x1F11</code> (Mobile) are ID-matched against NVIDIA open-gpu-kernel-modules.</td>
+          </tr>
+          <tr>
+            <td><strong>RTX 4060 Laptop &amp; InsydeH2O BIOS</strong></td>
+            <td>Hardware-verified on Monster Tulpar T5 v23.1.2 (InsydeH2O, <code>28.5 &rarr; 53.93 TFLOPS</code>, <code>+89.2%</code>, <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/36">#36</a>) and ASUS ROG Zephyrus G16 (<a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/39">#39</a>). Turn on <code>dGPU-Direct</code> (MUX) or <code>Idle Guard</code> (<code>RTD3</code> + Root-Port <code>D3cold</code>).</td>
+          </tr>
+          <tr>
+            <td><strong>Mixed Ada + Turing &amp; Dual GPU</strong></td>
+            <td>Stickless <code>[I]</code> supports mixed generations and multi-GPU reconnect. Verified on <code>RTX 4070 (0x2786) + RTX 2060 (0x1F08)</code> (<code>88.6 / 37.8 TFLOPS</code>, <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/47">#47</a>) and dual Ampere <code>RTX 3090 + 3060</code> (<a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/19">#19</a>).</td>
+          </tr>
+          <tr>
+            <td><strong>S3 Sleep Auto-Boot vs. Hibernate</strong></td>
+            <td>Classic ACPI <strong>S3 sleep persistence</strong> works on single &amp; multi-GPU <strong>RTX 30/40</strong> only. <strong>RTX 20 (Turing)</strong> and <strong>Modern Standby (S0ix)</strong> laptops reset across standard Sleep — use Restart or <strong>S4 Hibernate</strong>.</td>
+          </tr>
+          <tr>
+            <td><strong>Secure Boot &amp; Self-Signed Certificate</strong></td>
+            <td><code>BOOTX64.EFI</code> and <code>AdaUnlockDxe.efi</code> are signed with my <strong>self-signed</strong> certificate (<code>AdaUnlock_SecureBoot.cer</code>, not Microsoft/EV code-signing). Turn Secure Boot off or append the cert to <code>db</code> (keeps Riot Vanguard working).</td>
+          </tr>
+          <tr>
+            <td><strong>USB Sticks Over 32 GB</strong></td>
+            <td>A <code>1–32 GB</code> FAT32 stick is still the easiest choice. <code>v3.0.0</code> adds guided split/rejoin (<code>1 GB</code> FAT32 + <code>exFAT</code>) for <code>&gt; 32 GB</code> sticks, which is implemented and awaiting hardware verification on a real stick.</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </section>
 

@@ -24,9 +24,20 @@
 
 我是一名 PC 玩家，同时也在同一台电脑上跑本地 AI。NVIDIA 限制了 GeForce 显卡的 AI 矩阵计算性能（`FP16/BF16 -> FP32`），但游戏性能完全保持原样。这个工具会在 Windows 启动之前恢复完整的 AI 算力：**不刷写 VBIOS**、**无需 U 盘**、**不对显卡做永久改动**，游戏表现和以前完全一样。
 
-- **Windows 睡眠（S3）后仍保持解锁：** 据我所知，这是 Windows 上唯一能做到这一点的解锁工具。电脑唤醒时会重新解锁显卡。在我的 RTX 4090 上：启动后 `224.5 TFLOPS`，睡眠唤醒后 `221.2 TFLOPS`。
-- **实际 AI 提速：** RTX 4090 上 **FLUX.1-dev +64%**（`25.0s -> 15.2s`）、**MiniMax-H3 视频 +36%**（`304s -> 223s`），RTX 3060 上 **ComfyUI 提速约 45%**（[#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)），RTX 2080 Ti 上 **SDXL `42s -> 33s`**（[#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)），RTX 3070 上 **LLM Prefill 高达 `1,376.5 tok/s`**（[#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)）。
-- **为 Windows 打造，也兼容 Linux：** 解锁在任何操作系统启动之前完成。**[项目主页](https://brightraider.github.io/universal-gpu-unlock/?lang=zh)** 可以检查你的显卡，并引导你完成安装。
+- **为 Windows 打造，免编译：** 单个 `< 1 MB` 设置窗口（`Universal-GPU-Unlock.exe`），内置预编译启动文件（自签名 `AdaUnlock_SecureBoot.cer`），无需 Visual Studio/LLVM 或 Python，自带测速、笔记本 **Idle Guard**（`D3cold`），**全程仅内存（RAM-only）**。也兼容 Linux。
+- **Windows 睡眠（S3）后仍保持解锁（RTX 30/40）：** 据我所知，这是 Windows 上唯一能做到这一点的解锁工具。电脑唤醒时会重新解锁显卡。在我的 RTX 4090 上：启动后 `224.5 TFLOPS`，睡眠唤醒后 `221.2 TFLOPS`。*（RTX 20 与 Modern Standby / S0ix 请使用休眠。）*
+- **实际 AI 提速：** RTX 4090 上 **FLUX.1-dev +64.2%**（`25.0s -> 15.2s`）、**MiniMax-H3 视频 +36.3%**（`304s -> 223s`），RTX 3060 上 **ComfyUI 提速约 45%**（[#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)），RTX 2080 Ti 上 **SDXL `42s -> 33s`**（[#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)），RTX 3070 上 **`Strata` LLM Prefill 高达 `1,376.5 tok/s`**（[#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)）。
+- **显卡检测与细节：** **[项目主页](https://brightraider.github.io/universal-gpu-unlock/?lang=zh)** 可以检查你的显卡，并引导你完成安装。
+
+<a id="demo-video"></a>
+<!-- TODO(v3.0): Replace with 60-90s demo video / GIF link after recording -->
+<details>
+<summary><b>预览：设置窗口（<code>Universal-GPU-Unlock.exe</code>）与演示视频预留位</b></summary>
+<br>
+<img src="images/program-zh.png" alt="Universal GPU Unlock v3.0 Windows 设置窗口" width="660" />
+<br>
+<sub><i>60–90 秒演示视频预留位（设置窗口 &rarr; 重启倒计时 &rarr; Windows 测速 &rarr; 前后对比）。更多界面见 <a href="https://brightraider.github.io/universal-gpu-unlock/technical.html#demo-preview">GitHub Pages</a>。</i></sub>
+</details>
 
 ## 60 秒快速上手
 
@@ -65,9 +76,9 @@
 | **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / 3080、RTX 3070 Ti / 3070、RTX 3060 Ti / 3060、RTX 3050、RTX 3080 Ti–2050 笔记本、CMP 90HX | 支持，单卡与多卡 |
 | **RTX 20 系列** | **Turing** | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile、Quadro RTX、CMP 50HX / 40HX | 通过休眠 |
 
-- **平台与多卡支持：** Founders Edition 与非公卡，Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)，一台电脑多张显卡，以及由核显输出画面的无头计算系统。
-- **笔记本：** 如有 **独显直连（MUX）** 请在 BIOS 中开启，或在控制面板中开启 **Idle Guard**，空闲时也能保持解锁。
-- **不支持：** RTX 50（Blackwell）、GTX 16 系列与 USB4 / 雷电外置显卡。全部 PCI 设备 ID 见[技术细节](DETAILS.zh-CN.md#支持的硬件)。
+- **平台与多卡支持：** Founders Edition 与非公卡，Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)，Ada + Turing 混插双卡，以及由核显输出画面的无头计算系统。
+- **笔记本：** 如有 **独显直连（MUX）** 请在 BIOS 中开启（含已验证的 InsydeH2O 机型），或在控制面板中开启 **Idle Guard** 以防止 `RTD3` / `D3cold` 导致重置。
+- **不支持：** RTX 50（Blackwell）、GTX 16 系列与 USB4 / 雷电外置显卡。全部 91 个 PCI 设备 ID（含 RTX 2050 `0x25AD`、RTX 4070 AD103 `0x2709`、RTX 2060 `0x1F08`/`0x1F11`）见[技术细节](DETAILS.zh-CN.md#支持的硬件)。
 
 <details>
 <summary><b>社区实测硬件与算力记录</b></summary>

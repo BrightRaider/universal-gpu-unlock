@@ -24,9 +24,20 @@ Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & R
 
 Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lokale KI laufen lässt. NVIDIA drosselt auf GeForce-Karten die KI-Matrixrechnung (`FP16/BF16 -> FP32`), während die Gaming-Performance unberührt bleibt. Dieses Programm schaltet die volle KI-Leistung frei, noch bevor Windows startet: **kein VBIOS-Flash**, **kein USB-Stick nötig**, **keine dauerhaften Änderungen an der Karte**, und deine Spiele laufen genau wie vorher.
 
-- **Übersteht den Windows-Standby (S3):** Soweit ich weiß, kann das kein anderer Unlock für Windows. Die Karte wird beim Aufwachen des PCs wieder entsperrt. Auf meiner RTX 4090: `224,5 TFLOPS` nach dem Start, `221,2 TFLOPS` nach dem Standby.
-- **Echte KI-Praxiswerte:** **FLUX.1-dev +64 %** (`25.0s -> 15.2s`) und **MiniMax-H3-Video +36 %** (`304s -> 223s`) auf RTX 4090, **ComfyUI ~45 % schneller** auf RTX 3060 ([#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)), **SDXL `42s -> 33s`** auf RTX 2080 Ti ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)) und bis zu **`1.376,5 tok/s` LLM-Prefill** auf RTX 3070 ([#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)).
-- **Für Windows gemacht, läuft auch mit Linux:** Der Unlock arbeitet vor jedem Betriebssystem. Die **[Projektseite](https://brightraider.github.io/universal-gpu-unlock/?lang=de)** prüft deine Karte und führt dich durch die Einrichtung.
+- **Für Windows gemacht, ohne Kompilieren:** Ein einzelnes Setup-Fenster (`Universal-GPU-Unlock.exe`, `< 1 MB`) mit fertigen Boot-Dateien (selbstsigniertes `AdaUnlock_SecureBoot.cer`), ohne Visual Studio/LLVM oder Python, mit eingebautem Tempo-Test, Laptop-**Idle Guard** (`D3cold`) und **komplett RAM-only**. Läuft auch vor Linux.
+- **Übersteht den Windows-Standby (S3, RTX 30/40):** Soweit ich weiß, kann das kein anderer Unlock für Windows. Die Karte wird beim Aufwachen des PCs wieder entsperrt. Auf meiner RTX 4090: `224,5 TFLOPS` nach dem Start, `221,2 TFLOPS` nach dem Standby. *(RTX 20 & Modern Standby / S0ix nutzen Ruhezustand.)*
+- **Echte KI-Praxiswerte:** **FLUX.1-dev +64,2 %** (`25.0s -> 15.2s`) und **MiniMax-H3-Video +36,3 %** (`304s -> 223s`) auf RTX 4090, **ComfyUI ~45 % schneller** auf RTX 3060 ([#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)), **SDXL `42s -> 33s`** auf RTX 2080 Ti ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)) und bis zu **`1.376,5 tok/s` `Strata`-LLM-Prefill** auf RTX 3070 ([#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)).
+- **Prüfung & Details:** Die **[Projektseite](https://brightraider.github.io/universal-gpu-unlock/?lang=de)** prüft deine Karte und führt dich durch die Einrichtung.
+
+<a id="demo-video"></a>
+<!-- TODO(v3.0): Replace with 60-90s demo video / GIF link after recording -->
+<details>
+<summary><b>Vorschau: Setup-Fenster (<code>Universal-GPU-Unlock.exe</code>) &amp; Platz für Demo-Video</b></summary>
+<br>
+<img src="images/program-de.png" alt="Universal GPU Unlock v3.0 Setup-Fenster unter Windows" width="660" />
+<br>
+<sub><i>Platzhalter für ein 60–90-Sekunden-Demo-Video (Setup-Fenster &rarr; Neustart-Countdown &rarr; Windows-Tempo-Test &rarr; Vorher/Nachher). Weitere Ansichten auf <a href="https://brightraider.github.io/universal-gpu-unlock/technical.html#demo-preview">GitHub Pages</a>.</i></sub>
+</details>
 
 ## 60-Sekunden-Schnellstart
 
@@ -65,9 +76,9 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **RTX 30 Serie** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080, RTX 3070 Ti / 3070, RTX 3060 Ti / 3060, RTX 3050, RTX 3080 Ti–2050 Laptop, CMP 90HX | Ja, Single- & Multi-GPU |
 | **RTX 20 Serie** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Per Ruhezustand |
 
-- **Plattformen & Multi-GPU:** Founders Edition und Custom-Karten, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), mehrere GPUs in einem PC und Headless-Systeme mit Bild über die iGPU.
-- **Laptops:** Im BIOS **dGPU-Direct (MUX)** wählen, falls vorhanden, oder im Dashboard **Idle Guard** einschalten. Er hält den Unlock im Leerlauf aktiv.
-- **Nicht unterstützt:** RTX 50 (Blackwell), GTX 16xx und USB4-/Thunderbolt-eGPUs. Alle PCI-Device-IDs stehen in den [Details](DETAILS.de.md#unterstützte-hardware).
+- **Plattformen & Multi-GPU:** Founders Edition und Custom-Karten, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), gemischte Ada-+Turing-Dual-GPU-Setups und Headless-Systeme mit Bild über die iGPU.
+- **Laptops:** Im BIOS **dGPU-Direct (MUX)** wählen, falls vorhanden (inkl. verifizierter InsydeH2O-Notebooks), oder im Dashboard **Idle Guard** einschalten, um `RTD3`-/`D3cold`-Resets zu verhindern.
+- **Nicht unterstützt:** RTX 50 (Blackwell), GTX 16xx und USB4-/Thunderbolt-eGPUs. Alle 91 PCI-Device-IDs (inkl. RTX 2050 `0x25AD`, RTX 4070 AD103 `0x2709`, RTX 2060 `0x1F08`/`0x1F11`) stehen in den [Details](DETAILS.de.md#unterstützte-hardware).
 
 <details>
 <summary><b>Community-verifizierte Hardware &amp; Live-Benchmarks</b></summary>

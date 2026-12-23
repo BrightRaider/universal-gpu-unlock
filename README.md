@@ -24,9 +24,20 @@ Pre-boot UEFI Tensor Core unlocker for NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RT
 
 I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine. NVIDIA slows down AI matrix math (`FP16/BF16 -> FP32`) on GeForce cards and leaves gaming performance untouched. This tool brings back the full AI speed before Windows starts: **no VBIOS flashing**, **no USB stick needed**, **no permanent changes to the card**, and your games run exactly as before.
 
-- **Survives Windows Sleep (S3):** As far as I know, this is the only unlock for Windows that does. It unlocks the card again while the PC wakes up. On my RTX 4090: `224.5 TFLOPS` after a start, `221.2 TFLOPS` after sleep.
-- **Real AI Gains:** **FLUX.1-dev +64%** (`25.0s -> 15.2s`) and **MiniMax-H3 Video +36%** (`304s -> 223s`) on RTX 4090, **ComfyUI ~45% faster** on RTX 3060 ([#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)), **SDXL `42s -> 33s`** on RTX 2080 Ti ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)), and up to **`1,376.5 tok/s` LLM prefill** on RTX 3070 ([#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)).
-- **Made for Windows, Works With Linux:** The unlock runs before any operating system. The **[Project Page](https://brightraider.github.io/universal-gpu-unlock/)** checks your card and guides you through the setup.
+- **Built for Windows, Zero Compiling:** One `< 1 MB` setup window (`Universal-GPU-Unlock.exe`) with prebuilt boot files (self-signed `AdaUnlock_SecureBoot.cer`), no Visual Studio/LLVM or Python needed, a built-in speed test, laptop **Idle Guard** (`D3cold`), and **100% RAM-only** operation. Works before Linux too.
+- **Survives Windows Sleep (S3, RTX 30/40):** As far as I know, this is the only unlock for Windows that does. It unlocks the card again while the PC wakes up. On my RTX 4090: `224.5 TFLOPS` after a start, `221.2 TFLOPS` after sleep. *(RTX 20 & Modern Standby / S0ix use Hibernate.)*
+- **Real AI Gains:** **FLUX.1-dev +64.2%** (`25.0s -> 15.2s`) and **MiniMax-H3 Video +36.3%** (`304s -> 223s`) on RTX 4090, **ComfyUI ~45% faster** on RTX 3060 ([#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)), **SDXL `42s -> 33s`** on RTX 2080 Ti ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)), and up to **`1,376.5 tok/s` `Strata` LLM prefill** on RTX 3070 ([#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)).
+- **Guided Check & Details:** The **[Project Page](https://brightraider.github.io/universal-gpu-unlock/)** checks your card and guides you through the setup.
+
+<a id="demo-video"></a>
+<!-- TODO(v3.0): Replace with 60-90s demo video / GIF link after recording -->
+<details>
+<summary><b>Preview: Setup Window (<code>Universal-GPU-Unlock.exe</code>) &amp; Demo Video Slot</b></summary>
+<br>
+<img src="docs/images/program.png" alt="Universal GPU Unlock v3.0 single setup window on Windows" width="660" />
+<br>
+<sub><i>60–90s demo walkthrough video placeholder (setup window &rarr; reboot countdown &rarr; Windows speed test &rarr; before/after). More views on <a href="https://brightraider.github.io/universal-gpu-unlock/technical.html#demo-preview">GitHub Pages</a>.</i></sub>
+</details>
 
 ## 60-Second Quick Start
 
@@ -65,9 +76,9 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 | **RTX 30 Series** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080, RTX 3070 Ti / 3070, RTX 3060 Ti / 3060, RTX 3050, RTX 3080 Ti–2050 Laptop, CMP 90HX | Yes, single & multi-GPU |
 | **RTX 20 Series** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Via Hibernate |
 
-- **Platforms & Multi-GPU:** Founders Edition and custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), several GPUs in one PC, and headless setups with the display on the iGPU.
-- **Laptops:** Switch the BIOS to **dGPU-Direct (MUX)** if available, or turn on **Idle Guard** in the Dashboard. It keeps the unlock active when the GPU is idle.
-- **Not supported:** RTX 50 (Blackwell), GTX 16xx, and USB4 / Thunderbolt eGPUs. All PCI Device IDs are in the [details](docs/DETAILS.md#supported-hardware).
+- **Platforms & Multi-GPU:** Founders Edition and custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), mixed Ada + Turing dual-GPU setups, and headless compute with the display on the iGPU.
+- **Laptops:** Switch the BIOS to **dGPU-Direct (MUX)** if available (incl. verified InsydeH2O notebooks), or turn on **Idle Guard** in the Dashboard to prevent `RTD3` / `D3cold` resets.
+- **Not supported:** RTX 50 (Blackwell), GTX 16xx, and USB4 / Thunderbolt eGPUs. All 91 PCI Device IDs (incl. RTX 2050 `0x25AD`, RTX 4070 AD103 `0x2709`, RTX 2060 `0x1F08`/`0x1F11`) are in the [details](docs/DETAILS.md#supported-hardware).
 
 <details>
 <summary><b>Community-Verified Hardware &amp; Live Benchmarks</b></summary>

@@ -1,7 +1,8 @@
-# Keep development/CI metadata out of clean release archives (`git archive --format=zip`)
+# Keep development/CI metadata and unpublished launch drafts out of clean release archives (`git archive --format=zip`)
 .github export-ignore
 .gitignore export-ignore
 .gitattributes export-ignore
+docs/v3.0_launch_drafts.md export-ignore
 
 # Windows batch and PowerShell scripts must keep CRLF line endings for cmd.exe label offsets
 *.bat text eol=crlf
