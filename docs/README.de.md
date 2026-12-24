@@ -18,7 +18,7 @@ Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & R
 
 <a id="demo-video"></a>
 
-https://github.com/user-attachments/assets/17642cb8-2654-4795-b643-10ac2d941006
+https://github.com/user-attachments/assets/55701b42-b203-4256-8f43-73f3788ba844
 
 </div>
 
