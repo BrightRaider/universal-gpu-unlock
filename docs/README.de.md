@@ -18,7 +18,7 @@ Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & R
 
 <a id="demo-video"></a>
 
-@@VIDEO@@
+<a href="https://github.com/BrightRaider/universal-gpu-unlock/releases/download/v3.0.0/Universal-GPU-Unlock-v3.0-de.mp4"><img src="images/video-de.jpg" alt="Das 1-Minuten-Demo-Video zu Universal GPU Unlock v3.0 ansehen (Deutsch)" width="760" /></a>
 
 </div>
 
