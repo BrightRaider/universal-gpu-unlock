@@ -18,7 +18,7 @@
 
 <a id="demo-video"></a>
 
-<a href="https://github.com/BrightRaider/universal-gpu-unlock/releases/download/v3.0.0/Universal-GPU-Unlock-v3.0-zh.mp4"><img src="images/video-zh.jpg" alt="观看 Universal GPU Unlock v3.0 一分钟演示视频（简体中文）" width="760" /></a>
+https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 
 </div>
 
