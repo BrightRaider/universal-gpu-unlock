@@ -4,9 +4,9 @@
 
 Tracked notes for changes I deliberately held back until active issues settle or real hardware reports arrive.
 
-## Status: `v2.6.0` released (`2026-12-21`) & `#45` closed
-- `v2.6.0` (`a96e430`) is live on GitHub Releases (includes all `#45` safety fixes). `#45` is closed (`completed`) and `origin/test/issue-45` has been removed.
-- Active open issues: **`#41`** (awaiting `@ArinMn`'s `v2.5.0` ESP log) and **`#47` / PR `#48`** (awaiting `@ECR-S`'s test of the signed `feat/v2.7.0` overlay on `origin/test/issue-47`).
+## Status: `v2.6.0` released (`2026-12-21`) — `v3.0.0` ready for release
+- `v2.6.0` (`a96e430`) is live on GitHub Releases (includes all `#45` safety fixes). `#45` and `#47` / PR `#48` are closed; `origin/test/issue-45` has been removed.
+- Active open issues: **`#41`** (awaiting `@ArinMn`'s true `(BOOTX64.EFI)` `[P]` log), **`#49`** (verified passing in both slot orders on dual 22 GB RTX 2080 Ti; fix ported to `feat/v2.7.0` in `e2403a9a`, optional NVLink check), and **`#50`** (RTX 4070 Laptop `0x2860` `GA605WI`, awaiting CachyOS `BAR0` check; `s3_facs.c` UB and `logs.rs` freshness fixed in `c520992e`).
 
 ## Trigger: Right after the public `v2.6.0` release
 - **30-second demo GIF / short walkthrough video:** Capture a real setup (`Universal-GPU-Unlock.exe`: **Unlock my card**, one restart with the 5-second countdown, "Your card is unlocked" with the speed bars) and embed it in `README.md` and `docs/index.html`.
@@ -41,8 +41,8 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Document test** `tests/check_docs.py` for links, headings, old project names and error numbers.
 
 ### Remaining before `v3.0.0`
-1. **One test with the final build on my PC** (MSI MEG X570 ACE, RTX 4090): update with only one restart, back to `v2.6.0` and forward again. Earlier builds worked there as an update and as a fresh setup, with S3 sleep.
-2. **Issue `#49`:** the remaining answers from the HP Z6 G4 with two RTX 2080 Ti.
+1. **Quick real-PC sanity check of the latest boot build (`c520992e`) on my PC** (MSI MEG X570 ACE, RTX 4090): earlier final builds already passed the one-restart update, S3 sleep (`241.5 TFLOPS`), undo, fresh partition, and going back to `v2.6.0`.
+2. **Release `v3.0.0` directly as a regular release** (same as `v2.0.0`–`v2.6.0`, no pre-release label), with the single honest `Not yet tested on hardware` line tucked inside `<details>`.
 
 **Only other PCs can show this:** the RTX 20 way without a partition, other boards (some are known to ignore UEFI entries), BitLocker, speed values with and without PyTorch from other cards, and a `> 32 GB` stick, because I do not own one.
 
