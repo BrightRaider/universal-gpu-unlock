@@ -13,7 +13,7 @@
 
 ## 60 秒快速上手
 
-1. **设置（`Universal-GPU-Unlock.exe`，`v3.0.0`）：** **[下载程序](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**（不到 1 MB）并打开。它会检查你的电脑，并把两种方式并排显示：**解锁显卡**用于这台电脑，**制作 U 盘**用来试用或给其他电脑使用。在你点击之前，不会更改任何内容。ZIP 中的程序与其他文件放在一起，因此不需要再下载：
+1. **设置（`Universal-GPU-Unlock.exe`，`v3.0.0`）：** **[下载程序](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**（约 1 MB）并打开。它会检查你的电脑，并把两种方式并排显示：**解锁显卡**用于这台电脑，**制作 U 盘**用来试用或给其他电脑使用。在你点击之前，不会更改任何内容。ZIP 中的程序与其他文件放在一起，因此不需要再下载：
    - **解锁显卡：** 下载同一版本的文件（约 89 MB）并检查，从一个驱动器划出 512 MB 作为小型隐藏分区，然后把文件复制进去。RTX 20 通常不需要额外分区，Windows 启动分区就够用。点击**立即重启**：黑色画面会倒数 5 秒，设置自动解锁，并在同一次启动中解锁显卡。如果稍后再重启，打开程序时会再次显示这个按钮，不需要重新设置。程序也在同一位置更新旧版本、结束暂停，或替换造成冲突的旧版解锁。
    - **制作 U 盘（FAT32）：** U 盘里的文件会保留。大于 32 GB 的 U 盘需要清空并分成两部分；程序会先用红字提示，以后也可以恢复为一个完整的驱动器。U 盘上始终放入最新版本。
    - **旧版本：** 顶部版本号旁边的小链接。`v2.6.0` 可以装到这台电脑或 U 盘，`v2.5.0` 和 `v2.4.1` 只能装到 U 盘。这三个版本都已包含在内。之后同一位置会显示**换回最新版本**。
@@ -90,6 +90,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **RTX 2060 (`10DE:1F08`)** | Turing (TU106) | ASUS TUF GAMING X570-PLUS Wi-Fi（`5950X`，`v2.3.4` + GSP 模式，`172 W`，`[U]` 与 `[I]`） | **40.01 TFLOPS FP16**（对比 `26.4` 基准 `+51.6%`，`FMLA32 40.42`，`FP32 6.25`） | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 | **RTX 2080 Ti 11GB (`10DE:1E04`)** | Turing (TU102) | 纯 UEFI（`v2.1.5+` + GSP 模式） | **84.82–96.0 TFLOPS FP16**（`FMLA32 81.28`，FP32 `6.73x`，SDXL `42s -> 33s`） | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
+| **2x RTX 2080 Ti 22GB（改装）** | Turing (TU102) | HP Z6 G4（无核显，`250 W`，两种插槽顺序均已测试） | 每张 **73.67–80.45 TFLOPS FP16** | [@Solismuchengxue in #49](https://github.com/BrightRaider/universal-gpu-unlock/issues/49) |
 | **RTX 2050 Laptop 4GB (`10DE:25AD`)** | Ampere (GA107) | ASUS TUF A15（`R5 7535HS`，混合输出，`ReBAR 4GB`，`-lgc 405–1785`） | **26.65–26.81 TFLOPS BF16**（对比 `15.44` `+72.6%`）、**12.27 TFLOPS TF32**（对比 `7.72` `+58.9%`），`14.99 FP16` | [@Udder664 in #40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
 | **Palit RTX 3060 12GB** | Ampere (GA106 LHR) | MSI MPG Z390 GAMING PLUS | **46.08 TFLOPS FP16**（ComfyUI 提速约 `45%`） | [@Fr4Ckt3r in #11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11) |
 | **Gigabyte RTX 3060 12GB (`10DE:2504`)** | Ampere (GA106) | Gigabyte B760M D2H（`ReBAR 16GB`） | **47.0 TFLOPS FP16**（`24.2 -> 47.0`，`+94.2%`，USB 与免 U 盘 `[I]`） | [@henry-richard7 in #24](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
@@ -125,6 +126,37 @@
 </details>
 
 ---
+
+## 你的显卡能提升多少
+
+大致来说：RTX 30 的 AI 速度接近原来的两倍，RTX 40 大多快 55% 到 85%，RTX 20 约快 50% 到 65%。数值由显卡用户在同一张卡上于解锁前后实测，单位 TFLOPS（`FP16`）：
+
+| 显卡 | 解锁前 | 解锁后 | 提升 | 来源 |
+| :--- | :--- | :--- | :--- | :--- |
+| **RTX 4090** | 165.0 | **255.0** | **+55%** | [#8](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) |
+| **RTX 4080 SUPER** | 113.3 | **209.4** | **+85%** | gpu-unlock-ada #100 |
+| **RTX 4080** | 100.5 | **185.5** | **+85%** | nv-uefi-unlocker #53 |
+| **RTX 4070 Ti SUPER** | 87.8 | **158.6** | **+81%** | gpu-unlock-ada #163 |
+| **RTX 4070 Ti** | 79.3 | **146.1** | **+84%** | gpu-unlock-ada #77 |
+| **RTX 4070 SUPER** | 69.0 | **122.8** | **+78%** | gpu-unlock-ada #146 |
+| **RTX 4070** | 64.9 | **88.6** | **+37%** | [#47](https://github.com/BrightRaider/universal-gpu-unlock/issues/47) |
+| **RTX 4060 Ti** | 45.6 | **77.4** | **+70%** | nv-uefi-unlocker #87 |
+| **RTX 4060 Laptop** | 32.3 | **53.8** | **+67%** | [#39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
+| **RTX 3090 Ti** | 65.6 | **132.4** | **+102%** | [#495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
+| **RTX 3090** | 73.0 | **122.8** | **+68%** | KohakUnlock |
+| **RTX 3080 Ti** | 64.5 | **119.0** | **+84%** | [#12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
+| **RTX 3080** | 54.8 | **106.1** | **+94%** | [#17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
+| **RTX 3070 Ti** | 33.7 | **72.0** | **+114%** | nv-uefi-unlocker #194 |
+| **RTX 3070** | 36.9 | **71.9** | **+95%** | [#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
+| **RTX 3060 Ti** | 30.0 | **61.2** | **+104%** | [#22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
+| **RTX 3060** | 24.2 | **47.0** | **+94%** | [#24](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
+| **RTX 3050 Laptop** | 16.0 | **29.1** | **+82%** | nv-uefi-unlocker #188 |
+| **RTX 2080 Ti** | 58.7 | **95.0** | **+62%** | nv-uefi-unlocker #125 |
+| **RTX 2080 SUPER** | 46.0 | **68.0** | **+48%** | nv-uefi-unlocker #14 |
+| **RTX 2070** | 36.0 | **60–63** | **+67–75%** | nv-uefi-unlocker |
+| **RTX 2060** | 26.4 | **40.0** | **+52%** | [#38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
+
+来源为项目名称时，表示该卡使用的是其他解锁工具。各项测试略有不同，因此请比较提升幅度，而不是 TFLOPS 数值。在实际软件中提升通常会小一些，例如 RTX 3060 上的 ComfyUI 约为 45%。
 
 ## 性能实测参考（RTX 4090）
 
@@ -177,8 +209,8 @@
 ### 安全启动与反作弊
 
 - **不玩内核反作弊游戏（最简单）：** 在 BIOS 中关闭 **Secure Boot**（设为 Disabled 或 Other OS）。
-- **保持开启 Secure Boot（Windows 11）：** 在 BIOS 的 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）**导入 U 盘里的 `AdaUnlock_SecureBoot.cer` 并保存（`F10`）。*（切勿删除原厂密钥。）*
-- **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 保持 Secure Boot 开启*（仅当被拦截时追加 `AdaUnlock_SecureBoot.cer`）*，安装一次免 U 盘 **`[I]`** 后拔出 U 盘，通过 **Windows Boot Manager** 正常启动。无驱动补丁、内核 Hook 或运行时注入。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
+- **保持开启 Secure Boot（Windows 11）：** 在 BIOS 的 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）**导入 `AdaUnlock_SecureBoot.cer`（程序会把该文件放到你的电脑或 U 盘上）并保存（`F10`）。*（切勿删除原厂密钥。）*
+- **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 保持 Secure Boot 开启*（仅当被拦截时追加 `AdaUnlock_SecureBoot.cer`）*，设置一次解锁，然后不插 U 盘，通过 **Windows Boot Manager** 正常启动。无驱动补丁、内核 Hook 或运行时注入。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
 
 <details>
 <summary><b>Vanguard、睡眠底层与架构补充说明</b></summary>

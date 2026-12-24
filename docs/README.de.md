@@ -16,7 +16,9 @@ Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & R
   Übersteht den Windows-Standby (S3) · Auto-Boot ohne USB-Stick · Secure Boot &amp; Vanguard getestet · PyTorch, CUDA &amp; WSL2
 </p>
 
-<img src="images/dashboard-v2.0.0.png" alt="Universal GPU Unlock Dashboard auf meiner RTX 4090" width="760" />
+<a id="demo-video"></a>
+
+@@VIDEO@@
 
 </div>
 
@@ -24,20 +26,9 @@ Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & R
 
 Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lokale KI laufen lässt. NVIDIA drosselt auf GeForce-Karten die KI-Matrixrechnung (`FP16/BF16 -> FP32`), während die Gaming-Performance unberührt bleibt. Dieses Programm schaltet die volle KI-Leistung frei, noch bevor Windows startet: **kein VBIOS-Flash**, **kein USB-Stick nötig**, **keine dauerhaften Änderungen an der Karte**, und deine Spiele laufen genau wie vorher.
 
-- **Für Windows gemacht, ohne Kompilieren:** Ein einzelnes Setup-Fenster (`Universal-GPU-Unlock.exe`, `< 1 MB`) mit fertigen Boot-Dateien (selbstsigniertes `AdaUnlock_SecureBoot.cer`), ohne Visual Studio/LLVM oder Python, mit eingebautem Tempo-Test, Laptop-**Idle Guard** (`D3cold`) und **komplett RAM-only**. Läuft auch vor Linux.
-- **Übersteht den Windows-Standby (S3, RTX 30/40):** Soweit ich weiß, kann das kein anderer Unlock für Windows. Die Karte wird beim Aufwachen des PCs wieder entsperrt. Auf meiner RTX 4090: `224,5 TFLOPS` nach dem Start, `221,2 TFLOPS` nach dem Standby. *(RTX 20 & Modern Standby / S0ix nutzen Ruhezustand.)*
-- **Echte KI-Praxiswerte:** **FLUX.1-dev +64,2 %** (`25.0s -> 15.2s`) und **MiniMax-H3-Video +36,3 %** (`304s -> 223s`) auf RTX 4090, **ComfyUI ~45 % schneller** auf RTX 3060 ([#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)), **SDXL `42s -> 33s`** auf RTX 2080 Ti ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)) und bis zu **`1.376,5 tok/s` `Strata`-LLM-Prefill** auf RTX 3070 ([#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)).
-- **Prüfung & Details:** Die **[Projektseite](https://brightraider.github.io/universal-gpu-unlock/?lang=de)** prüft deine Karte und führt dich durch die Einrichtung.
-
-<a id="demo-video"></a>
-<!-- TODO(v3.0): Replace with 60-90s demo video / GIF link after recording -->
-<details>
-<summary><b>Vorschau: Setup-Fenster (<code>Universal-GPU-Unlock.exe</code>) &amp; Platz für Demo-Video</b></summary>
-<br>
-<img src="images/program-de.png" alt="Universal GPU Unlock v3.0 Setup-Fenster unter Windows" width="660" />
-<br>
-<sub><i>Platzhalter für ein 60–90-Sekunden-Demo-Video (Setup-Fenster &rarr; Neustart-Countdown &rarr; Windows-Tempo-Test &rarr; Vorher/Nachher). Weitere Ansichten auf <a href="https://brightraider.github.io/universal-gpu-unlock/technical.html#demo-preview">GitHub Pages</a>.</i></sub>
-</details>
+- **Übersteht den Windows-Standby (S3, RTX 30/40):** Soweit ich weiß, kann das kein anderer Unlock für Windows. Die Karte wird beim Aufwachen des PCs wieder entsperrt. Auf meiner RTX 4090: `224,5 TFLOPS` nach dem Start, `221,2 TFLOPS` nach dem Standby.
+- **Echte KI-Praxiswerte:** **FLUX.1-dev +64 %** (`25.0s -> 15.2s`) und **MiniMax-H3-Video +36 %** (`304s -> 223s`) auf RTX 4090, **ComfyUI ~45 % schneller** auf RTX 3060 ([#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)), **SDXL `42s -> 33s`** auf RTX 2080 Ti ([#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)) und bis zu **`1.376,5 tok/s` LLM-Prefill** auf RTX 3070 ([#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)).
+- **Für Windows gemacht, läuft auch mit Linux:** Der Unlock arbeitet vor jedem Betriebssystem. Ein kleines Programm richtet alles ein und misst das Tempo. Die **[Projektseite](https://brightraider.github.io/universal-gpu-unlock/?lang=de)** prüft deine Karte und führt dich durch die Einrichtung.
 
 ## 60-Sekunden-Schnellstart
 
@@ -76,9 +67,9 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **RTX 30 Serie** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080, RTX 3070 Ti / 3070, RTX 3060 Ti / 3060, RTX 3050, RTX 3080 Ti–2050 Laptop, CMP 90HX | Ja, Single- & Multi-GPU |
 | **RTX 20 Serie** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Per Ruhezustand |
 
-- **Plattformen & Multi-GPU:** Founders Edition und Custom-Karten, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), gemischte Ada-+Turing-Dual-GPU-Setups und Headless-Systeme mit Bild über die iGPU.
-- **Laptops:** Im BIOS **dGPU-Direct (MUX)** wählen, falls vorhanden (inkl. verifizierter InsydeH2O-Notebooks), oder im Dashboard **Idle Guard** einschalten, um `RTD3`-/`D3cold`-Resets zu verhindern.
-- **Nicht unterstützt:** RTX 50 (Blackwell), GTX 16xx und USB4-/Thunderbolt-eGPUs. Alle 91 PCI-Device-IDs (inkl. RTX 2050 `0x25AD`, RTX 4070 AD103 `0x2709`, RTX 2060 `0x1F08`/`0x1F11`) stehen in den [Details](DETAILS.de.md#unterstützte-hardware).
+- **Plattformen & Multi-GPU:** Founders Edition und Custom-Karten, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), mehrere GPUs in einem PC und Headless-Systeme mit Bild über die iGPU.
+- **Laptops:** Im BIOS **dGPU-Direct (MUX)** wählen, falls vorhanden, oder im Dashboard **Idle Guard** einschalten. Er hält den Unlock im Leerlauf aktiv.
+- **Nicht unterstützt:** RTX 50 (Blackwell), GTX 16xx und USB4-/Thunderbolt-eGPUs. Alle PCI-Device-IDs stehen in den [Details](DETAILS.de.md#unterstützte-hardware).
 
 <details>
 <summary><b>Community-verifizierte Hardware &amp; Live-Benchmarks</b></summary>
@@ -93,15 +84,15 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **ZOTAC RTX 4080 Trinity OC** | Gigabyte X870 AORUS ELITE WIFI7 (`9800X3D`) | **174,29 TFLOPS** |  | [@joobadooby in #9](https://github.com/BrightRaider/universal-gpu-unlock/issues/9) |
 | **RTX 4070 12GB (`10DE:2786`) + RTX 2060 6GB (`10DE:1F08`)** | ASUS ROG Strix B550 (`5900X`, `v2.5.0`, Dual-GPU gemischt, `GPU_UNLOCK`, Cold-/Warm-Boot OK) | **88,6** / **37,8 TFLOPS** (`90,7` BF16) | **+36,5 %** / **+54–63 %** | [@ECR-S in #47](https://github.com/BrightRaider/universal-gpu-unlock/issues/47) |
 | **RTX 4060 8GB** | Desktop (`v2.3.2`) | ComfyUI & Topaz | **+30 %+** | [@khladky in #46](https://github.com/BrightRaider/universal-gpu-unlock/discussions/46) |
-| **RTX 4060 Laptop 8GB** | Monster Tulpar T5 (`115 W`) | 28,5 -> **53,93 TFLOPS** | **+89,2 %** | [@fadedninna in #36](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
+| **RTX 4060 Laptop 8GB** | Monster Tulpar T5 (`115 W`) | **53,93 TFLOPS** |  | [@fadedninna in #36](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
 | **RTX 4060 Laptop 8GB** | ASUS ROG Zephyrus G16 | 32,27 -> **53,79 TFLOPS** | **+66,7 %** | [@KunalSoude in #39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
-| **EVGA RTX 3090 Ti 24GB** | ASUS PRIME Z490-P (`i7-10700`) | **136,6 TFLOPS BF16** | **+102 %** | [@m4ttfx in #495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
+| **EVGA RTX 3090 Ti 24GB** | ASUS PRIME Z490-P (`i7-10700`) | 65,55 -> **132,4 TFLOPS** | **+102 %** | [@m4ttfx in #495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
 | **RTX 3090 24GB** | Gigabyte TRX40 AORUS MASTER (`3960X`) | **117,24 TFLOPS** |  | [@williarob in #13](https://github.com/BrightRaider/universal-gpu-unlock/issues/13) |
 | **MSI RTX 3090 GAMING X TRIO** | ASUS ROG STRIX B550-E GAMING (`5800X3D`) | **105,10 TFLOPS** |  | Community-verifiziert |
 | **EVGA RTX 3080 Ti 12GB** | ASUS PRIME Z690-A | **127,61 TFLOPS** |  | [@crdobbs in #16](https://github.com/BrightRaider/universal-gpu-unlock/issues/16) |
 | **EVGA RTX 3080 Ti 12GB** | MSI X570-A PRO | 64,5 -> **119,0 TFLOPS** | **+84,5 %** | [@Tank-99 in #12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
 | **Gainward RTX 3080 Phoenix 10GB** | ASRock A520M-HVS | 54,76 -> **106,05 TFLOPS** | **+93,7 %** | [@KaengiSchmaengi in #17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
-| **RTX 3080 Laptop 16GB (`10DE:249c`)** | Notebook UEFI (Hybrid, `155 W` TGP) | 39,4 -> **73,72 TFLOPS** (`7.00x` CUDA) | **+87,1 %** | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
+| **RTX 3080 Laptop 16GB (`10DE:249c`)** | Notebook UEFI (Hybrid, `155 W` TGP) | **73,72 TFLOPS** (`7.00x` CUDA) |  | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
 | **RTX 3070 8GB** | ASUS TUF GAMING B550M-PLUS (`5600G`) | 36,9 -> **71,92 TFLOPS** | **+94,6 %** | [@orouge97 in #37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
 | **RTX 3060 Ti 8GB** | MSI PRO Z790-A WIFI (`i5-14600KF`) | **61,23 TFLOPS** | **+104,4 %** | [@karadeveci in #22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
 | **RTX 3060 Ti 8GB** | VeraCrypt + GTX 1660 SUPER | **60,95 TFLOPS** |  | [@V85Sf in #23](https://github.com/BrightRaider/universal-gpu-unlock/issues/23) |
@@ -110,6 +101,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **RTX 3090 + RTX 3060** | ASUS TUF GAMING Z590-PLUS WIFI | **86,0 + 49,6 TFLOPS BF16** |  | [@speechsyndev in #19](https://github.com/BrightRaider/universal-gpu-unlock/issues/19) |
 | **RTX 2050 Laptop 4GB** | ASUS TUF A15 (`R5 7535HS`) | 15,44 -> **26,65 TFLOPS BF16** | **+72,6 %** | [@Udder664 in #40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
 | **RTX 2080 Ti 11GB** | GSP | **96,0 TFLOPS** | SDXL `42s -> 33s` | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
+| **2x RTX 2080 Ti 22GB (umgebaut)** | HP Z6 G4 (ohne iGPU, `250 W`) | **73,67–80,45 TFLOPS** pro Karte |  | [@Solismuchengxue in #49](https://github.com/BrightRaider/universal-gpu-unlock/issues/49) |
 | **RTX 2060 (`10DE:1F08`)** | ASUS TUF GAMING X570-PLUS (`5950X`, GSP, `172 W`) | 26,4 -> **40,01 TFLOPS** | **+51,6 %** | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 > [!TIP]
@@ -119,21 +111,19 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 
 ---
 
-## Performance-Benchmarks (RTX 4090)
+## Performance-Benchmarks
 
-| Workload / Format | Werkszustand | Entsperrt | Gemessener Effekt |
-| :--- | :--- | :--- | :--- |
-| **FLUX.1-dev Sampling** | 1.20 it/s (25.0s) | **1.97 it/s (15.2s)** | **+64,2 % schneller** |
-| **MiniMax-H3 Video DiT** | 15.20 s/it (304s) | **11.15 s/it (223s)** | **+36,3 % schneller** |
-| **FP16 KI-Matrix ($4096^2$)** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58,1 %** |
-| **BF16 -> FP32 KI-Matrix ($8192^2$)** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12,1 %** |
-| **FP32 CUDA-Shader** | 51.3 TFLOPS | **48.7 TFLOPS** | **Werkszustand** *(Spiele)* |
-| **VRAM-Kopierbandbreite** | 733.4 GB/s | **707.2 GB/s** | **Werkszustand** |
+So viel schneller rechnet KI nach dem Entsperren:
 
-- **Warum KI schneller wird (und Spiele gleich bleiben):** NVIDIA drosselt nur die gemischte Rechnung (`FP16/BF16 -> FP32`), die Bild- und Videogeneratoren und KI-Training nutzen. Spiele-Shader (`FP32`) und VRAM laufen vorher wie nachher mit Werksleistung.
-- **Mehr Leistung pro Watt (Taktgrenze + Undervolt schlägt Power-Limit):** Klicke für KI im Dashboard auf **Ausgewogen** oder **Sparsam** (`2445` / `2295 MHz` auf der RTX 4090), idealerweise zusammen mit einem leichten **Undervolt** (`~975 mV`). Gegenüber einem `70 %`-Power-Limit war **Ausgewogen** **66 s schneller**, und **Sparsam** rechnete immer noch **34,6 s schneller** bei gleichzeitig weniger Gesamtenergie ([Takt- & Power-Tabelle](DETAILS.de.md#performance-benchmarks-rtx-4090)). Vor dem Spielen auf **Für Spiele / Normal** klicken.
+| Karten | Gewinn | Beispiel |
+| :--- | :--- | :--- |
+| **RTX 40** | **meist +55 bis +85 %** | RTX 4090: 165 -> **255 TFLOPS** |
+| **RTX 30** | **fast doppelt so schnell** | RTX 3070: 37 -> **72 TFLOPS** |
+| **RTX 20** | **etwa +50 bis +65 %** | RTX 2060: 26 -> **40 TFLOPS** |
 
-Mehr in den [technischen Details](DETAILS.de.md).
+In fertigen Programmen ist es meist etwas weniger. Spiele laufen gleich schnell wie vorher. **[Werte für 22 Karten](DETAILS.de.md#so-viel-bringt-es-auf-deiner-karte)**, auch alle Messungen meiner RTX 4090.
+
+- **Strom sparen:** Klicke für KI im Dashboard auf **Ausgewogen**. Das braucht auf meiner RTX 4090 etwa 7 % weniger Energie und nur 3 % mehr Zeit ([Takt- & Power-Tabelle](DETAILS.de.md#performance-benchmarks-rtx-4090)). Vor dem Spielen auf **Für Spiele / Normal** klicken.
 
 ---
 
@@ -147,8 +137,8 @@ Mehr in den [technischen Details](DETAILS.de.md).
 ### Secure Boot & Anti-Cheat
 
 - **Am einfachsten:** **Secure Boot** im BIOS auf **Disabled** stellen.
-- **Secure Boot anlassen:** `AdaUnlock_SecureBoot.cer` vom USB-Stick unter **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** **anhängen (Append)** und speichern (`F10`). Immer anhängen, dann bleiben die Schlüssel von Microsoft und dem Hersteller erhalten.
-- **Riot Vanguard (*Valorant* / *League of Legends*):** Getestet. Secure Boot anlassen, einmal **`[I]`** installieren, Stick abziehen und normal booten. *(EAC, BattlEye und Ricochet wurden nicht systematisch getestet.)*
+- **Secure Boot anlassen:** `AdaUnlock_SecureBoot.cer` unter **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** **anhängen (Append)** und speichern (`F10`). Immer anhängen, dann bleiben die Schlüssel von Microsoft und dem Hersteller erhalten. Das Programm legt die Datei auf deinen PC oder Stick und zeigt dir den Weg.
+- **Riot Vanguard (*Valorant* / *League of Legends*):** Getestet. Secure Boot anlassen, meinen Schlüssel hinzufügen, einmal einrichten und Windows normal starten. *(EAC, BattlEye und Ricochet wurden nicht systematisch getestet.)*
 
 ---
 

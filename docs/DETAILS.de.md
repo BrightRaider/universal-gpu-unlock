@@ -13,7 +13,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 
 ## 60-Sekunden-Schnellstart
 
-1. **Einrichten (`Universal-GPU-Unlock.exe`, `v3.0.0`):** **[Programm herunterladen](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)** (weniger als 1 MB) und öffnen. Es prüft deinen PC und zeigt die beiden Wege nebeneinander: **Karte entsperren** für diesen PC, **USB-Stick vorbereiten** zum Ausprobieren oder für einen anderen PC. Bis du klickst, ändert es nichts. Im ZIP liegt es neben den anderen Dateien, dann lädt es nichts herunter:
+1. **Einrichten (`Universal-GPU-Unlock.exe`, `v3.0.0`):** **[Programm herunterladen](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)** (etwa 1 MB) und öffnen. Es prüft deinen PC und zeigt die beiden Wege nebeneinander: **Karte entsperren** für diesen PC, **USB-Stick vorbereiten** zum Ausprobieren oder für einen anderen PC. Bis du klickst, ändert es nichts. Im ZIP liegt es neben den anderen Dateien, dann lädt es nichts herunter:
    - **Karte entsperren:** Lädt die Dateien derselben Version (etwa 89 MB), prüft sie, nimmt 512 MB von einem Laufwerk für eine kleine versteckte Partition und kopiert die Dateien dorthin. Eine RTX 20 braucht meistens keine Extra-Partition, für sie reicht die Startpartition von Windows. Klicke auf **Jetzt neu starten**: Ein schwarzer Bildschirm zählt 5 Sekunden herunter, richtet die automatische Entsperrung ein und entsperrt die Karte im selben Start. Startest du erst später neu, zeigt das Programm beim Öffnen wieder diesen Knopf, und du musst nichts noch einmal einrichten. An derselben Stelle aktualisiert das Programm auch eine ältere Version, beendet eine Pause oder tauscht eine alte Entsperrung aus, die im Weg ist.
    - **USB-Stick vorbereiten (FAT32):** Deine Dateien auf dem Stick bleiben. Ein Stick über 32 GB muss gelöscht und aufgeteilt werden; das Programm sagt das vorher in Rot und macht später auf Wunsch wieder ein ganzes Laufwerk daraus. Auf den Stick kommt immer die neueste Version.
    - **Ältere Version:** der kleine Link oben neben der Versionsnummer. Die `v2.6.0` geht auf diesen PC oder auf einen Stick, `v2.5.0` und `v2.4.1` nur auf einen Stick. Alle drei sind schon dabei. Danach steht an derselben Stelle **Zur neuesten Version**.
@@ -90,6 +90,7 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 | :--- | :--- | :--- | :--- | :--- |
 | **RTX 2060 (`10DE:1F08`)** | Turing (TU106) | ASUS TUF GAMING X570-PLUS Wi-Fi (`5950X`, `v2.3.4` + GSP-Modus, `172 W`, `[U]` & `[I]`) | **40.01 TFLOPS FP16** (`+51,6 %` ggü. `26,4`-Referenz, `FMLA32 40.42`, `FP32 6.25`) | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 | **RTX 2080 Ti 11GB (`10DE:1E04`)** | Turing (TU102) | Pure UEFI (`v2.1.5+` + GSP-Modus) | **84.82–96.0 TFLOPS FP16** (`FMLA32 81.28`, `6.73x` über FP32, SDXL `42s -> 33s`) | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
+| **2x RTX 2080 Ti 22GB (umgebaut)** | Turing (TU102) | HP Z6 G4 (ohne iGPU, `250 W`, beide Steckplätze getauscht getestet) | **73.67–80.45 TFLOPS FP16** pro Karte | [@Solismuchengxue in #49](https://github.com/BrightRaider/universal-gpu-unlock/issues/49) |
 | **RTX 2050 Laptop 4GB (`10DE:25AD`)** | Ampere (GA107) | ASUS TUF A15 (`R5 7535HS`, Hybrid, `ReBAR 4GB`, `-lgc 405–1785`) | **26.65–26.81 TFLOPS BF16** (`+72,6 %` ggü. `15,44`), **12.27 TFLOPS TF32** (`+58,9 %` ggü. `7,72`), `14.99 FP16` | [@Udder664 in #40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
 | **Palit RTX 3060 12GB** | Ampere (GA106 LHR) | MSI MPG Z390 GAMING PLUS | **46.08 TFLOPS FP16** (`~45 %` schneller in ComfyUI) | [@Fr4Ckt3r in #11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11) |
 | **Gigabyte RTX 3060 12GB (`10DE:2504`)** | Ampere (GA106) | Gigabyte B760M D2H (`ReBAR 16GB`) | **47.0 TFLOPS FP16** (`24.2 -> 47.0`, `+94.2 %`, USB & Stickless `[I]`) | [@henry-richard7 in #24](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
@@ -125,6 +126,37 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 </details>
 
 ---
+
+## So viel bringt es auf deiner Karte
+
+Grob gesagt: RTX 30 rechnet KI fast doppelt so schnell, RTX 40 meist 55 bis 85 % schneller und RTX 20 etwa 50 bis 65 % schneller. Gemessen haben das die Besitzer, vorher und nachher auf derselben Karte, in TFLOPS (`FP16`):
+
+| Karte | Vorher | Entsperrt | Gewinn | Quelle |
+| :--- | :--- | :--- | :--- | :--- |
+| **RTX 4090** | 165,0 | **255,0** | **+55 %** | [#8](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) |
+| **RTX 4080 SUPER** | 113,3 | **209,4** | **+85 %** | gpu-unlock-ada #100 |
+| **RTX 4080** | 100,5 | **185,5** | **+85 %** | nv-uefi-unlocker #53 |
+| **RTX 4070 Ti SUPER** | 87,8 | **158,6** | **+81 %** | gpu-unlock-ada #163 |
+| **RTX 4070 Ti** | 79,3 | **146,1** | **+84 %** | gpu-unlock-ada #77 |
+| **RTX 4070 SUPER** | 69,0 | **122,8** | **+78 %** | gpu-unlock-ada #146 |
+| **RTX 4070** | 64,9 | **88,6** | **+37 %** | [#47](https://github.com/BrightRaider/universal-gpu-unlock/issues/47) |
+| **RTX 4060 Ti** | 45,6 | **77,4** | **+70 %** | nv-uefi-unlocker #87 |
+| **RTX 4060 Laptop** | 32,3 | **53,8** | **+67 %** | [#39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
+| **RTX 3090 Ti** | 65,6 | **132,4** | **+102 %** | [#495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
+| **RTX 3090** | 73,0 | **122,8** | **+68 %** | KohakUnlock |
+| **RTX 3080 Ti** | 64,5 | **119,0** | **+84 %** | [#12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
+| **RTX 3080** | 54,8 | **106,1** | **+94 %** | [#17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
+| **RTX 3070 Ti** | 33,7 | **72,0** | **+114 %** | nv-uefi-unlocker #194 |
+| **RTX 3070** | 36,9 | **71,9** | **+95 %** | [#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
+| **RTX 3060 Ti** | 30,0 | **61,2** | **+104 %** | [#22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
+| **RTX 3060** | 24,2 | **47,0** | **+94 %** | [#24](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
+| **RTX 3050 Laptop** | 16,0 | **29,1** | **+82 %** | nv-uefi-unlocker #188 |
+| **RTX 2080 Ti** | 58,7 | **95,0** | **+62 %** | nv-uefi-unlocker #125 |
+| **RTX 2080 SUPER** | 46,0 | **68,0** | **+48 %** | nv-uefi-unlocker #14 |
+| **RTX 2070** | 36,0 | **60–63** | **+67–75 %** | nv-uefi-unlocker |
+| **RTX 2060** | 26,4 | **40,0** | **+52 %** | [#38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
+
+Steht bei der Quelle ein Projektname, wurde die Karte mit einem anderen Unlock entsperrt. Die Tests unterscheiden sich etwas, vergleiche deshalb lieber den Gewinn als die TFLOPS. In fertigen Programmen ist der Gewinn meist kleiner, zum Beispiel etwa 45 % in ComfyUI auf der RTX 3060.
 
 ## Performance-Benchmarks (RTX 4090)
 
@@ -177,8 +209,8 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 ### Secure Boot & Anti-Cheat
 
 - **Ohne Kernel-Anti-Cheat (am einfachsten):** **Secure Boot** im BIOS auf **Disabled** (bzw. *Other OS*) stellen.
-- **Mit aktivem Secure Boot (Windows 11):** Im BIOS unter **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** `AdaUnlock_SecureBoot.cer` vom USB-Stick **anhängen (Append)** und speichern (`F10`). *(Niemals Werksschlüssel löschen.)*
-- **Riot Vanguard (*Valorant* / *League of Legends*):** Secure Boot aktiviert lassen *(nur falls blockiert `AdaUnlock_SecureBoot.cer` anhängen)*, Stickless **`[I]`** einmalig installieren, Stick abziehen und normal über **Windows Boot Manager** booten. Keine Treiber-Patches, Kernel-Hooks oder Runtime-Injection. *(EAC, BattlEye und Ricochet wurden nicht systematisch getestet.)*
+- **Mit aktivem Secure Boot (Windows 11):** Im BIOS unter **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** `AdaUnlock_SecureBoot.cer` **anhängen (Append)** (das Programm legt die Datei auf deinen PC oder Stick) und speichern (`F10`). *(Niemals Werksschlüssel löschen.)*
+- **Riot Vanguard (*Valorant* / *League of Legends*):** Secure Boot aktiviert lassen *(nur falls blockiert `AdaUnlock_SecureBoot.cer` anhängen)*, den Unlock einmal einrichten und Windows normal über **Windows Boot Manager** starten, ohne USB-Stick. Keine Treiber-Patches, Kernel-Hooks oder Runtime-Injection. *(EAC, BattlEye und Ricochet wurden nicht systematisch getestet.)*
 
 <details>
 <summary><b>Verifizierte Vanguard-, S3- &amp; Technik-Details</b></summary>

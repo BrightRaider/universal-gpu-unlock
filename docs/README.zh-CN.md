@@ -16,7 +16,9 @@
   Windows 睡眠（S3）后仍保持解锁 · 免 U 盘自动解锁 · 已测试 Secure Boot 与 Vanguard · 适配 PyTorch、CUDA 与 WSL2
 </p>
 
-<img src="images/dashboard-v2.0.0.png" alt="我的 RTX 4090 上的 Universal GPU Unlock 控制面板" width="760" />
+<a id="demo-video"></a>
+
+@@VIDEO@@
 
 </div>
 
@@ -24,20 +26,9 @@
 
 我是一名 PC 玩家，同时也在同一台电脑上跑本地 AI。NVIDIA 限制了 GeForce 显卡的 AI 矩阵计算性能（`FP16/BF16 -> FP32`），但游戏性能完全保持原样。这个工具会在 Windows 启动之前恢复完整的 AI 算力：**不刷写 VBIOS**、**无需 U 盘**、**不对显卡做永久改动**，游戏表现和以前完全一样。
 
-- **为 Windows 打造，免编译：** 单个 `< 1 MB` 设置窗口（`Universal-GPU-Unlock.exe`），内置预编译启动文件（自签名 `AdaUnlock_SecureBoot.cer`），无需 Visual Studio/LLVM 或 Python，自带测速、笔记本 **Idle Guard**（`D3cold`），**全程仅内存（RAM-only）**。也兼容 Linux。
-- **Windows 睡眠（S3）后仍保持解锁（RTX 30/40）：** 据我所知，这是 Windows 上唯一能做到这一点的解锁工具。电脑唤醒时会重新解锁显卡。在我的 RTX 4090 上：启动后 `224.5 TFLOPS`，睡眠唤醒后 `221.2 TFLOPS`。*（RTX 20 与 Modern Standby / S0ix 请使用休眠。）*
-- **实际 AI 提速：** RTX 4090 上 **FLUX.1-dev +64.2%**（`25.0s -> 15.2s`）、**MiniMax-H3 视频 +36.3%**（`304s -> 223s`），RTX 3060 上 **ComfyUI 提速约 45%**（[#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)），RTX 2080 Ti 上 **SDXL `42s -> 33s`**（[#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)），RTX 3070 上 **`Strata` LLM Prefill 高达 `1,376.5 tok/s`**（[#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)）。
-- **显卡检测与细节：** **[项目主页](https://brightraider.github.io/universal-gpu-unlock/?lang=zh)** 可以检查你的显卡，并引导你完成安装。
-
-<a id="demo-video"></a>
-<!-- TODO(v3.0): Replace with 60-90s demo video / GIF link after recording -->
-<details>
-<summary><b>预览：设置窗口（<code>Universal-GPU-Unlock.exe</code>）与演示视频预留位</b></summary>
-<br>
-<img src="images/program-zh.png" alt="Universal GPU Unlock v3.0 Windows 设置窗口" width="660" />
-<br>
-<sub><i>60–90 秒演示视频预留位（设置窗口 &rarr; 重启倒计时 &rarr; Windows 测速 &rarr; 前后对比）。更多界面见 <a href="https://brightraider.github.io/universal-gpu-unlock/technical.html#demo-preview">GitHub Pages</a>。</i></sub>
-</details>
+- **Windows 睡眠（S3）后仍保持解锁（RTX 30/40）：** 据我所知，这是 Windows 上唯一能做到这一点的解锁工具。电脑唤醒时会重新解锁显卡。在我的 RTX 4090 上：启动后 `224.5 TFLOPS`，睡眠唤醒后 `221.2 TFLOPS`。
+- **实际 AI 提速：** RTX 4090 上 **FLUX.1-dev +64%**（`25.0s -> 15.2s`）、**MiniMax-H3 视频 +36%**（`304s -> 223s`），RTX 3060 上 **ComfyUI 提速约 45%**（[#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)），RTX 2080 Ti 上 **SDXL `42s -> 33s`**（[#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)），RTX 3070 上 **LLM Prefill 高达 `1,376.5 tok/s`**（[#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)）。
+- **为 Windows 打造，也兼容 Linux：** 解锁在任何操作系统启动之前完成。一个小程序就能完成全部设置并测速。**[项目主页](https://brightraider.github.io/universal-gpu-unlock/?lang=zh)** 可以检查你的显卡，并引导你完成安装。
 
 ## 60 秒快速上手
 
@@ -76,9 +67,9 @@
 | **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / 3080、RTX 3070 Ti / 3070、RTX 3060 Ti / 3060、RTX 3050、RTX 3080 Ti–2050 笔记本、CMP 90HX | 支持，单卡与多卡 |
 | **RTX 20 系列** | **Turing** | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile、Quadro RTX、CMP 50HX / 40HX | 通过休眠 |
 
-- **平台与多卡支持：** Founders Edition 与非公卡，Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)，Ada + Turing 混插双卡，以及由核显输出画面的无头计算系统。
-- **笔记本：** 如有 **独显直连（MUX）** 请在 BIOS 中开启（含已验证的 InsydeH2O 机型），或在控制面板中开启 **Idle Guard** 以防止 `RTD3` / `D3cold` 导致重置。
-- **不支持：** RTX 50（Blackwell）、GTX 16 系列与 USB4 / 雷电外置显卡。全部 91 个 PCI 设备 ID（含 RTX 2050 `0x25AD`、RTX 4070 AD103 `0x2709`、RTX 2060 `0x1F08`/`0x1F11`）见[技术细节](DETAILS.zh-CN.md#支持的硬件)。
+- **平台与多卡支持：** Founders Edition 与非公卡，Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)，一台电脑多张显卡，以及由核显输出画面的无头计算系统。
+- **笔记本：** 如有 **独显直连（MUX）** 请在 BIOS 中开启，或在控制面板中开启 **Idle Guard**，空闲时也能保持解锁。
+- **不支持：** RTX 50（Blackwell）、GTX 16 系列与 USB4 / 雷电外置显卡。全部 PCI 设备 ID 见[技术细节](DETAILS.zh-CN.md#支持的硬件)。
 
 <details>
 <summary><b>社区实测硬件与算力记录</b></summary>
@@ -93,15 +84,15 @@
 | **ZOTAC RTX 4080 Trinity OC** | Gigabyte X870 AORUS ELITE WIFI7 (`9800X3D`) | **174.29 TFLOPS** |  | [@joobadooby in #9](https://github.com/BrightRaider/universal-gpu-unlock/issues/9) |
 | **RTX 4060 8GB** | 台式机（`v2.3.2`） | ComfyUI 与 Topaz | **+30%+** | [@khladky in #46](https://github.com/BrightRaider/universal-gpu-unlock/discussions/46) |
 | **RTX 4070 12GB (`10DE:2786`) + RTX 2060 6GB (`10DE:1F08`)** | ASUS ROG Strix B550（`5900X`，`v2.5.0`，混插双卡，`GPU_UNLOCK`，冷/热启动正常） | **88.6** / **37.8 TFLOPS**（`90.7` BF16） | **+36.5%** / **+54–63%** | [@ECR-S in #47](https://github.com/BrightRaider/universal-gpu-unlock/issues/47) |
-| **RTX 4060 Laptop 8GB** | Monster Tulpar T5 (`115 W`) | 28.5 -> **53.93 TFLOPS** | **+89.2%** | [@fadedninna in #36](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
+| **RTX 4060 Laptop 8GB** | Monster Tulpar T5 (`115 W`) | **53.93 TFLOPS** |  | [@fadedninna in #36](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
 | **RTX 4060 Laptop 8GB** | ASUS ROG Zephyrus G16 | 32.27 -> **53.79 TFLOPS** | **+66.7%** | [@KunalSoude in #39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
-| **EVGA RTX 3090 Ti 24GB** | ASUS PRIME Z490-P (`i7-10700`) | **136.6 TFLOPS BF16** | **+102%** | [@m4ttfx in #495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
+| **EVGA RTX 3090 Ti 24GB** | ASUS PRIME Z490-P (`i7-10700`) | 65.55 -> **132.4 TFLOPS** | **+102%** | [@m4ttfx in #495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
 | **RTX 3090 24GB** | Gigabyte TRX40 AORUS MASTER (`3960X`) | **117.24 TFLOPS** |  | [@williarob in #13](https://github.com/BrightRaider/universal-gpu-unlock/issues/13) |
 | **MSI RTX 3090 GAMING X TRIO** | ASUS ROG STRIX B550-E GAMING (`5800X3D`) | **105.10 TFLOPS** |  | 社区实测验证 |
 | **EVGA RTX 3080 Ti 12GB** | ASUS PRIME Z690-A | **127.61 TFLOPS** |  | [@crdobbs in #16](https://github.com/BrightRaider/universal-gpu-unlock/issues/16) |
 | **EVGA RTX 3080 Ti 12GB** | MSI X570-A PRO | 64.5 -> **119.0 TFLOPS** | **+84.5%** | [@Tank-99 in #12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
 | **Gainward RTX 3080 Phoenix 10GB** | ASRock A520M-HVS | 54.76 -> **106.05 TFLOPS** | **+93.7%** | [@KaengiSchmaengi in #17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
-| **RTX 3080 Laptop 16GB (`10DE:249c`)** | 笔记本 UEFI（混合输出，`155 W` TGP） | 39.4 -> **73.72 TFLOPS** (`7.00x` CUDA) | **+87.1%** | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
+| **RTX 3080 Laptop 16GB (`10DE:249c`)** | 笔记本 UEFI（混合输出，`155 W` TGP） | **73.72 TFLOPS** (`7.00x` CUDA) |  | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
 | **RTX 3070 8GB** | ASUS TUF GAMING B550M-PLUS (`5600G`) | 36.9 -> **71.92 TFLOPS** | **+94.6%** | [@orouge97 in #37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
 | **RTX 3060 Ti 8GB** | MSI PRO Z790-A WIFI (`i5-14600KF`) | **61.23 TFLOPS** | **+104.4%** | [@karadeveci in #22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
 | **RTX 3060 Ti 8GB** | VeraCrypt + GTX 1660 SUPER | **60.95 TFLOPS** |  | [@V85Sf in #23](https://github.com/BrightRaider/universal-gpu-unlock/issues/23) |
@@ -110,6 +101,7 @@
 | **RTX 3090 + RTX 3060** | ASUS TUF GAMING Z590-PLUS WIFI | **86.0 + 49.6 TFLOPS BF16** |  | [@speechsyndev in #19](https://github.com/BrightRaider/universal-gpu-unlock/issues/19) |
 | **RTX 2050 Laptop 4GB** | ASUS TUF A15 (`R5 7535HS`) | 15.44 -> **26.65 TFLOPS BF16** | **+72.6%** | [@Udder664 in #40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
 | **RTX 2080 Ti 11GB** | GSP | **96.0 TFLOPS** | SDXL `42s -> 33s` | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
+| **2x RTX 2080 Ti 22GB（改装）** | HP Z6 G4（无核显，`250 W`） | 每张 **73.67–80.45 TFLOPS** |  | [@Solismuchengxue in #49](https://github.com/BrightRaider/universal-gpu-unlock/issues/49) |
 | **RTX 2060 (`10DE:1F08`)** | ASUS TUF GAMING X570-PLUS（`5950X`, GSP, `172 W`） | 26.4 -> **40.01 TFLOPS** | **+51.6%** | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 > [!TIP]
@@ -119,21 +111,19 @@
 
 ---
 
-## 性能实测参考（RTX 4090）
+## 性能实测参考
 
-| 工作负载 / 测试项 | 原厂状态 | 解锁后 | 实测变化 |
-| :--- | :--- | :--- | :--- |
-| **FLUX.1-dev 生图采样** | 1.20 it/s (25.0s) | **1.97 it/s (15.2s)** | **提速 +64.2%** |
-| **MiniMax-H3 视频 DiT** | 15.20 s/it (304s) | **11.15 s/it (223s)** | **提速 +36.3%** |
-| **FP16 AI 矩阵计算（$4096^2$）** | 132.1 TFLOPS | **208.9 TFLOPS** | **+58.1%** |
-| **BF16 -> FP32 AI 矩阵计算（$8192^2$）** | 149.3 TFLOPS | **167.4 TFLOPS** | **+12.1%** |
-| **FP32 CUDA 浮点算力** | 51.3 TFLOPS | **48.7 TFLOPS** | **原厂持平** *（游戏）* |
-| **VRAM 显存拷贝带宽** | 733.4 GB/s | **707.2 GB/s** | **原厂持平** |
+解锁后 AI 计算快多少：
 
-- **为什么 AI 明显提速（而游戏性能不变）：** NVIDIA 只限制了图像、视频生成与 AI 训练使用的混合精度计算（`FP16/BF16 -> FP32`）。游戏着色器（`FP32`）与显存在解锁前后都保持原厂速度。
-- **更省电也更快（锁频 + 降压优于砍功耗墙）：** 跑 AI 时在控制面板中点击 **平衡** 或 **最省电**（RTX 4090 为 `2445` / `2295 MHz`），再搭配温和的 **降压（Undervolt，约 `975 mV`）** 效果更好。相比 `70%` 功耗墙，**平衡** 快了 **66 秒**，而 **最省电** 仍快 **34.6 秒** 且总耗电量更低（详见[功耗与频率对比表](DETAILS.zh-CN.md#性能实测参考rtx-4090)）。玩游戏前点击 **游戏 / 默认**。
+| 显卡 | 提升 | 示例 |
+| :--- | :--- | :--- |
+| **RTX 40** | **大多 +55% 到 +85%** | RTX 4090：165 -> **255 TFLOPS** |
+| **RTX 30** | **接近两倍** | RTX 3070：37 -> **72 TFLOPS** |
+| **RTX 20** | **约 +50% 到 +65%** | RTX 2060：26 -> **40 TFLOPS** |
 
-更多内容见[技术细节](DETAILS.zh-CN.md)。
+在实际软件中通常会略低一些。游戏速度与之前相同。**[22 款显卡的数值](DETAILS.zh-CN.md#你的显卡能提升多少)**，包括我的 RTX 4090 的全部测试结果。
+
+- **省电：** 跑 AI 时在控制面板中点击 **平衡**。在我的 RTX 4090 上能耗约降低 7%，时间只多 3%（[功耗与频率对比表](DETAILS.zh-CN.md#性能实测参考rtx-4090)）。玩游戏前请点击 **游戏 / 默认**。
 
 ---
 
@@ -147,8 +137,8 @@
 ### 安全启动与反作弊
 
 - **最简单的方法：** 在 BIOS 中将 **Secure Boot** 设为 **Disabled**。
-- **保持开启 Secure Boot：** 在 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）** U 盘里的 `AdaUnlock_SecureBoot.cer` 并保存（`F10`）。请始终选择追加，这样微软和厂商的密钥会保留。
-- **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 已测试。保持 Secure Boot 开启，安装一次 **`[I]`**，拔出 U 盘后正常启动。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
+- **保持开启 Secure Boot：** 在 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）** `AdaUnlock_SecureBoot.cer` 并保存（`F10`）。请始终选择追加，这样微软和厂商的密钥会保留。程序会把这个文件放到你的电脑或 U 盘上，并一步步告诉你怎么做。
+- **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 已测试。保持 Secure Boot 开启，添加我的密钥，完成一次设置，然后正常启动 Windows。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
 
 ---
 

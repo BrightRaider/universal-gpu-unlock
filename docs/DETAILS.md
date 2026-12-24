@@ -13,7 +13,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 
 ## 60-Second Quick Start
 
-1. **Set up (`Universal-GPU-Unlock.exe`, `v3.0.0`):** **[Download the program](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)** (less than 1 MB) and open it. It checks your PC and shows the two ways side by side: **Unlock my card** for this PC, **Prepare a USB stick** for trying it out or for another PC. Until you click, it changes nothing. In the ZIP it lies next to the other files, then nothing is downloaded:
+1. **Set up (`Universal-GPU-Unlock.exe`, `v3.0.0`):** **[Download the program](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)** (about 1 MB) and open it. It checks your PC and shows the two ways side by side: **Unlock my card** for this PC, **Prepare a USB stick** for trying it out or for another PC. Until you click, it changes nothing. In the ZIP it lies next to the other files, then nothing is downloaded:
    - **Unlock my card:** Downloads the files of the same release (about 89 MB), checks them, takes 512 MB from a drive for a small hidden partition and copies the files there. An RTX 20 usually needs no extra partition, the boot partition of Windows is enough for it. Click **Restart now**: a black screen counts down 5 seconds, sets up the automatic unlock and unlocks the card in the same start. If you restart later, the program shows this button again when you open it, and nothing has to be set up twice. In the same place, the program also updates an older version, ends a pause or replaces an old unlock that is in the way.
    - **Prepare a USB stick (FAT32):** Your files on the stick stay. A stick over 32 GB has to be erased and split; the program says so in red first and can turn it back into one full-size drive later. The stick always gets the newest version.
    - **Older version:** the small link beside the version number at the top. `v2.6.0` can go on this PC or on a stick, `v2.5.0` and `v2.4.1` only on a stick. All three are included. Afterwards **To the newest version** stands in the same place.
@@ -90,6 +90,7 @@ Full ID definitions live in [src/gpu_device_ids.h](../src/gpu_device_ids.h):
 | :--- | :--- | :--- | :--- | :--- |
 | **RTX 2060 (`10DE:1F08`)** | Turing (TU106) | ASUS TUF GAMING X570-PLUS Wi-Fi (`5950X`, `v2.3.4` + GSP Mode, `172 W`, `[U]` & `[I]`) | **40.01 TFLOPS FP16** (`+51.6%` vs. `26.4` baseline, `FMLA32 40.42`, `FP32 6.25`) | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 | **RTX 2080 Ti 11GB (`10DE:1E04`)** | Turing (TU102) | Pure UEFI (`v2.1.5+` + GSP Mode) | **84.82–96.0 TFLOPS FP16** (`FMLA32 81.28`, `6.73x` over FP32, SDXL `42s -> 33s`) | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
+| **2x RTX 2080 Ti 22GB (modded)** | Turing (TU102) | HP Z6 G4 (no iGPU, `250 W`, both slot orders) | **73.67–80.45 TFLOPS FP16** per card | [@Solismuchengxue in #49](https://github.com/BrightRaider/universal-gpu-unlock/issues/49) |
 | **RTX 2050 Laptop 4GB (`10DE:25AD`)** | Ampere (GA107) | ASUS TUF A15 (`R5 7535HS`, Hybrid, `ReBAR 4GB`, `-lgc 405–1785`) | **26.65–26.81 TFLOPS BF16** (`+72.6%` vs. `15.44`), **12.27 TFLOPS TF32** (`+58.9%` vs. `7.72`), `14.99 FP16` | [@Udder664 in #40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
 | **Palit RTX 3060 12GB** | Ampere (GA106 LHR) | MSI MPG Z390 GAMING PLUS | **46.08 TFLOPS FP16** (`~45%` ComfyUI speedup) | [@Fr4Ckt3r in #11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11) |
 | **Gigabyte RTX 3060 12GB (`10DE:2504`)** | Ampere (GA106) | Gigabyte B760M D2H (`ReBAR 16GB`) | **47.0 TFLOPS FP16** (`24.2 -> 47.0`, `+94.2%`, USB & Stickless `[I]`) | [@henry-richard7 in #24](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
@@ -125,6 +126,37 @@ Full ID definitions live in [src/gpu_device_ids.h](../src/gpu_device_ids.h):
 </details>
 
 ---
+
+## What It Brings on Your Card
+
+Roughly: RTX 30 runs AI almost twice as fast, RTX 40 mostly 55 to 85% faster and RTX 20 about 50 to 65% faster. The owners measured this before and after on the same card, in TFLOPS (`FP16`):
+
+| Card | Before | Unlocked | Gain | Source |
+| :--- | :--- | :--- | :--- | :--- |
+| **RTX 4090** | 165.0 | **255.0** | **+55%** | [#8](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) |
+| **RTX 4080 SUPER** | 113.3 | **209.4** | **+85%** | gpu-unlock-ada #100 |
+| **RTX 4080** | 100.5 | **185.5** | **+85%** | nv-uefi-unlocker #53 |
+| **RTX 4070 Ti SUPER** | 87.8 | **158.6** | **+81%** | gpu-unlock-ada #163 |
+| **RTX 4070 Ti** | 79.3 | **146.1** | **+84%** | gpu-unlock-ada #77 |
+| **RTX 4070 SUPER** | 69.0 | **122.8** | **+78%** | gpu-unlock-ada #146 |
+| **RTX 4070** | 64.9 | **88.6** | **+37%** | [#47](https://github.com/BrightRaider/universal-gpu-unlock/issues/47) |
+| **RTX 4060 Ti** | 45.6 | **77.4** | **+70%** | nv-uefi-unlocker #87 |
+| **RTX 4060 Laptop** | 32.3 | **53.8** | **+67%** | [#39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
+| **RTX 3090 Ti** | 65.6 | **132.4** | **+102%** | [#495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
+| **RTX 3090** | 73.0 | **122.8** | **+68%** | KohakUnlock |
+| **RTX 3080 Ti** | 64.5 | **119.0** | **+84%** | [#12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
+| **RTX 3080** | 54.8 | **106.1** | **+94%** | [#17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
+| **RTX 3070 Ti** | 33.7 | **72.0** | **+114%** | nv-uefi-unlocker #194 |
+| **RTX 3070** | 36.9 | **71.9** | **+95%** | [#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
+| **RTX 3060 Ti** | 30.0 | **61.2** | **+104%** | [#22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
+| **RTX 3060** | 24.2 | **47.0** | **+94%** | [#24](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
+| **RTX 3050 Laptop** | 16.0 | **29.1** | **+82%** | nv-uefi-unlocker #188 |
+| **RTX 2080 Ti** | 58.7 | **95.0** | **+62%** | nv-uefi-unlocker #125 |
+| **RTX 2080 SUPER** | 46.0 | **68.0** | **+48%** | nv-uefi-unlocker #14 |
+| **RTX 2070** | 36.0 | **60–63** | **+67–75%** | nv-uefi-unlocker |
+| **RTX 2060** | 26.4 | **40.0** | **+52%** | [#38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
+
+If the source is a project name, the card was unlocked with a different unlock. The tests differ a little, so compare the gain rather than the TFLOPS. In real programs the gain is usually smaller, for example about 45% in ComfyUI on the RTX 3060.
 
 ## Performance Benchmarks (RTX 4090)
 
@@ -177,8 +209,8 @@ Full ID definitions live in [src/gpu_device_ids.h](../src/gpu_device_ids.h):
 ### Secure Boot & Anti-Cheat
 
 - **No Kernel Anti-Cheat (easiest):** Set **Secure Boot** to **Disabled** (or *Other OS*) in BIOS.
-- **Keep Secure Boot On (Windows 11):** Append `AdaUnlock_SecureBoot.cer` from your USB drive under BIOS **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** and save (`F10`). *(Always **append** — never delete Microsoft/OEM keys.)*
-- **Riot Vanguard (*Valorant* / *League of Legends*):** Keep Secure Boot on *(append `AdaUnlock_SecureBoot.cer` only if blocked)*, install Stickless **`[I]`** once, remove the USB drive, and boot normally via **Windows Boot Manager**. No driver patches, kernel hooks, or runtime memory injection. *(EAC, BattlEye, and Ricochet were not systematically tested.)*
+- **Keep Secure Boot On (Windows 11):** Append `AdaUnlock_SecureBoot.cer` (the program puts it on your PC or stick) under BIOS **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** and save (`F10`). *(Always **append** — never delete Microsoft/OEM keys.)*
+- **Riot Vanguard (*Valorant* / *League of Legends*):** Keep Secure Boot on *(append `AdaUnlock_SecureBoot.cer` only if blocked)*, set up the unlock once and start Windows normally via **Windows Boot Manager**, without a USB stick. No driver patches, kernel hooks, or runtime memory injection. *(EAC, BattlEye, and Ricochet were not systematically tested.)*
 
 <details>
 <summary><b>Verified Vanguard, Sleep Internals &amp; Architecture Notes</b></summary>

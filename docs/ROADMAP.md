@@ -8,19 +8,17 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - `v2.6.0` (`a96e430`) is live on GitHub Releases (includes all `#45` safety fixes). `#45` and `#47` / PR `#48` are closed; `origin/test/issue-45` has been removed.
 - Active open issues: **`#41`** (awaiting `@ArinMn`'s true `(BOOTX64.EFI)` `[P]` log), **`#49`** (verified passing in both slot orders on dual 22 GB RTX 2080 Ti; fix ported to `feat/v2.7.0` in `e2403a9a`, optional NVLink check), and **`#50`** (RTX 4070 Laptop `0x2860` `GA605WI`, awaiting CachyOS `BAR0` check; `s3_facs.c` UB and `logs.rs` freshness fixed in `c520992e`).
 
-## Trigger: Right after the public `v2.6.0` release
-- **30-second demo GIF / short walkthrough video:** Capture a real setup (`Universal-GPU-Unlock.exe`: **Unlock my card**, one restart with the 5-second countdown, "Your card is unlocked" with the speed bars) and embed it in `README.md` and `docs/index.html`.
-
 ## `v3.0.0` (planned as `v2.7.0`, branch `feat/v2.7.0`)
 
 ### Built, not released yet
+- **One-minute video** in English, German and Chinese at the top of the README.
 - **Per-GPU breakdown in `gpu-unlock.exe status [--json]`** (`StatusGpuEntry` + `display_adapters` fallback).
 - **Standalone Linux / Multi-Boot guide** (`docs/LINUX.md`, linked from `README*.md`).
 - **`> 32 GB` USB stick split and joining it again** (`1 GB` FAT32 + exFAT, clear warning in red, one click that names the drive — live disk-write test still needed on a real `> 32 GB` stick).
 - **Mixed-architecture `[I]`, multi-GPU display reconnect & Secure Boot `db` check (`#47` / PR `#48`):** PR `#48` integrated with `alt_gsp_path` deduplication (~80 MiB saved on Ada + Ampere), deferred CSM VBIOS GOP release, UEFI `db` certificate check, RTX 4070 threshold adjustment (`68 -> 72`), and `#47` dual-GPU benchmark; signed test build live on `origin/test/issue-47`.
 
 - **Setup without a USB stick** (`gpu-unlock.exe install internal`): boot menu on the internal `GPU_UNLOCK` partition, started once through `BootNext`.
-- **One program with a window instead of batch files and PowerShell windows** (`Universal-GPU-Unlock.exe`, less than 1 MB): it checks the PC and shows what matters most at the top, each with one click. Everything else is on the same page. It gets the files of its release from GitHub on a click, or uses the ones next to it.
+- **One program with a window instead of batch files and PowerShell windows** (`Universal-GPU-Unlock.exe`, about 1 MB): it checks the PC and shows what matters most at the top, each with one click. Everything else is on the same page. It gets the files of its release from GitHub on a click, or uses the ones next to it.
 - **No `I`, no `INSTALL` and only one restart** after a confirmed setup: a black screen counts down 5 seconds, installs and unlocks in the same start, once. It stops by itself if CSM is on.
 - **RTX 20 without an extra partition:** the boot partition of Windows is enough.
 - **BIOS help for each mainboard** (ASUS, MSI, ASRock, Gigabyte), after everything else is prepared, and a BitLocker pause for the restart.
