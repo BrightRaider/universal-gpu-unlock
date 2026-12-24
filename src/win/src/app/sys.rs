@@ -237,8 +237,45 @@ mod tests {
         assert_eq!(local_date(1_797_854_400.0), (2026, 12, 21));
     }
 
+    fn has_standard_user_shell() -> bool {
+        use std::ffi::c_void;
+        use windows_sys::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION};
+        unsafe {
+            let mut pid = 0;
+            GetWindowThreadProcessId(GetShellWindow(), &mut pid);
+            if pid == 0 {
+                return false;
+            }
+            let shell = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if shell.is_null() {
+                return false;
+            }
+            let shell = OwnedHandle::from_raw_handle(shell);
+            let mut token = null_mut();
+            if OpenProcessToken(shell.as_raw_handle(), TOKEN_QUERY, &mut token) == 0 || token.is_null() {
+                return false;
+            }
+            let token = OwnedHandle::from_raw_handle(token);
+            let mut elev = TOKEN_ELEVATION { TokenIsElevated: 1 };
+            let mut ret_len = 0u32;
+            let ok = GetTokenInformation(
+                token.as_raw_handle(),
+                TokenElevation,
+                &mut elev as *mut _ as *mut c_void,
+                std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+                &mut ret_len,
+            );
+            ok != 0 && elev.TokenIsElevated == 0
+        }
+    }
+
     #[test]
     fn a_program_runs_without_administrator_rights() {
+        // CI runners execute everything elevated with no standard-user shell session to borrow.
+        if is_elevated() && !has_standard_user_shell() {
+            eprintln!("skipped: no non-elevated shell session on this machine");
+            return;
+        }
         // whoami lists the group S-1-16-12288 (high) only for an elevated process.
         let folder = std::env::temp_dir();
         let out = folder.join(format!("gu-user-{}.txt", std::process::id()));
