@@ -4,14 +4,13 @@
 
 Tracked notes for changes I deliberately held back until active issues settle or real hardware reports arrive.
 
-## Status: `v2.6.0` released (`2026-12-21`) — `v3.0.0` ready for release
-- `v2.6.0` (`a96e430`) is live on GitHub Releases (includes all `#45` safety fixes). `#45` and `#47` / PR `#48` are closed; `origin/test/issue-45` has been removed.
-- Active open issues: **`#41`** (awaiting `@ArinMn`'s true `(BOOTX64.EFI)` `[P]` log), **`#49`** (verified passing in both slot orders on dual 22 GB RTX 2080 Ti; fix ported to `feat/v2.7.0` in `e2403a9a`, optional NVLink check), and **`#50`** (RTX 4070 Laptop `0x2860` `GA605WI`, awaiting CachyOS `BAR0` check; `s3_facs.c` UB and `logs.rs` freshness fixed in `c520992e`).
+## Status: `v3.0.0` released (`2026-12-24`)
+- **`v3.0.0` (`a0381027`, inline README videos `3c1ee988`)** is live on GitHub Releases as a regular release (`latest`), with `Universal-GPU-Unlock.exe`, `Universal_GPU_Unlock_v3.0.0.zip` (`89.35 MB`), and the three 64-second MP4 walkthrough videos (EN / DE / ZH).
+- **Closed issues:** `#45`, `#47` / PR `#48`, and `#51` (`ASRock B550M Pro4` + `RTX 4060`, confirmed unlocked with Secure Boot ON).
+- **Active open issues:** **`#41`** (awaiting `@ArinMn`'s true `(BOOTX64.EFI)` `[P]` log), **`#49`** (verified passing in both slot orders on dual 22 GB RTX 2080 Ti `10DE:1E07`; fix shipped in `v3.0.0`, optional NVLink check), and **`#50`** (RTX 4070 Laptop `0x2860` `GA605WI`, awaiting CachyOS `BAR0` check; `s3_facs.c` UB and `logs.rs` freshness shipped in `v3.0.0`).
 
-## `v3.0.0` (planned as `v2.7.0`, branch `feat/v2.7.0`)
-
-### Built, not released yet
-- **One-minute video** in English, German and Chinese at the top of the README.
+## Shipped in `v3.0.0` (originally planned as `v2.7.0`)
+- **One-minute video** in English, German and Chinese playing inline at the top of each README.
 - **Per-GPU breakdown in `gpu-unlock.exe status [--json]`** (`StatusGpuEntry` + `display_adapters` fallback).
 - **Standalone Linux / Multi-Boot guide** (`docs/LINUX.md`, linked from `README*.md`).
 - **`> 32 GB` USB stick split and joining it again** (`1 GB` FAT32 + exFAT, clear warning in red, one click that names the drive — live disk-write test still needed on a real `> 32 GB` stick).
@@ -38,14 +37,8 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Logo and icon** in both programs, the Dashboard and `docs/technical.html`, and links to my other projects in the program, with a small strip about BrightRaider.
 - **Document test** `tests/check_docs.py` for links, headings, old project names and error numbers.
 
-### Remaining before `v3.0.0`
-1. **Quick real-PC sanity check of the latest boot build (`c520992e`) on my PC** (MSI MEG X570 ACE, RTX 4090): earlier final builds already passed the one-restart update, S3 sleep (`241.5 TFLOPS`), undo, fresh partition, and going back to `v2.6.0`.
-2. **Release `v3.0.0` directly as a regular release** (same as `v2.0.0`–`v2.6.0`, no pre-release label), with the single honest `Not yet tested on hardware` line tucked inside `<details>`.
-
-**Only other PCs can show this:** the RTX 20 way without a partition, other boards (some are known to ignore UEFI entries), BitLocker, speed values with and without PyTorch from other cards, and a `> 32 GB` stick, because I do not own one.
-
-### After `v3.0.0`
-- **Live test of the update** (needs a release newer than `v3.0.0`). *Remove the unlock* worked on my PC.
+### Watching in the Field After `v3.0.0`
+- **Only other PCs can show this:** the post-`c520992e` EFI rebuild on more machines, the RTX 20 way without a partition, other boards (some are known to ignore UEFI entries), BitLocker pause, in-app GitHub update download (needs a release newer than `v3.0.0`), speed values with and without PyTorch on RTX 20/30 cards, and a real `> 32 GB` stick, because I do not own one.
 - **Confirm the BIOS `Fast Boot` hint on more boards (`#27`, `#37`):** `LoadOSImageStart = 0` with Fast Boot is only known from one ASUS B550-I. Ask for the value on MSI, ASRock and Gigabyte boards.
 - **BIOS ways for MSI, ASRock and Gigabyte:** the names come from the documents of the makers. Correct them when someone reports a different name.
 
