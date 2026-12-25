@@ -140,6 +140,7 @@ In real programs it is usually a bit less. Games run as fast as before. **[Value
 
 - **Easiest:** Set **Secure Boot** to **Disabled** in the BIOS.
 - **Keep Secure Boot On:** Append `AdaUnlock_SecureBoot.cer` under **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** and save (`F10`). Always **append**, so the Microsoft/OEM keys stay in place. The program puts the file on your PC or stick and shows you the way.
+- **BitLocker auto-encryption & `E02` tip ([#53](https://github.com/BrightRaider/universal-gpu-unlock/issues/53)):** If Windows automatically encrypts the new `GPU_UNLOCK` partition while Secure Boot is on, run the setup once with **Secure Boot off** first and turn it **back on afterwards** (with `AdaUnlock_SecureBoot.cer` in `db`). If a Windows Restart hits `E02`, try a **full shutdown + fresh power-on**.
 - **Riot Vanguard (*Valorant* / *League of Legends*):** Tested. Keep Secure Boot on, add my key, set up the unlock once and start Windows normally. *(EAC, BattlEye, and Ricochet were not systematically tested.)*
 
 ---
