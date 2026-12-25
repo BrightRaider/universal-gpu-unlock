@@ -1,6 +1,6 @@
 [package]
 name = "gpu-unlock"
-version = "3.0.0"
+version = "3.0.1"
 edition = "2021"
 license = "GPL-2.0-only"
 description = "Universal GPU Unlock for Windows: window, setup and command line"

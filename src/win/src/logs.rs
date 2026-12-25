@@ -46,6 +46,9 @@ pub struct RunLogCandidate {
     /// Written by the automatic unlock, not by the boot menu.
     #[serde(default)]
     pub dxe_run: bool,
+    /// Standalone `[I]` install or `[R]` removal menu log (not an unlock attempt).
+    #[serde(default)]
+    pub menu_action_only: bool,
     pub shadow_facs: Option<u64>,
     pub real_facs: Option<u64>,
     pub plm_hex: Option<String>,
@@ -145,9 +148,10 @@ pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
     let kernel_boot = win32::latest_kernel_boot_event();
     let logs = collect_run_log_candidates_for_boot(boot_ts, kernel_boot);
     let latest = logs.first().cloned();
-    let s3_status = evaluate_s3_status(s3_caps, latest.as_ref());
+    let active_log = logs.iter().find(|l| !l.menu_action_only);
+    let s3_status = evaluate_s3_status(s3_caps, active_log);
     let mut boot_result = classify_boot_result(
-        latest.as_ref(),
+        active_log,
         &s3_status.code,
         win32::get_last_wake_unix(),
         win32::bios_fast_boot_suspected(boot_ts),
@@ -276,7 +280,7 @@ pub fn classify_boot_result(
     last_wake_unix: Option<f64>,
     fast_boot_suspected: bool,
 ) -> BootResult {
-    let (code, key) = match log.filter(|l| l.from_current_boot) {
+    let (code, key) = match log.filter(|l| l.from_current_boot && !l.menu_action_only) {
         // A log proves that the driver or the stick ran, so Fast Boot only matters without one.
         None if fast_boot_suspected => ("FAST_BOOT", "fast_boot"),
         None => ("UNKNOWN", "no_log"),
@@ -364,9 +368,9 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("speed_test", "de") => "UNLOCKED. Der Geschwindigkeitstest bestätigt es.",
         ("speed_test", "zh") => "UNLOCKED. 速度测试已确认。",
         ("speed_test", _) => "UNLOCKED. The speed test confirms it.",
-        (_, "de") => "NOT UNLOCKED. Die Entsperrung wurde bei diesem Start nicht fertig. Öffne Universal-GPU-Unlock.exe und speichere dort das Log für eine Hilfeanfrage.",
-        (_, "zh") => "NOT UNLOCKED. 这次启动时解锁没有完成。请打开 Universal-GPU-Unlock.exe 保存日志，以便求助。",
-        _ => "NOT UNLOCKED. The unlock did not finish at this start. Open Universal-GPU-Unlock.exe and save the log there for a help request.",
+        (_, "de") => "NOT UNLOCKED. Die Entsperrung wurde bei diesem Start nicht fertig. Wenn ein Neustart nicht hilft, halte beim Klick auf Herunterfahren die Umschalttaste (Shift) gedrückt und schalte den PC frisch ein. Hilft auch das nicht, öffne Universal-GPU-Unlock.exe und speichere dort das Log für eine Hilfeanfrage.",
+        (_, "zh") => "NOT UNLOCKED. 这次启动时解锁没有完成。如果重启无效，请按住 Shift 键点击“关机”，再重新开机。如果仍然不行，请打开 Universal-GPU-Unlock.exe 保存日志，以便求助。",
+        _ => "NOT UNLOCKED. The unlock did not finish at this start. If a restart does not help, hold Shift while clicking Shut down and power the PC back on. If that still fails, open Universal-GPU-Unlock.exe and save the log there for a help request.",
     }
 }
 
@@ -432,6 +436,7 @@ pub fn collect_run_log_candidates_for_boot(
                     dxe_bypassed: parsed.dxe_bypassed,
                     dxe_auto_disabled: parsed.dxe_auto_disabled,
                     dxe_run: parsed.dxe_run,
+                    menu_action_only: parsed.menu_action_only,
                     shadow_facs: parsed.shadow_facs,
                     real_facs: parsed.real_facs,
                     plm_hex: parsed.plm_hex,
@@ -465,6 +470,7 @@ struct ParsedLogFields {
     dxe_bypassed: bool,
     dxe_auto_disabled: bool,
     dxe_run: bool,
+    menu_action_only: bool,
     shadow_facs: Option<u64>,
     real_facs: Option<u64>,
     plm_hex: Option<String>,
@@ -504,6 +510,8 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
     let dxe_auto_disabled = txt.contains("[AUTO-DISABLE]");
     let dxe_bypassed =
         dxe_auto_disabled || txt.contains("[DISABLED]") || txt.contains("[ESC BYPASS]");
+    let menu_action_only = txt.contains("Operator I: Requesting DXE Driver NVRAM installation")
+        || txt.contains("Operator R: Requesting DXE Driver NVRAM removal");
 
     let shadow_facs = find_hex_field(txt, "ShadowFACS=");
     let real_facs = find_hex_field(txt, "RealFACS=");
@@ -525,6 +533,7 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         dxe_bypassed,
         dxe_auto_disabled,
         dxe_run: txt.contains("DXE-DRIVER:"),
+        menu_action_only,
         shadow_facs,
         real_facs,
         plm_hex,
@@ -1217,6 +1226,7 @@ mod tests {
             dxe_bypassed: p.dxe_bypassed,
             dxe_auto_disabled: p.dxe_auto_disabled,
             dxe_run: p.dxe_run,
+            menu_action_only: p.menu_action_only,
             shadow_facs: p.shadow_facs,
             real_facs: p.real_facs,
             plm_hex: p.plm_hex,
@@ -1500,6 +1510,23 @@ TRANSACTION OK PLM=0xffffffff\n";
         let esc_skip = boot_log("DXE-DRIVER: [ESC BYPASS] ESC key detected", true);
         assert!(esc_skip.dxe_bypassed && !esc_skip.dxe_auto_disabled);
         assert_eq!(classify_boot_result(Some(&esc_skip), "NOT_ARMED", None, false).code, "DXE_BYPASSED");
+
+        // Issue #56: standalone [I] / [R] menu logs are not failed unlock attempts (must not become E02).
+        for line in [
+            "Operator I: Requesting DXE Driver NVRAM installation",
+            "Operator R: Requesting DXE Driver NVRAM removal",
+        ] {
+            let menu_log = boot_log(line, true);
+            assert!(menu_log.menu_action_only, "{line}");
+            let r = classify_boot_result(Some(&menu_log), "NOT_ARMED", None, false);
+            assert_eq!((r.code, r.number), ("UNKNOWN", "E12"), "{line}: {r:?}");
+        }
+        // One-restart automatic setup unlocks in the same boot and never logs "Operator I:".
+        let auto_setup = boot_log("Setup from Windows: installing the driver, then unlocking in the same start", true);
+        assert!(!auto_setup.menu_action_only);
+        for lang in ["en", "de", "zh"] {
+            assert!(result_text("unfinished", lang).contains("Shift"), "unfinished ({lang}) missing cold-boot tip");
+        }
     }
 
     #[test]

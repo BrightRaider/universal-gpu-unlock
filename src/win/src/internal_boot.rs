@@ -335,7 +335,9 @@ struct Target {
 
 /// The extra partition. A PC with only RTX 20 cards can do without it.
 fn find_target() -> Result<Target, String> {
-    if let Some(root) = find_unlock_volume(win32::enumerate_log_roots())? {
+    if let Some(root) = find_unlock_volume_checked(win32::enumerate_log_roots(), |p| {
+        win32::get_bitlocker_status(p).active == Some(true)
+    })? {
         return Ok(Target { root, name: "GPU_UNLOCK", turing_only: false });
     }
     let boot_partition = || disks::windows_boot_partition().filter(|_| preflight::turing_only(&win32::enumerate_nvidia_display_adapters()));
@@ -346,17 +348,36 @@ fn find_target() -> Result<Target, String> {
 }
 
 /// The one internal FAT32 volume named GPU_UNLOCK. USB sticks have the same name and never count.
+#[cfg(test)]
 fn find_unlock_volume(volumes: Vec<win32::VolumeRoot>) -> Result<Option<String>, String> {
-    let mut found: Vec<String> = volumes
-        .into_iter()
-        .filter(|v| {
-            matches!(v.volume_label.trim().to_ascii_uppercase().as_str(), "GPU_UNLOCK" | "UNLOCK_ESP")
-                && v.filesystem.eq_ignore_ascii_case("FAT32")
-                && v.drive_type == win32::DRIVE_FIXED_TYPE
-                && v.bus_type.is_some_and(|bus| bus != win32::BUS_TYPE_USB)
-        })
-        .map(|v| v.root_path)
-        .collect();
+    find_unlock_volume_checked(volumes, |_| false)
+}
+
+fn find_unlock_volume_checked(
+    volumes: Vec<win32::VolumeRoot>,
+    is_encrypted: impl Fn(&str) -> bool,
+) -> Result<Option<String>, String> {
+    let mut found = Vec::new();
+    for v in volumes {
+        let is_internal_fixed = v.drive_type == win32::DRIVE_FIXED_TYPE
+            && v.bus_type.is_some_and(|bus| bus != win32::BUS_TYPE_USB);
+        let is_unlock_label = matches!(
+            v.volume_label.trim().to_ascii_uppercase().as_str(),
+            "GPU_UNLOCK" | "UNLOCK_ESP"
+        );
+        if !is_internal_fixed || !is_unlock_label {
+            continue;
+        }
+        if is_encrypted(&v.root_path) {
+            return Err(format!(
+                "Found an internal GPU_UNLOCK partition ({}), but it is encrypted with BitLocker. Turn Secure Boot off temporarily, decrypt or remove that GPU_UNLOCK partition, run setup again, then turn Secure Boot back on with AdaUnlock_SecureBoot.cer.",
+                v.root_path
+            ));
+        }
+        if v.filesystem.eq_ignore_ascii_case("FAT32") {
+            found.push(v.root_path);
+        }
+    }
     match found.len() {
         0 | 1 => Ok(found.pop()),
         n => Err(format!("Found {n} internal partitions named GPU_UNLOCK. Please keep only one.")),
@@ -599,6 +620,8 @@ mod tests {
         let mut all = others;
         all.push(good.clone());
         assert_eq!(find_unlock_volume(all.clone()), Ok(Some(good.root_path.clone())));
+        let enc_err = find_unlock_volume_checked(vec![good.clone()], |p| p == good.root_path).unwrap_err();
+        assert!(enc_err.contains("BitLocker") && enc_err.contains("Secure Boot"), "{enc_err}");
         all.push(good);
         assert!(find_unlock_volume(all).unwrap_err().contains("Found 2"));
     }

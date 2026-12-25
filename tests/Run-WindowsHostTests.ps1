@@ -23,7 +23,7 @@ Assert (-not ([IO.File]::ReadAllBytes($diskScript) | Where-Object { $_ -gt 126 }
 # or reads one is replaced before the script is loaded, and it does nothing without an action.
 Remove-Item Env:GU_DISK_ACTION, Env:GU_DISK_DRIVE, Env:GU_DISK_BYTES, Env:GU_DISK_IDENTITY -ErrorAction SilentlyContinue
 foreach ($command in 'Clear-Disk', 'Initialize-Disk', 'Remove-Partition', 'Resize-Partition', 'New-Partition', 'Format-Volume',
-    'Set-Partition', 'Remove-PartitionAccessPath', 'Get-Disk', 'Get-Partition', 'Get-Volume', 'Get-PartitionSupportedSize') {
+    'Set-Partition', 'Remove-PartitionAccessPath', 'Get-Disk', 'Get-Partition', 'Get-Volume', 'Get-PartitionSupportedSize', 'Get-BitLockerVolume') {
     Set-Item -Path "function:script:$command" -Value ([scriptblock]::Create("throw 'No stand-in for $command'"))
 }
 . $diskScript
@@ -79,15 +79,23 @@ function Get-Message([scriptblock]$Action) {
 & {
     $box = @{}
     function Reset-Box([long]$Size, [long]$Offset, [string]$Fail = '') {
-        $box.Log = @(); $box.Fail = $Fail; $box.Label = ''
+        $box.Log = @(); $box.Fail = $Fail; $box.Label = ''; $box.BitLocker = 'Off'; $box.HideFail = $false
         $box.Parts = @((New-Part 2 'D' $Offset $Size), (New-Part 3 '' ($Offset + $Size) 600MB '{de94bba4-06d1-4d40-a16a-bfd50179d6ac}'))
         $box.Drive = [pscustomobject]@{ DriveType = 'Fixed'; FileSystem = 'NTFS'; SizeRemaining = 50GB }
         $box.Min = 1GB
     }
+    function Get-BitLockerVolume {
+        param($MountPoint)
+        $status = if ($box.BitLocker -eq 'On') { 'FullyEncrypted' } else { 'FullyDecrypted' }
+        [pscustomobject]@{ ProtectionStatus = $box.BitLocker; VolumeStatus = $status }
+    }
     function Get-Disk { [pscustomobject]@{ Number = 0; UniqueId = 'disk-1'; PartitionStyle = 'GPT'; BusType = 'NVMe' } }
     function Get-Volume {
-        param([Parameter(ValueFromPipeline)]$InputObject, $DriveLetter)
-        process { if ($DriveLetter) { $box.Drive } elseif ($InputObject.Guid -eq 'new') { [pscustomobject]@{ FileSystemLabel = $box.Label; FileSystem = 'FAT32' } } }
+        param([Parameter(ValueFromPipeline)]$InputObject, $DriveLetter, $Partition)
+        process {
+            $p = if ($Partition) { $Partition } else { $InputObject }
+            if ($DriveLetter) { $box.Drive } elseif ($p -and $p.Guid -eq 'new') { [pscustomobject]@{ FileSystemLabel = $box.Label; FileSystem = 'FAT32'; DriveLetter = $p.DriveLetter; Path = '\\?\Volume{new}\' } }
+        }
     }
     function Get-Partition {
         param([Parameter(ValueFromPipeline)]$InputObject, $DiskNumber, $PartitionNumber, $DriveLetter)
@@ -112,10 +120,14 @@ function Get-Message([scriptblock]$Action) {
         if ($box.Fail -eq 'format') { throw 'no format' }
         $box.Log += 'format'
         $box.Label = $NewFileSystemLabel
-        [pscustomobject]@{ FileSystem = $FileSystem; FileSystemLabel = $NewFileSystemLabel }
+        [pscustomobject]@{ FileSystem = $FileSystem; FileSystemLabel = $NewFileSystemLabel; DriveLetter = 'E'; Path = '\\?\Volume{new}\' }
     }
     function Remove-Partition { param($InputObject, [switch]$Confirm) $box.Log += "remove $($InputObject.Guid)"; $box.Parts = @($box.Parts | Where-Object Guid -ne $InputObject.Guid) }
-    function Set-Partition { param($InputObject, $NoDefaultDriveLetter) $box.Log += 'hide' }
+    function Set-Partition {
+        param($InputObject, $NoDefaultDriveLetter)
+        if ($box.HideFail) { throw 'access denied' }
+        $box.Log += 'hide'
+    }
     function Remove-PartitionAccessPath { param($InputObject, $AccessPath) $box.Log += "letter $AccessPath" }
 
     # A drive that does not end on a 1 MB boundary: the new partition must still start on one.
@@ -143,6 +155,26 @@ function Get-Message([scriptblock]$Action) {
     Reset-Box 20GB 1MB
     $box.Min = 20GB
     Assert ((Get-Message { New-GuUnlockPartition 'D' }) -eq 'NO_SHRINK' -and -not $box.Log.Count) 'A drive that cannot shrink must stay as it is.'
+
+    # Issue #53: BitLocker auto-encryption is reported clearly without touching BitLocker or deleting volumes.
+    Reset-Box 20GB 1MB
+    $box.BitLocker = 'On'
+    Assert ((Get-Message { New-GuUnlockPartition 'D' }) -eq 'BITLOCKER_ENCRYPTED') 'Auto-encrypted GPU_UNLOCK must report BITLOCKER_ENCRYPTED.'
+    Assert (-not ($box.Log -contains 'remove new')) 'A BitLocker-encrypted partition must not be deleted silently.'
+
+    # Existing BitLocker-encrypted GPU_UNLOCK stops before shrinking anything.
+    $box.Log = @()
+    $existing = New-Part 4 'F' 22GB 512MB
+    $existing.Guid = 'new'
+    $box.Parts += $existing
+    $box.Label = 'GPU_UNLOCK'
+    Assert ((Get-Message { New-GuUnlockPartition 'D' }) -eq 'BITLOCKER_ENCRYPTED' -and -not $box.Log.Count) 'Existing encrypted GPU_UNLOCK must stop before shrinking.'
+
+    # Failure to hide the drive letter is returned as a warning instead of swallowed.
+    Reset-Box 20GB 1MB
+    $box.HideFail = $true
+    $warn = New-GuUnlockPartition 'D'
+    Assert ($warn -like '*Could not hide drive letter*access denied*') "Expected hide warning, got: $warn"
 }
 Assert ((Get-Content -LiteralPath (Join-Path $root 'src\win\src\install.rs') -Raw).Contains('(($source.Offset + $origSize) % 1MB)')) 'gpu-unlock.exe must align the new partition like disk.ps1.'
 

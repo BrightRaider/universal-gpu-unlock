@@ -138,7 +138,11 @@ impl Machine for ThisPc {
         logs::auto_unlock().resume(false).map(|_| ())
     }
     fn partition(&self, drive: &str) -> Result<(), String> {
-        disk("partition", &[("GU_DISK_DRIVE", drive)]).map(|_| ())
+        let answer = disk("partition", &[("GU_DISK_DRIVE", drive)])?;
+        if let Some(warning) = answer["warning"].as_str().filter(|w| !w.is_empty()) {
+            eprintln!("{warning}");
+        }
+        Ok(())
     }
     fn check(&self, files: &Path) -> Result<(), String> {
         internal_boot::install_internal(Some(files), false, true, true).map(|_| ())
@@ -207,8 +211,16 @@ fn set_up(
         send(Event::Progress(T::DoPartition, None));
         machine.partition(drive).map_err(|e| {
             let full = e == "NO_SHRINK";
-            let message = if full { fill(T::NoShrink, ctx.lang, &[&format!("{drive}:")]) } else { e };
-            Event::Failed { message, number: "E20", hint: (!full).then_some(T::LookAtDrive) }
+            let bitlocker = e == "BITLOCKER_ENCRYPTED";
+            let message = if full {
+                fill(T::NoShrink, ctx.lang, &[&format!("{drive}:")])
+            } else if bitlocker {
+                text(T::BitLockerPartition, ctx.lang).to_string()
+            } else {
+                e
+            };
+            let hint = (!full && !bitlocker).then_some(T::LookAtDrive);
+            Event::Failed { message, number: "E20", hint }
         })?;
     }
     let mut installed = None;

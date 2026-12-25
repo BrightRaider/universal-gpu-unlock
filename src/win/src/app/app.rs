@@ -1023,7 +1023,7 @@ pub mod tests {
         let pair: Vec<_> = v.card.pair.iter().map(|(b, why)| (b.text.as_str(), why.as_str(), b.look)).collect();
         assert_eq!(pair, [
             ("Zurück zur 2.6 und melden", "Die 2.6 lief hier zuletzt am 21.12.", Look::Main),
-            ("Problem melden", "Bei der 3.0 bleiben und mir Bescheid geben.", Look::Second),
+            ("Problem melden", &*format!("Bei der {} bleiben und mir Bescheid geben.", crate::plan::short(VERSION_TAG)), Look::Second),
         ]);
         let small = [Cmd::Setup, Cmd::OlderPc("v2.6.0", false)];
         assert!(small.iter().all(|cmd| look_of(&a, cmd) == Some(Look::SmallLink)));
@@ -1058,7 +1058,7 @@ pub mod tests {
         let mut a = app(true, went_back);
         let v = a.view();
         let beside = |a: &App| a.view().card.beside.iter().map(|b| b.text.clone()).collect::<Vec<_>>();
-        assert_eq!(beside(&a), ["Tempo messen", "Problem mit 3.0 melden"]);
+        assert_eq!(beside(&a), ["Tempo messen".to_string(), format!("Problem mit {} melden", crate::plan::short(VERSION_TAG))]);
         // It ran here, so the way back was a free choice.
         assert_eq!(beside(&app(true, |p| (went_back(p), p.instead_ran = true).1)), ["Tempo messen"]);
         assert_eq!((v.by.as_str(), v.by_link.unwrap().cmd), ("Du nutzt die 2.6.0", Cmd::Newest));
@@ -1093,7 +1093,7 @@ pub mod tests {
             })
         };
         let update = |text: &str, cmd: Cmd| Some((text.to_string(), cmd));
-        assert_eq!(update_of(&old("v2.6.0")), ("Du nutzt die 2.6.0".into(), update("Auf 3.0 aktualisieren", Cmd::Setup)));
+        assert_eq!(update_of(&old("v2.6.0")), ("Du nutzt die 2.6.0".into(), update(&format!("Auf {} aktualisieren", crate::plan::short(VERSION_TAG)), Cmd::Setup)));
         // An earlier build of the same version, or a version that is not known.
         for version in [VERSION_TAG, ""] {
             assert_eq!(update_of(&old(version)), (VERSION_TAG.into(), update("Aktualisieren", Cmd::Setup)));

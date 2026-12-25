@@ -15,12 +15,41 @@ function Get-GuInternalDisks {
     })
 }
 
+function Get-GuMountPoint($Volume) {
+    if (-not $Volume) { return '' }
+    if ($Volume.DriveLetter) { return "$($Volume.DriveLetter):" }
+    if ($Volume.Path) { return ([string]$Volume.Path).TrimEnd('\') }
+    ''
+}
+
+# Read-only BitLocker check; never modifies encryption state.
+function Test-GuBitLockerProtected([string]$MountPoint) {
+    if (-not $MountPoint) { return $false }
+    try {
+        $bl = Get-BitLockerVolume -MountPoint $MountPoint.TrimEnd('\') -ErrorAction Stop
+        return ($bl.ProtectionStatus -eq 'On' -or $bl.VolumeStatus -in 'FullyEncrypted', 'EncryptionInProgress')
+    } catch {
+        return $false
+    }
+}
+
 # The extra partition of this PC with its volume, or nothing. internal_boot.rs looks for the same names.
 function Get-GuUnlockPartition {
     foreach ($part in @(Get-GuInternalDisks | Get-Partition -ErrorAction SilentlyContinue | Where-Object {
         -not $_.IsBoot -and -not $_.IsSystem -and $_.GptType -eq $GuBasicData -and $_.Size -le 2GB })) {
         $volume = $part | Get-Volume -ErrorAction SilentlyContinue
-        if ($volume.FileSystemLabel -in 'GPU_UNLOCK', 'UNLOCK_ESP' -and $volume.FileSystem -eq 'FAT32') {
+        if ($volume.FileSystemLabel -in 'GPU_UNLOCK', 'UNLOCK_ESP' -and $volume.FileSystem -eq 'FAT32' -and
+            -not (Test-GuBitLockerProtected (Get-GuMountPoint $volume))) {
+            [pscustomobject]@{ Partition = $part; Volume = $volume }
+        }
+    }
+}
+
+function Get-GuBitLockerUnlockPartition {
+    foreach ($part in @(Get-GuInternalDisks | Get-Partition -ErrorAction SilentlyContinue | Where-Object {
+        -not $_.IsBoot -and -not $_.IsSystem -and $_.GptType -eq $GuBasicData -and $_.Size -le 2GB })) {
+        $volume = $part | Get-Volume -ErrorAction SilentlyContinue
+        if ($volume.FileSystemLabel -in 'GPU_UNLOCK', 'UNLOCK_ESP' -and (Test-GuBitLockerProtected (Get-GuMountPoint $volume))) {
             [pscustomobject]@{ Partition = $part; Volume = $volume }
         }
     }
@@ -29,6 +58,7 @@ function Get-GuUnlockPartition {
 # Takes 512 MB from the end of a drive for the partition GPU_UNLOCK. It gets no drive letter.
 function New-GuUnlockPartition([string]$Letter) {
     if (@(Get-GuUnlockPartition).Count) { return }
+    if (@(Get-GuBitLockerUnlockPartition).Count) { throw 'BITLOCKER_ENCRYPTED' }
     $volume = Get-Volume -DriveLetter $Letter
     $source = Get-Partition -DriveLetter $Letter
     $disk = @(Get-GuInternalDisks | Where-Object Number -eq $source.DiskNumber)[0]
@@ -71,12 +101,20 @@ function New-GuUnlockPartition([string]$Letter) {
         if ($shrunk) { try { Resize-Partition -InputObject $shrunk -Size $source.Size } catch {} }
         throw
     }
-    # The partition works with a drive letter too, so a problem here is none.
+    # The partition works with a drive letter too, so report any hide failure instead of rolling back.
+    $hideWarning = ''
     try {
         Set-Partition -InputObject $new -NoDefaultDriveLetter $true
         $new = Get-Partition -DiskNumber $disk.Number -PartitionNumber $new.PartitionNumber
         if ($new.DriveLetter) { Remove-PartitionAccessPath -InputObject $new -AccessPath "$($new.DriveLetter):\" }
-    } catch {}
+    } catch {
+        $hideWarning = "Could not hide drive letter on GPU_UNLOCK: $($_.Exception.Message)".Trim()
+    }
+    $checkVol = Get-Volume -Partition $new -ErrorAction SilentlyContinue
+    if (Test-GuBitLockerProtected (Get-GuMountPoint $(if ($checkVol) { $checkVol } else { $formatted }))) {
+        throw 'BITLOCKER_ENCRYPTED'
+    }
+    if ($hideWarning) { return $hideWarning }
 }
 
 # --- Remove the unlock ---------------------------------------------------------
@@ -203,7 +241,10 @@ try {
     $letter = "$env:GU_DISK_DRIVE"
     if ($letter -and $letter -notmatch '^[A-Z]$') { throw 'Unexpected drive letter.' }
     switch ($env:GU_DISK_ACTION) {
-        'partition' { New-GuUnlockPartition $letter }
+        'partition' {
+            $warn = New-GuUnlockPartition $letter
+            if ($warn) { $result.warning = $warn }
+        }
         'split' { $result.drive = Split-GuUsbStick $letter $env:GU_DISK_BYTES }
         'join' { Join-GuUsbStick $letter $env:GU_DISK_BYTES }
         'undo' { Remove-GuExtraPartition (Get-GuCurrentUndoPlan) $env:GU_DISK_IDENTITY }

@@ -250,7 +250,7 @@ fn preflight_findings(r: &PreflightReport) -> (Vec<String>, Vec<String>) {
                 "Secure Boot is enabled and AdaUnlock_SecureBoot.cer is NOT enrolled in UEFI db. Enroll it in BIOS Key Management (db -> Append) or disable Secure Boot."
                     .to_string(),
             );
-        } else {
+        } else if r.firmware_boot.secure_boot_cert_in_db != Some(true) {
             warnings.push(
                 "Secure Boot is enabled. Enroll AdaUnlock_SecureBoot.cer (db) if BOOTX64.EFI is blocked."
                     .to_string(),
@@ -313,5 +313,24 @@ mod tests {
         // A second card that cannot be unlocked anyway does not need any space.
         assert!(turing_only(&[mk(Some("Turing"))]) && turing_only(&[mk(Some("Turing")), mk(None)]));
         assert!(!turing_only(&[mk(Some("Turing")), mk(Some("Ada"))]) && !turing_only(&[mk(None)]) && !turing_only(&[]));
+    }
+
+    #[test]
+    fn secure_boot_warning_is_hidden_when_cert_is_in_db() {
+        let mut r = collect_preflight_report(None);
+        r.secure_boot_enabled = Some(true);
+        r.firmware_boot.secure_boot_blocks = false;
+        r.firmware_boot.secure_boot_cert_in_db = Some(true);
+        let (_, w_enrolled) = preflight_findings(&r);
+        assert!(!w_enrolled.iter().any(|w| w.contains("Enroll AdaUnlock_SecureBoot.cer")), "{w_enrolled:?}");
+
+        r.firmware_boot.secure_boot_cert_in_db = None;
+        let (_, w_unknown) = preflight_findings(&r);
+        assert!(w_unknown.iter().any(|w| w.contains("Enroll AdaUnlock_SecureBoot.cer")), "{w_unknown:?}");
+
+        r.firmware_boot.secure_boot_blocks = true;
+        r.firmware_boot.secure_boot_cert_in_db = Some(false);
+        let (_, w_blocked) = preflight_findings(&r);
+        assert!(w_blocked.iter().any(|w| w.contains("NOT enrolled")), "{w_blocked:?}");
     }
 }

@@ -442,7 +442,7 @@ impl App {
             }
             Page::Report { is_result, older, bitlocker, .. } => {
                 let head = if *is_result { T::ResultDone } else { T::ReportDone };
-                let mut card = self.page_card(head, Tone::Plain, vec![(Line::Normal, self.t(T::ReportOpen))]);
+                let mut card = self.page_card(head, Tone::Warn, vec![(Line::Normal, self.t(T::ReportOpen))]);
                 let send = if *is_result { "Start discussion" } else { "Create" };
                 card.points = vec![point(&self.t(T::ReportPaste)), point(&self.f(T::ReportSend, &[send]))];
                 if let Some(tag) = older {
@@ -832,6 +832,9 @@ impl App {
     fn failed_card(&self, pc: &Pc, plan: &Plan) -> CardView {
         let line = if pc.boot == "AUTO_DISABLED" { T::WhyThree } else { T::RunsNormally };
         let mut card = self.page_card(T::DidNotWork, Tone::Failed, vec![(Line::Normal, self.t(line))]);
+        if pc.boot_number == "E02" {
+            card.lines.push((Line::Normal, self.t(T::ColdBootTip)));
+        }
         card.inline = self.what_is(pc.boot_number);
         let (again, again_text, again_why) = if plan.steps.contains(&Step::Install) {
             (Cmd::Setup, T::TryAgain, T::TryAgainWhy)

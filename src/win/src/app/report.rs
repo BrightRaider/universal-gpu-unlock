@@ -46,7 +46,7 @@ pub fn short_card(name: &str) -> String {
 
 /// The log of the start that did not work. `version` is the one that failed, if it is not the newest log.
 pub fn find_log<'a>(logs: &'a [RunLogCandidate], version: Option<&str>) -> Option<&'a RunLogCandidate> {
-    let fits = |l: &&RunLogCandidate| version.is_none_or(|v| l.version.as_deref() == Some(v));
+    let fits = |l: &&RunLogCandidate| !l.menu_action_only && version.is_none_or(|v| l.version.as_deref() == Some(v));
     let newest = logs.iter().find(|l| fits(l));
     // The start that switched the unlock off says nothing about the reason, the one before it does.
     let reason = logs.iter().filter(fits).find(|l| !l.dxe_auto_disabled && !l.unlock_ok);
@@ -274,6 +274,11 @@ mod tests {
         // With the older version in use, the log of the newer one counts.
         assert_eq!(name(&logs, Some("v3.0.0")), Some("3"));
         assert_eq!(name(&logs[..1], Some("v3.0.0")), None);
+        // Standalone [I]/[R] logs never represent a failed unlock start (#56).
+        let install = RunLogCandidate { name: "6".into(), version: Some("v3.0.0".into()), menu_action_only: true, ..RunLogCandidate::default() };
+        let with_install = [install.clone(), entry("3", "v3.0.0", false, false)];
+        assert_eq!(name(&with_install, None), Some("3"));
+        assert_eq!(name(&[install], None), None);
     }
 
     #[test]

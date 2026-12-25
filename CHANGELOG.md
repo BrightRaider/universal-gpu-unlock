@@ -6,6 +6,19 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v3.0.1] - 2026-12-25
+
+Small follow-up fixes based on the first `v3.0.0` reports (`#52`, `#53`, `#55`, `#56`):
+
+### Key Changes
+- **Standalone `[I]` / `[R]` Logs No Longer Trigger `E02` (`src/win/src/logs.rs`, `src/win/src/app/report.rs`, `refs #56`):** Marked `Operator I:` and `Operator R:` menu logs as `menu_action_only` so `classify_boot_result()`, `scan_run_logs()`, and `report::find_log()` no longer mistake them for unfinished unlock attempts (`E02`).
+- **BitLocker Detection for `GPU_UNLOCK` (`src/win/src/app/disk.ps1`, `src/win/src/internal_boot.rs`, `src/win/src/app/jobs.rs`, `src/win/src/app/texts.rs`, `refs #53`):** Read-only check detects BitLocker-encrypted `GPU_UNLOCK` / `UNLOCK_ESP` partitions before shrinking and right after formatting, without modifying BitLocker state or silently deleting the volume, and reports clear EN/DE/ZH guidance (`Secure Boot OFF first -> setup -> back ON with AdaUnlock_SecureBoot.cer`) instead of falling back to the Windows ESP. Failures from `Set-Partition -NoDefaultDriveLetter` / `Remove-PartitionAccessPath` are now returned as a warning instead of swallowed.
+- **Hide Redundant Secure Boot Warning (`src/win/src/preflight.rs`, `refs #53`):** Suppresses the generic `"Enroll AdaUnlock_SecureBoot.cer (db)"` warning when `secure_boot_cert_in_db` is already `true`.
+- **Cold-Boot Tip on `E02` (`src/win/src/logs.rs`, `src/win/src/app/texts.rs`, `src/win/src/app/view.rs`, `refs #53`):** Adds a `Shift + Shut down -> fresh power-on` tip strictly for `E02` in EN/DE/ZH while leaving the standard `shutdown /r` restart path unchanged.
+- **Clearer `Ctrl+V` Prompt in Report Flow (`src/win/src/app/texts.rs`, `src/win/src/app/view.rs`, `refs #52`, `refs #55`):** Highlights the `Page::Report` card with `Tone::Warn` and explicit EN/DE/ZH headings/text stating that only the GitHub title is pre-filled until you press `Ctrl+V`.
+
+---
+
 ## [v3.0.0] - 2026-12-24
 
 The biggest step for users so far: open one small program, click **Unlock my card**, restart once, done. No USB stick, no Python, no command windows, and every problem has a number that you can look up. Planned as `v2.7.0`, which was never released. Published as a regular release (`tag v3.0.0`, `a0381027`), with inline demo videos added on `main` right after (`3c1ee988`).
