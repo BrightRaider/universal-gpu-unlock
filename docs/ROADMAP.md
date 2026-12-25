@@ -4,10 +4,13 @@
 
 Tracked notes for changes I deliberately held back until active issues settle or real hardware reports arrive.
 
-## Status: `v3.0.0` released (`2026-12-24`)
-- **`v3.0.0` (`a0381027`, inline README videos `3c1ee988`)** is live on GitHub Releases as a regular release (`latest`), with `Universal-GPU-Unlock.exe`, `Universal_GPU_Unlock_v3.0.0.zip` (`89.35 MB`), and the three 64-second MP4 walkthrough videos (EN / DE / ZH).
-- **Closed issues:** `#45`, `#47` / PR `#48`, and `#51` (`ASRock B550M Pro4` + `RTX 4060`, confirmed unlocked with Secure Boot ON).
-- **Active open issues:** **`#41`** (awaiting `@ArinMn`'s true `(BOOTX64.EFI)` `[P]` log), **`#49`** (verified passing in both slot orders on dual 22 GB RTX 2080 Ti `10DE:1E07`; fix shipped in `v3.0.0`, optional NVLink check), and **`#50`** (RTX 4070 Laptop `0x2860` `GA605WI`, awaiting CachyOS `BAR0` check; `s3_facs.c` UB and `logs.rs` freshness shipped in `v3.0.0`).
+## Status: `v3.0.1` released (`2026-12-25`)
+- **`v3.0.1` (`474b5613`)** is live on GitHub Releases as a regular release (`latest`), with `Universal-GPU-Unlock.exe` and `Universal_GPU_Unlock_v3.0.1.zip` (`89.1 MB`), fixing `[I]`/`[R]` `E02` misclassification (`#56`), adding read-only BitLocker detection for `GPU_UNLOCK` and hiding redundant Secure Boot warnings when the key is already in `db` (`#53`), adding the `Shift + Shut down` cold-boot tip on `E02` (`#53`), and sharpening the `Ctrl+V` reminder on the report page (`#52`, `#55`). `v3.0.0` (`a0381027` / tag `25b14e52`) remains available unchanged.
+- **Closed issues:** `#45`, `#47` / PR `#48`, `#49` (verified passing in both slot orders on dual 22 GB RTX 2080 Ti `10DE:1E07`), `#51` (`ASRock B550M Pro4` + `RTX 4060`, Secure Boot ON), and `#53` (BitLocker Secure Boot order + cold-boot `E02`).
+- **Active open issues:** **`#41`** (MSI Z390 + RTX 3070, awaiting true `(BOOTX64.EFI)` `[P]` log), **`#50`** (RTX 4070 Laptop `0x2860` `GA605WI`, awaiting CachyOS `BAR0` check), **`#54`** (RTX A5000 16GB Mobile `10DE:24B6`, `GA104GLM`, awaiting stock speed check), **`#55`** (RTX 4090 Laptop `ASUS G834JYR`, awaiting pasted report), and **`#56`** (RTX 3080 `Gigabyte B450 AORUS PRO-CF`, awaiting `status`/`preflight` without USB stick).
+
+## Planned for `v3.0.2`
+- **Subtle "Prepare again" link (keep One-Click as the default, `refs #53`):** Do *not* add a full "Manual mode" toggle on the start page — the USB stick button and `bin\gpu-unlock.exe` CLI already cover manual workflows. Instead, add one small link at the bottom strictly when `pc.prepared` is already set or on `E02` / failure, so edge cases like `#53` can re-run internal preparation without cluttering the One-Click start page.
 
 ## Shipped in `v3.0.0` (originally planned as `v2.7.0`)
 - **One-minute video** in English, German and Chinese playing inline at the top of each README.
