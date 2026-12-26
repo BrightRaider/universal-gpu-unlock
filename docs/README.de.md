@@ -78,6 +78,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | Verifizierte GPU | Plattform | Gemessener Durchsatz | Gewinn | Referenz |
 | :--- | :--- | :--- | :--- | :--- |
 | **RTX 4090 24GB (`10DE:2684`)** | MSI MAG X870 TOMAHAWK WIFI (`9800X3D`, `v2.5.0`, Pure UEFI, `ReBAR 32768 MiB`, PCIe Gen4 x16, Secure Boot AN) | **274,8 TFLOPS** |  | [@CrossssoveR in #44](https://github.com/BrightRaider/universal-gpu-unlock/discussions/44) |
+| **RTX 4090 24GB** | ASUS ROG STRIX B650E-F GAMING WIFI (Details/Version/S3 nicht gemeldet) | **256 TFLOPS** |  | [@mikezips in #61](https://github.com/BrightRaider/universal-gpu-unlock/discussions/61) |
 | **RTX 4090 24GB** | MSI MPG X670E Carbon WIFI (`7800X3D`) | 165 -> **255,0 TFLOPS** | **+54,5 %** | [@Lizardon1024 in #8](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) |
 | **PNY RTX 4090 24GB** | Gigabyte Z690 UD AC (`i9-13900K`) | **255,0 TFLOPS** | **+59,4 %** | [@jacyzheng in #444](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/444) |
 | **ASUS ROG RTX 4090 24GB** | ASRock Phantom Gaming X870E Nova WiFi (`9950X3D`, `v2.4.1`, Pure UEFI, `ReBAR 32768 MiB`, PCIe Gen4 x16, `600 W`, S3 ungetestet) | 140,57 -> **237,64–253,06 TFLOPS** | **+80,02 %** Peak (Bedingungen & FP32 variierten) | [@SugarFluff-WildHeart in #43](https://github.com/BrightRaider/universal-gpu-unlock/discussions/43) |

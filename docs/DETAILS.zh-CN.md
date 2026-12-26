@@ -117,6 +117,7 @@
 | **RTX 4090 24GB (`10DE:2684`)** | Ada (AD102) | MSI MAG X870 TOMAHAWK WIFI（`MS-7E51`，BIOS `1.A24`，`Ryzen 7 9800X3D`，`v2.5.0`，Windows 11 纯 UEFI，`ReBAR 32768 MiB`，PCIe Gen4 x16，Secure Boot 开启） | **274.8 TFLOPS**（未提供默认基准；USB `[I]` 回退循环问题见 `#45`） | [@CrossssoveR in #44](https://github.com/BrightRaider/universal-gpu-unlock/discussions/44) |
 | **ASUS ROG RTX 4090 24GB (`10DE:2684`)** | Ada (AD102) | ASRock Phantom Gaming X870E Nova WiFi（`Ryzen 9 9950X3D`，`v2.4.1`，Windows 11 纯 UEFI，`ReBAR 32768 MiB`，PCIe Gen4 x16，`600 W`，S3 未测） | **237.64–253.06 TFLOPS**（`140.57 -> 237.64 / 239.90 / 253.06`，峰值 `+80.02%`；各次运行条件与 FP32 吞吐量有波动） | [@SugarFluff-WildHeart in #43](https://github.com/BrightRaider/universal-gpu-unlock/discussions/43) |
 | **RTX 4090 24GB** | Ada (AD102) | MSI MPG X570 GAMING PLUS（未提供版本、S3 与默认基准细节） | **238 TFLOPS**（未提供默认基准） | [@arirajs in #52](https://github.com/BrightRaider/universal-gpu-unlock/discussions/52) |
+| **RTX 4090 24GB** | Ada (AD102) | ASUS ROG STRIX B650E-F GAMING WIFI（未提供版本、S3 与默认基准细节） | **256 TFLOPS**（未提供默认基准） | [@mikezips in #61](https://github.com/BrightRaider/universal-gpu-unlock/discussions/61) |
 | **RTX 4090 24GB** | Ada (AD102) | 混合核显与多屏 UEFI | 多屏交接与 LoRA 训练提速验证 | [@gabrielfougeron in #5](https://github.com/BrightRaider/universal-gpu-unlock/issues/5) |
 | **ASUS WS C621E SAGE 工作站** | 多路 Xeon | ASPEED AST2500 BMC / IPMI | 多控制台隔离验证 | [@andvalb in #2](https://github.com/BrightRaider/universal-gpu-unlock/issues/2) |
 

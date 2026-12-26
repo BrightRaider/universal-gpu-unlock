@@ -78,6 +78,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 | 已验证显卡 | 平台 | 实测吞吐量 | 提升 | 参考链接 |
 | :--- | :--- | :--- | :--- | :--- |
 | **RTX 4090 24GB (`10DE:2684`)** | MSI MAG X870 TOMAHAWK WIFI（`9800X3D`，`v2.5.0`，纯 UEFI，`ReBAR 32768 MiB`，PCIe Gen4 x16，Secure Boot 开启） | **274.8 TFLOPS** |  | [@CrossssoveR in #44](https://github.com/BrightRaider/universal-gpu-unlock/discussions/44) |
+| **RTX 4090 24GB** | ASUS ROG STRIX B650E-F GAMING WIFI（未提供版本与 S3 等细节） | **256 TFLOPS** |  | [@mikezips in #61](https://github.com/BrightRaider/universal-gpu-unlock/discussions/61) |
 | **RTX 4090 24GB** | MSI MPG X670E Carbon WIFI (`7800X3D`) | 165 -> **255.0 TFLOPS** | **+54.5%** | [@Lizardon1024 in #8](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) |
 | **PNY RTX 4090 24GB** | Gigabyte Z690 UD AC (`i9-13900K`) | **255.0 TFLOPS** | **+59.4%** | [@jacyzheng in #444](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/444) |
 | **ASUS ROG RTX 4090 24GB** | ASRock Phantom Gaming X870E Nova WiFi（`9950X3D`，`v2.4.1`，纯 UEFI，`ReBAR 32768 MiB`，PCIe Gen4 x16，`600 W`，S3 未测） | 140.57 -> **237.64–253.06 TFLOPS** | **+80.02%** 峰值（运行条件与 FP32 有波动） | [@SugarFluff-WildHeart in #43](https://github.com/BrightRaider/universal-gpu-unlock/discussions/43) |
