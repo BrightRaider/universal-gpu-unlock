@@ -15,6 +15,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Subtle "Prepare again" link (`refs #53`):** Shown in the footer on `Offer::Prepared` and on `Offer::Failed` when `Step::Install` is not already queued (One-Click stays the default).
 - **Note that updating is optional when already unlocked (`refs #60`):** Shown on quiet `Offer::Older` / `Offer::Replace` cards when `is_unlocked(pc)` is `true`.
 - **Clear message for `Gops(): EFI_NOT_FOUND` (`refs #63`):** Translates `Preflight failed at Gops(): 0x800000000000000e` into a plain-language monitor / dummy-plug hint. Single-GPU headless bypass remains deferred unless a confirmed headless tester requests it.
+- **Follow-up before promoting final `v3.0.2` (`refs #65`):** Replace `power_limit_w.unwrap_or(0.0)` (`PL: 10/0 W` on mobile Turing when NVML omits `nvmlDeviceGetPowerManagementLimit`) in `src/win/src/verify.rs` and `src/win/src/main.rs` with a fallback to `power_default_w` or `n/a`.
 
 ## Shipped in `v3.0.0` (originally planned as `v2.7.0`)
 - **One-minute video** in English, German and Chinese playing inline at the top of each README.
