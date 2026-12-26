@@ -182,6 +182,10 @@ mod pictures {
                 (p.boot, p.boot_number) = ("AUTO_DISABLED", "E08");
             })),
             ("03d_fehler_vom_stick", start(&|p: &mut Pc| (p.boot, p.boot_number) = ("FAILED", "E02"))),
+            ("03e_kein_monitor", start(&|p: &mut Pc| {
+                (p.boot, p.boot_number) = ("FAILED", "E02");
+                p.no_display_at_boot = true;
+            })),
             ("04_26_nicht_gemeldet", after(start(&went_back), Event::Speed(speed(245.0, "UNLOCKED")))),
             ("04a_26_freiwillig", after(start(&|p: &mut Pc| {
                 went_back(p);

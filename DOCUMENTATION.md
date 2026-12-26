@@ -1,9 +1,18 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v3.0.0<br>
+> **Version:** v3.0.2 (pre-release `v3.0.2-test.1`, pending `#65` hardware check)<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
+
+---
+
+### `v3.0.2` (2026-12-26, `v3.0.2-test.1` pre-release on `feat/v3.0.2`)
+- **Added `RTX 2070 Mobile / Max-Q Refresh` (`10DE:1F14`, `TU106M`, `refs #65`):** Added `X(0x1f14U)` in `src/gpu_device_ids.h` (auto-generated into `model.rs` via `build.rs`), added `0x1f14` to `is_mobile_gpu_device_id()` in `src/win/src/win32.rs`, added unit assertions in `win32.rs` and `model.rs`, and updated `docs/DETAILS*.md`, `docs/technical.html`, and `docs/index.html` (`DEVICE_ID_SYNC=OK`, `92` IDs total). Held as pre-release `v3.0.2-test.1` until `#65` confirms hardware unlock.
+- **One-click `Request support` on `Offer::WrongCard` (`src/win/src/app/report.rs`, `pc.rs`, `jobs.rs`, `texts.rs`, `view.rs`, `refs #54`, `refs #65`):** Added `report::support_request()`, `report::extract_subsys()`, and `Facts::card_details` (subsystem ID, NVML power limit, `EnableGpuFirmware` state — zero serials or paths), running `gpu_speed::run_isolated()` automatically when `problem()` is invoked from an unsupported-only PC. Replaces terminal commands (`nvidia-smi -q`, `verify --builtin`) with a single button.
+- **Subtle `Prepare again` link (`src/win/src/app/texts.rs`, `view.rs`, `refs #53`):** Rendered in `card.foot.left` on `Offer::Prepared` and on `Offer::Failed` when `Step::Install` is not already queued, keeping One-Click as the default without adding a "Manual mode" toggle.
+- **Calm optional-update line (`src/win/src/app/texts.rs`, `view.rs`, `refs #60`):** Displays `T::UpdateOptional` on quiet `Offer::Older` / `Offer::Replace` cards when `is_unlocked(pc)` is `true`.
+- **Plain-language `Gops(): EFI_NOT_FOUND` hint (`src/win/src/logs.rs`, `plan.rs`, `pc.rs`, `texts.rs`, `view.rs`, `refs #63`):** Parses `Preflight failed at Gops(): 0x800000000000000e` into `gops_not_found` -> `Pc::no_display_at_boot` and shows `T::NoDisplayTip` (EN/DE/ZH) instead of the generic `ColdBootTip`. The `Gops()` safety guard in `src/unlock_release.c` stays unchanged.
 
 ---
 

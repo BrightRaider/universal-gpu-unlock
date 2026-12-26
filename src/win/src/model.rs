@@ -396,6 +396,9 @@ mod tests {
         let rtx2060_mob = lookup_gpu_device(0x1f11).expect("RTX 2060 Mobile / Max-Q 1f11");
         assert_eq!(rtx2060_mob.arch, GpuArch::Turing);
         assert!(rtx2060_mob.label.contains("2060"));
+        let rtx2070_maxq = lookup_gpu_device(0x1f14).expect("RTX 2070 Mobile / Max-Q Refresh 1f14");
+        assert_eq!(rtx2070_maxq.arch, GpuArch::Turing);
+        assert!(rtx2070_maxq.label.contains("2070"));
 
         assert_eq!(FIRMWARE_ASSETS.len(), 16);
     }

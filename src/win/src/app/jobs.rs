@@ -269,6 +269,10 @@ fn read_log(log: &logs::RunLogCandidate, cards: &[(String, Option<u16>)]) -> Opt
 fn problem(message: Option<&str>, ctx: &Context) -> Report {
     let pc = pc::look(ctx.files.as_deref());
     let facts = pc::facts(&pc);
+    if !pc.cards.is_empty() && pc.cards.iter().all(|c| !c.supported) && message.is_none() {
+        let speed = gpu_speed::run_isolated();
+        return report::support_request(&facts, Some(&speed), VERSION_TAG);
+    }
     let logs = logs::scan_run_logs(&win32::get_s3_capabilities()).logs;
     let chosen = pc.older.as_ref();
     let log = report::find_log(&logs, chosen.map(|c| c.instead_of.as_str())).and_then(|l| Some((read_log(l, &facts.cards)?, l.version.clone())));

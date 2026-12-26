@@ -88,6 +88,8 @@ texts! {
     ToThis: "One click changes it to {0}.", "Ein Klick wechselt auf die {0}.", "点击一下即可换成 {0}。";
     Refresh: "Update", "Aktualisieren", "更新";
     UpdateTo: "Update to {0}", "Auf {0} aktualisieren", "更新到 {0}";
+    UpdateOptional: "Your card is already unlocked — updating is optional.", "Deine Karte ist schon entsperrt — das Update ist freiwillig.", "你的显卡已经解锁——更新是可选的。";
+    PrepareAgain: "Prepare again", "Erneut vorbereiten", "重新准备";
     IsOff: "The unlock is switched off", "Die Entsperrung ist ausgeschaltet", "解锁已关闭";
     IsOffWhy: "It is set up, but it does not run at the start.", "Sie ist eingerichtet, läuft beim Start aber nicht mit.", "已经设置好，但启动时不会运行。";
     IsPaused: "The unlock is paused", "Die Entsperrung macht Pause", "解锁已暂停";
@@ -108,6 +110,8 @@ texts! {
     NoCard: "No NVIDIA card found", "Keine NVIDIA-Karte gefunden", "未找到 NVIDIA 显卡";
     WrongCard: "This card is not supported", "Diese Karte wird nicht unterstützt", "不支持此显卡";
     OtherPc: "You can still prepare a USB stick for another PC.", "Du kannst trotzdem einen USB-Stick für einen anderen PC vorbereiten.", "你仍然可以为其他电脑制作 U 盘。";
+    RequestSupport: "Request support", "Unterstützung anfragen", "申请支持";
+    RequestSupportWhy: "Copies your card info for GitHub (no terminal needed).", "Kopiert deine Karteninfos für GitHub (ohne Terminal).", "将显卡信息复制到剪贴板，方便发到 GitHub（无需命令行）。";
     BitLocker: "Your drive is encrypted with BitLocker, and Windows may ask for the key. Write it down first: aka.ms/myrecoverykey", "Deine Festplatte ist mit BitLocker verschlüsselt, und Windows kann nach dem Schlüssel fragen. Schreib ihn dir vorher auf: aka.ms/myrecoverykey", "硬盘已用 BitLocker 加密，Windows 可能会要求输入密钥。请先记下它：aka.ms/myrecoverykey";
     ModernStandby: "This PC uses Modern Standby. If the card is slow after sleep mode, restart the PC.", "Dieser PC nutzt Modern Standby. Ist die Karte nach dem Standby langsam, starte den PC neu.", "此电脑使用现代待机。如果睡眠后显卡变慢，请重启电脑。";
     FastBootNote: "Fast Boot seems to be on in the BIOS. If the unlock is skipped later, switch it off there.", "Fast Boot ist im BIOS anscheinend an. Wird die Entsperrung später übersprungen, schalte es dort aus.", "BIOS 中的 Fast Boot 似乎已开启。如果以后解锁被跳过，请在 BIOS 中关闭它。";
@@ -126,6 +130,7 @@ texts! {
     DidNotWork: "The unlock did not work", "Die Entsperrung hat nicht geklappt", "解锁没有成功";
     RunsNormally: "Your card runs normally, just without the extra AI speed.", "Deine Karte läuft normal, nur ohne das zusätzliche KI-Tempo.", "你的显卡运行正常，只是没有额外的 AI 速度。";
     ColdBootTip: "If a restart does not help, hold Shift while clicking Shut down, then power the PC back on.", "Hilft ein Neustart nicht, halte beim Klick auf Herunterfahren die Umschalttaste (Shift) gedrückt und schalte den PC frisch ein.", "如果重启无效，请按住 Shift 键点击“关机”，再重新开机。";
+    NoDisplayTip: "No monitor was detected during boot. Plug a monitor directly into this card, turn it on, then restart — or use a dummy plug if this PC runs without a monitor.", "Beim Start wurde kein Monitor erkannt. Schließe einen Monitor direkt an diese Karte an, schalte ihn ein und starte neu — oder nutze ohne Monitor einen Dummy-Plug.", "启动时未检测到显示器。请将显示器直接接到这张显卡上并开机后重启；如果主机不接显示器，请使用显卡欺骗器。";
     WhatIs: "Error {0}: What does that mean?", "Fehler {0}: Was heißt das?", "错误 {0}：这是什么意思？";
     BackAndReport: "Back to {0} and report", "Zurück zur {0} und melden", "换回 {0} 并反馈";
     WorkedOn: "{0} last worked here on {1}.", "Die {0} lief hier zuletzt am {1}", "{0} 上次在这里成功是 {1}。";

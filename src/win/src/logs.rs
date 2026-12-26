@@ -49,6 +49,9 @@ pub struct RunLogCandidate {
     /// Standalone `[I]` install or `[R]` removal menu log (not an unlock attempt).
     #[serde(default)]
     pub menu_action_only: bool,
+    /// Stopped before any change because UEFI exposed zero active display/GOP handles (#63).
+    #[serde(default)]
+    pub gops_not_found: bool,
     pub shadow_facs: Option<u64>,
     pub real_facs: Option<u64>,
     pub plm_hex: Option<String>,
@@ -437,6 +440,7 @@ pub fn collect_run_log_candidates_for_boot(
                     dxe_auto_disabled: parsed.dxe_auto_disabled,
                     dxe_run: parsed.dxe_run,
                     menu_action_only: parsed.menu_action_only,
+                    gops_not_found: parsed.gops_not_found,
                     shadow_facs: parsed.shadow_facs,
                     real_facs: parsed.real_facs,
                     plm_hex: parsed.plm_hex,
@@ -471,6 +475,7 @@ struct ParsedLogFields {
     dxe_auto_disabled: bool,
     dxe_run: bool,
     menu_action_only: bool,
+    gops_not_found: bool,
     shadow_facs: Option<u64>,
     real_facs: Option<u64>,
     plm_hex: Option<String>,
@@ -512,6 +517,7 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         dxe_auto_disabled || txt.contains("[DISABLED]") || txt.contains("[ESC BYPASS]");
     let menu_action_only = txt.contains("Operator I: Requesting DXE Driver NVRAM installation")
         || txt.contains("Operator R: Requesting DXE Driver NVRAM removal");
+    let gops_not_found = txt.contains("Preflight failed at Gops(): 0x800000000000000e");
 
     let shadow_facs = find_hex_field(txt, "ShadowFACS=");
     let real_facs = find_hex_field(txt, "RealFACS=");
@@ -534,6 +540,7 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         dxe_auto_disabled,
         dxe_run: txt.contains("DXE-DRIVER:"),
         menu_action_only,
+        gops_not_found,
         shadow_facs,
         real_facs,
         plm_hex,
@@ -1227,6 +1234,7 @@ mod tests {
             dxe_auto_disabled: p.dxe_auto_disabled,
             dxe_run: p.dxe_run,
             menu_action_only: p.menu_action_only,
+            gops_not_found: p.gops_not_found,
             shadow_facs: p.shadow_facs,
             real_facs: p.real_facs,
             plm_hex: p.plm_hex,
@@ -1527,6 +1535,10 @@ TRANSACTION OK PLM=0xffffffff\n";
         for lang in ["en", "de", "zh"] {
             assert!(result_text("unfinished", lang).contains("Shift"), "unfinished ({lang}) missing cold-boot tip");
         }
+        // Issue #63: zero GOP handles at boot (EFI_NOT_FOUND) is flagged for a clear monitor hint.
+        let gops = boot_log("Preflight failed at Gops(): 0x800000000000000e", true);
+        assert!(gops.gops_not_found);
+        assert!(!auto_setup.gops_not_found);
     }
 
     #[test]

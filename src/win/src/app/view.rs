@@ -781,7 +781,9 @@ impl App {
                 ];
                 card
             }
-            Offer::Older | Offer::Replace if self.is_quiet_update(pc, plan) => self.page_card(T::Unlocked, Tone::Good, Vec::new()),
+            Offer::Older | Offer::Replace if self.is_quiet_update(pc, plan) => {
+                self.page_card(T::Unlocked, Tone::Good, vec![(Line::Normal, self.t(T::UpdateOptional))])
+            }
             Offer::Older | Offer::Replace => {
                 let (head, tone) = if unlocked { (T::Unlocked, Tone::Good) } else { (T::IsOlder, Tone::Plain) };
                 let line = self.f(T::ToThis, &[short(VERSION_TAG)]);
@@ -809,6 +811,7 @@ impl App {
                 let mut card = self.restart_card(true);
                 // The setup has paused it. If it is on again, Windows will ask for its key.
                 self.lock(&mut card, if pc.bitlocker { Lock::Failed } else { Lock::None });
+                card.foot = Some(Foot { left: Some(self.button(Cmd::Setup, T::PrepareAgain, Look::SmallLink)), ..Foot::default() });
                 card
             }
             Offer::OldBios => {
@@ -822,7 +825,14 @@ impl App {
                 card
             }
             Offer::NoCard => stick(page(T::NoCard, Tone::Warn, T::OtherPc), T::PrepareStick),
-            Offer::WrongCard => stick(page(T::WrongCard, Tone::Warn, T::OtherPc), T::PrepareStick),
+            Offer::WrongCard => {
+                let mut card = page(T::WrongCard, Tone::Warn, T::OtherPc);
+                card.pair = vec![
+                    (self.button(Cmd::Report, T::RequestSupport, Look::Main), self.t(T::RequestSupportWhy)),
+                    (self.button(Cmd::Stick, T::PrepareStick, Look::Second), self.t(T::PrepareStickWhy)),
+                ];
+                card
+            }
             // With its own page, or nothing to do.
             Offer::Failed | Offer::Done => self.page_card(T::Unlocked, Tone::Good, Vec::new()),
         }
@@ -832,7 +842,9 @@ impl App {
     fn failed_card(&self, pc: &Pc, plan: &Plan) -> CardView {
         let line = if pc.boot == "AUTO_DISABLED" { T::WhyThree } else { T::RunsNormally };
         let mut card = self.page_card(T::DidNotWork, Tone::Failed, vec![(Line::Normal, self.t(line))]);
-        if pc.boot_number == "E02" {
+        if pc.no_display_at_boot {
+            card.lines.push((Line::Normal, self.t(T::NoDisplayTip)));
+        } else if pc.boot_number == "E02" {
             card.lines.push((Line::Normal, self.t(T::ColdBootTip)));
         }
         card.inline = self.what_is(pc.boot_number);
@@ -859,7 +871,11 @@ impl App {
                 (self.button(Cmd::Report, T::Report, Look::Main), self.t(T::ReportWhy)),
                 (self.button(again, again_text, Look::Second), self.t(again_why)),
             ];
-            card.foot = Some(Foot { right: Some(self.button(Cmd::Older, T::TryOlder, Look::SmallLink)), ..Foot::default() });
+            card.foot = Some(Foot {
+                left: (pc.installed && !plan.steps.contains(&Step::Install)).then(|| self.button(Cmd::Setup, T::PrepareAgain, Look::SmallLink)),
+                right: Some(self.button(Cmd::Older, T::TryOlder, Look::SmallLink)),
+                ..Foot::default()
+            });
         }
         card
     }

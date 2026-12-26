@@ -13,6 +13,8 @@ const LOG_LIMIT: usize = 50_000;
 pub struct Facts {
     /// Name and PCI number of each card.
     pub cards: Vec<(String, Option<u16>)>,
+    /// Optional extra details per card (subsystem, power limit, GSP flag). Never contains serials or paths.
+    pub card_details: Vec<String>,
     pub board: String,
     pub bios: String,
     pub windows: String,
@@ -162,6 +164,54 @@ pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worke
     Report { url: format!("{PROJECT}/issues/new?title={}", encode(&title)), body }
 }
 
+/// One-click card-info report for an unsupported GPU (#54, #65), requiring no terminal commands.
+pub fn support_request(facts: &Facts, speed: Option<&SpeedReport>, version: &str) -> Report {
+    let title_cards = facts
+        .cards
+        .iter()
+        .map(|(name, id)| match id {
+            Some(id) => format!("{} (10DE:{id:04X})", short_card(name)),
+            None => short_card(name),
+        })
+        .collect::<Vec<_>>()
+        .join(" + ");
+    let title = if title_cards.is_empty() {
+        "Request support: unsupported NVIDIA GPU".into()
+    } else {
+        format!("Request support: {title_cards}")
+    };
+    let mut text = about_pc(facts, true);
+    for (i, detail) in facts.card_details.iter().enumerate().filter(|(_, d)| !d.is_empty()) {
+        let label = if facts.card_details.len() > 1 { format!("Card {} info", i + 1) } else { "Card info".into() };
+        text += &table(&[(&label, detail.clone())]);
+    }
+    text += &table(&[("Version", version.into())]);
+    if let Some(speed) = speed.filter(|s| s.ok && !s.gpus.is_empty()) {
+        let values: Vec<String> = speed
+            .gpus
+            .iter()
+            .map(|g| {
+                let v = g.matmul_tflops.unwrap_or(g.tensor_tflops);
+                if speed.gpus.len() > 1 { format!("{v:.1} TFLOPS ({})", short_card(&g.name)) } else { format!("{v:.1} TFLOPS") }
+            })
+            .collect();
+        text += &table(&[("Stock speed", values.join(" + "))]);
+    }
+    let body = format!(
+        "{}\n**Would you like to test an experimental build for this card?** (yes/no)\n\n",
+        block(&text)
+    );
+    Report { url: format!("{PROJECT}/issues/new?title={}", encode(&title)), body }
+}
+
+/// Extracts `XXXXXXXX` from a Plug and Play ID like `PCI\VEN_10DE&DEV_1F14&SUBSYS_09E21028&REV_A1`.
+pub fn extract_subsys(matching_id: &str) -> Option<String> {
+    let up = matching_id.to_ascii_uppercase();
+    let rest = up.split_once("SUBSYS_")?.1;
+    let hex: String = rest.chars().take(8).collect();
+    (hex.len() == 8 && hex.chars().all(|c| c.is_ascii_hexdigit())).then_some(hex)
+}
+
 pub fn result(facts: &Facts, speed: &SpeedReport, before: Option<f64>, log: Option<&Log>) -> Report {
     let value = |g: &gpu_unlock::gpu_speed::GpuSpeed| g.matmul_tflops.unwrap_or(g.tensor_tflops);
     let now: Vec<String> = speed.gpus.iter().map(|g| format!("{:.0}", value(g))).collect();
@@ -209,6 +259,7 @@ mod tests {
     fn facts() -> Facts {
         Facts {
             cards: vec![("NVIDIA GeForce RTX 4090".into(), Some(0x2684))],
+            card_details: Vec::new(),
             board: "MSI MEG X570 ACE (MS-7C35)".into(),
             bios: "1.S3 (2026-08-18)".into(),
             windows: "Windows 10 Pro 22H2 (19045)".into(),
@@ -308,5 +359,19 @@ mod tests {
         assert_eq!((bios_name("1.S3", "08/18/2026"), bios_name("F5", "")), ("1.S3 (2026-08-18)".into(), "F5".into()));
         assert_eq!(windows_name("Windows 10 Pro", "25H2", "26200"), "Windows 11 Pro 25H2 (26200)");
         assert_eq!(windows_name("Windows 10 Pro", "22H2", "19045"), "Windows 10 Pro 22H2 (19045)");
+        assert_eq!(extract_subsys(r"PCI\VEN_10DE&DEV_1F14&SUBSYS_09E21028&REV_A1").as_deref(), Some("09E21028"));
+        assert_eq!(extract_subsys(r"PCI\VEN_10DE&DEV_1F14"), None);
+    }
+
+    #[test]
+    fn a_support_request_includes_card_details_and_stock_speed() {
+        let mut f = facts();
+        f.cards = vec![("NVIDIA GeForce RTX 2070 with Max-Q Design".into(), Some(0x1F14))];
+        f.card_details = vec!["subsystem 09E21028, power limit 80 W, GSP off".into()];
+        let r = support_request(&f, Some(&speed(28.4, "LOCKED")), "v3.0.2");
+        assert!(r.url.contains("Request%20support%3A%20RTX%202070%20with%20Max-Q%20Design%20%2810DE%3A1F14%29"), "{}", r.url);
+        for part in ["10DE:1F14", "subsystem 09E21028, power limit 80 W, GSP off", "Version:     v3.0.2", "Stock speed: 28.4 TFLOPS"] {
+            assert!(r.body.contains(part), "{part}\n{}", r.body);
+        }
     }
 }

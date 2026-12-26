@@ -155,6 +155,8 @@ pub struct Pc {
     /// Code of logs::BootResult for this start.
     pub boot: &'static str,
     pub boot_number: &'static str,
+    /// True when the latest failed boot log stopped because UEFI reported zero active GOP handles (#63).
+    pub no_display_at_boot: bool,
     /// A log of this start exists.
     pub has_log: bool,
     pub fast_boot: bool,

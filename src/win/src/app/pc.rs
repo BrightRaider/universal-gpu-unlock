@@ -51,6 +51,7 @@ pub fn look(files: Option<&Path>) -> Pc {
         version,
         boot: report.boot_result.code,
         boot_number: report.boot_result.number,
+        no_display_at_boot: failed && run_logs.iter().find(|l| !l.menu_action_only).is_some_and(|l| l.gops_not_found),
         has_log: report.firmware_boot.has_current_boot_log_proof,
         fast_boot: report.firmware_boot.fast_boot_suspected,
         bitlocker: report.bitlocker_c.active == Some(true),
@@ -80,12 +81,40 @@ fn board() -> Board {
 pub fn facts(pc: &Pc) -> Facts {
     let windows = |name| win32::reg_read_hklm_sz(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", name).unwrap_or_default();
     let adapters = win32::enumerate_nvidia_display_adapters();
+    let nvml = gpu_unlock::nvml::NvmlSession::open().ok();
+    let driver = nvml.as_ref().and_then(|s| s.driver_version()).unwrap_or_default();
+    let telemetry = nvml.as_ref().map(|s| s.query_all(None).gpus).unwrap_or_default();
+    let card_details = adapters
+        .iter()
+        .map(|a| {
+            let mut parts = Vec::new();
+            if let Some(subsys) = a.matching_device_id.as_deref().and_then(report::extract_subsys) {
+                parts.push(format!("subsystem {subsys}"));
+            }
+            if let Some(pl) = telemetry
+                .iter()
+                .find(|g| a.pci_device_id.is_some() && Some(g.pci_device_id) == a.pci_device_id)
+                .and_then(|g| g.power_limit_w)
+            {
+                parts.push(format!("power limit {pl:.0} W"));
+            }
+            let gsp = match a.enable_gpu_firmware {
+                Some(1) => "GSP on",
+                Some(0) => "GSP off",
+                Some(v) => return { parts.push(format!("EnableGpuFirmware={v}")); parts.join(", ") },
+                None => "GSP default",
+            };
+            parts.push(gsp.into());
+            parts.join(", ")
+        })
+        .collect();
     Facts {
         cards: adapters.into_iter().map(|a| (a.driver_desc, a.pci_device_id)).collect(),
+        card_details,
         board: report::board_name(pc.board.maker, &from_bios("BaseBoardManufacturer"), &from_bios("BaseBoardProduct")),
         bios: report::bios_name(&from_bios("BIOSVersion"), &from_bios("BIOSReleaseDate")),
         windows: report::windows_name(&windows("ProductName"), &windows("DisplayVersion"), &windows("CurrentBuild")),
-        driver: gpu_unlock::nvml::NvmlSession::open().ok().and_then(|s| s.driver_version()).unwrap_or_default(),
+        driver,
         secure_boot: win32::get_secure_boot_enabled(),
         fast_boot: pc.fast_boot,
         version: pc.version.clone(),

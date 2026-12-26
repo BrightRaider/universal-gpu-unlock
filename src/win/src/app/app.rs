@@ -1119,11 +1119,13 @@ pub mod tests {
                 change(p);
             })
         };
-        let copies = |a: &App| a.view().buttons().any(|b| matches!(b.cmd, Cmd::Setup | Cmd::Again));
+        // The main Setup button is hidden; only the subtle footer link "Prepare again" (#53) stays available.
+        let copies = |a: &App| a.view().buttons().any(|b| matches!(b.cmd, Cmd::Setup | Cmd::Again) && b.look != Look::SmallLink);
         let a = ready(|_| ());
         let v = a.view();
         assert_eq!((v.card.head.as_str(), v.card.tiles.len()), ("Alles vorbereitet. Starte jetzt einmal neu", 3));
         assert_eq!((v.card.buttons[0].cmd.clone(), v.card.beside.len()), (Cmd::Restart, 0));
+        assert_eq!(look_of(&a, &Cmd::Setup), Some(Look::SmallLink));
         assert!(!copies(&a) && v.remove.is_some() && v.switches.len() == 3 && v.strip.is_some());
         assert_eq!(v.tools.iter().map(|b| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Stick, Cmd::Dashboard, Cmd::SaveLog]);
         // The same after a try that failed, and on a new PC.
