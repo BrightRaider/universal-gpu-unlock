@@ -87,6 +87,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 | **RTX 4080 SUPER (`10DE:2702`)** | MSI X370 GAMING PLUS（`v3.0.1`，纯 UEFI，`ReBAR 16384 MiB`，Secure Boot 开启，免 U 盘，S3 已就绪） | 96 -> **137 TFLOPS** | **+42.7%** | [@Traumlewis in #59](https://github.com/BrightRaider/universal-gpu-unlock/discussions/59) |
 | **RTX 4060 8GB** | 台式机（`v2.3.2`） | ComfyUI 与 Topaz | **+30%+** | [@khladky in #46](https://github.com/BrightRaider/universal-gpu-unlock/discussions/46) |
 | **RTX 4060 8GB (`10DE:2882`)** | ASRock B550M Pro4（`v2.6.0`，纯 UEFI，`ReBAR 8192 MiB`，Secure Boot 开启，`ESP`） | 已解锁（未提供 TFLOPS） |  | [@NikosDi in #51](https://github.com/BrightRaider/universal-gpu-unlock/issues/51) |
+| **RTX 4060 8GB (`10DE:2882`)** | MSI PRO B650M-P（`v3.0.1`，纯 UEFI，`ReBAR 8192 MiB`，Secure Boot 关闭，免 U 盘） | **46 TFLOPS** |  | [@Salim-Shadman in #64](https://github.com/BrightRaider/universal-gpu-unlock/discussions/64) |
 | **RTX 4070 12GB (`10DE:2786`) + RTX 2060 6GB (`10DE:1F08`)** | ASUS ROG Strix B550（`5900X`，`v2.5.0`，混插双卡，`GPU_UNLOCK`，冷/热启动正常） | **88.6** / **37.8 TFLOPS**（`90.7` BF16） | **+36.5%** / **+54–63%** | [@ECR-S in #47](https://github.com/BrightRaider/universal-gpu-unlock/issues/47) |
 | **RTX 4060 Laptop 8GB** | Monster Tulpar T5 (`115 W`) | **53.93 TFLOPS** |  | [@fadedninna in #36](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
 | **RTX 4060 Laptop 8GB** | ASUS ROG Zephyrus G16 | 32.27 -> **53.79 TFLOPS** | **+66.7%** | [@KunalSoude in #39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
