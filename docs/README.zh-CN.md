@@ -104,7 +104,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 | **RTX 3090 + RTX 3060** | ASUS TUF GAMING Z590-PLUS WIFI | **86.0 + 49.6 TFLOPS BF16** |  | [@speechsyndev in #19](https://github.com/BrightRaider/universal-gpu-unlock/issues/19) |
 | **RTX 2050 Laptop 4GB** | ASUS TUF A15 (`R5 7535HS`) | 15.44 -> **26.65 TFLOPS BF16** | **+72.6%** | [@Udder664 in #40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
 | **RTX 2080 Ti 11GB** | GSP | **96.0 TFLOPS** | SDXL `42s -> 33s` | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
-| **2x RTX 2080 Ti 22GB（改装）** | HP Z6 G4（无核显，`250 W`） | 每张 **73.67–80.45 TFLOPS** |  | [@Solismuchengxue in #49](https://github.com/BrightRaider/universal-gpu-unlock/issues/49) |
+| **2x RTX 2080 Ti 22GB（改装）** | HP Z6 G4（无核显，`250 W`，NVLink 开启 `25.781 GB/s`，`p2p: true`） | 每张 **73.67–80.45 TFLOPS** |  | [@Solismuchengxue in #49](https://github.com/BrightRaider/universal-gpu-unlock/issues/49) |
 | **RTX 2060 (`10DE:1F08`)** | ASUS TUF GAMING X570-PLUS（`5950X`, GSP, `172 W`） | 26.4 -> **40.01 TFLOPS** | **+51.6%** | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
 > [!TIP]
