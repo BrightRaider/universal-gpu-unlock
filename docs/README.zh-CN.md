@@ -161,7 +161,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 
 - **文档：** [技术细节](DETAILS.zh-CN.md) · [睡眠与自动启动](OPERATIONS_AND_PERSISTENCE.md) · [Linux / 双系统](LINUX.md) · [完整手册](../DOCUMENTATION.md) · [更新日志](../CHANGELOG.md) · [自行编译](DETAILS.zh-CN.md#编译测试与文档)
 - **快速帮助：** [黑屏、U 盘、睡眠](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#help)
-- **有问题？** 在程序中点击**保存日志**，再点击**反馈问题**。它会替你写好包含日志的报告，你只需粘贴并提交。也可以自己[提交 Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose)。我会查看。
+- **有问题？** 在程序中点击**保存日志**，再点击**反馈问题**。它会在 GitHub 上替你填好报告，你只需粘贴日志并提交。也可以自己[提交 Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose)。我会查看。
 - **须知：** 这是我的个人项目，使用风险由你自己承担。
 
 ---

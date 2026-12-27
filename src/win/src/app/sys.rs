@@ -269,6 +269,22 @@ mod tests {
         }
     }
 
+    /// Above 1,023 characters the browser would start as administrator.
+    #[test]
+    fn the_longest_address_opens_without_administrator_rights() {
+        let rundll = trusted_windows_exe("rundll32.exe").unwrap();
+        let length = quote(&rundll.to_string_lossy()).len() + " url.dll,FileProtocolHandler ".len() + crate::report::ADDRESS_LIMIT;
+        assert!(length <= 1_010, "{length}");
+        if is_elevated() && !has_standard_user_shell() {
+            return;
+        }
+        let cmd = trusted_windows_exe("cmd.exe").unwrap();
+        let args = "/c exit 7 & rem ";
+        let args = format!("{args}{}", "x".repeat(1_010 - args.len() - 1 - quote(&cmd.to_string_lossy()).len()));
+        let process = start_with_shell_token(&cmd, &args, None).expect("started");
+        assert_eq!(wait(&process, 20_000), Some(7));
+    }
+
     #[test]
     fn a_program_runs_without_administrator_rights() {
         // CI runners execute everything elevated with no standard-user shell session to borrow.

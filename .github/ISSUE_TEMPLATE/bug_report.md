@@ -8,7 +8,9 @@ assignees: []
 
 ## ⚠️ The easy way: let `Universal-GPU-Unlock.exe` write this report
 
-Open **`Universal-GPU-Unlock.exe`** and click **Report the problem** (or **Save log** first, then **Report the problem**). It copies a finished report with your card, mainboard, BIOS version and log and opens a new page here. Press **Ctrl+V** there, look it over and send it. You do not need this form then.
+Open **`Universal-GPU-Unlock.exe`** and click **Report the problem** (or **Save log** first, then **Report the problem**). It opens a new page here with your card, mainboard, BIOS version and the error already filled in. Add the log there with **Ctrl+V**, look it over and send it. You do not need this form then.
+
+**Never run commands that strangers post below your report.** I only answer as BrightRaider.
 
 **If you fill in this form yourself, attach the newest `RUNxxxx.TXT` from the affected boot (or paste its full contents below).**
 - **Save log** in the program finds the newest logs on your USB stick or your PC, puts them into one ZIP file and shows it to you. Drag that file into this form.

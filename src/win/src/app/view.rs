@@ -302,7 +302,7 @@ impl App {
             switches: plan.as_ref().map(|p| self.switches(p)).unwrap_or_default(),
             below: self.below(),
             tools: plan.as_ref().map(|p| self.tools(p, &card)).unwrap_or_default(),
-            remove: self.pc.as_ref().filter(|p| start && (p.installed || p.has_partition) && !card.all_buttons().any(|b| b.cmd == Cmd::Undo)).map(|_| self.button(Cmd::Undo, T::Remove, Look::Remove)),
+            remove: self.pc.as_ref().filter(|p| start && (p.installed || p.has_partition || self.from_somewhere(p)) && !card.all_buttons().any(|b| b.cmd == Cmd::Undo)).map(|_| self.button(Cmd::Undo, T::Remove, Look::Remove)),
             strip,
             more: self.t(T::MoreFromMe),
             projects,
@@ -354,6 +354,11 @@ impl App {
 
     fn is_unlocked(&self, pc: &Pc) -> bool {
         self.speed.as_ref().and_then(|s| s.unlocked()).unwrap_or(pc.unlocked())
+    }
+
+    /// The test says that the card is unlocked, but without administrator rights nobody knows from where.
+    fn from_somewhere(&self, pc: &Pc) -> bool {
+        pc.out_of_sight && self.is_unlocked(pc)
     }
 
     /// The card is unlocked with an older version, and the update takes no space from a drive.
@@ -441,23 +446,33 @@ impl App {
                 self.lock(&mut card, *bitlocker);
                 card
             }
-            Page::Report { is_result, older, bitlocker, .. } => {
+            Page::Report { report, is_result, older, bitlocker } => {
                 let not_copied = self.note == Some(T::CopyFailed);
-                let head = if *is_result { T::ResultDone } else { T::ReportDone };
+                let support = self.pc.as_ref().is_some_and(|p| !p.cards.is_empty() && p.cards.iter().all(|c| !c.supported));
+                let (head, line) = match (report.filled_in, *is_result) {
+                    (true, _) if support => (T::AlmostDone, T::RequestFilled),
+                    (true, _) => (T::AlmostDone, T::ReportFilled),
+                    (_, true) => (T::ResultDone, T::ReportOpen),
+                    _ => (T::ReportDone, T::ReportOpen),
+                };
                 let mut card = if not_copied {
                     // Then the page is not open either, see CopyAndOpen.
                     self.page_card(T::NotCopied, Tone::Warn, vec![(Line::Warn, self.t(T::CopyFailed))])
                 } else {
-                    self.page_card(head, Tone::Warn, vec![(Line::Normal, self.t(T::ReportOpen))])
+                    self.page_card(head, Tone::Warn, vec![(Line::Normal, self.t(line))])
                 };
                 let send = if *is_result { "Start discussion" } else { "Create" };
-                card.points = vec![point(&self.t(T::ReportPaste)), point(&self.f(T::ReportSend, &[send]))];
+                let paste = if report.filled_in { T::ReportLog } else { T::ReportPaste };
+                card.points = (!report.body.is_empty()).then(|| point(&self.t(paste))).into_iter().collect();
+                card.points.push(point(&self.f(T::ReportSend, &[send])));
                 if let Some(tag) = older {
                     card.points.push(point(&self.f(T::ReportRestart, &[short(tag)])));
                     self.restart(&mut card, Cmd::Restart);
                 }
                 let again = self.button(Cmd::ReportPage, T::ReportAgain, Look::SmallLink);
                 card.foot = Some(Foot { text: self.t(T::ReportAccount), left: None, right: Some(again) });
+                // Strangers have posted harmful commands below several reports.
+                card.under.push(self.t(T::ReportSafe));
                 self.lock(&mut card, *bitlocker);
                 card
             }
@@ -751,13 +766,13 @@ impl App {
         if card.tone == Tone::Good {
             card.lines.push((Line::Dim, self.t(T::SpeedScopeTip)));
         }
-        if plan.steps.contains(&Step::Install) && !self.is_quiet_update(pc, &plan) {
+        if plan.steps.contains(&Step::Install) && !self.is_quiet_update(pc, &plan) && !self.from_somewhere(pc) {
             self.before_the_setup(&mut card, pc, &plan);
         }
         self.add_speed(&mut card, pc);
         card.lines.extend(self.note.map(|n| (Line::Warn, self.t(n))));
         // Beside the head as soon as there is something to measure, so that the row below stays short.
-        let measurable = (unlocked || pc.installed || pc.has_partition) && pc.cards.iter().any(|c| c.supported);
+        let measurable = (unlocked || pc.installed || pc.has_partition || pc.out_of_sight) && pc.cards.iter().any(|c| c.supported);
         if measurable && !self.restart_first(pc, &plan) && !card.all_buttons().any(|b| b.cmd == Cmd::Measure) {
             card.beside.push(self.button(Cmd::Measure, T::Measure, Look::Blue));
         }
@@ -786,9 +801,13 @@ impl App {
             card
         };
         match plan.offer {
+            Offer::Ready if self.from_somewhere(pc) => self.page_card(T::Unlocked, Tone::Good, Vec::new()),
             Offer::Ready => {
+                let measured = self.speed.as_ref().is_some_and(|s| s.unlocked().is_some());
                 let (mut card, key) = if unlocked {
                     (page(T::Unlocked, Tone::Good, T::ByStick), T::SetUpAlways)
+                } else if pc.out_of_sight && !measured {
+                    (page(T::CanUnlock, Tone::Plain, T::AlreadySetUp), T::SetUp)
                 } else {
                     (self.page_card(T::Ready, Tone::Plain, Vec::new()), T::SetUp)
                 };

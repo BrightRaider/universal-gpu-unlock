@@ -162,7 +162,15 @@ mod pictures {
         let copy_failed = Page::Failed { message: "The file AdaUnlockDxe.efi could not be written (5).".into(), number: "E14", hint: None };
         let sticks = vec![stick(StickAction::Copy), stick(StickAction::Split)];
         let split = Stick { is_split: true, prepared: true, ..stick(StickAction::Copy) };
-        let report = |is_result: bool, older: Option<&'static str>| Page::Report { report: Report { url: String::new(), body: String::new() }, is_result, older, bitlocker: Lock::None };
+        let report = |is_result: bool, older: Option<&'static str>| {
+            let report = Report { url: String::new(), body: "log".into(), filled_in: !is_result };
+            Page::Report { report, is_result, older, bitlocker: Lock::None }
+        };
+        let no_log = Page::Report { report: Report { filled_in: true, ..Report::default() }, is_result: false, older: None, bitlocker: Lock::None };
+        let out_of_sight = |p: &mut Pc| {
+            turing(p);
+            p.out_of_sight = true;
+        };
         let bios = |topic: Topic, bitlocker: Lock| Page::Bios { topic, prepared: true, bitlocker };
         let setup_done = |by_itself: bool, gsp_failed: bool, bitlocker: Lock| Page::SetupDone { by_itself, gsp_failed, bitlocker };
         let mut older_stick = at(&new, Page::Sticks(sticks.clone()));
@@ -172,6 +180,8 @@ mod pictures {
             ("01b_ohne_dateien", without_files),
             ("01c_rtx20", start(&turing)),
             ("01d_hinweise", stopped),
+            ("01e_rtx20_ohne_rechte", start(&out_of_sight)),
+            ("01f_rtx20_gemessen", after(start(&out_of_sight), Event::Speed(speed(58.0, "UNLOCKED")))),
             ("02_entsperrt", start(&installed)),
             ("02b_gemessen", after(start(&installed), Event::Speed(speed(245.0, "UNLOCKED")))),
             ("02c_vom_stick", start(&|p: &mut Pc| p.boot = "UNLOCKED")),
@@ -238,6 +248,8 @@ mod pictures {
             ("11e_bitlocker", at(&no_key, Page::PauseFailed)),
             ("12_bericht_und_26", at(&failed, report(false, Some("v2.6.0")))),
             ("12b_bericht", at(&failed, report(false, None))),
+            ("12e_bericht_ohne_log", at(&failed, no_log.clone())),
+            ("12f_karte_melden", at(&|p: &mut Pc| p.cards[0].supported = false, no_log)),
             ("12d_nicht_kopiert", {
                 let mut a = at(&failed, report(false, None));
                 a.copy_failed();

@@ -161,7 +161,7 @@ In fertigen Programmen ist es meist etwas weniger. Spiele laufen gleich schnell 
 
 - **Doku:** [Technische Details](DETAILS.de.md) · [Standby & Auto-Boot](OPERATIONS_AND_PERSISTENCE.md) · [Linux / Multi-Boot](LINUX.md) · [Handbuch](../DOCUMENTATION.md) · [Changelog](../CHANGELOG.md) · [Selbst bauen](DETAILS.de.md#build-tests--dokumentation)
 - **Schnelle Hilfe:** [Schwarzer Bildschirm, Stick, Standby](https://brightraider.github.io/universal-gpu-unlock/?lang=de#help)
-- **Fragen?** Im Programm auf **Log speichern** und dann auf **Problem melden** klicken. Es schreibt den Bericht mit dem Log für dich, du fügst ihn nur noch ein und schickst ihn ab. Oder selbst ein [Issue öffnen](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose). Ich schaue es mir an.
+- **Fragen?** Im Programm auf **Log speichern** und dann auf **Problem melden** klicken. Es füllt den Bericht auf GitHub für dich aus, du fügst nur noch das Log ein und schickst ihn ab. Oder selbst ein [Issue öffnen](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose). Ich schaue es mir an.
 - **Gut zu wissen:** Das ist mein privates Projekt. Du nutzt es auf eigenes Risiko.
 
 ---

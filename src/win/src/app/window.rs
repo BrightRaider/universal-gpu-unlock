@@ -297,7 +297,8 @@ unsafe fn perform(window: HWND, action: Action) {
         }
         Action::Open(url) => sys::open_page(&url),
         Action::CopyAndOpen(report) => {
-            if sys::copy_text(window, &report.body) {
+            // If there is nothing to paste, the clipboard keeps what the user has in it.
+            if report.body.is_empty() || sys::copy_text(window, &report.body) {
                 sys::open_page(&report.url);
             } else {
                 with(|ui| ui.app.copy_failed());

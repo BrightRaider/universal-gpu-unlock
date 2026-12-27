@@ -1150,6 +1150,10 @@ class ClockCapTests(unittest.TestCase):
                 self.assertEqual(app.lbl_tflops_big.config.call_args.kwargs["text"], shown)
                 self.assertIn("98", app.lbl_tflops_subtitle.config.call_args.kwargs["text"])
                 self.assertEqual(app._remember_metrics.call_args.args[0]["test"], test)
+                # The built-in test does not measure these, and "N/A" looked like an error (#51, #76).
+                for label in (app.lbl_m_bf16, app.lbl_m_tf32, app.lbl_m_fp32):
+                    self.assertEqual(label.config.call_args.kwargs["text"], STRINGS[lang]["only_pytorch"])
+                    self.assertIn("PyTorch", STRINGS[lang]["only_pytorch"])
             app = mock.Mock()
             app._t = lambda key, lang=lang, **kw: STRINGS[lang][key].format(**kw)
             gpu_dashboard.GpuUnlockApp.display_builtin_speed(app, {**speed, "matmul_tflops": 94.0, "busy": True})

@@ -71,6 +71,8 @@ texts! {
 
     // The start card
     Ready: "Your card is not unlocked yet", "Deine Karte ist noch nicht entsperrt", "你的显卡还没有解锁";
+    CanUnlock: "Your card can be unlocked", "Deine Karte kann entsperrt werden", "你的显卡可以解锁";
+    AlreadySetUp: "Already set up? \"Test the speed\" shows if it is unlocked.", "Schon eingerichtet? „Tempo messen“ zeigt, ob sie entsperrt ist.", "已经设置过了？“测速”会显示是否已解锁。";
     SetUp: "Unlock my card", "Karte entsperren", "解锁显卡";
     SetUpWhy: "For this PC. Then you restart once.", "Für diesen PC. Danach startest du einmal neu.", "用于这台电脑。之后重启一次即可。";
     SetUpAlways: "Unlock at every start", "Bei jedem Start entsperren", "每次启动都解锁";
@@ -320,10 +322,15 @@ texts! {
     // A report for GitHub
     DoReport: "Writing the report...", "Ich schreibe den Bericht...", "正在生成报告...";
     ReportDone: "Report copied — press Ctrl+V on GitHub", "Bericht kopiert — auf GitHub Strg+V drücken", "报告已复制 — 请到 GitHub 按 Ctrl+V";
+    AlmostDone: "Almost done: just send it", "Fast fertig: nur noch absenden", "快完成了：只差提交";
     NotCopied: "The text is not copied yet", "Der Text ist noch nicht kopiert", "文本还没有复制";
     ResultDone: "Result copied — press Ctrl+V on GitHub", "Ergebnis kopiert — auf GitHub Strg+V drücken", "结果已复制 — 请到 GitHub 按 Ctrl+V";
     ReportVersion: "Report a problem with {0}", "Problem mit {0} melden", "报告 {0} 的问题";
     ReportOpen: "The page on GitHub is already open — ONLY the title is filled in so far.", "Die Seite auf GitHub ist schon offen — dort steht bisher NUR der Titel.", "GitHub 页面已经打开——目前只填好了标题。";
+    ReportFilled: "The page is open. Your card, mainboard and the error are already filled in.", "Die Seite ist offen. Karte, Mainboard und Fehler sind schon eingetragen.", "页面已经打开。显卡、主板和错误信息都已填好。";
+    RequestFilled: "The page is open. Your card and mainboard are already filled in.", "Die Seite ist offen. Karte und Mainboard sind schon eingetragen.", "页面已经打开。显卡和主板信息都已填好。";
+    ReportLog: "Click below the text there and press **Ctrl+V**. That adds the log.", "Klicke dort unter den Text und drücke **Strg+V**. Das fügt das Log ein.", "点击那段文字的下方，按 **Ctrl+V**，即可加入日志。";
+    ReportSafe: "Never run commands that strangers send you there. I only answer as BrightRaider.", "Führe keine Befehle aus, die Fremde dir dort schicken. Ich antworte nur als BrightRaider.", "不要运行陌生人在那里发给你的命令。我只用 BrightRaider 这个账号回复。";
     ReportPaste: "Click into the large empty field and press **Ctrl+V** to paste your details.", "Klicke in das große leere Feld und drücke **Strg+V**, um alles einzufügen.", "点击大号空白输入框，按 **Ctrl+V** 粘贴内容。";
     ReportSend: "Click **{0}** at the bottom.", "Klicke unten auf **{0}**.", "点击下方的 **{0}**。";
     ReportRestart: "Restart. Then {0} runs again.", "Starte neu. Danach läuft wieder die {0}.", "重启电脑。之后会重新使用 {0}。";

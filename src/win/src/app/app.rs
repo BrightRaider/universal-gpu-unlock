@@ -1,6 +1,6 @@
 //! The state of the window: what a click or a message changes. What it shows is in view.rs.
 //! No system calls here, so the tests can click through it.
-use crate::plan::{is_newer, make_plan, Pc, Plan, Step, Switch, Topic};
+use crate::plan::{is_newer, make_plan, Offer, Pc, Plan, Step, Switch, Topic};
 use crate::report::Report;
 use crate::texts::{text, Lang, T};
 use gpu_unlock::gpu_speed::SpeedReport;
@@ -619,6 +619,10 @@ impl App {
                 self.pc = Some(*pc);
                 self.page = Page::Start;
                 let setup = matches!(self.pending, Some(Cmd::Setup | Cmd::Again | Cmd::Newest));
+                // An RTX 20 card can be set up already. Only as administrator the program sees that.
+                if self.pending == Some(Cmd::Setup) && self.plan().is_some_and(|p| p.offer == Offer::Done) {
+                    self.pending = None;
+                }
                 if setup && !self.drive_was_shown() {
                     self.pending = None;
                     self.note = Some(T::DrivesChanged);
@@ -814,6 +818,11 @@ pub mod tests {
         pc.older = Some(Choice { version: "v2.6.0".into(), instead_of: VERSION_TAG.into(), reported: false });
     }
 
+    fn report_of(app: &App) -> Report {
+        let Page::Report { report, .. } = &app.page else { panic!("no report") };
+        report.clone()
+    }
+
     fn has(app: &App, cmd: &Cmd) -> bool {
         app.view().buttons().any(|b| b.cmd == *cmd)
     }
@@ -887,9 +896,10 @@ pub mod tests {
         assert_eq!(bars, [(149.0, false), (245.0, true)]);
         let shared = Action::Run(Job::Share { speed: speed(245.0, "UNLOCKED"), before: Some(149.0) });
         assert_eq!(a.press(Cmd::Share), shared);
-        let report = Report { url: "https://x".into(), body: "text".into() };
+        let report = Report { url: "https://x".into(), body: "text".into(), filled_in: false };
         assert_eq!(a.receive(Event::Report(report.clone())), Action::CopyAndOpen(report));
         assert!(!has(&a, &Cmd::Restart));
+        assert!(a.view().card.points.len() == 2 && a.view().card.under.iter().any(|l| l == text(T::ReportSafe, Lang::De)));
         a.press(Cmd::Back);
         // A slow result beats the log.
         a.receive(Event::Speed(speed(150.0, "STOCK")));
@@ -903,6 +913,27 @@ pub mod tests {
         let mut a = app(false, |p| p.out_of_sight = true);
         a.receive(Event::Speed(speed(47.0, "UNLOCKED")));
         assert_eq!(a.press(Cmd::Share), Action::Elevate("share".into()));
+
+        // The first page does not claim to know what it cannot see.
+        let first = app(false, |p| p.out_of_sight = true);
+        assert_eq!(first.view().card.head, text(T::CanUnlock, Lang::De));
+        assert!(has(&first, &Cmd::Measure) && has(&first, &Cmd::Setup) && !has(&first, &Cmd::Undo));
+        // After the test it knows, and removing it is possible too.
+        a.page = Page::Start;
+        let v = a.view();
+        assert_eq!((v.card.head.as_str(), v.card.pair.len()), (text(T::Unlocked, Lang::De), 0));
+        assert!(has(&a, &Cmd::Undo) && has(&a, &Cmd::Share) && !has(&a, &Cmd::Setup) && v.card.foot.is_none());
+        let mut slow = app(false, |p| p.out_of_sight = true);
+        slow.receive(Event::Speed(speed(28.0, "STOCK")));
+        assert_eq!(slow.view().card.head, text(T::Ready, Lang::De));
+        assert!(has(&slow, &Cmd::Setup));
+        // It was set up already, so nothing is copied again.
+        let mut again = App::new(Lang::De, true, None);
+        again.pending = Some(Cmd::Setup);
+        let mut pc = sample_pc();
+        installed(&mut pc);
+        assert_eq!(again.receive(Event::Pc(Box::new(pc))), Action::None);
+        assert_eq!((again.page.clone(), again.note), (Page::Start, None));
 
         let second = |result: SpeedReport| {
             let mut a = App::new(Lang::De, true, None);
@@ -1090,19 +1121,23 @@ pub mod tests {
 
         let mut a = app(true, failed);
         assert_eq!(a.press(Cmd::OlderPc("v2.6.0", true)), Action::Run(Job::Older { tag: "v2.6.0", report: true }));
-        let report = Report { url: "https://x".into(), body: "text".into() };
+        let report = Report { url: "https://x".into(), body: "log".into(), filled_in: true };
         let done = Event::OlderDone { tag: "v2.6.0", report: Some(report.clone()), bitlocker: Lock::Paused };
         assert_eq!(a.receive(done), Action::CopyAndOpen(report.clone()));
         assert!(a.view().card.points.len() == 3 && has(&a, &Cmd::Restart));
         assert_eq!(a.press(Cmd::ReportPage), Action::CopyAndOpen(report));
         // Nothing is in the clipboard, so the page must not say so.
-        assert_eq!(a.view().card.head, text(T::ReportDone, Lang::De));
+        assert_eq!(a.view().card.head, text(T::AlmostDone, Lang::De));
         a.copy_failed();
         let v = a.view();
         assert_eq!((v.card.head.as_str(), v.card.lines.len()), (text(T::NotCopied, Lang::De), 1));
         assert_eq!(v.card.lines[0].1, text(T::CopyFailed, Lang::De));
         a.press(Cmd::ReportPage);
-        assert_eq!(a.view().card.head, text(T::ReportDone, Lang::De));
+        assert_eq!(a.view().card.head, text(T::AlmostDone, Lang::De));
+
+        // Without a log there is nothing to paste.
+        a.page = Page::Report { report: Report { body: String::new(), ..report_of(&a) }, is_result: false, older: None, bitlocker: Lock::None };
+        assert_eq!(a.view().card.points.len(), 1);
 
         // No older version has worked here, or the unlock came from a stick.
         let mut a = app(true, |p| {

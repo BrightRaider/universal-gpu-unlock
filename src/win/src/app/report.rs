@@ -1,4 +1,4 @@
-//! The finished text for GitHub: a problem or a result. It is copied, and only the user sends it.
+//! The finished text for GitHub: a problem or a result. It fills in the page there, and only the user sends it.
 //! No system calls here. It must never contain a name, a serial number or an address of the user.
 use crate::plan::Worked;
 use gpu_unlock::gpu_speed::SpeedReport;
@@ -7,6 +7,9 @@ use gpu_unlock::logs::RunLogCandidate;
 const PROJECT: &str = "https://github.com/BrightRaider/universal-gpu-unlock";
 /// GitHub takes up to 65,536 characters.
 const LOG_LIMIT: usize = 50_000;
+/// As administrator the page is opened through `sys::start_as_user`, and Windows takes no command line with
+/// more than 1,023 characters there. A longer one would open the browser with administrator rights.
+pub const ADDRESS_LIMIT: usize = 940;
 
 /// What the log does not know, because it is written before Windows starts.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -39,10 +42,29 @@ pub struct MissedMenu {
     pub encrypted: Option<bool>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Report {
     pub url: String,
+    /// What the user has to paste. Empty if everything is on the page already.
     pub body: String,
+    /// The page already shows everything but the log.
+    pub filled_in: bool,
+}
+
+/// `text` is on the page as soon as it opens, only `log` has to be pasted. If the text is too long for an
+/// address, the user pastes both.
+fn issue(title: &str, text: &str, log: &str) -> Report {
+    let url = format!("{PROJECT}/issues/new?title={}", encode(title));
+    // These may stand in an address as they are, and it stays shorter.
+    let short = [("%20", "+"), ("%3A", ":"), ("%2C", ","), ("%2F", "/"), ("%28", "("), ("%29", ")"), ("%2A", "*")];
+    let whole = format!("{url}&body={}", short.iter().fold(encode(text), |t, (long, short)| t.replace(long, short)));
+    if whole.len() <= ADDRESS_LIMIT {
+        // It must not stick to the answer that the user may have written there.
+        let body = if log.is_empty() { String::new() } else { format!("\n\n{log}") };
+        Report { url: whole, body, filled_in: true }
+    } else {
+        Report { url, body: format!("{text}{log}"), filled_in: false }
+    }
 }
 
 /// A log with its text.
@@ -180,14 +202,18 @@ pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worke
     if let Some(message) = message {
         text += &format!("\nMessage in Windows: {}\n", without_name(message));
     }
-    let log = if facts.menu.is_some() { "No log, because the unlock menu did not start.\n".into() } else { log_part("Log of the failed start", log) };
-    let mut body = format!("{}\n{log}\n", block(&text));
+    let mut body = format!("{}\n", block(&text));
+    if facts.menu.is_some() {
+        body += "No log, because the unlock menu did not start.\n\n";
+    } else if log.is_none() {
+        body += &format!("{}\n", log_part("", None));
+    }
     if !from_here {
         body += "**Which card and which mainboard does that PC have?** (please write it here)\n\n\n";
     }
-    // The last question stands where the cursor is after pasting.
     body += "**What did you see on the screen?** (please write one sentence here)\n\n";
-    Report { url: format!("{PROJECT}/issues/new?title={}", encode(&title)), body }
+    let log = log.filter(|_| facts.menu.is_none()).map(|l| log_part("Log of the failed start", Some(l)));
+    issue(&title, &body, &log.unwrap_or_default())
 }
 
 /// One-click card-info report for an unsupported GPU (#54, #65), requiring no terminal commands.
@@ -230,7 +256,7 @@ pub fn support_request(facts: &Facts, speed: Option<&SpeedReport>, version: &str
         "{}\n**Would you like to test an experimental build for this card?** (yes/no)\n\n",
         block(&text)
     );
-    Report { url: format!("{PROJECT}/issues/new?title={}", encode(&title)), body }
+    issue(&title, &body, "")
 }
 
 /// Extracts `XXXXXXXX` from a Plug and Play ID like `PCI\VEN_10DE&DEV_1F14&SUBSYS_09E21028&REV_A1`.
@@ -259,7 +285,8 @@ pub fn result(facts: &Facts, speed: &SpeedReport, before: Option<f64>, ran: (&st
         text += &table(&[("Now", format!("{value} TFLOPS{name}"))]);
     }
     let body = format!("{}\n{}\n", block(&text), log_part(if ran.1 { "Log of this start" } else { "No log of this start, this is the newest one" }, log));
-    Report { url: format!("{PROJECT}/discussions/new?category=show-and-tell&title={}", encode(&title)), body }
+    // GitHub only promises for issues that it takes over a text from the address.
+    Report { url: format!("{PROJECT}/discussions/new?category=show-and-tell&title={}", encode(&title)), body, filled_in: false }
 }
 
 /// For example "MSI MEG X570 ACE (MS-7C35)". `maker` is the short name if it is a known one.
@@ -304,6 +331,23 @@ mod tests {
         }
     }
 
+    /// The page as the user sees it after pasting.
+    fn page(r: &Report) -> String {
+        let Some((_, body)) = r.url.split_once("&body=") else { return r.body.clone() };
+        let mut bytes = Vec::new();
+        let mut rest = body.as_bytes();
+        while let [first, tail @ ..] = rest {
+            let (byte, skip) = match first {
+                b'%' => (u8::from_str_radix(std::str::from_utf8(&tail[..2]).unwrap(), 16).unwrap(), 2),
+                b'+' => (b' ', 0),
+                other => (*other, 0),
+            };
+            bytes.push(byte);
+            rest = &tail[skip..];
+        }
+        String::from_utf8(bytes).unwrap() + &r.body
+    }
+
     fn log(text: &str) -> Log {
         Log { name: "RUN0042.TXT".into(), text: text.into(), is_from_here: true }
     }
@@ -313,14 +357,19 @@ mod tests {
         let worked = Worked { version: "v2.6.0".into(), date: (2026, 12, 21) };
         let r = problem(&facts(), ("v3.0.0", "E02"), None, Some(&worked), Some(&log("=== log ===\n```\nend")));
         let title = "v3.0.0%20did%20not%20unlock%2C%20v2.6.0%20works%3A%20RTX%204090%2C%20MSI%20MEG%20X570%20ACE";
-        assert_eq!(r.url, format!("{PROJECT}/issues/new?title={title}"));
+        assert!(r.url.starts_with(&format!("{PROJECT}/issues/new?title={title}&body=")) && r.filled_in);
+        // Only the log has to be pasted, everything else is on the page already (#55, #60, #75).
+        assert!(r.body.starts_with("\n\n<details><summary>Log of the failed start (RUN0042.TXT)"), "{}", r.body);
+        let whole = page(&r);
         for part in ["Card:        NVIDIA GeForce RTX 4090 (10DE:2684)", "Mainboard:   MSI MEG X570 ACE (MS-7C35)", "Secure Boot on", "v3.0.0:      not unlocked, error E02", "v2.6.0:      worked here on 2026-12-21", "RUN0042.TXT", "=== log ==="] {
-            assert!(r.body.contains(part), "{part}\n{}", r.body);
+            assert!(whole.contains(part), "{part}\n{whole}");
         }
         // Only the two blocks, the log cannot end one.
-        assert_eq!(r.body.matches("```").count(), 4);
-        assert!(!r.body.contains("Which card"));
-        let message = |m: &str| problem(&facts(), ("v3.0.0", ""), Some(m), None, None).body;
+        assert_eq!(whole.matches("```").count(), 4);
+        assert!(!whole.contains("Which card"));
+        let without_log = |m: &str| problem(&facts(), ("v3.0.0", ""), Some(m), None, None);
+        assert!(without_log("x").body.is_empty() && page(&without_log("x")).contains("No log was found."));
+        let message = |m: &str| page(&without_log(m));
         assert!(message("disk full").contains("Message in Windows: disk full"));
         assert!(message(r"Cannot read C:\Users\Kim Lee\Downloads\a.efi (5).").contains(r"Cannot read C:\Users\...\Downloads\a.efi (5)."));
         assert!(!message(r"Cannot open C:\Users\Kim").contains("Kim"));
@@ -333,18 +382,21 @@ mod tests {
         let of = |encrypted| problem(&Facts { menu: Some(menu(encrypted)), ..facts() }, ("v3.0.2", "E17"), None, None, None);
         let r = of(Some(true));
         assert!(r.url.contains("title=v3.0.2%20menu%20did%20not%20open%3A%20RTX%204090"), "{}", r.url);
+        assert!(r.body.is_empty() && r.filled_in);
+        let whole = page(&r);
         for part in ["v3.0.2:      not unlocked, error E17", "Menu:        did not open at 2 start(s)", "Boot entry:  Boot0007 is number 4 of 4", "GPU_UNLOCK:  encrypted with BitLocker", "No log, because the unlock menu did not start."] {
-            assert!(r.body.contains(part), "{part}\n{}", r.body);
+            assert!(whole.contains(part), "{part}\n{whole}");
         }
-        assert!(of(Some(false)).body.contains("GPU_UNLOCK:  not encrypted") && of(None).body.contains("not known if it is encrypted"));
+        assert!(page(&of(Some(false))).contains("GPU_UNLOCK:  not encrypted") && page(&of(None)).contains("not known if it is encrypted"));
     }
 
     #[test]
     fn a_log_from_another_pc_does_not_get_the_board_of_this_one() {
         let other = Log { is_from_here: false, ..log("x") };
         let r = problem(&facts(), ("v3.0.0", "E02"), None, None, Some(&other));
-        assert!(!r.body.contains("X570") && !r.body.contains("4090") && !r.url.contains("X570"));
-        assert!(r.body.contains("Which card and which mainboard"));
+        let whole = page(&r);
+        assert!(!whole.contains("X570") && !whole.contains("4090") && !r.url.contains("X570"));
+        assert!(whole.contains("Which card and which mainboard"));
 
         let cards = facts().cards;
         let found = |internal, from_current_boot, id| {
@@ -400,8 +452,30 @@ mod tests {
     #[test]
     fn a_very_long_log_still_fits_on_github() {
         let text = format!("start{}end", "ü".repeat(200_000));
-        let body = problem(&facts(), ("v3.0.0", "E02"), None, None, Some(&log(&text))).body;
+        let body = page(&problem(&facts(), ("v3.0.0", "E02"), None, None, Some(&log(&text))));
         assert!(body.chars().count() < 60_000 && body.contains("start") && body.contains("üend\n"));
+    }
+
+    /// Windows does not open a longer address, and then the user would see nothing at all.
+    #[test]
+    fn a_text_that_is_too_long_for_an_address_is_pasted_as_a_whole() {
+        let of = |length: usize| problem(&facts(), ("v3.0.2", "E14"), Some(&"ü".repeat(length)), None, Some(&log("end of the log")));
+        assert!((1..400).all(|length| of(length).url.len() <= ADDRESS_LIMIT));
+        // The longest usual report still fits: two cards, an older version and a menu that did not open.
+        let two = Facts {
+            cards: vec![("NVIDIA GeForce RTX 2080 Ti".into(), Some(0x1E07)); 2],
+            board: "ASUSTeK ROG CROSSHAIR X670E EXTREME (Rev 1.xx)".into(),
+            menu: Some(MissedMenu { starts: 3, entry: "0004, on the list, next start: no".into(), encrypted: Some(true) }),
+            ..facts()
+        };
+        let worked = Worked { version: "v2.6.0".into(), date: (2026, 12, 21) };
+        let long = problem(&two, ("v3.0.2", "E17"), None, Some(&worked), None);
+        assert!(long.filled_in, "{}", long.body.len());
+        let r = of(400);
+        assert!(!r.filled_in && !r.url.contains("&body="));
+        for part in ["Mainboard:   MSI", "What did you see on the screen?", "end of the log"] {
+            assert!(r.body.contains(part), "{part}\n{}", r.body);
+        }
     }
 
     #[test]
@@ -423,12 +497,13 @@ mod tests {
         f.card_details = vec!["subsystem 09E21028, power limit 80 W, GSP off".into()];
         let r = support_request(&f, Some(&speed(28.4, "LOCKED")), "v3.0.2");
         assert!(r.url.contains("Request%20support%3A%20RTX%202070%20with%20Max-Q%20Design%20%2810DE%3A1F14%29"), "{}", r.url);
+        assert!(r.body.is_empty() && r.filled_in);
         for part in ["10DE:1F14", "subsystem 09E21028, power limit 80 W, GSP off", "Version:     v3.0.2", "Stock speed: 28.4 TFLOPS"] {
-            assert!(r.body.contains(part), "{part}\n{}", r.body);
+            assert!(page(&r).contains(part), "{part}\n{}", page(&r));
         }
         // A test that did not work is not left out silently.
         let broken = SpeedReport { ok: false, gpus: Vec::new(), error: Some(r"Cannot start C:\Users\Kim\gpu-unlock.exe".into()) };
-        let body = support_request(&f, Some(&broken), "v3.0.2").body;
+        let body = page(&support_request(&f, Some(&broken), "v3.0.2"));
         assert!(body.contains(r"Stock speed: not measured (Cannot start C:\Users\...\gpu-unlock.exe)"), "{body}");
     }
 }

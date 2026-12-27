@@ -1882,6 +1882,8 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_tflops_subtitle.config(
             text=self._t("bench_tflops_subtitle", fmla_sub=fmla_sub, load_sub=load_sub)
         )
+        for label in (self.lbl_m_bf16, self.lbl_m_tf32, self.lbl_m_fp32):
+            label.config(font=self._font(12, "bold"), fg=self.c_text_bright)
         self.lbl_m_fp16.config(text=self._t("metric_tflops_ms", val=fp16, ms=ms16))
         self.lbl_m_bf16.config(text=self._t("metric_tflops", val=bf16) if bf16 > 0 else self._t("na_value"))
         self.lbl_m_tf32.config(text=self._t("metric_tflops", val=tf32) if tf32 > 0 else self._t("na_value"))
@@ -1973,7 +1975,7 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_tflops_subtitle.config(text=subtitle)
         self.lbl_m_fp16.config(text=value)
         for label in (self.lbl_m_bf16, self.lbl_m_tf32, self.lbl_m_fp32):
-            label.config(text=self._t("na_value"))
+            label.config(text=self._t("only_pytorch"), font=self._font(10), fg=self.c_text_dim)
         self.lbl_baseline_delta.config(text=self.baseline_summary_text(), fg="#82B1FF")
         self.lbl_log.config(text=self._t(text_key, percent=percent), fg=color)
         self._benchmark_finished()

@@ -161,7 +161,7 @@ In real programs it is usually a bit less. Games run as fast as before. **[Value
 
 - **Docs:** [Technical details](docs/DETAILS.md) · [Sleep & auto-boot](docs/OPERATIONS_AND_PERSISTENCE.md) · [Linux / Multi-Boot](docs/LINUX.md) · [Full manual](DOCUMENTATION.md) · [Changelog](CHANGELOG.md) · [Build it yourself](docs/DETAILS.md#build-tests--documentation)
 - **Quick help:** [Black screen, stick, sleep mode](https://brightraider.github.io/universal-gpu-unlock/#help)
-- **Questions?** Click **Save log** and then **Report the problem** in the program. It writes the report with the log for you, you only paste and send it. Or [open an issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose) yourself. I will take a look.
+- **Questions?** Click **Save log** and then **Report the problem** in the program. It fills in the report on GitHub for you, you only paste the log and send it. Or [open an issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose) yourself. I will take a look.
 - **Good to know:** This is my private project. You use it at your own risk.
 
 ---
