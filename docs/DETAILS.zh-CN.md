@@ -102,6 +102,7 @@
 | **RTX 3080 Laptop 16GB (`10DE:249c`)** | Ampere (GA104) | 笔记本 UEFI（混合输出，`ReBAR 16GB`，`155 W` TGP） | **73.72 TFLOPS FP16**（`7.00x` CUDA，`0%` 预负载；CLI `70.70` / `76.34` BF16） | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
 | **EVGA RTX 3080 Ti 12GB** | Ampere (GA102) | ASUS PRIME Z690-A | **127.61 TFLOPS FP16** | [@crdobbs in #16](https://github.com/BrightRaider/universal-gpu-unlock/issues/16) |
 | **EVGA RTX 3080 Ti 12GB** | Ampere (GA102) | MSI X570-A PRO | **119.0 TFLOPS**（`64.5 -> 119.0`，`+84.5%`） | [@Tank-99 in #12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
+| **RTX 3080 Ti 12GB** | Ampere (GA102) | ASUS TUF GAMING Z490-PLUS（未提供版本、S3 与日志细节） | **65 -> 99 TFLOPS**（`+52.3%`，内置测速） | [@SteveReno in #66](https://github.com/BrightRaider/universal-gpu-unlock/discussions/66) |
 | **RTX 3090 24GB** | Ampere (GA102) | Gigabyte TRX40 AORUS MASTER（`3960X`） | **117.24 TFLOPS FP16** | [@williarob in #13](https://github.com/BrightRaider/universal-gpu-unlock/issues/13) |
 | **MSI RTX 3090 GAMING X TRIO 24G** | Ampere (GA102) | ASUS ROG STRIX B550-E GAMING（`5800X3D`） | **105.10 TFLOPS** | 社区实测验证 |
 | **EVGA RTX 3090 Ti 24GB** | Ampere (GA102-350) | ASUS PRIME Z490-P（`i7-10700`） | **132.4 TFLOPS FP16 / 136.6 TFLOPS BF16**（`+102%`） | [@m4ttfx in #495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
