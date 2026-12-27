@@ -145,6 +145,8 @@ pub struct Worked {
 pub struct Pc {
     pub cards: Vec<Card>,
     pub uefi: bool,
+    /// Read-only `mbr2gpt /validate /allowFullOS` result on Legacy/CSM Windows (`None` when UEFI or non-admin).
+    pub can_convert_uefi: Option<bool>,
     pub key_missing: bool,
     /// Of the unlock that is set up on this PC, see SticklessUpgradeStatus.
     pub status: String,

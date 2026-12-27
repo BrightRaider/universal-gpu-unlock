@@ -547,7 +547,8 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         plm_summary,
         relock_detected,
         version: log_version(txt),
-        csm_stopped: txt.contains("Setup from Windows: stopped, legacy CSM video is active"),
+        csm_stopped: txt.contains("Setup from Windows: stopped, legacy CSM video is active")
+            || (txt.contains("LEGACY CSM VIDEO ACTIVE") && txt.contains("STOP: stage=stage-windows-image")),
         cards: log_cards(txt),
     }
 }
@@ -1539,6 +1540,14 @@ TRANSACTION OK PLM=0xffffffff\n";
         let gops = boot_log("Preflight failed at Gops(): 0x800000000000000e", true);
         assert!(gops.gops_not_found);
         assert!(!auto_setup.gops_not_found);
+        // Issue #70: legacy CSM video active with stage-windows-image failure classifies as E01, not E02.
+        let csm70 = boot_log(
+            "Pre-menu CSM probe: LEGACY CSM VIDEO ACTIVE\nSTOP: stage=stage-windows-image status=0x800000000000000e",
+            true,
+        );
+        assert!(csm70.csm_stopped);
+        let r70 = classify_boot_result(Some(&csm70), "NOT_ARMED", None, false);
+        assert_eq!((r70.code, r70.number), ("CSM_STOPPED", "E01"));
     }
 
     #[test]

@@ -816,6 +816,12 @@ impl App {
             }
             Offer::OldBios => {
                 let mut card = page(T::OneThing, Tone::Warn, T::OldBios);
+                let extra = match pc.can_convert_uefi {
+                    Some(true) => T::UefiConvertOk,
+                    Some(false) => T::UefiConvertNo,
+                    None => T::UefiConvertAdmin,
+                };
+                card.lines.push((Line::Normal, self.t(extra)));
                 card.buttons = vec![self.button(Cmd::Link(self.page_url("E18")), T::OpenGuide, Look::Main)];
                 card
             }

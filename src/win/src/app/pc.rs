@@ -7,6 +7,7 @@ use gpu_unlock::model::{self, VERSION_TAG};
 use gpu_unlock::older::Older;
 use gpu_unlock::preflight::collect_preflight_report;
 use gpu_unlock::{disks, install, internal_boot, logs, tweak, win32};
+use std::os::windows::process::CommandExt;
 use std::path::Path;
 
 const BIOS: &str = r"HARDWARE\DESCRIPTION\System\BIOS";
@@ -39,6 +40,7 @@ pub fn look(files: Option<&Path>) -> Pc {
     Pc {
         before: before(&cards),
         uefi: report.firmware.is_uefi,
+        can_convert_uefi: (!report.firmware.is_uefi).then(can_convert_to_uefi).flatten(),
         key_missing: report.firmware_boot.secure_boot_blocks,
         // Without the files of this version, or if the PC has a newer one, the version in the driver decides.
         status: decide_status(&found.status, driver, parse_version(VERSION_TAG)).to_string(),
@@ -71,6 +73,22 @@ pub fn look(files: Option<&Path>) -> Pc {
 
 fn from_bios(name: &str) -> String {
     win32::reg_read_hklm_sz(BIOS, name).unwrap_or_default()
+}
+
+/// Read-only check whether Legacy Windows can be converted to UEFI/GPT via Microsoft's mbr2gpt.exe.
+fn can_convert_to_uefi() -> Option<bool> {
+    if !win32::is_elevated() {
+        return None;
+    }
+    let exe = win32::trusted_windows_exe("mbr2gpt.exe")?;
+    let status = std::process::Command::new(exe)
+        .args(["/validate", "/allowFullOS"])
+        .creation_flags(win32::CREATE_NO_WINDOW)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .ok()?;
+    Some(status.success())
 }
 
 fn board() -> Board {
