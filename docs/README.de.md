@@ -113,6 +113,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **RTX 3050** | MSI A520M-A PRO (Version/S3 nicht gemeldet) | 11 -> **20 TFLOPS** | **+81,8 %** | [@djengineerllc in #73](https://github.com/BrightRaider/universal-gpu-unlock/discussions/73) |
 | **RTX 3090 + RTX 3060** | ASUS TUF GAMING Z590-PLUS WIFI | **86,0 + 49,6 TFLOPS BF16** |  | [@speechsyndev in #19](https://github.com/BrightRaider/universal-gpu-unlock/issues/19) |
 | **RTX 2050 Laptop 4GB** | ASUS TUF A15 (`R5 7535HS`) | 15,44 -> **26,65 TFLOPS BF16** | **+72,6 %** | [@Udder664 in #40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
+| **RTX 2050 Laptop 4GB (`10DE:25AD`)** | ASUS FA506NF (`v3.0.2`, ohne Stick, `ReBAR 4096 MiB`, `S0ix` / Ruhezustand) | **25,46 TFLOPS BF16** (`19` built-in) | `12,4 -> 13,8` FP16 (`+11,1 %`) | [@SayaAEP in #77](https://github.com/BrightRaider/universal-gpu-unlock/discussions/77) |
 | **RTX 2080 Ti 11GB** | GSP | **96,0 TFLOPS** | SDXL `42s -> 33s` | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
 | **2x RTX 2080 Ti 22GB (umgebaut)** | HP Z6 G4 (ohne iGPU, `250 W`, NVLink AN `25,781 GB/s`, `p2p: true`) | **73,67–80,45 TFLOPS** pro Karte |  | [@Solismuchengxue in #49](https://github.com/BrightRaider/universal-gpu-unlock/issues/49) |
 | **RTX 2070 SUPER (`10DE:1E84`)** | BIOSTAR Group H310MHP 3.0 (`Win 11 26H2`, `621.47`, SB aus, ohne Stick, kein Log) | **47 TFLOPS** |  | [@daoudeddy in #62](https://github.com/BrightRaider/universal-gpu-unlock/discussions/62) |
