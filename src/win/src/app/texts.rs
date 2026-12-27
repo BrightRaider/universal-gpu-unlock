@@ -101,6 +101,9 @@ texts! {
     OneStep: "Almost done. One step is missing", "Fast fertig. Ein Schritt fehlt noch", "快完成了，还差一步";
     RestartAgain: "Almost done. Restart once more", "Fast fertig. Starte noch einmal neu", "快完成了，请再重启一次";
     MenuMissing: "The PC started without the black screen of the unlock.", "Der PC ist ohne den schwarzen Bildschirm der Entsperrung gestartet.", "电脑启动时没有出现解锁的黑色画面。";
+    MenuStuck: "The unlock does not start by itself", "Die Entsperrung startet nicht von selbst", "解锁没有自动启动";
+    MenuStuckWhy: "The PC started {0} times without the black screen of the unlock. Use a USB stick instead, or report the problem to me.", "Der PC ist {0}-mal ohne den schwarzen Bildschirm der Entsperrung gestartet. Nimm stattdessen einen USB-Stick, oder melde mir das Problem.", "电脑已有 {0} 次启动时没有出现解锁的黑色画面。请改用 U 盘，或向我反馈问题。";
+    StickInstead: "You choose it once when the PC starts.", "Du wählst ihn einmal beim Start des PCs aus.", "启动电脑时选择它一次即可。";
     OpenMenu: "No black screen again? Restart, tap {0} and choose \"GPU Unlock Setup\".", "Wieder kein schwarzer Bildschirm? Starte neu, drücke mehrmals {0} und wähle „GPU Unlock Setup“.", "还是没有黑色画面？请重启并反复按 {0}，然后选择“GPU Unlock Setup”。";
     CsmIsOn: "CSM is still on in the BIOS. The screen could stay black with it, so I left your card as it is.", "Im BIOS ist noch CSM an. Damit könnte der Bildschirm schwarz bleiben, deshalb habe ich deine Karte so gelassen, wie sie ist.", "BIOS 中的 CSM 仍然开启。这可能导致黑屏，所以我没有改动你的显卡。";
     KeyMissing: "Secure Boot is on and does not know my key yet.", "Secure Boot ist an und kennt meinen Schlüssel noch nicht.", "安全启动（Secure Boot）已开启，但还不认识我的密钥。";
@@ -108,11 +111,14 @@ texts! {
     OldBios: "Windows runs in the old BIOS mode (CSM). The unlock needs UEFI. Do not simply switch CSM off, because Windows would not start then.", "Windows läuft im alten BIOS-Modus (CSM). Die Entsperrung braucht UEFI. Schalte CSM nicht einfach aus, denn dann startet Windows nicht mehr.", "Windows 正在旧的 BIOS 模式（CSM）下运行，而解锁需要 UEFI。请不要直接关闭 CSM，否则 Windows 将无法启动。";
     UefiConvertOk: "Good news: this Windows passed the read-only check for switching to UEFI (make a backup first, then follow the guide).", "Gute Nachricht: Dieses Windows hat die reine Prüfung für den Wechsel auf UEFI bestanden (vorher Backup machen, dann der Anleitung folgen).", "好消息：当前 Windows 通过了只读的 UEFI 转换检查（请先备份，再按说明操作）。";
     UefiConvertNo: "The read-only check says this drive cannot be switched to UEFI automatically (for example more than 3 partitions). Do not turn CSM off.", "Laut reiner Prüfung lässt sich dieses Laufwerk nicht automatisch auf UEFI umstellen (z. B. mehr als 3 Partitionen). Schalte CSM nicht aus.", "只读检查显示此硬盘无法自动转换为 UEFI（例如超过 3 个分区）。请不要关闭 CSM。";
-    UefiConvertAdmin: "Start this program as Administrator to check (read-only) whether Windows can switch to UEFI.", "Starte dieses Programm als Administrator, um (ohne Änderungen) zu prüfen, ob der Wechsel auf UEFI möglich ist.", "请以管理员身份运行本程序，以只读方式检查是否可以转换为 UEFI。";
+    UefiConvertLocked: "This drive is encrypted with BitLocker. Suspend BitLocker before you switch to UEFI, and then follow the guide.", "Dieses Laufwerk ist mit BitLocker verschlüsselt. Halte BitLocker an, bevor du auf UEFI wechselst, und folge dann der Anleitung.", "此硬盘已用 BitLocker 加密。转换为 UEFI 之前请先暂停 BitLocker，然后按说明操作。";
+    UefiConvertUnknown: "I could not check whether Windows can switch to UEFI. The guide shows you how to check it yourself.", "Ob Windows auf UEFI wechseln kann, konnte ich nicht prüfen. Die Anleitung zeigt dir, wie du es selbst prüfst.", "我无法检查 Windows 能否转换为 UEFI。说明中有自行检查的方法。";
+    UefiConvertAdmin: "Start this program as administrator, then it checks whether Windows can switch to UEFI. It changes nothing.", "Starte dieses Programm als Administrator, dann prüft es, ob Windows auf UEFI wechseln kann. Verändert wird dabei nichts.", "以管理员身份运行本程序，它会检查 Windows 能否转换为 UEFI，不会做任何改动。";
     NoSpace: "No drive in this PC has room for the small extra partition. It needs 1 GB of free space. You can use a USB stick instead.", "Auf keinem Laufwerk ist Platz für die kleine Extra-Partition. Sie braucht 1 GB freien Platz. Du kannst stattdessen einen USB-Stick nehmen.", "没有驱动器能容纳这个小型额外分区，它需要 1 GB 可用空间。你可以改用 U 盘。";
     TakeStick: "Use a USB stick", "USB-Stick nehmen", "使用 U 盘";
     NoCard: "No NVIDIA card found", "Keine NVIDIA-Karte gefunden", "未找到 NVIDIA 显卡";
     WrongCard: "This card is not supported", "Diese Karte wird nicht unterstützt", "不支持此显卡";
+    NoTensor: "It has no Tensor cores, so there is nothing to unlock.", "Sie hat keine Tensor-Kerne, deshalb gibt es nichts zu entsperren.", "它没有 Tensor 核心，所以没有可解锁的内容。";
     OtherPc: "You can still prepare a USB stick for another PC.", "Du kannst trotzdem einen USB-Stick für einen anderen PC vorbereiten.", "你仍然可以为其他电脑制作 U 盘。";
     RequestSupport: "Request support", "Unterstützung anfragen", "申请支持";
     RequestSupportWhy: "Copies your card info for GitHub (no terminal needed).", "Kopiert deine Karteninfos für GitHub (ohne Terminal).", "将显卡信息复制到剪贴板，方便发到 GitHub（无需命令行）。";
@@ -183,6 +189,7 @@ texts! {
     Dashboard: "Open the Dashboard", "Dashboard öffnen", "打开仪表板";
     SaveLog: "Save log", "Log speichern", "保存日志";
     Remove: "Remove the unlock", "Entsperrung entfernen", "移除解锁";
+    RemoveWhy: "Shows first what will happen.", "Zeigt dir vorher, was passiert.", "会先显示将要执行的操作。";
     Help: "Help", "Hilfe", "帮助";
     Back: "Back", "Zurück", "返回";
     Cancel: "Cancel", "Abbrechen", "取消";
@@ -219,12 +226,13 @@ texts! {
     PausedOff: "Done. The unlock is on again", "Fertig. Die Entsperrung ist wieder an", "完成。解锁已重新开启";
     FromNextStart: "Your card is unlocked from the next start.", "Ab dem nächsten Start ist deine Karte entsperrt.", "从下次启动起，显卡会被解锁。";
     GspFailed: "The extra setting for RTX 20 cards did not work. Click \"Back\" and switch it on there.", "Die Zusatz-Einstellung für RTX-20-Karten hat nicht geklappt. Klicke auf „Zurück“ und schalte sie dort ein.", "RTX 20 显卡的额外设置没有成功。请点击“返回”，在那里开启它。";
+    LetterStays: "The new small partition still shows up as a drive in Explorer. That does no harm.", "Die neue kleine Partition ist im Explorer noch als Laufwerk zu sehen. Das stört nicht.", "新的小分区仍会在资源管理器中显示为驱动器，这没有影响。";
     ChooseDrive: "Which drive can give up 512 MB?", "Welches Laufwerk kann 512 MB abgeben?", "从哪个驱动器划出 512 MB？";
     ChooseDriveWhy: "Your files stay where they are. The best one is at the top.", "Deine Dateien bleiben, wo sie sind. Das beste steht oben.", "你的文件不受影响。最合适的排在最前面。";
     DriveItem: "{0}: {1}   {2} GB of {3} GB free", "{0}: {1}   {2} GB von {3} GB frei", "{0}: {1}   可用 {2} GB，共 {3} GB";
     DrivesChanged: "The drives of this PC have changed. Please check again and click once more.", "Die Laufwerke dieses PCs haben sich geändert. Sieh bitte noch einmal nach und klicke dann erneut.", "这台电脑的驱动器发生了变化。请重新确认后再点击。";
     NoShrink: "Drive {0} cannot give up 512 MB. Choose another drive or use a USB stick.", "Laufwerk {0} kann keine 512 MB abgeben. Nimm ein anderes Laufwerk oder einen USB-Stick.", "驱动器 {0} 无法让出 512 MB。请选择其他驱动器或使用 U 盘。";
-    BitLockerPartition: "Windows encrypted the GPU_UNLOCK partition with BitLocker. Turn Secure Boot off once, decrypt or remove GPU_UNLOCK, run setup again, then turn Secure Boot back on with AdaUnlock_SecureBoot.cer.", "Windows hat die Partition GPU_UNLOCK mit BitLocker verschlüsselt. Schalte Secure Boot einmal aus, entschlüssele oder entferne GPU_UNLOCK, richte alles erneut ein und schalte Secure Boot mit AdaUnlock_SecureBoot.cer wieder an.", "Windows 已用 BitLocker 加密了 GPU_UNLOCK 分区。请先关闭一次安全启动，解密或删除 GPU_UNLOCK，重新运行安装，然后再携带 AdaUnlock_SecureBoot.cer 重新开启安全启动。";
+    BitLockerPartition: "Windows encrypted the small extra partition with BitLocker, so the BIOS cannot read it. Remove the unlock here, switch Secure Boot off in the BIOS and then unlock your card again.", "Windows hat die kleine Extra-Partition mit BitLocker verschlüsselt, deshalb kann das BIOS sie nicht lesen. Entferne hier die Entsperrung, schalte im BIOS Secure Boot aus und entsperre deine Karte dann neu.", "Windows 用 BitLocker 加密了小型额外分区，所以 BIOS 无法读取它。请先在这里移除解锁，在 BIOS 中关闭安全启动（Secure Boot），然后重新解锁显卡。";
 
     // Files of this version
     NeedFiles: "I need the files of {0} for that", "Dafür brauche ich die Dateien von {0}", "这需要 {0} 的文件";
@@ -306,12 +314,13 @@ texts! {
     DoLog: "Looking for the newest log...", "Ich suche das neueste Log...", "正在查找最新日志...";
     LogDone: "The log is saved", "Das Log ist gespeichert", "日志已保存";
     LogNext: "\"Report the problem\" writes a finished report with the log for you.", "„Problem melden“ schreibt dir einen fertigen Bericht, in dem das Log schon drin ist.", "点击“反馈问题”，会自动生成包含日志的完整报告。";
-    LogNone: "No log found. Start the PC once with the unlock and then try again.", "Kein Log gefunden. Starte den PC einmal mit der Entsperrung und versuche es dann noch einmal.", "未找到日志。请先使用解锁功能启动一次电脑，然后重试。";
+    LogNone: "No log found. The unlock has not run on this PC yet, or its log is on a USB stick that is not plugged in.", "Kein Log gefunden. Die Entsperrung ist auf diesem PC noch nicht gelaufen, oder das Log liegt auf einem USB-Stick, der nicht steckt.", "未找到日志。解锁还没有在这台电脑上运行过，或者日志在未插入的 U 盘上。";
     ShowFile: "Show the file", "Datei zeigen", "显示文件";
 
     // A report for GitHub
     DoReport: "Writing the report...", "Ich schreibe den Bericht...", "正在生成报告...";
     ReportDone: "Report copied — press Ctrl+V on GitHub", "Bericht kopiert — auf GitHub Strg+V drücken", "报告已复制 — 请到 GitHub 按 Ctrl+V";
+    NotCopied: "The text is not copied yet", "Der Text ist noch nicht kopiert", "文本还没有复制";
     ResultDone: "Result copied — press Ctrl+V on GitHub", "Ergebnis kopiert — auf GitHub Strg+V drücken", "结果已复制 — 请到 GitHub 按 Ctrl+V";
     ReportVersion: "Report a problem with {0}", "Problem mit {0} melden", "报告 {0} 的问题";
     ReportOpen: "The page on GitHub is already open — ONLY the title is filled in so far.", "Die Seite auf GitHub ist schon offen — dort steht bisher NUR der Titel.", "GitHub 页面已经打开——目前只填好了标题。";

@@ -337,6 +337,9 @@ class ClockCapTests(unittest.TestCase):
 
             h_csm, _ = di18n.translate_s3_status(lang, {"code": "ARMED"}, False)
             self.assertIn("CSM", h_csm)
+            # Windows would not start any more, so the Dashboard must not ask to switch CSM off.
+            self.assertIn("E18", h_csm)
+            self.assertNotIn("switch", h_csm)
 
             for arch in ("sm_75", "Turing"):
                 h_tu, d_tu = di18n.translate_s3_status(lang, {"code": "NOT_ARMED"}, True, gpu_arch=arch)

@@ -1,6 +1,6 @@
 //! What the window shows for the state in app.rs: texts and buttons, but no places and no colors.
 use crate::app::{App, Cmd, Lock, Page, Stick, StickAction, UndoPlan};
-use crate::plan::{is_newer, short, Offer, Pc, Plan, Step, Switch, Topic, Worked};
+use crate::plan::{is_newer, short, Offer, Pc, Plan, Step, Switch, ToUefi, Topic, Worked};
 use crate::texts::{fill, text, Lang, T};
 use gpu_unlock::model::VERSION_TAG;
 use gpu_unlock::older::{Older, VERSIONS};
@@ -302,7 +302,7 @@ impl App {
             switches: plan.as_ref().map(|p| self.switches(p)).unwrap_or_default(),
             below: self.below(),
             tools: plan.as_ref().map(|p| self.tools(p, &card)).unwrap_or_default(),
-            remove: self.pc.as_ref().filter(|p| start && (p.installed || p.has_partition)).map(|_| self.button(Cmd::Undo, T::Remove, Look::Remove)),
+            remove: self.pc.as_ref().filter(|p| start && (p.installed || p.has_partition) && !card.all_buttons().any(|b| b.cmd == Cmd::Undo)).map(|_| self.button(Cmd::Undo, T::Remove, Look::Remove)),
             strip,
             more: self.t(T::MoreFromMe),
             projects,
@@ -398,7 +398,7 @@ impl App {
     /// Something else comes first, and until then the test could only show the speed from before.
     fn restart_first(&self, pc: &Pc, plan: &Plan) -> bool {
         use Offer::*;
-        matches!(plan.offer, Failed | Prepared | Waiting | Csm | SecureBoot | FastBoot)
+        matches!(plan.offer, Failed | Prepared | Waiting | Csm | SecureBoot | FastBoot | Encrypted)
             || plan.offer == Done && pc.boot == "SKIPPED_ONCE" && self.speed.is_none()
     }
 
@@ -437,12 +437,19 @@ impl App {
                 if *gsp_failed {
                     card.lines.push((Line::Warn, self.t(T::GspFailed)));
                 }
+                card.lines.extend(self.note.map(|n| (Line::Dim, self.t(n))));
                 self.lock(&mut card, *bitlocker);
                 card
             }
             Page::Report { is_result, older, bitlocker, .. } => {
+                let not_copied = self.note == Some(T::CopyFailed);
                 let head = if *is_result { T::ResultDone } else { T::ReportDone };
-                let mut card = self.page_card(head, Tone::Warn, vec![(Line::Normal, self.t(T::ReportOpen))]);
+                let mut card = if not_copied {
+                    // Then the page is not open either, see CopyAndOpen.
+                    self.page_card(T::NotCopied, Tone::Warn, vec![(Line::Warn, self.t(T::CopyFailed))])
+                } else {
+                    self.page_card(head, Tone::Warn, vec![(Line::Normal, self.t(T::ReportOpen))])
+                };
                 let send = if *is_result { "Start discussion" } else { "Create" };
                 card.points = vec![point(&self.t(T::ReportPaste)), point(&self.f(T::ReportSend, &[send]))];
                 if let Some(tag) = older {
@@ -451,7 +458,6 @@ impl App {
                 }
                 let again = self.button(Cmd::ReportPage, T::ReportAgain, Look::SmallLink);
                 card.foot = Some(Foot { text: self.t(T::ReportAccount), left: None, right: Some(again) });
-                card.lines.extend(self.note.map(|n| (Line::Warn, self.t(n))));
                 self.lock(&mut card, *bitlocker);
                 card
             }
@@ -490,6 +496,7 @@ impl App {
                 };
                 let mut card = self.bios_card(T::OneStep, number, *bitlocker);
                 card.points = vec![self.way(*topic), self.save_and_go_on()];
+                card.lines.extend(self.note.map(|n| (Line::Dim, self.t(n))));
                 card
             }
             Page::Key { bitlocker, on_stick } => {
@@ -513,7 +520,14 @@ impl App {
                 card.buttons = vec![self.button(Cmd::ShowLog, T::ShowFile, Look::Blue), self.button(Cmd::Report, T::Report, Look::Plain)];
                 card
             }
-            Page::LogNone => self.page_card(T::Failed, Tone::Warn, vec![(Line::Normal, self.t(T::LogNone))]),
+            Page::LogNone => {
+                let mut card = self.page_card(T::Failed, Tone::Warn, vec![(Line::Normal, self.t(T::LogNone))]);
+                // The report says more about a start without the menu than any log.
+                if self.pc.as_ref().is_some_and(|p| p.installed || p.missed > 0) {
+                    card.buttons = vec![self.button(Cmd::Report, T::Report, Look::Blue)];
+                }
+                card
+            }
             Page::Undo(plan) => self.undo_card(plan),
             Page::UndoDone(bitlocker) => {
                 let lines = vec![(Line::Normal, self.t(T::UndoDoneWhy)), (Line::Dim, self.t(T::UndoKey))];
@@ -802,7 +816,18 @@ impl App {
             }
             Offer::Waiting if pc.key_missing => show_me(page(T::OneStep, Tone::Plain, T::KeyMissing), Topic::SecureBoot, "E19"),
             Offer::Waiting => {
-                let mut card = with(page(T::RestartAgain, Tone::Plain, T::MenuMissing), Cmd::Again, T::RestartNow, T::SaveFirst);
+                let mut card = if pc.missed < 2 {
+                    with(page(T::RestartAgain, Tone::Plain, T::MenuMissing), Cmd::Again, T::RestartNow, T::SaveFirst)
+                } else {
+                    // The same click again would only lead back to this page (#51).
+                    let mut card = self.page_card(T::MenuStuck, Tone::Warn, vec![(Line::Normal, self.f(T::MenuStuckWhy, &[&pc.missed.to_string()]))]);
+                    card.pair = vec![
+                        (self.button(Cmd::Stick, T::TakeStick, Look::Main), self.t(T::StickInstead)),
+                        (self.button(Cmd::Report, T::Report, Look::Second), self.t(T::ReportWhy)),
+                    ];
+                    card.foot = Some(Foot { left: Some(self.button(Cmd::Again, T::TryAgain, Look::SmallLink)), ..Foot::default() });
+                    card
+                };
                 card.inline = self.what_is("E17");
                 card.under.push(self.f(T::OpenMenu, &[pc.board.keys()]));
                 card
@@ -814,18 +839,29 @@ impl App {
                 let mut card = self.restart_card(true);
                 // The setup has paused it. If it is on again, Windows will ask for its key.
                 self.lock(&mut card, if pc.bitlocker { Lock::Failed } else { Lock::None });
-                card.foot = Some(Foot { left: Some(self.button(Cmd::Setup, T::PrepareAgain, Look::SmallLink)), ..Foot::default() });
+                card.foot = Some(Foot { left: Some(self.button(Cmd::Prepare, T::PrepareAgain, Look::SmallLink)), ..Foot::default() });
                 card
             }
             Offer::OldBios => {
                 let mut card = page(T::OneThing, Tone::Warn, T::OldBios);
-                let extra = match pc.can_convert_uefi {
-                    Some(true) => T::UefiConvertOk,
-                    Some(false) => T::UefiConvertNo,
-                    None => T::UefiConvertAdmin,
+                let extra = match pc.to_uefi {
+                    ToUefi::NeedsAdmin => T::UefiConvertAdmin,
+                    ToUefi::Possible => T::UefiConvertOk,
+                    ToUefi::Impossible => T::UefiConvertNo,
+                    ToUefi::Encrypted => T::UefiConvertLocked,
+                    ToUefi::Unknown => T::UefiConvertUnknown,
                 };
                 card.lines.push((Line::Normal, self.t(extra)));
                 card.buttons = vec![self.button(Cmd::Link(self.page_url("E18")), T::OpenGuide, Look::Main)];
+                card
+            }
+            Offer::Encrypted => {
+                let mut card = page(T::OneThing, Tone::Warn, T::BitLockerPartition);
+                card.pair = vec![
+                    (self.button(Cmd::Undo, T::Remove, Look::Main), self.t(T::RemoveWhy)),
+                    (self.button(Cmd::Stick, T::TakeStick, Look::Second), self.t(T::StickInstead)),
+                ];
+                card.inline = self.what_is("E20");
                 card
             }
             Offer::NoSpace => {
@@ -834,6 +870,12 @@ impl App {
                 card
             }
             Offer::NoCard => stick(page(T::NoCard, Tone::Warn, T::OtherPc), T::PrepareStick),
+            // There is nothing to unlock on it, so a request would only raise hopes.
+            Offer::WrongCard if pc.cards.iter().all(|c| c.no_tensor) => {
+                let mut card = stick(page(T::WrongCard, Tone::Warn, T::NoTensor), T::PrepareStick);
+                card.lines.push((Line::Normal, self.t(T::OtherPc)));
+                card
+            }
             Offer::WrongCard => {
                 let mut card = page(T::WrongCard, Tone::Warn, T::OtherPc);
                 card.pair = vec![
@@ -881,7 +923,6 @@ impl App {
                 (self.button(again, again_text, Look::Second), self.t(again_why)),
             ];
             card.foot = Some(Foot {
-                left: (pc.installed && !plan.steps.contains(&Step::Install)).then(|| self.button(Cmd::Setup, T::PrepareAgain, Look::SmallLink)),
                 right: Some(self.button(Cmd::Older, T::TryOlder, Look::SmallLink)),
                 ..Foot::default()
             });

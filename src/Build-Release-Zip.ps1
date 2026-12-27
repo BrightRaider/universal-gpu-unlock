@@ -58,6 +58,14 @@ try {
         }
     }
 
+    # Both programs come from Build-Gpu-Unlock-Cli.ps1. A plain "cargo build" writes the folders of this PC into them.
+    foreach ($program in 'Universal-GPU-Unlock.exe', 'bin\gpu-unlock.exe') {
+        $bytes = [IO.File]::ReadAllBytes((Join-Path $repoRoot $program))
+        if ([Text.Encoding]::ASCII.GetString($bytes) -match '[\\/]Users[\\/]+(?!Public\b)\w+[\\/]') {
+            throw "$program contains the folder of a user ('$($matches[0])'). Build it with src\Build-Gpu-Unlock-Cli.ps1."
+        }
+    }
+
     if ($DryRun) {
         Write-Output "DRY_RUN=OK VERSION=$ver TARGET=$OutPath"
         return

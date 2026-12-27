@@ -1,6 +1,6 @@
 //! Reads the state of this PC for the start page.
-use crate::plan::{is_newer, parse_version, Board, Card, Choice, Drive, Pc, Switch, Worked};
-use crate::report::{self, Facts};
+use crate::plan::{is_newer, parse_version, Board, Card, Choice, Drive, Pc, Switch, ToUefi, Worked};
+use crate::report::{self, Facts, MissedMenu};
 use crate::sys;
 use gpu_unlock::logs::RunLogCandidate;
 use gpu_unlock::model::{self, VERSION_TAG};
@@ -9,6 +9,7 @@ use gpu_unlock::preflight::collect_preflight_report;
 use gpu_unlock::{disks, install, internal_boot, logs, tweak, win32};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
+use std::process::Command;
 
 const BIOS: &str = r"HARDWARE\DESCRIPTION\System\BIOS";
 /// The name in config.json.
@@ -23,6 +24,7 @@ pub fn look(files: Option<&Path>) -> Pc {
         .map(|a| Card {
             name: a.driver_desc.clone(),
             supported: a.arch_family.is_some(),
+            no_tensor: a.arch_family.is_none() && model::has_no_tensor_cores(&a.driver_desc, a.pci_device_id),
             needs_gsp: turing(a) && a.enable_gpu_firmware != Some(1),
         })
         .collect();
@@ -36,11 +38,12 @@ pub fn look(files: Option<&Path>) -> Pc {
     let failed = matches!(report.boot_result.code, "FAILED" | "AUTO_DISABLED");
     // A newer program than the one that was replaced may offer itself again.
     let older = choice().filter(|c| c.version == version && !is_newer(&c.instead_of, VERSION_TAG));
-    let run_logs = if failed || older.is_some() { logs::scan_run_logs(&report.acpi_s3).logs } else { Vec::new() };
+    let csm = report.boot_result.code == "CSM_STOPPED";
+    let run_logs = if failed || csm || older.is_some() { logs::scan_run_logs(&report.acpi_s3).logs } else { Vec::new() };
     Pc {
         before: before(&cards),
         uefi: report.firmware.is_uefi,
-        can_convert_uefi: (!report.firmware.is_uefi).then(can_convert_to_uefi).flatten(),
+        to_uefi: if report.firmware.is_uefi { ToUefi::default() } else { to_uefi() },
         key_missing: report.firmware_boot.secure_boot_blocks,
         // Without the files of this version, or if the PC has a newer one, the version in the driver decides.
         status: decide_status(&found.status, driver, parse_version(VERSION_TAG)).to_string(),
@@ -53,7 +56,10 @@ pub fn look(files: Option<&Path>) -> Pc {
         version,
         boot: report.boot_result.code,
         boot_number: report.boot_result.number,
-        no_display_at_boot: failed && run_logs.iter().find(|l| !l.menu_action_only).is_some_and(|l| l.gops_not_found),
+        from_stick: csm && run_logs.iter().find(|l| !l.menu_action_only).is_some_and(|l| !l.internal),
+        missed: internal_boot::menu_missed(win32::windows_boot_timestamp_unix()),
+        encrypted: has_partition && internal_boot::partition_encrypted() == Some(true),
+        no_display_at_boot: failed && no_display(&run_logs),
         has_log: report.firmware_boot.has_current_boot_log_proof,
         fast_boot: report.firmware_boot.fast_boot_suspected,
         bitlocker: report.bitlocker_c.active == Some(true),
@@ -75,20 +81,26 @@ fn from_bios(name: &str) -> String {
     win32::reg_read_hklm_sz(BIOS, name).unwrap_or_default()
 }
 
-/// Read-only check whether Legacy Windows can be converted to UEFI/GPT via Microsoft's mbr2gpt.exe.
-fn can_convert_to_uefi() -> Option<bool> {
+/// Asks mbr2gpt of Windows if the change to UEFI is possible. It only looks, `/convert` is never used.
+fn to_uefi() -> ToUefi {
     if !win32::is_elevated() {
-        return None;
+        return ToUefi::NeedsAdmin;
     }
-    let exe = win32::trusted_windows_exe("mbr2gpt.exe")?;
-    let status = std::process::Command::new(exe)
-        .args(["/validate", "/allowFullOS"])
-        .creation_flags(win32::CREATE_NO_WINDOW)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .ok()?;
-    Some(status.success())
+    // Without its own folder it writes its logs into the folder of Windows.
+    let logs = std::env::temp_dir().join(format!("gpu-unlock-mbr2gpt-{}", std::process::id()));
+    let ran = win32::trusted_windows_exe("mbr2gpt.exe").filter(|_| std::fs::create_dir_all(&logs).is_ok()).and_then(|exe| {
+        let mut check = Command::new(exe);
+        check.args(["/validate", "/allowFullOS"]).arg(format!("/logs:{}", logs.display())).creation_flags(win32::CREATE_NO_WINDOW);
+        win32::run_command_with_timeout(&mut check, 30_000).ok()
+    });
+    let _ = std::fs::remove_dir_all(&logs);
+    ToUefi::from_code(ran.and_then(|out| out.status.code()))
+}
+
+/// The card had no monitor at the start that did not work. The start that switched the unlock off
+/// says nothing about the reason, the one before it does.
+fn no_display(logs: &[RunLogCandidate]) -> bool {
+    logs.iter().find(|l| !l.menu_action_only && !l.dxe_auto_disabled).is_some_and(|l| l.gops_not_found)
 }
 
 fn board() -> Board {
@@ -104,28 +116,27 @@ pub fn facts(pc: &Pc) -> Facts {
     let telemetry = nvml.as_ref().map(|s| s.query_all(None).gpus).unwrap_or_default();
     let card_details = adapters
         .iter()
-        .map(|a| {
-            let mut parts = Vec::new();
-            if let Some(subsys) = a.matching_device_id.as_deref().and_then(report::extract_subsys) {
-                parts.push(format!("subsystem {subsys}"));
-            }
-            if let Some(pl) = telemetry
-                .iter()
-                .find(|g| a.pci_device_id.is_some() && Some(g.pci_device_id) == a.pci_device_id)
-                .and_then(|g| g.power_limit_w)
-            {
-                parts.push(format!("power limit {pl:.0} W"));
-            }
+        .enumerate()
+        .map(|(i, a)| {
+            // Two cards of the same kind: the first one here is the first one there.
+            let before = adapters[..i].iter().filter(|b| b.pci_device_id == a.pci_device_id).count();
+            let known = telemetry.iter().filter(|g| a.pci_device_id == Some(g.pci_device_id)).nth(before);
+            let subsystem = known.and_then(|g| g.pci_subsystem.clone()).or_else(|| a.matching_device_id.as_deref().and_then(report::extract_subsys));
             let gsp = match a.enable_gpu_firmware {
-                Some(1) => "GSP on",
-                Some(0) => "GSP off",
-                Some(v) => return { parts.push(format!("EnableGpuFirmware={v}")); parts.join(", ") },
-                None => "GSP default",
+                None => "GSP default".into(),
+                Some(0) => "GSP off".into(),
+                Some(1) => "GSP on".into(),
+                Some(v) => format!("EnableGpuFirmware={v}"),
             };
-            parts.push(gsp.into());
-            parts.join(", ")
+            let power = known.and_then(|g| g.power_limit_w).map(|w| format!("power limit {w:.0} W"));
+            [subsystem.map(|s| format!("subsystem {s}")), power, Some(gsp)].into_iter().flatten().collect::<Vec<_>>().join(", ")
         })
         .collect();
+    let menu = (pc.missed > 0).then(|| MissedMenu {
+        starts: pc.missed,
+        entry: internal_boot::entry_state(),
+        encrypted: internal_boot::partition_encrypted(),
+    });
     Facts {
         cards: adapters.into_iter().map(|a| (a.driver_desc, a.pci_device_id)).collect(),
         card_details,
@@ -137,6 +148,7 @@ pub fn facts(pc: &Pc) -> Facts {
         fast_boot: pc.fast_boot,
         version: pc.version.clone(),
         on_pc: pc.installed,
+        menu,
     }
 }
 
@@ -294,6 +306,16 @@ mod tests {
         assert!(ran(&[log("v3.0.0", true, true), by_itself(true)], "v3.0.0"));
         assert!(!ran(&[by_itself(false), by_itself(true)], "v3.0.0"));
         assert!(!ran(&[log("v3.0.0", true, true)], "v3.0.0"));
+    }
+
+    #[test]
+    fn the_monitor_hint_stays_after_the_unlock_switched_itself_off() {
+        let log = |gops_not_found: bool, dxe_auto_disabled: bool| RunLogCandidate { gops_not_found, dxe_auto_disabled, ..RunLogCandidate::default() };
+        assert!(no_display(&[log(true, false)]) && no_display(&[log(false, true), log(true, false)]));
+        // An older start with another reason says nothing.
+        assert!(!no_display(&[log(false, false), log(true, false)]) && !no_display(&[log(false, true)]) && !no_display(&[]));
+        let menu = RunLogCandidate { menu_action_only: true, ..RunLogCandidate::default() };
+        assert!(no_display(&[menu, log(true, false)]));
     }
 
     #[test]

@@ -205,6 +205,11 @@ mod pictures {
             ("07b_standby", start(&boot("UNLOCKED_BEFORE_SLEEP", "E13"))),
             ("07c_uebersprungen", start(&boot("SKIPPED_ONCE", "E05"))),
             ("08_noch_einmal", start(&boot("MENU_NOT_STARTED", "E17"))),
+            ("08a_startet_nie", start(&|p: &mut Pc| {
+                boot("MENU_NOT_STARTED", "E17")(p);
+                p.missed = 2;
+            })),
+            ("08e_verschluesselt", start(&|p: &mut Pc| (p.has_partition, p.encrypted) = (true, true))),
             ("08b_csm", start(&boot("CSM_STOPPED", "E01"))),
             ("08c_secureboot", start(&|p: &mut Pc| {
                 boot("NO_LOG", "E19")(p);
@@ -215,8 +220,14 @@ mod pictures {
                 p.fast_boot = true;
             })),
             ("09_karte_passt_nicht", start(&|p: &mut Pc| p.cards[0].supported = false)),
+            ("09a_keine_tensor_kerne", start(&|p: &mut Pc| {
+                p.cards[0] = Card { name: "NVIDIA GeForce GTX 1660 SUPER".into(), no_tensor: true, ..Card::default() };
+            })),
             ("09b_kein_platz", start(&|p: &mut Pc| p.drives.clear())),
             ("09c_altes_bios", start(&|p: &mut Pc| p.uefi = false)),
+            ("09d_altes_bios_geht", start(&|p: &mut Pc| (p.uefi, p.to_uefi) = (false, ToUefi::Possible))),
+            ("09e_altes_bios_bitlocker", start(&|p: &mut Pc| (p.uefi, p.to_uefi) = (false, ToUefi::Encrypted))),
+            ("09f_altes_bios_unbekannt", start(&|p: &mut Pc| (p.uefi, p.to_uefi) = (false, ToUefi::Unknown))),
             ("10_neustart", at(&new, setup_done(true, false, Lock::None))),
             ("10b_neustart_alles", at(&new, setup_done(false, true, Lock::Failed))),
             ("10c_pause_vorbei", at(&paused, Page::SwitchedOn)),
@@ -227,6 +238,11 @@ mod pictures {
             ("11e_bitlocker", at(&no_key, Page::PauseFailed)),
             ("12_bericht_und_26", at(&failed, report(false, Some("v2.6.0")))),
             ("12b_bericht", at(&failed, report(false, None))),
+            ("12d_nicht_kopiert", {
+                let mut a = at(&failed, report(false, None));
+                a.copy_failed();
+                a
+            }),
             ("12c_teilen", at(&installed, report(true, None))),
             ("13_aeltere", at(&installed, Page::Older)),
             ("13b_zur_26", at(&installed, Page::OlderDone("v2.6.0", Lock::Paused))),
@@ -240,6 +256,7 @@ mod pictures {
             ("16_laufwerke", at(&new, Page::Drives)),
             ("17_entfernen", at(&installed, Page::Undo(undo))),
             ("17b_entfernt", at(&installed, Page::UndoDone(Lock::None))),
+            ("18b_kein_log", at(&installed, Page::LogNone)),
             ("18_log", at(&installed, Page::Log("C:/Users/Name/Desktop/Support_Bundle_20261222.zip".into()))),
             ("19_kein_download", at(&new, no_download)),
             ("19b_kopieren_fehlt", at(&new, copy_failed)),

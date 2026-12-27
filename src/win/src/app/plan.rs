@@ -6,6 +6,8 @@ pub struct Card {
     pub supported: bool,
     /// An RTX 20 card without the setting EnableGpuFirmware=1.
     pub needs_gsp: bool,
+    /// Not supported, and it never can be, because there is nothing to unlock.
+    pub no_tensor: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, serde::Deserialize)]
@@ -141,12 +143,39 @@ pub struct Worked {
     pub date: (u16, u16, u16),
 }
 
+/// What mbr2gpt of Windows says about the change from the old BIOS mode to UEFI. It only checks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ToUefi {
+    /// Only an administrator can check it.
+    #[default]
+    NeedsAdmin,
+    Possible,
+    /// The layout of the drive does not fit, for example more than 3 partitions.
+    Impossible,
+    /// BitLocker has to pause first.
+    Encrypted,
+    /// The check itself did not work.
+    Unknown,
+}
+
+impl ToUefi {
+    /// Return codes from learn.microsoft.com/windows/deployment/mbr-to-gpt.
+    pub fn from_code(code: Option<i32>) -> ToUefi {
+        match code {
+            Some(0) => ToUefi::Possible,
+            Some(6) => ToUefi::Encrypted,
+            Some(7) => ToUefi::Impossible,
+            _ => ToUefi::Unknown,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Pc {
     pub cards: Vec<Card>,
     pub uefi: bool,
-    /// Read-only `mbr2gpt /validate /allowFullOS` result on Legacy/CSM Windows (`None` when UEFI or non-admin).
-    pub can_convert_uefi: Option<bool>,
+    /// Only looked at if Windows runs in the old BIOS mode.
+    pub to_uefi: ToUefi,
     pub key_missing: bool,
     /// Of the unlock that is set up on this PC, see SticklessUpgradeStatus.
     pub status: String,
@@ -157,6 +186,12 @@ pub struct Pc {
     /// Code of logs::BootResult for this start.
     pub boot: &'static str,
     pub boot_number: &'static str,
+    /// The start with the log came from a USB stick. Only looked at if CSM has stopped it.
+    pub from_stick: bool,
+    /// How often the PC has started without the unlock menu, although everything is prepared.
+    pub missed: u32,
+    /// Windows has encrypted the extra partition, so the BIOS cannot read it (#51, #53).
+    pub encrypted: bool,
     /// True when the latest failed boot log stopped because UEFI reported zero active GOP handles (#63).
     pub no_display_at_boot: bool,
     /// A log of this start exists.
@@ -189,6 +224,11 @@ impl Pc {
     /// The unlock ran at this start and did not work, or it has switched itself off after three such starts.
     pub fn failed(&self) -> bool {
         matches!(self.boot, "FAILED" | "AUTO_DISABLED")
+    }
+
+    /// The files fit somewhere without taking space from a drive.
+    fn has_room(&self) -> bool {
+        self.has_partition || self.no_partition_needed
     }
 
     /// The older version that can come back with one click, because it has worked here.
@@ -238,6 +278,8 @@ pub enum Offer {
     Csm,
     SecureBoot,
     FastBoot,
+    /// BitLocker is on the extra partition.
+    Encrypted,
     OldBios,
     NoSpace,
     NoCard,
@@ -263,6 +305,10 @@ pub fn make_plan(pc: &Pc) -> Plan {
     if !pc.uefi {
         return Plan::only(Offer::OldBios);
     }
+    // A log of this start proves that the unlock came from somewhere else.
+    if pc.encrypted && !pc.has_log {
+        return Plan::only(Offer::Encrypted);
+    }
     // Nothing has to be copied again. What is still to do in the BIOS comes first.
     if pc.prepared && !pc.paused {
         return Plan::only(match pc.boot {
@@ -272,11 +318,15 @@ pub fn make_plan(pc: &Pc) -> Plan {
         });
     }
     let current = pc.status == "up_to_date" || pc.older.is_some();
-    let has_room = pc.has_partition || pc.no_partition_needed;
+    let has_room = pc.has_room();
     // For a second try nothing is set up again if it came from the stick, if it is the chosen older
     // version, or if a drive would have to give up space for it.
     if pc.failed() && (!pc.installed || current && !has_room || pc.boot == "FAILED" && pc.older.is_some()) {
         return Plan::only(Offer::Failed);
+    }
+    // Nobody asked for a setup on this PC. Only the setting in the BIOS is missing.
+    if pc.boot == "CSM_STOPPED" && pc.from_stick && !pc.installed {
+        return Plan::only(Offer::Csm);
     }
     let started_later = ["FAILED", "AUTO_DISABLED", "MENU_NOT_STARTED", "CSM_STOPPED"].contains(&pc.boot);
     if current && !started_later {
@@ -314,6 +364,17 @@ pub fn make_plan(pc: &Pc) -> Plan {
     Plan { offer, steps: steps.into_iter().filter(|(_, needed)| *needed).map(|(step, _)| step).collect() }
 }
 
+/// Everything is copied once more, although only the restart seems to be missing. It never takes
+/// space from a drive, because what is prepared already has its place.
+pub fn plan_once_more(pc: &Pc) -> Plan {
+    let mut plan = make_plan(&Pc { prepared: false, no_partition_needed: pc.no_partition_needed || pc.prepared, ..pc.clone() });
+    let possible = !matches!(plan.offer, Offer::NoCard | Offer::WrongCard | Offer::OldBios | Offer::Encrypted | Offer::NoSpace);
+    if possible && pc.prepared && !plan.steps.contains(&Step::Install) {
+        plan.steps.push(Step::Install);
+    }
+    plan
+}
+
 /// How people say it: 3.0 for v3.0.0, but 2.4.1 for v2.4.1.
 pub fn short(tag: &str) -> &str {
     let plain = tag.strip_prefix('v').unwrap_or(tag);
@@ -341,7 +402,7 @@ pub fn parse_version(tag: &str) -> Option<[u32; 3]> {
 #[cfg(test)]
 pub fn sample_pc() -> Pc {
     Pc {
-        cards: vec![Card { name: "NVIDIA GeForce RTX 4090".into(), supported: true, needs_gsp: false }],
+        cards: vec![Card { name: "NVIDIA GeForce RTX 4090".into(), supported: true, ..Card::default() }],
         uefi: true,
         status: "not_installed".into(),
         boot: "UNKNOWN",
@@ -432,6 +493,51 @@ mod tests {
         assert_eq!(failed("MENU_NOT_STARTED", |p| p.key_missing = true), Plan { offer: Offer::Waiting, steps: vec![Step::Install] });
         // It did not work from the stick, so it does not go on the PC now.
         assert_eq!(with(|p| p.boot = "FAILED"), Plan::only(Offer::Failed));
+        assert_eq!(with(|p| (p.boot, p.from_stick) = ("CSM_STOPPED", true)), Plan::only(Offer::Csm));
+    }
+
+    #[test]
+    fn an_encrypted_partition_comes_before_every_restart() {
+        let encrypted = |change: fn(&mut Pc)| {
+            with(move |p| {
+                (p.has_partition, p.encrypted) = (true, true);
+                change(p);
+            })
+        };
+        // Also right after the setup, because the next start would not find the menu.
+        for change in [(|_| ()) as fn(&mut Pc), |p| p.prepared = true, |p| p.boot = "MENU_NOT_STARTED", |p| p.key_missing = true, |p| p.status = "up_to_date".into()] {
+            assert_eq!(encrypted(change), Plan::only(Offer::Encrypted));
+        }
+        // The unlock runs, so it comes from somewhere else.
+        assert_eq!(encrypted(|p| (p.boot, p.has_log, p.status) = ("UNLOCKED", true, "up_to_date".into())), Plan::only(Offer::Done));
+    }
+
+    #[test]
+    fn preparing_again_always_copies_but_never_takes_space() {
+        let again = |change: fn(&mut Pc)| {
+            let mut pc = sample_pc();
+            pc.prepared = true;
+            change(&mut pc);
+            assert_eq!(make_plan(&pc).steps, [], "only the restart is missing");
+            plan_once_more(&pc).steps
+        };
+        assert_eq!(again(|p| p.has_partition = true), [Step::Install]);
+        // RTX 20: the boot partition of Windows is almost full after the first setup.
+        assert_eq!(again(|p| p.no_partition_needed = false), [Step::Install]);
+        assert_eq!(again(|p| (p.has_partition, p.status) = (true, "up_to_date".into())), [Step::Install]);
+        assert_eq!(again(|p| (p.has_partition, p.cards[0].needs_gsp) = (true, true)), [Step::Gsp, Step::Install]);
+        assert_eq!(again(|p| (p.has_partition, p.encrypted) = (true, true)), []);
+        // Nothing is prepared: the normal plan.
+        assert_eq!(plan_once_more(&sample_pc()), make_plan(&sample_pc()));
+    }
+
+    #[test]
+    fn mbr2gpt_says_more_than_yes_or_no() {
+        let found = [Some(0), Some(6), Some(7), Some(5), Some(100), None].map(ToUefi::from_code);
+        assert_eq!(found, [ToUefi::Possible, ToUefi::Encrypted, ToUefi::Impossible, ToUefi::Unknown, ToUefi::Unknown, ToUefi::Unknown]);
+        // It must never change anything.
+        let source = include_str!("pc.rs");
+        assert!(source.contains("[\"/validate\", \"/allowFullOS\"]") && !source.contains("\"/convert\""));
     }
 
     #[test]

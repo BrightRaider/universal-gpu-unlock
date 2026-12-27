@@ -1288,6 +1288,7 @@ mod tests {
             pci_bus_id: format!("0000:0{}:00.0", index + 1),
             pci_vendor_id: 0x10de,
             pci_device_id: id,
+            pci_subsystem: None,
             arch_family: Some(arch.into()),
             known_label: None,
             supported_for_unlock: true,

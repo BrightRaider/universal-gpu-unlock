@@ -1,6 +1,6 @@
 //! The work behind the buttons. Runs in the background and reports with events.
-use crate::app::{Cmd, Event, Job, Lock, Release, Stick, StickAction, UndoPlan};
-use crate::plan::{is_newer, make_plan, Choice, Pc, Step, Switch, Topic, Worked};
+use crate::app::{Cmd, Event, How, Job, Lock, Release, Stick, StickAction, UndoPlan};
+use crate::plan::{is_newer, make_plan, plan_once_more, Choice, Pc, Step, Switch, Topic, Worked};
 use crate::release::{self, LoadError, EXE};
 use crate::report::{self, Report};
 use crate::texts::{fill, text, Lang, T};
@@ -30,8 +30,8 @@ pub fn run(job: Job, ctx: &Context, send: &dyn Fn(Event)) {
     let result = match job {
         Job::LookAtPc => Ok(Event::Pc(Box::new(pc::look(ctx.files.as_deref())))),
         Job::LookForRelease => Ok(Event::Release(release::find_latest(10_000).ok().flatten())),
-        Job::Setup { drive, release, newest } => {
-            set_up(&ThisPc, drive.as_deref(), newest, ctx, send, &mut || get_files(release.clone(), ctx, send))
+        Job::Setup { drive, release, how } => {
+            set_up(&ThisPc, drive.as_deref(), how, ctx, send, &mut || get_files(release.clone(), ctx, send))
         }
         Job::Older { tag, report } => go_back(tag, report, ctx),
         Job::Report { message } => Ok(Event::Report(problem(message.as_deref(), ctx))),
@@ -56,6 +56,11 @@ pub fn run(job: Job, ctx: &Context, send: &dyn Fn(Event)) {
 
 fn failed(message: String, number: &'static str) -> Event {
     Event::Failed { message, number, hint: None }
+}
+
+/// The setup stopped. Encrypted by Windows, the partition needs more than another try.
+fn setup_failed(message: String, lang: Lang) -> Event {
+    if internal_boot::is_encrypted_error(&message) { failed(text(T::BitLockerPartition, lang).into(), "E20") } else { copy_failed(message) }
 }
 
 /// The setup or the stick did not work, or files of the program are missing.
@@ -99,7 +104,8 @@ trait Machine {
     fn look(&self, files: Option<&Path>) -> Pc;
     fn gsp(&self) -> Result<(), String>;
     fn resume(&self) -> Result<(), String>;
-    fn partition(&self, drive: &str) -> Result<(), String>;
+    /// False if the new partition has kept its drive letter.
+    fn partition(&self, drive: &str) -> Result<bool, String>;
     fn check(&self, files: &Path) -> Result<(), String>;
     fn remove(&self) -> Result<(), String>;
     fn install(&self, files: &Path) -> Result<Installed, String>;
@@ -137,12 +143,9 @@ impl Machine for ThisPc {
     fn resume(&self) -> Result<(), String> {
         logs::auto_unlock().resume(false).map(|_| ())
     }
-    fn partition(&self, drive: &str) -> Result<(), String> {
+    fn partition(&self, drive: &str) -> Result<bool, String> {
         let answer = disk("partition", &[("GU_DISK_DRIVE", drive)])?;
-        if let Some(warning) = answer["warning"].as_str().filter(|w| !w.is_empty()) {
-            eprintln!("{warning}");
-        }
-        Ok(())
+        Ok(answer["warning"].as_str().is_none_or(str::is_empty))
     }
     fn check(&self, files: &Path) -> Result<(), String> {
         internal_boot::install_internal(Some(files), false, true, true).map(|_| ())
@@ -170,7 +173,7 @@ fn uninstall(clean_windows: bool) -> Result<(), String> {
 fn set_up(
     machine: &dyn Machine,
     drive: Option<&str>,
-    newest: bool,
+    how: How,
     ctx: &Context,
     send: &dyn Fn(Event),
     get_files: &mut dyn FnMut() -> Result<Option<PathBuf>, Event>,
@@ -178,9 +181,10 @@ fn set_up(
     // From an older version that was chosen back to this one.
     let look = |files: Option<&Path>| {
         let mut pc = machine.look(files);
-        pc.older = pc.older.filter(|_| !newest);
+        pc.older = pc.older.filter(|_| how != How::Newest);
         pc
     };
+    let make_plan = if how == How::OnceMore { plan_once_more } else { make_plan };
     let mut files = ctx.files.clone();
     let mut pc = look(files.as_deref());
     let mut plan = make_plan(&pc);
@@ -207,9 +211,10 @@ fn set_up(
     if needs(Step::Unpause) {
         machine.resume().map_err(copy_failed)?;
     }
+    let mut letter_stays = false;
     if let Some(drive) = drive.filter(|_| needs(Step::Partition)) {
         send(Event::Progress(T::DoPartition, None));
-        machine.partition(drive).map_err(|e| {
+        letter_stays = !machine.partition(drive).map_err(|e| {
             let full = e == "NO_SHRINK";
             let bitlocker = e == "BITLOCKER_ENCRYPTED";
             let message = if full {
@@ -228,13 +233,13 @@ fn set_up(
     if let Some(files) = files.filter(|_| needs(Step::Install)) {
         send(Event::Progress(T::DoCheck, None));
         // Before an older unlock is removed, everything that can be checked must be fine.
-        machine.check(&files).map_err(copy_failed)?;
+        machine.check(&files).map_err(|e| setup_failed(e, ctx.lang))?;
         if needs(Step::Remove) {
             send(Event::Progress(T::DoRemove, None));
             machine.remove().map_err(copy_failed)?;
         }
         send(Event::Progress(T::DoCopy, None));
-        installed = Some(machine.install(&files).map_err(copy_failed)?);
+        installed = Some(machine.install(&files).map_err(|e| setup_failed(e, ctx.lang))?);
         machine.remember(None);
         // The next start and, if that one goes to the BIOS, the one after it.
         bitlocker = pause(machine, &pc, 2);
@@ -244,7 +249,7 @@ fn set_up(
         Some(_) if pc.boot == "CSM_STOPPED" => Some(Topic::Csm),
         _ => None,
     };
-    Ok(Event::SetupDone { by_itself: installed.as_ref().is_some_and(|i| i.by_itself), installed: installed.is_some(), needs, gsp_failed, bitlocker })
+    Ok(Event::SetupDone { by_itself: installed.as_ref().is_some_and(|i| i.by_itself), installed: installed.is_some(), needs, gsp_failed, letter_stays, bitlocker })
 }
 
 // --- An older version and reports --------------------------------------------------------
@@ -275,13 +280,15 @@ fn problem(message: Option<&str>, ctx: &Context) -> Report {
     }
     let logs = logs::scan_run_logs(&win32::get_s3_capabilities()).logs;
     let chosen = pc.older.as_ref();
-    let log = report::find_log(&logs, chosen.map(|c| c.instead_of.as_str())).and_then(|l| Some((read_log(l, &facts.cards)?, l.version.clone())));
+    // If the menu did not open, every log is from another start.
+    let found = report::find_log(&logs, chosen.map(|c| c.instead_of.as_str())).filter(|_| facts.menu.is_none());
+    let log = found.and_then(|l| Some((read_log(l, &facts.cards)?, l.version.clone())));
     let (log, of_log) = log.map_or((None, None), |(log, version)| (Some(log), version));
     if let Some(place) = log_folder(ctx) {
         logs::export_boot_logs(&place, 10, win32::is_elevated(), false);
     }
     let version = chosen.map(|c| c.instead_of.clone()).or(of_log).unwrap_or(VERSION_TAG.into());
-    let number = if pc.failed() { pc.boot_number } else { "" };
+    let number = if pc.failed() || facts.menu.is_some() { pc.boot_number } else { "" };
     if let Some(choice) = chosen {
         ThisPc.remember(Some(&Choice { reported: true, ..choice.clone() }));
     }
@@ -513,6 +520,8 @@ mod tests {
         done: RefCell<Vec<String>>,
         broken: &'static str,
         needs_key: bool,
+        letter_stays: bool,
+        encrypted: bool,
     }
 
     impl Mock {
@@ -520,6 +529,7 @@ mod tests {
             self.done.borrow_mut().push(name.into());
             match self.broken == name {
                 true if name.starts_with("partition") => Err("NO_SHRINK".into()),
+                true if self.encrypted => Err("Found an internal GPU_UNLOCK partition (x), but it is encrypted with BitLocker. Turn".into()),
                 true => Err(format!("{name} broke")),
                 false => Ok(()),
             }
@@ -540,8 +550,8 @@ mod tests {
         fn resume(&self) -> Result<(), String> {
             self.step("resume")
         }
-        fn partition(&self, drive: &str) -> Result<(), String> {
-            self.step(&format!("partition {drive}"))
+        fn partition(&self, drive: &str) -> Result<bool, String> {
+            self.step(&format!("partition {drive}")).map(|()| !self.letter_stays)
         }
         fn check(&self, _: &Path) -> Result<(), String> {
             self.step("check")
@@ -561,16 +571,16 @@ mod tests {
     }
 
     fn go(mock: &Mock, drive: Option<&str>, files: Option<&str>) -> (Vec<String>, Event) {
-        go_to(mock, drive, files, false)
+        go_to(mock, drive, files, How::Normal)
     }
 
-    fn go_to(mock: &Mock, drive: Option<&str>, files: Option<&str>, newest: bool) -> (Vec<String>, Event) {
+    fn go_to(mock: &Mock, drive: Option<&str>, files: Option<&str>, how: How) -> (Vec<String>, Event) {
         let ctx = Context { lang: Lang::De, files: files.map(PathBuf::from), arguments: Vec::new() };
         let mut load = || {
             mock.done.borrow_mut().push("load".into());
             Ok(Some(PathBuf::from("C:/new")))
         };
-        let event = set_up(mock, drive, newest, &ctx, &|_| (), &mut load).unwrap_or_else(|e| e);
+        let event = set_up(mock, drive, how, &ctx, &|_| (), &mut load).unwrap_or_else(|e| e);
         (mock.done.take(), event)
     }
 
@@ -585,11 +595,48 @@ mod tests {
         let mut mock = with(|p| p.cards[0].needs_gsp = true);
         let (done, event) = go(&mock, Some("D"), Some("C:/files"));
         assert_eq!(done, ["gsp", "partition D", "check", "install"]);
-        assert!(matches!(event, Event::SetupDone { installed: true, by_itself: true, gsp_failed: false, needs: None, bitlocker: Lock::None }));
+        assert!(matches!(event, Event::SetupDone { installed: true, by_itself: true, gsp_failed: false, letter_stays: false, needs: None, bitlocker: Lock::None }));
 
         // The setting for RTX 20 cards can also be made later, so it does not stop the setup.
         mock.broken = "gsp";
         assert!(matches!(go(&mock, Some("D"), Some("C:/files")).1, Event::SetupDone { gsp_failed: true, .. }));
+    }
+
+    #[test]
+    fn prepare_again_copies_everything_once_more() {
+        let again = |mock: &Mock, files| go_to(mock, None, files, How::OnceMore);
+        let mock = with(|p| {
+            (p.has_partition, p.prepared) = (true, true);
+            p.drives.clear();
+        });
+        // The normal setup sees that only the restart is missing.
+        assert!(matches!(go(&mock, None, Some("C:/files")), (done, Event::LookAgain(_)) if done.is_empty()));
+        let (done, event) = again(&mock, Some("C:/files"));
+        assert_eq!(done, ["check", "install"]);
+        assert!(matches!(event, Event::SetupDone { installed: true, by_itself: true, .. }));
+        assert_eq!(again(&mock, None).0, ["load", "check", "install"]);
+        // The unlock on the PC has this version already, but the menu has not run yet.
+        let current = with(|p| (p.has_partition, p.prepared, p.installed, p.status) = (true, true, true, "up_to_date".into()));
+        assert_eq!(again(&current, Some("C:/files")).0, ["check", "install"]);
+        // On the boot partition of Windows, which is almost full now. No drive gives up space for it.
+        let turing = with(|p| p.prepared = true);
+        assert_eq!(again(&turing, Some("C:/files")).0, ["check", "install"]);
+    }
+
+    #[test]
+    fn an_encrypted_partition_is_explained() {
+        let mock = Mock { broken: "check", encrypted: true, ..with(|p| (p.has_partition, p.has_log) = (true, true)) };
+        let (_, event) = go(&mock, None, Some("C:/files"));
+        assert!(matches!(event, Event::Failed { number: "E20", ref message, .. } if message == text(T::BitLockerPartition, Lang::De)));
+        // Known before the first step.
+        let (done, event) = go(&with(|p| (p.has_partition, p.encrypted) = (true, true)), None, Some("C:/files"));
+        assert!(done.is_empty() && matches!(event, Event::LookAgain(_)));
+    }
+
+    #[test]
+    fn a_drive_letter_that_stays_is_not_kept_secret() {
+        let mock = Mock { letter_stays: true, ..with(|_| ()) };
+        assert!(matches!(go(&mock, Some("D"), Some("C:/files")).1, Event::SetupDone { letter_stays: true, .. }));
     }
 
     #[test]
@@ -627,7 +674,7 @@ mod tests {
         });
         let (done, event) = go(&mock, None, Some("C:/files"));
         assert!(done.is_empty() && matches!(event, Event::LookAgain(_)));
-        assert_eq!(go_to(&mock, None, Some("C:/files"), true).0, ["check", "install"]);
+        assert_eq!(go_to(&mock, None, Some("C:/files"), How::Newest).0, ["check", "install"]);
     }
 
     #[test]

@@ -79,7 +79,7 @@ function Get-Message([scriptblock]$Action) {
 & {
     $box = @{}
     function Reset-Box([long]$Size, [long]$Offset, [string]$Fail = '') {
-        $box.Log = @(); $box.Fail = $Fail; $box.Label = ''; $box.BitLocker = 'Off'; $box.HideFail = $false
+        $box.Log = @(); $box.Fail = $Fail; $box.Label = ''; $box.BitLocker = 'Off'; $box.HideFail = $false; $box.VolumePath = '\\?\Volume{new}\'
         $box.Parts = @((New-Part 2 'D' $Offset $Size), (New-Part 3 '' ($Offset + $Size) 600MB '{de94bba4-06d1-4d40-a16a-bfd50179d6ac}'))
         $box.Drive = [pscustomobject]@{ DriveType = 'Fixed'; FileSystem = 'NTFS'; SizeRemaining = 50GB }
         $box.Min = 1GB
@@ -94,7 +94,7 @@ function Get-Message([scriptblock]$Action) {
         param([Parameter(ValueFromPipeline)]$InputObject, $DriveLetter, $Partition)
         process {
             $p = if ($Partition) { $Partition } else { $InputObject }
-            if ($DriveLetter) { $box.Drive } elseif ($p -and $p.Guid -eq 'new') { [pscustomobject]@{ FileSystemLabel = $box.Label; FileSystem = 'FAT32'; DriveLetter = $p.DriveLetter; Path = '\\?\Volume{new}\' } }
+            if ($DriveLetter) { $box.Drive } elseif ($p -and $p.Guid -eq 'new') { [pscustomobject]@{ FileSystemLabel = $box.Label; FileSystem = 'FAT32'; DriveLetter = $p.DriveLetter; Path = $box.VolumePath } }
         }
     }
     function Get-Partition {
@@ -169,6 +169,29 @@ function Get-Message([scriptblock]$Action) {
     $box.Parts += $existing
     $box.Label = 'GPU_UNLOCK'
     Assert ((Get-Message { New-GuUnlockPartition 'D' }) -eq 'BITLOCKER_ENCRYPTED' -and -not $box.Log.Count) 'Existing encrypted GPU_UNLOCK must stop before shrinking.'
+
+    # Issue #51: "Remove the unlock" has to find an encrypted partition too, otherwise the next setup stops at it again.
+    Reset-Box 20GB 1MB
+    $box.Parts += $existing
+    $box.Label = 'GPU_UNLOCK'
+    $folder = Join-Path ([IO.Path]::GetTempPath()) "gu-undo-$PID"
+    $null = New-Item -ItemType Directory -Force "$folder\EFI\GPU-UNLOCK", "$folder\GPU-UNLOCK"
+    try {
+        foreach ($state in 'Off', 'On') {
+            $box.BitLocker = $state
+            $box.VolumePath = "$folder\"
+            $plan = Get-GuCurrentUndoPlan
+            Assert ($plan.Action -eq 'delete' -and $plan.Target.Guid -eq 'new' -and (Get-GuUndoIdentity $plan)) "The extra partition must be found with BitLocker $state, but the plan is: $($plan.Action) $($plan.Reason)"
+            # Files of the user, or a volume that cannot be read: it stays.
+            Set-Content -LiteralPath "$folder\photo.jpg" -Value 'x'
+            Assert ((Get-GuCurrentUndoPlan).Reason -eq 'foreign') "A file of the user must keep the partition with BitLocker $state."
+            Remove-Item -LiteralPath "$folder\photo.jpg"
+            $box.VolumePath = "$folder\missing\"
+            Assert ((Get-GuCurrentUndoPlan).Reason -eq 'foreign') "An unreadable partition must stay with BitLocker $state."
+        }
+    } finally {
+        Remove-Item -LiteralPath $folder -Recurse -Force
+    }
 
     # Failure to hide the drive letter is returned as a warning instead of swallowed.
     Reset-Box 20GB 1MB

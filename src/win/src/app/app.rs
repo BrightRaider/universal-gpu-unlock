@@ -73,6 +73,8 @@ pub enum Cmd {
     Setup,
     /// The setup once more, and then the restart without another question.
     Again,
+    /// The setup once more, although only the restart seems to be missing.
+    Prepare,
     /// From an older version that was chosen to the newest one.
     Newest,
     Measure,
@@ -119,6 +121,8 @@ impl Cmd {
         Some(match self {
             Cmd::Setup => "setup".into(),
             Cmd::Again => "again".into(),
+            Cmd::Prepare => "prepare".into(),
+            Cmd::Report => "report".into(),
             Cmd::Newest => "newest".into(),
             Cmd::OlderPc(tag, false) => format!("older-pc-{tag}"),
             Cmd::OlderPc(tag, true) => format!("older-report-{tag}"),
@@ -135,7 +139,7 @@ impl Cmd {
     }
 
     pub fn from_word(word: &str) -> Option<Cmd> {
-        let fixed = [Cmd::Setup, Cmd::Again, Cmd::Newest, Cmd::Stick, Cmd::Undo, Cmd::SaveLog, Cmd::Update, Cmd::Dashboard, Cmd::BiosNow];
+        let fixed = [Cmd::Setup, Cmd::Again, Cmd::Prepare, Cmd::Newest, Cmd::Report, Cmd::Stick, Cmd::Undo, Cmd::SaveLog, Cmd::Update, Cmd::Dashboard, Cmd::BiosNow];
         let toggles = Switch::ALL.iter().flat_map(|&s| [Cmd::Toggle(s, true), Cmd::Toggle(s, false)]);
         let older = VERSIONS.iter().flat_map(|v| {
             let on_pc = [false, true].map(|report| v.on_pc.then_some(Cmd::OlderPc(v.tag, report)));
@@ -147,7 +151,7 @@ impl Cmd {
     /// These change something on the PC. SaveLog only needs it if the log is on a protected partition.
     fn needs_admin(&self) -> bool {
         use Cmd::*;
-        matches!(self, Setup | Again | Newest | Stick | OlderPc(..) | OlderStick(_) | Undo | BiosNow | Toggle(..))
+        matches!(self, Setup | Again | Prepare | Newest | Stick | OlderPc(..) | OlderStick(_) | Undo | BiosNow | Toggle(..))
     }
 
     fn needs_files(&self) -> bool {
@@ -155,13 +159,21 @@ impl Cmd {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum How {
+    Normal,
+    /// Even if the user went back to an older version.
+    Newest,
+    /// Even if everything is prepared already.
+    OnceMore,
+}
+
 /// Work that runs in the background.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Job {
     LookAtPc,
     LookForRelease,
-    /// `newest`: even if the user went back to an older version.
-    Setup { drive: Option<String>, release: Option<Release>, newest: bool },
+    Setup { drive: Option<String>, release: Option<Release>, how: How },
     Older { tag: &'static str, report: bool },
     /// `message` is what the setup said, if it did not work in Windows already.
     Report { message: Option<String> },
@@ -212,7 +224,8 @@ pub enum Event {
     Release(Option<Release>),
     Progress(T, Option<f32>),
     /// `needs`: this must be changed in the BIOS, then it goes on by itself.
-    SetupDone { installed: bool, by_itself: bool, needs: Option<Topic>, gsp_failed: bool, bitlocker: Lock },
+    /// `letter_stays`: Windows did not take the drive letter from the new partition.
+    SetupDone { installed: bool, by_itself: bool, needs: Option<Topic>, gsp_failed: bool, letter_stays: bool, bitlocker: Lock },
     OlderDone { tag: &'static str, report: Option<Report>, bitlocker: Lock },
     Report(Report),
     /// The plan is a different one with administrator rights, so the start page shows it.
@@ -348,7 +361,8 @@ impl App {
     /// How another program goes on with this work.
     pub fn word_for(&self, job: &Job) -> Option<String> {
         match job {
-            Job::Setup { newest: true, .. } => Cmd::Newest.word(),
+            Job::Setup { how: How::Newest, .. } => Cmd::Newest.word(),
+            Job::Setup { how: How::OnceMore, .. } => Cmd::Prepare.word(),
             Job::Setup { .. } if self.restart_after => Cmd::Again.word(),
             Job::Setup { .. } => Cmd::Setup.word(),
             Job::Load { then, .. } => then.clone(),
@@ -392,10 +406,12 @@ impl App {
             return Action::None;
         }
         self.note = None;
-        if matches!(cmd, Cmd::Setup | Cmd::Again | Cmd::Newest | Cmd::Load | Cmd::Update) {
+        if matches!(cmd, Cmd::Setup | Cmd::Again | Cmd::Prepare | Cmd::Newest | Cmd::Load | Cmd::Update) {
             self.tried = Some((self.page.clone(), cmd.clone()));
         }
-        if cmd.needs_admin() && !self.admin {
+        // Without a log only the boot entries and the partition can say why the menu did not open.
+        let protected = cmd == Cmd::Report && self.page == Page::Start && self.pc.as_ref().is_some_and(|p| p.missed > 0);
+        if (cmd.needs_admin() || protected) && !self.admin {
             self.page = Page::Working(T::AskWindows, None, None);
             return Action::Elevate(cmd.word().unwrap_or_default());
         }
@@ -404,12 +420,16 @@ impl App {
             return Action::None;
         }
         match cmd {
-            Cmd::Setup | Cmd::Again | Cmd::Newest => {
+            Cmd::Setup | Cmd::Again | Cmd::Prepare | Cmd::Newest => {
                 self.restart_after = cmd == Cmd::Again;
-                let newest = cmd == Cmd::Newest;
-                let plan = if newest { self.newest_plan() } else { self.plan() };
+                let (how, plan) = match cmd {
+                    Cmd::Newest => (How::Newest, self.newest_plan()),
+                    // What is prepared already has its place, so it never needs a drive.
+                    Cmd::Prepare => (How::OnceMore, None),
+                    _ => (How::Normal, self.plan()),
+                };
                 let drive = plan.filter(|p| p.steps.contains(&Step::Partition)).and_then(|_| self.chosen_drive());
-                self.working(T::Working, None, Job::Setup { drive, release: self.release.clone(), newest })
+                self.working(T::Working, None, Job::Setup { drive, release: self.release.clone(), how })
             }
             Cmd::Retry => match self.tried.clone() {
                 Some((page, cmd)) => {
@@ -606,8 +626,9 @@ impl App {
                 self.asked = true;
             }
             Event::Progress(head, percent) => self.page = Page::Working(head, None, percent),
-            Event::SetupDone { installed, by_itself, needs, gsp_failed, bitlocker } => {
+            Event::SetupDone { installed, by_itself, needs, gsp_failed, letter_stays, bitlocker } => {
                 let restart = std::mem::take(&mut self.restart_after);
+                self.note = letter_stays.then_some(T::LetterStays);
                 self.page = match needs {
                     Some(topic) => Page::Bios { topic, prepared: true, bitlocker },
                     None if installed => Page::SetupDone { by_itself, gsp_failed, bitlocker },
@@ -782,11 +803,11 @@ pub mod tests {
     }
 
     fn setup(drive: Option<&str>) -> Action {
-        Action::Run(Job::Setup { drive: drive.map(Into::into), release: None, newest: false })
+        Action::Run(Job::Setup { drive: drive.map(Into::into), release: None, how: How::Normal })
     }
 
     fn setup_done(needs: Option<Topic>, bitlocker: Lock) -> Event {
-        Event::SetupDone { installed: true, by_itself: true, needs, gsp_failed: false, bitlocker }
+        Event::SetupDone { installed: true, by_itself: true, needs, gsp_failed: false, letter_stays: false, bitlocker }
     }
 
     fn foot(app: &App) -> String {
@@ -867,7 +888,7 @@ pub mod tests {
         let mut a = app(true, paused);
         assert_eq!(a.view().card.head, "Die Entsperrung macht Pause");
         assert_eq!(a.press(Cmd::Setup), setup(None));
-        a.receive(Event::SetupDone { installed: false, by_itself: false, needs: None, gsp_failed: false, bitlocker: Lock::None });
+        a.receive(Event::SetupDone { installed: false, by_itself: false, needs: None, gsp_failed: false, letter_stays: false, bitlocker: Lock::None });
         assert!(a.page == Page::SwitchedOn && has(&a, &Cmd::Restart));
 
         let mut b = app(true, installed);
@@ -1037,8 +1058,14 @@ pub mod tests {
         assert_eq!(a.receive(done), Action::CopyAndOpen(report.clone()));
         assert!(a.view().card.points.len() == 3 && has(&a, &Cmd::Restart));
         assert_eq!(a.press(Cmd::ReportPage), Action::CopyAndOpen(report));
+        // Nothing is in the clipboard, so the page must not say so.
+        assert_eq!(a.view().card.head, text(T::ReportDone, Lang::De));
         a.copy_failed();
-        assert!(a.view().card.lines.iter().any(|(_, line)| line == text(T::CopyFailed, Lang::De)));
+        let v = a.view();
+        assert_eq!((v.card.head.as_str(), v.card.lines.len()), (text(T::NotCopied, Lang::De), 1));
+        assert_eq!(v.card.lines[0].1, text(T::CopyFailed, Lang::De));
+        a.press(Cmd::ReportPage);
+        assert_eq!(a.view().card.head, text(T::ReportDone, Lang::De));
 
         // No older version has worked here, or the unlock came from a stick.
         let mut a = app(true, |p| {
@@ -1064,7 +1091,7 @@ pub mod tests {
         assert_eq!((v.by.as_str(), v.by_link.unwrap().cmd), ("Du nutzt die 2.6.0", Cmd::Newest));
         a.pc.as_mut().unwrap().older.as_mut().unwrap().reported = true;
         assert_eq!(beside(&a), ["Tempo messen"]);
-        assert_eq!(a.press(Cmd::Newest), Action::Run(Job::Setup { drive: None, release: None, newest: true }));
+        assert_eq!(a.press(Cmd::Newest), Action::Run(Job::Setup { drive: None, release: None, how: How::Newest }));
 
         let mut a = app(true, went_back);
         a.receive(Event::Release(Some(release("v9.1.0"))));
@@ -1119,13 +1146,13 @@ pub mod tests {
                 change(p);
             })
         };
-        // The main Setup button is hidden; only the subtle footer link "Prepare again" (#53) stays available.
-        let copies = |a: &App| a.view().buttons().any(|b| matches!(b.cmd, Cmd::Setup | Cmd::Again) && b.look != Look::SmallLink);
+        // Only the small link "Prepare again" (#53) stays.
+        let copies = |a: &App| a.view().buttons().any(|b| matches!(b.cmd, Cmd::Setup | Cmd::Again));
         let a = ready(|_| ());
         let v = a.view();
         assert_eq!((v.card.head.as_str(), v.card.tiles.len()), ("Alles vorbereitet. Starte jetzt einmal neu", 3));
         assert_eq!((v.card.buttons[0].cmd.clone(), v.card.beside.len()), (Cmd::Restart, 0));
-        assert_eq!(look_of(&a, &Cmd::Setup), Some(Look::SmallLink));
+        assert_eq!(look_of(&a, &Cmd::Prepare), Some(Look::SmallLink));
         assert!(!copies(&a) && v.remove.is_some() && v.switches.len() == 3 && v.strip.is_some());
         assert_eq!(v.tools.iter().map(|b| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Stick, Cmd::Dashboard, Cmd::SaveLog]);
         // The same after a try that failed, and on a new PC.
@@ -1143,6 +1170,15 @@ pub mod tests {
         }
         // After a pause the setup has to switch it on first.
         assert!(copies(&ready(|p| p.paused = true)));
+        // The link does its own work. A normal setup would only look and come back to this page.
+        let mut a = a;
+        let once_more = Job::Setup { drive: None, release: None, how: How::OnceMore };
+        assert_eq!(a.press(Cmd::Prepare), Action::Run(once_more.clone()));
+        assert_eq!(a.word_for(&once_more).as_deref(), Some("prepare"));
+        a.receive(setup_done(None, Lock::None));
+        assert!(matches!(a.page, Page::SetupDone { .. }));
+        let mut a = app(false, |p| (p.has_partition, p.prepared) = (true, true));
+        assert_eq!(a.press(Cmd::Prepare), Action::Elevate("prepare".into()));
     }
 
     #[test]
@@ -1248,7 +1284,7 @@ pub mod tests {
         let mut a = app(true, missed);
         assert_eq!(a.view().card.head, "Fast fertig. Starte noch einmal neu");
         assert_eq!(a.press(Cmd::Again), setup(None));
-        assert_eq!(a.word_for(&Job::Setup { drive: None, release: None, newest: false }).as_deref(), Some("again"));
+        assert_eq!(a.word_for(&Job::Setup { drive: None, release: None, how: How::Normal }).as_deref(), Some("again"));
         assert_eq!(a.receive(setup_done(None, Lock::None)), Action::Restart { to_stick: false });
         // Not if there is something to read first.
         let mut a = app(true, missed);
@@ -1262,6 +1298,59 @@ pub mod tests {
         a.page = Page::Start;
         a.press(Cmd::Setup);
         assert_eq!(a.receive(setup_done(None, Lock::None)), Action::None);
+    }
+
+    #[test]
+    fn a_menu_that_never_opens_is_no_dead_end() {
+        let missed = |times: u32| {
+            move |p: &mut Pc| {
+                installed(p);
+                (p.installed, p.has_log, p.status) = (false, false, "not_installed".into());
+                (p.boot, p.boot_number, p.missed) = ("MENU_NOT_STARTED", "E17", times);
+            }
+        };
+        // Once can happen. After that the same click does not help any more.
+        assert_eq!(app(true, missed(1)).view().card.buttons[0].cmd, Cmd::Again);
+        let mut a = app(true, missed(2));
+        let v = a.view();
+        assert!(v.card.lines[0].1.contains("2-mal") && v.card.under[0].contains("GPU Unlock Setup"));
+        assert_eq!(v.card.pair.iter().map(|(b, _)| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Stick, Cmd::Report]);
+        assert_eq!((look_of(&a, &Cmd::Again), has(&a, &Cmd::Measure)), (Some(Look::SmallLink), false));
+        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None }));
+        // The boot entries are only readable as administrator.
+        assert_eq!(app(false, missed(2)).press(Cmd::Report), Action::Elevate("report".into()));
+        assert_eq!(app(false, failed).press(Cmd::Report), Action::Run(Job::Report { message: None }));
+        // There is no log, but the report still says why.
+        let mut a = app(true, missed(1));
+        a.press(Cmd::SaveLog);
+        a.receive(Event::LogNone);
+        assert!(has(&a, &Cmd::Report));
+        let mut a = app(true, |_| ());
+        a.receive(Event::LogNone);
+        assert!(!has(&a, &Cmd::Report));
+
+        // Windows has encrypted the partition: removing it is the way out, and the button is there once.
+        let mut a = app(true, |p| (p.has_partition, p.encrypted) = (true, true));
+        let v = a.view();
+        assert_eq!(v.card.lines[0].1, text(T::BitLockerPartition, Lang::De));
+        assert_eq!(v.buttons().filter(|b| b.cmd == Cmd::Undo).count(), 1);
+        assert_eq!(a.press(Cmd::Undo), Action::Run(Job::UndoPlan));
+    }
+
+    #[test]
+    fn a_small_problem_of_the_setup_is_shown() {
+        let mut a = app(true, |_| ());
+        a.press(Cmd::Setup);
+        a.receive(Event::SetupDone { installed: true, by_itself: true, needs: None, gsp_failed: false, letter_stays: true, bitlocker: Lock::None });
+        assert!(a.view().card.lines.iter().any(|(_, l)| l == text(T::LetterStays, Lang::De)));
+    }
+
+    #[test]
+    fn support_is_only_offered_for_cards_that_can_work() {
+        let other = |no_tensor: bool| app(false, move |p| (p.cards[0].supported, p.cards[0].no_tensor) = (false, no_tensor));
+        assert!(has(&other(false), &Cmd::Report));
+        let a = other(true);
+        assert!(!has(&a, &Cmd::Report) && has(&a, &Cmd::Stick) && a.view().card.lines[0].1.contains("Tensor"));
     }
 
     #[test]
@@ -1279,7 +1368,7 @@ pub mod tests {
 
     #[test]
     fn words_for_the_second_start_come_back_as_the_same_command() {
-        for word in ["again", "newest", "older-pc-v2.6.0", "older-report-v2.6.0", "older-stick-v2.4.1", "setup", "stick", "undo", "log", "update", "dashboard", "bios", "unlock-off", "gsp-on"] {
+        for word in ["again", "prepare", "newest", "report", "older-pc-v2.6.0", "older-report-v2.6.0", "older-stick-v2.4.1", "setup", "stick", "undo", "log", "update", "dashboard", "bios", "unlock-off", "gsp-on"] {
             assert_eq!(Cmd::from_word(word).unwrap().word().as_deref(), Some(word));
         }
         assert!(Cmd::from_word("older-pc-v2.5.0").is_none());

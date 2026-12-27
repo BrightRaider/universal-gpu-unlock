@@ -134,15 +134,21 @@ def speed_value(value, test):
     return f"{value:.0f}%" if test == "percent" else f"{value:.1f} TFLOPS"
 
 
+START_WIDTH = 1020
+# Narrower than that, texts in the cards are cut off as soon as the scroll bar is there.
+MIN_WIDTH, MIN_HEIGHT = 1000, 680
+# What Windows draws around the window: the title bar and the edges.
+FRAME_WIDTH, FRAME_HEIGHT = 16, 40
+
+
 class GpuUnlockApp(tk.Tk):
     def __init__(self):
         super().__init__()
         self.lang = load_saved_language()
         self.title(self._t("window_title"))
         self._set_window_icon()
-        self._max_win_w, self._max_win_h = self._usable_window_bounds()
-        self.geometry(f"{min(1020, self._max_win_w)}x{min(900, self._max_win_h)}")
-        self.minsize(min(940, self._max_win_w), min(680, self._max_win_h))
+        self._is_placed = False
+        self.bind("<Map>", self._on_first_map)
         self.configure(bg="#121212")
 
         # Color Palette
@@ -280,24 +286,29 @@ class GpuUnlockApp(tk.Tk):
         return txt, color, detail
 
     def _usable_work_rect(self):
-        """Usable desktop rectangle (left, top, right, bottom) excluding the taskbar."""
+        """Usable part (left, top, right, bottom) of the monitor with this window, without the taskbar."""
         if os.name == "nt":
             try:
-                class _Rect(ctypes.Structure):
-                    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
-                                ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
-                rect = _Rect()
-                if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
-                    if rect.right - rect.left >= 640 and rect.bottom - rect.top >= 480:
-                        return int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)
-            except Exception:
+                class _MonitorInfo(ctypes.Structure):
+                    _fields_ = [("size", ctypes.c_ulong), ("monitor", ctypes.c_long * 4),
+                                ("work", ctypes.c_long * 4), ("flags", ctypes.c_ulong)]
+                user32 = ctypes.WinDLL("user32")
+                user32.MonitorFromWindow.restype = ctypes.c_void_p
+                info = _MonitorInfo(size=ctypes.sizeof(_MonitorInfo))
+                # 2: the nearest one, if the window is on none of them.
+                monitor = user32.MonitorFromWindow(ctypes.c_void_p(int(self.wm_frame(), 16)), 2)
+                if user32.GetMonitorInfoW(ctypes.c_void_p(monitor), ctypes.byref(info)):
+                    left, top, right, bottom = info.work
+                    if right - left >= 640 and bottom - top >= 480:
+                        return left, top, right, bottom
+            except (OSError, ValueError, AttributeError):
                 pass
         return 0, 0, int(self.winfo_screenwidth()), max(480, int(self.winfo_screenheight()) - 48)
 
     def _usable_window_bounds(self):
-        """Maximum window size that stays clear of the Windows taskbar (DPI-safe)."""
+        """The largest window that ends above the taskbar."""
         left, top, right, bottom = self._usable_work_rect()
-        return max(860, right - left - 24), max(560, bottom - top - 38)
+        return max(640, right - left - FRAME_WIDTH), max(440, bottom - top - FRAME_HEIGHT)
 
     def _update_scroll_region(self, _event=None):
         if not hasattr(self, "_scroll_canvas"):
@@ -315,34 +326,39 @@ class GpuUnlockApp(tk.Tk):
     def _on_mousewheel(self, event):
         if not hasattr(self, "_scroll_canvas") or not self._scroll_bar.winfo_ismapped():
             return
-        if isinstance(event.widget, (ttk.Combobox, tk.Scale)):
+        # The open list of a selection box belongs to Tk itself, so only its name arrives here.
+        if isinstance(event.widget, (str, ttk.Combobox, tk.Scale)):
             return
         delta = int(-1 * (event.delta / 120)) if event.delta else 0
         if delta:
             self._scroll_canvas.yview_scroll(delta, "units")
 
-    def _fit_window_height(self, target_content=True):
-        """Fit window height to content while keeping both height and y-position clear of the taskbar."""
-        left, top, right, bottom = self._usable_work_rect()
-        self._max_win_w, self._max_win_h = max(860, right - left - 24), max(560, bottom - top - 38)
-        self.update_idletasks()
-        cur_w = min(max(self.winfo_width(), 940), self._max_win_w)
-        if cur_w < 860:
-            cur_w = min(1020, self._max_win_w)
-        if target_content and hasattr(self, "_scroll_content"):
-            header_h = self._header_frame.winfo_reqheight() if hasattr(self, "_header_frame") else 80
-            want_h = header_h + self._scroll_content.winfo_reqheight() + 8
-            new_h = min(max(want_h, min(680, self._max_win_h)), self._max_win_h)
-            cur_x = self.winfo_x()
-            cur_y = self.winfo_y()
-            frame_pad = 38
-            if cur_y + new_h + frame_pad > bottom:
-                cur_y = max(top, bottom - new_h - frame_pad)
-            if cur_x + cur_w + 16 > right:
-                cur_x = max(left, right - cur_w - 16)
-            self.geometry(f"{cur_w}x{new_h}+{max(left, cur_x)}+{max(top, cur_y)}")
-        self.minsize(min(940, self._max_win_w), min(680, self._max_win_h))
+    def _fit_window_height(self, at_start=False):
+        """Fits the height to the content. The window only moves if it would end under the taskbar."""
         self.after_idle(self._update_scroll_region)
+        max_w, max_h = self._usable_window_bounds()
+        self.minsize(min(MIN_WIDTH, max_w), min(MIN_HEIGHT, max_h))
+        if self.state() == "zoomed":
+            return
+        self.update_idletasks()
+        want_h = self._header_frame.winfo_reqheight() + self._scroll_content.winfo_reqheight() + 8
+        height = min(max(want_h, MIN_HEIGHT), max_h)
+        if not self.winfo_ismapped():
+            # Windows chooses the place. After that it can still be too far down on a small screen.
+            self.geometry(f"{min(START_WIDTH, max_w)}x{height}")
+            return
+        width = min(max(self.winfo_width(), MIN_WIDTH), max_w)
+        left, top, right, bottom = self._usable_work_rect()
+        x, y = self.winfo_x(), max(top, min(self.winfo_y(), bottom - height - FRAME_HEIGHT))
+        if at_start:
+            x = max(left, min(x, right - width - FRAME_WIDTH))
+        place = f"+{x}+{y}" if (x, y) != (self.winfo_x(), self.winfo_y()) else ""
+        self.geometry(f"{width}x{height}{place}")
+
+    def _on_first_map(self, event):
+        if event.widget is self and not self._is_placed:
+            self._is_placed = True
+            self.after_idle(lambda: self._fit_window_height(at_start=True))
 
     def build_ui(self):
         self._build_header()

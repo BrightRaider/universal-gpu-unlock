@@ -12,7 +12,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 ## In `v3.0.2` (`feat/v3.0.2`, pending review & `#65` / `#67` hardware checks)
 - **Prefill-vs.-decode one-liner (`refs #63`, `refs #71`, `refs #76`):** Added on green unlocked cards (`Universal-GPU-Unlock.exe`) and inside the Dashboard benchmark box in EN/DE/ZH.
 - **Dashboard `Above 4G Decoding + ReBAR` hint (`refs #76`):** Mentions both BIOS settings (+ optional RTX 30 VBIOS update note) with clean text wrapping.
-- **Dashboard DPI clamping & scrollbar (`refs #51`):** Clamps initial and expanded height/`x`/`y` to `SPI_GETWORKAREA` and adds an auto-hiding vertical scrollbar so `Advanced` stays above the taskbar at 125% DPI.
+- **Dashboard DPI clamping & scrollbar (`refs #51`):** Keeps the window inside the usable area of its own monitor and adds an auto-hiding vertical scrollbar so `Advanced` stays above the taskbar at 125% DPI.
 - **CMP 40HX scope note (`docs/DETAILS*.md`):** Added exclusively under `CMP 40HX` (`10DE:1F0B`).
 - **`RTX 3070 Ti Laptop` (`10DE:24E0`, `GA104M`, `refs #67`):** Added in sync across C, Rust, and docs (`93` PCI IDs); stays in pre-release until confirmed on real hardware.
 - **Power-limit fallback (`refs #65`):** Uses `nvmlDeviceGetEnforcedPowerLimit` when `nvmlDeviceGetPowerManagementLimit` returns `None` and prints `n/a` instead of `0` W.
@@ -22,6 +22,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Note that updating is optional when already unlocked (`refs #60`):** Shown on quiet `Offer::Older` / `Offer::Replace` cards when `is_unlocked(pc)` is `true`.
 - **Clear message for `Gops(): EFI_NOT_FOUND` (`refs #63`):** Translates `Preflight failed at Gops(): 0x800000000000000e` into a plain-language monitor / dummy-plug hint. Single-GPU headless bypass remains deferred unless a confirmed headless tester requests it.
 - **Read-only `mbr2gpt /validate` check & CSM log fix (`refs #70`):** Added on `feat/v3.0.2` after `v3.0.2-test.2` (ships in final `v3.0.2`; never runs `/convert` automatically).
+- **Encrypted `GPU_UNLOCK` partition and no more `E17` loop (`refs #51`, `refs #53`):** The program recognizes the encryption, removes such a partition too, and offers a USB stick or a finished report after the second start without the menu. Still open: a test on a PC where Windows really encrypted the partition.
 
 ## Shipped in `v3.0.0` (originally planned as `v2.7.0`)
 - **One-minute video** in English, German and Chinese playing inline at the top of each README.

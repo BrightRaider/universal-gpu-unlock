@@ -250,6 +250,33 @@ pub fn remove_boot_entries(vars: &mut dyn EfiVars, dry_run: bool) -> Result<Vec<
     Ok(own.into_iter().map(entry_name).collect())
 }
 
+/// For a report: is our entry there, does the firmware list it, and is it still due? Only reads.
+fn describe_entries(vars: &dyn EfiVars) -> Result<String, String> {
+    let order = parse_order(&vars.get("BootOrder")?.unwrap_or_default());
+    let (own, _) = scan_entries(vars, &order)?;
+    let next = vars.get("BootNext")?.and_then(|raw| parse_order(&raw).first().copied());
+    let next = match next {
+        Some(slot) if own.contains(&slot) => "BootNext is still set",
+        Some(_) => "BootNext points to something else",
+        None => "BootNext is used up",
+    };
+    let entries: Vec<String> = own
+        .iter()
+        .map(|slot| match order.iter().position(|s| s == slot) {
+            Some(at) => format!("{} is number {} of {} in BootOrder", entry_name(*slot), at + 1, order.len()),
+            None => format!("{} is not in BootOrder", entry_name(*slot)),
+        })
+        .collect();
+    let found = if entries.is_empty() { format!("\"{ENTRY_NAME}\" is missing ({} other entries in BootOrder)", order.len()) } else { entries.join(", ") };
+    Ok(format!("{found}, {next}"))
+}
+
+/// The same for this PC.
+pub fn entry_state() -> String {
+    let state = win32::SystemEnvPrivilege::acquire().and_then(|privilege| describe_entries(&FirmwareVars(&privilege)));
+    state.unwrap_or_else(|e| format!("not readable ({e})"))
+}
+
 pub fn uninstall_boot_entries(privilege: &win32::SystemEnvPrivilege, dry_run: bool) -> Result<Vec<String>, String> {
     remove_boot_entries(&mut FirmwareVars(privilege), dry_run)
 }
@@ -289,26 +316,42 @@ fn deploy(root: &Path, manifest: &[ManifestEntry], lang: &str) -> Result<(), Str
     Ok(())
 }
 
-fn allow_auto_install(root: &Path) -> Result<(), String> {
+const MISSED_STARTS: &str = "Starts without the boot menu: ";
+
+/// The boot menu only looks if the file is there. Windows also counts in it how often the menu did
+/// not open. The count is gone as soon as the menu has started once, because it deletes the file.
+fn allow_auto_install(root: &Path, windows_start_unix: Option<f64>) -> Result<(), String> {
     use std::io::Write;
     let path = root.join(AUTO_INSTALL_FLAG);
+    let missed = missed_starts(&path, windows_start_unix).max(noted_misses(&path));
     let write = || -> std::io::Result<()> {
         std::fs::create_dir_all(path.parent().unwrap_or(root))?;
         let mut file = std::fs::File::create(&path)?;
-        file.write_all(b"One installation without typing INSTALL, confirmed in Windows.\r\n")?;
+        write!(file, "One installation without typing INSTALL, confirmed in Windows.\r\n{MISSED_STARTS}{missed}\r\n")?;
         file.sync_all()
     };
     write().map_err(|e| format!("Cannot write {}: {e}", path.display()))
 }
 
-/// True if a confirmed setup from before this start is still waiting, so the boot menu did not open.
-pub fn menu_not_started(windows_start_unix: Option<f64>) -> bool {
-    find_target().is_ok_and(|t| waited_through_start(&Path::new(&t.root).join(AUTO_INSTALL_FLAG), windows_start_unix))
+/// The count from before the last setup.
+fn noted_misses(flag: &Path) -> u32 {
+    let text = std::fs::read_to_string(flag).unwrap_or_default();
+    text.lines().find_map(|l| l.strip_prefix(MISSED_STARTS)?.trim().parse().ok()).unwrap_or(0).min(99)
+}
+
+/// How often the PC has started without the boot menu, although a confirmed setup is waiting.
+fn missed_starts(flag: &Path, windows_start_unix: Option<f64>) -> u32 {
+    if waited_through_start(flag, windows_start_unix) { noted_misses(flag) + 1 } else { 0 }
+}
+
+/// Greater than 0 if a confirmed setup from before this start is still waiting, so the boot menu did not open.
+pub fn menu_missed(windows_start_unix: Option<f64>) -> u32 {
+    any_target().map_or(0, |t| missed_starts(&Path::new(&t.root).join(AUTO_INSTALL_FLAG), windows_start_unix))
 }
 
 /// The driver of a setup that Windows has done since this start. The next start installs it.
 pub fn waiting_driver() -> Option<PathBuf> {
-    let root = PathBuf::from(find_target().ok()?.root);
+    let root = PathBuf::from(any_target()?.root);
     let waits = is_before_restart(&root.join(AUTO_INSTALL_FLAG), win32::windows_boot_timestamp_unix());
     waits.then(|| root.join(STAGED_DRIVER)).filter(|driver| driver.is_file())
 }
@@ -335,9 +378,56 @@ struct Target {
 
 /// The extra partition. A PC with only RTX 20 cards can do without it.
 fn find_target() -> Result<Target, String> {
-    if let Some(root) = find_unlock_volume_checked(win32::enumerate_log_roots(), |p| {
-        win32::get_bitlocker_status(p).active == Some(true)
-    })? {
+    target(|volume| is_encrypted(volume) == Some(true))
+}
+
+/// The same, only to read the files. It does not matter if the BIOS can read them too.
+fn any_target() -> Option<Target> {
+    target(|_| false).ok()
+}
+
+/// True if Windows has encrypted the extra partition, so the BIOS cannot read it. None if it is not known.
+pub fn partition_encrypted() -> Option<bool> {
+    let mut known = win32::enumerate_log_roots().into_iter().filter(is_unlock_volume).filter_map(|v| is_encrypted(&v.root_path)).peekable();
+    known.peek()?;
+    Some(known.any(|encrypted| encrypted))
+}
+
+/// Windows does not tell the state of a volume without a drive letter, so the first sector decides.
+/// Only an administrator can read it.
+fn is_encrypted(volume: &str) -> Option<bool> {
+    let first_sector = || {
+        let (disk, offset) = win32::query_volume_disk_offset(volume)?;
+        let mut raw = std::fs::File::open(format!(r"\\.\PhysicalDrive{disk}")).ok()?;
+        // Raw disks can only be read in whole sectors.
+        let mut sector = vec![0u8; 4096];
+        raw.seek(SeekFrom::Start(offset)).ok()?;
+        raw.read_exact(&mut sector).ok()?;
+        Some(is_bitlocker_sector(&sector))
+    };
+    first_sector().or_else(|| win32::get_bitlocker_status(volume).active)
+}
+
+/// The start of a volume with BitLocker. On FAT32 it still looks like FAT32, only the ID of BitLocker is in it.
+fn is_bitlocker_sector(sector: &[u8]) -> bool {
+    // {4967d63b-2e29-4ad8-8399-f6a339e3d001}, and {92a84d3b-dd80-4d0e-9e4e-b1e3284eaed8} if only the used space is encrypted.
+    const IDS: [[u8; 16]; 2] = [
+        [0x3b, 0xd6, 0x67, 0x49, 0x29, 0x2e, 0xd8, 0x4a, 0x83, 0x99, 0xf6, 0xa3, 0x39, 0xe3, 0xd0, 0x01],
+        [0x3b, 0x4d, 0xa8, 0x92, 0x80, 0xdd, 0x0e, 0x4d, 0x9e, 0x4e, 0xb1, 0xe3, 0x28, 0x4e, 0xae, 0xd8],
+    ];
+    let start = &sector[..sector.len().min(512)];
+    start.get(3..11) == Some(b"-FVE-FS-") || start.windows(16).any(|w| IDS.iter().any(|id| w == id))
+}
+
+/// True for the error of a setup that stopped, because Windows has encrypted the extra partition.
+pub fn is_encrypted_error(message: &str) -> bool {
+    message.contains(ENCRYPTED)
+}
+
+const ENCRYPTED: &str = "it is encrypted with BitLocker";
+
+fn target(encrypted: impl Fn(&str) -> bool) -> Result<Target, String> {
+    if let Some(root) = find_unlock_volume_checked(win32::enumerate_log_roots(), encrypted)? {
         return Ok(Target { root, name: "GPU_UNLOCK", turing_only: false });
     }
     let boot_partition = || disks::windows_boot_partition().filter(|_| preflight::turing_only(&win32::enumerate_nvidia_display_adapters()));
@@ -353,24 +443,20 @@ fn find_unlock_volume(volumes: Vec<win32::VolumeRoot>) -> Result<Option<String>,
     find_unlock_volume_checked(volumes, |_| false)
 }
 
+fn is_unlock_volume(v: &win32::VolumeRoot) -> bool {
+    let is_internal_fixed = v.drive_type == win32::DRIVE_FIXED_TYPE && v.bus_type.is_some_and(|bus| bus != win32::BUS_TYPE_USB);
+    is_internal_fixed && matches!(v.volume_label.trim().to_ascii_uppercase().as_str(), "GPU_UNLOCK" | "UNLOCK_ESP")
+}
+
 fn find_unlock_volume_checked(
     volumes: Vec<win32::VolumeRoot>,
     is_encrypted: impl Fn(&str) -> bool,
 ) -> Result<Option<String>, String> {
     let mut found = Vec::new();
-    for v in volumes {
-        let is_internal_fixed = v.drive_type == win32::DRIVE_FIXED_TYPE
-            && v.bus_type.is_some_and(|bus| bus != win32::BUS_TYPE_USB);
-        let is_unlock_label = matches!(
-            v.volume_label.trim().to_ascii_uppercase().as_str(),
-            "GPU_UNLOCK" | "UNLOCK_ESP"
-        );
-        if !is_internal_fixed || !is_unlock_label {
-            continue;
-        }
+    for v in volumes.into_iter().filter(is_unlock_volume) {
         if is_encrypted(&v.root_path) {
             return Err(format!(
-                "Found an internal GPU_UNLOCK partition ({}), but it is encrypted with BitLocker. Turn Secure Boot off temporarily, decrypt or remove that GPU_UNLOCK partition, run setup again, then turn Secure Boot back on with AdaUnlock_SecureBoot.cer.",
+                "Found an internal GPU_UNLOCK partition ({}), but {ENCRYPTED}. Turn Secure Boot off temporarily, decrypt or remove that GPU_UNLOCK partition, run setup again, then turn Secure Boot back on with AdaUnlock_SecureBoot.cer.",
                 v.root_path
             ));
         }
@@ -446,7 +532,7 @@ pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool, ke
     deploy(&root, &manifest, resolve_boot_lang_preset())?;
     let entry = register_boot_once(&mut FirmwareVars(&privilege), &option)?;
     // Last, so that a setup that failed halfway never installs anything.
-    let auto_install = allow_auto_install(&root);
+    let auto_install = allow_auto_install(&root, win32::windows_boot_timestamp_unix());
     let message = format!(
         "Copied {} files to the {name} partition. The boot menu ({entry}) starts once at the next restart{}",
         manifest.len(),
@@ -598,6 +684,48 @@ mod tests {
     }
 
     #[test]
+    fn a_report_says_what_the_firmware_did_with_the_entry() {
+        let mut pc = windows_pc();
+        assert_eq!(describe_entries(&pc).unwrap(), "\"GPU Unlock Setup\" is missing (2 other entries in BootOrder), BootNext is used up");
+        register_boot_once(&mut pc, &build_load_option(&part())).unwrap();
+        assert_eq!(describe_entries(&pc).unwrap(), "Boot0001 is number 3 of 3 in BootOrder, BootNext is still set");
+        pc.vars.insert("BootNext".into(), vec![2, 0]);
+        pc.vars.insert("BootOrder".into(), vec![0, 0, 2, 0]);
+        assert_eq!(describe_entries(&pc).unwrap(), "Boot0001 is not in BootOrder, BootNext points to something else");
+        let broken = Mock { unreadable: Some("BootOrder"), ..windows_pc() };
+        assert!(describe_entries(&broken).is_err());
+    }
+
+    /// Issues #51 and #53: Windows encrypts the new partition by itself, and the BIOS cannot read it any more.
+    #[test]
+    fn an_encrypted_partition_is_known_by_its_first_sector() {
+        let mut fat32 = vec![0u8; 4096];
+        fat32[..11].copy_from_slice(b"\xeb\x58\x90MSDOS5.0");
+        fat32[82..90].copy_from_slice(b"FAT32   ");
+        assert!(!is_bitlocker_sector(&fat32) && !is_bitlocker_sector(&[]));
+        // With BitLocker a FAT32 volume keeps its look. The ID is at 424.
+        let id = [0x3b, 0xd6, 0x67, 0x49, 0x29, 0x2e, 0xd8, 0x4a, 0x83, 0x99, 0xf6, 0xa3, 0x39, 0xe3, 0xd0, 0x01];
+        let mut encrypted = fat32.clone();
+        encrypted[3..11].copy_from_slice(b"MSWIN4.1");
+        assert!(!is_bitlocker_sector(&encrypted));
+        encrypted[424..440].copy_from_slice(&id);
+        assert!(is_bitlocker_sector(&encrypted));
+        let mut ntfs = vec![0u8; 512];
+        ntfs[3..11].copy_from_slice(b"-FVE-FS-");
+        assert!(is_bitlocker_sector(&ntfs));
+        // Data after the first 512 bytes says nothing.
+        fat32[1000..1016].copy_from_slice(&id);
+        assert!(!is_bitlocker_sector(&fat32));
+    }
+
+    /// Shows the state of this PC. Only reads.
+    #[test]
+    #[ignore]
+    fn this_pc() {
+        println!("encrypted: {:?}\nentries: {}\nmissed: {}", partition_encrypted(), entry_state(), menu_missed(win32::windows_boot_timestamp_unix()));
+    }
+
+    #[test]
     fn only_an_internal_gpu_unlock_partition_counts() {
         let volume = |label: &str, drive_type, bus, fs: &str| win32::VolumeRoot {
             root_path: format!("{label}:{bus:?}"),
@@ -621,7 +749,7 @@ mod tests {
         all.push(good.clone());
         assert_eq!(find_unlock_volume(all.clone()), Ok(Some(good.root_path.clone())));
         let enc_err = find_unlock_volume_checked(vec![good.clone()], |p| p == good.root_path).unwrap_err();
-        assert!(enc_err.contains("BitLocker") && enc_err.contains("Secure Boot"), "{enc_err}");
+        assert!(is_encrypted_error(&enc_err) && enc_err.contains("Secure Boot"), "{enc_err}");
         all.push(good);
         assert!(find_unlock_volume(all).unwrap_err().contains("Found 2"));
     }
@@ -666,17 +794,28 @@ mod tests {
     fn auto_install_flag_is_where_the_boot_menu_looks() {
         let dir = std::env::temp_dir().join(format!("gu_autoinst_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        allow_auto_install(&dir).unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+        allow_auto_install(&dir, Some(now - 3600.0)).unwrap();
         assert!(dir.join("GPU-UNLOCK").join("AUTOINST.FLG").is_file());
         // Right after the setup nothing is wrong yet, only after the next start.
         let flag = dir.join(AUTO_INSTALL_FLAG);
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
         assert!(!waited_through_start(&flag, Some(now - 3600.0)));
         assert!(waited_through_start(&flag, Some(now + 3600.0)));
         assert!(!waited_through_start(&flag, None) && !waited_through_start(&dir.join("none"), Some(now + 3600.0)));
         // Until then the restart is still due. Without a time nothing is claimed.
         assert!(is_before_restart(&flag, Some(now - 3600.0)) && !is_before_restart(&flag, Some(now + 3600.0)));
         assert!(!is_before_restart(&flag, None) && !is_before_restart(&dir.join("none"), Some(now - 3600.0)));
+        // It counts the starts without the menu. A second setup before the restart does not count.
+        let (before, after) = (Some(now - 3600.0), Some(now + 3600.0));
+        assert_eq!((missed_starts(&flag, before), missed_starts(&flag, after)), (0, 1));
+        allow_auto_install(&dir, after).unwrap();
+        allow_auto_install(&dir, before).unwrap();
+        assert_eq!((missed_starts(&flag, before), missed_starts(&flag, after)), (0, 2));
+        // The menu has started: the file is gone, and so is the count. The file of v3.0.1 has no count.
+        std::fs::write(&flag, "One installation without typing INSTALL, confirmed in Windows.\r\n").unwrap();
+        assert_eq!(missed_starts(&flag, after), 1);
+        std::fs::remove_file(&flag).unwrap();
+        assert_eq!(missed_starts(&flag, after), 0);
         let menu = include_str!("../../boot_io.c");
         assert!(menu.contains("L\"\\\\GPU-UNLOCK\\\\AUTOINST.FLG\""));
         std::fs::remove_dir_all(&dir).unwrap();

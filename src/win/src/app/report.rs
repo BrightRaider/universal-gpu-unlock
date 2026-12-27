@@ -25,6 +25,18 @@ pub struct Facts {
     pub version: String,
     /// It starts from this PC and not from a stick.
     pub on_pc: bool,
+    /// Only if the unlock menu did not open after the setup (E17).
+    pub menu: Option<MissedMenu>,
+}
+
+/// Without the menu there is no log, so this is all that says why.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MissedMenu {
+    pub starts: u32,
+    /// What the firmware did with the boot entry.
+    pub entry: String,
+    /// BitLocker on the extra partition. None if it is not known.
+    pub encrypted: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -141,7 +153,8 @@ pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worke
     let (version, why) = failed;
     let works = worked.map(|w| format!(", {} works", w.version)).unwrap_or_default();
     let subject = if from_here { format!(": {}", subject(facts, true)) } else { String::new() };
-    let title = format!("{version} did not unlock{works}{subject}");
+    let what = if facts.menu.is_some() { "menu did not open" } else { "did not unlock" };
+    let title = format!("{version} {what}{works}{subject}");
     let mut results = vec![(version, format!("not unlocked{}", if why.is_empty() { String::new() } else { format!(", error {why}") }))];
     if let Some(w) = worked {
         let (y, m, d) = w.date;
@@ -152,10 +165,23 @@ pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worke
         text += "\n";
     }
     text += &table(&results);
+    if let Some(menu) = &facts.menu {
+        let encrypted = match menu.encrypted {
+            Some(true) => "encrypted with BitLocker, the BIOS cannot read it",
+            Some(false) => "not encrypted",
+            None => "not known if it is encrypted",
+        };
+        text += &table(&[
+            ("Menu", format!("did not open at {} start(s)", menu.starts)),
+            ("Boot entry", menu.entry.clone()),
+            ("GPU_UNLOCK", encrypted.into()),
+        ]);
+    }
     if let Some(message) = message {
         text += &format!("\nMessage in Windows: {}\n", without_name(message));
     }
-    let mut body = format!("{}\n{}\n", block(&text), log_part("Log of the failed start", log));
+    let log = if facts.menu.is_some() { "No log, because the unlock menu did not start.\n".into() } else { log_part("Log of the failed start", log) };
+    let mut body = format!("{}\n{log}\n", block(&text));
     if !from_here {
         body += "**Which card and which mainboard does that PC have?** (please write it here)\n\n\n";
     }
@@ -186,7 +212,10 @@ pub fn support_request(facts: &Facts, speed: Option<&SpeedReport>, version: &str
         text += &table(&[(&label, detail.clone())]);
     }
     text += &table(&[("Version", version.into())]);
-    if let Some(speed) = speed.filter(|s| s.ok && !s.gpus.is_empty()) {
+    if let Some(speed) = speed.filter(|s| !s.ok || s.gpus.is_empty()) {
+        let reason = speed.error.as_deref().map_or("no result".into(), without_name);
+        text += &table(&[("Stock speed", format!("not measured ({reason})"))]);
+    } else if let Some(speed) = speed {
         let values: Vec<String> = speed
             .gpus
             .iter()
@@ -268,6 +297,7 @@ mod tests {
             fast_boot: false,
             version: "v3.0.0".into(),
             on_pc: true,
+            menu: None,
         }
     }
 
@@ -291,6 +321,19 @@ mod tests {
         assert!(message("disk full").contains("Message in Windows: disk full"));
         assert!(message(r"Cannot read C:\Users\Kim Lee\Downloads\a.efi (5).").contains(r"Cannot read C:\Users\...\Downloads\a.efi (5)."));
         assert!(!message(r"Cannot open C:\Users\Kim").contains("Kim"));
+    }
+
+    /// Issue #51: the menu never started, so there is no log that could say why.
+    #[test]
+    fn a_menu_that_did_not_open_is_explained_without_a_log() {
+        let menu = |encrypted| MissedMenu { starts: 2, entry: "Boot0007 is number 4 of 4 in BootOrder, BootNext is used up".into(), encrypted };
+        let of = |encrypted| problem(&Facts { menu: Some(menu(encrypted)), ..facts() }, ("v3.0.2", "E17"), None, None, None);
+        let r = of(Some(true));
+        assert!(r.url.contains("title=v3.0.2%20menu%20did%20not%20open%3A%20RTX%204090"), "{}", r.url);
+        for part in ["v3.0.2:      not unlocked, error E17", "Menu:        did not open at 2 start(s)", "Boot entry:  Boot0007 is number 4 of 4", "GPU_UNLOCK:  encrypted with BitLocker", "No log, because the unlock menu did not start."] {
+            assert!(r.body.contains(part), "{part}\n{}", r.body);
+        }
+        assert!(of(Some(false)).body.contains("GPU_UNLOCK:  not encrypted") && of(None).body.contains("not known if it is encrypted"));
     }
 
     #[test]
@@ -373,5 +416,9 @@ mod tests {
         for part in ["10DE:1F14", "subsystem 09E21028, power limit 80 W, GSP off", "Version:     v3.0.2", "Stock speed: 28.4 TFLOPS"] {
             assert!(r.body.contains(part), "{part}\n{}", r.body);
         }
+        // A test that did not work is not left out silently.
+        let broken = SpeedReport { ok: false, gpus: Vec::new(), error: Some(r"Cannot start C:\Users\Kim\gpu-unlock.exe".into()) };
+        let body = support_request(&f, Some(&broken), "v3.0.2").body;
+        assert!(body.contains(r"Stock speed: not measured (Cannot start C:\Users\...\gpu-unlock.exe)"), "{body}");
     }
 }

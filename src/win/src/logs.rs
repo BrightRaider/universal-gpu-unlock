@@ -159,7 +159,7 @@ pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
         win32::get_last_wake_unix(),
         win32::bios_fast_boot_suspected(boot_ts),
     );
-    if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && internal_boot::menu_not_started(boot_ts) {
+    if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && internal_boot::menu_missed(boot_ts) > 0 {
         boot_result = BootResult::new("MENU_NOT_STARTED", "menu_not_started");
     }
     LogScanReport {
@@ -548,7 +548,8 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         relock_detected,
         version: log_version(txt),
         csm_stopped: txt.contains("Setup from Windows: stopped, legacy CSM video is active")
-            || (txt.contains("LEGACY CSM VIDEO ACTIVE") && txt.contains("STOP: stage=stage-windows-image")),
+            // Without the legacy BIOS module there is no CSM that could be switched off, so that is another problem.
+            || (txt.contains("LEGACY CSM VIDEO ACTIVE (legacy_bios=1") && txt.contains("STOP: stage=stage-windows-image")),
         cards: log_cards(txt),
     }
 }
@@ -1541,11 +1542,12 @@ TRANSACTION OK PLM=0xffffffff\n";
         assert!(gops.gops_not_found);
         assert!(!auto_setup.gops_not_found);
         // Issue #70: legacy CSM video active with stage-windows-image failure classifies as E01, not E02.
-        let csm70 = boot_log(
-            "Pre-menu CSM probe: LEGACY CSM VIDEO ACTIVE\nSTOP: stage=stage-windows-image status=0x800000000000000e",
-            true,
-        );
+        let probe = |legacy_bios: u8, stage: &str| {
+            boot_log(&format!("Pre-menu CSM probe: LEGACY CSM VIDEO ACTIVE (legacy_bios={legacy_bios} attrs=0x718 nv_agent=1 ver=0x10000 size=65536)\nSTOP: stage={stage} status=0x800000000000000e"), true)
+        };
+        let csm70 = probe(1, "stage-windows-image");
         assert!(csm70.csm_stopped);
+        assert!(!probe(0, "stage-windows-image").csm_stopped && !probe(1, "gsp-boot").csm_stopped);
         let r70 = classify_boot_result(Some(&csm70), "NOT_ARMED", None, false);
         assert_eq!((r70.code, r70.number), ("CSM_STOPPED", "E01"));
     }

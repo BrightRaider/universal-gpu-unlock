@@ -128,7 +128,7 @@ function Get-GuForeignEntries([string[]]$Entries) {
 
 # What happens with the extra partition. Action: 'none' (there is none), 'keep' (it must stay,
 # Reason says why) or 'delete'. Grow is the drive that gets the space back, if there is one.
-# $Found comes from Get-GuUnlockPartition, $OnDisk are all partitions of the same disk.
+# $Found are all extra partitions of this PC, $OnDisk are all partitions of the same disk.
 function Get-GuUndoPlan($Found, $OnDisk, [string[]]$Entries) {
     function New-Plan([string]$Action, [string]$Reason = '', $Target = $null, $Grow = $null, [long]$GrowTo = 0) {
         [pscustomobject]@{ Action = $Action; Reason = $Reason; Target = $Target; Grow = $Grow; GrowTo = $GrowTo }
@@ -151,7 +151,9 @@ function Get-GuUndoPlan($Found, $OnDisk, [string[]]$Entries) {
 }
 
 function Get-GuCurrentUndoPlan {
-    $found = @(Get-GuUnlockPartition)
+    # Encrypted by Windows it is of no use for the unlock, but it must go too. A locked one has no name
+    # and is not found, so nothing is deleted that cannot be read.
+    $found = @(Get-GuUnlockPartition) + @(Get-GuBitLockerUnlockPartition)
     $entries = @()
     $onDisk = @()
     if ($found.Count -eq 1) {

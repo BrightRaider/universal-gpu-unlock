@@ -1338,6 +1338,7 @@ mod tests {
                 pci_bus_id: "0000:01:00.0".into(),
                 pci_vendor_id: 0x10de,
                 pci_device_id: 0x2520,
+                pci_subsystem: None,
                 arch_family: Some("Ampere".into()),
                 known_label: None,
                 supported_for_unlock: true,

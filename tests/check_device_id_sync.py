@@ -57,6 +57,13 @@ def main():
         if missing:
             errors.append(f"{rel} is missing {len(missing)} device ID(s): {', '.join(missing)}")
 
+    # The number itself is written there several times too.
+    with open(targets[-1], "r", encoding="utf-8") as f:
+        written = re.findall(r"\b(\d+) (?:verified |supported )?(?:NVIDIA )?PCI (?:Device )?IDs|Supported IDs \((\d+)\)", f.read())
+    wrong = sorted({a or b for a, b in written} - {str(len(all_ids))})
+    if wrong or not written:
+        errors.append(f"docs\\technical.html names {', '.join(wrong) or 'no number of'} PCI IDs instead of {len(all_ids)}")
+
     index_path = os.path.join(repo_root, "docs", "index.html")
     with open(index_path, "r", encoding="utf-8") as f:
         index_text = f.read()
