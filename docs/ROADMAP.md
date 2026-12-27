@@ -82,6 +82,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Modular split of `src/s3_facs.c` (~3,200 lines):** Separate ACPI table scanning, shadow chain construction, trampoline emission, and telemetry diagnostics into smaller files once active S3 debugging finishes.
 
 ### Optional Candidates (only as real need arises)
+- **Single deferred DXE unlock in `StartImage()` for `Fast Boot` / `Ultra Fast Boot` boards (`refs #78`):** Revisit only if a second board hits the same `ASRock B760M` timing race (or if `@Wormix48` asks to test a signed build with `Ultra Fast Boot` ON). Instead of unlocking twice (early entry + retry), do **zero** mutations when `Driver####` entry sees `SS0=0x0` or `Alive() graph=0`, and run the single unlock once inside `AdaUnlockHookedStartImage()` right before `bootmgfw.efi` (after firmware GPU DevInit has finished and before `Plan C` S3 arms).
 - **S0ix / Modern Standby exploration:** Revisit only when real laptop testers without classic S3 are available to validate logs end-to-end.
 - **Opportunistic splits for `src/win/src/install.rs` (~2,700 lines) and `tools/gpu_dashboard.py` (~1,700 lines):** Refactor only alongside real feature work, not purely for style.
 - **Optional code signing / package manager distribution** for `Universal-GPU-Unlock.exe` to avoid the Windows SmartScreen warning at the first start (if justified for a free private project).
