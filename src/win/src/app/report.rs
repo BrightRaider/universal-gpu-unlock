@@ -4,11 +4,11 @@ use crate::plan::Worked;
 use gpu_unlock::gpu_speed::SpeedReport;
 use gpu_unlock::logs::RunLogCandidate;
 
-const PROJECT: &str = "https://github.com/BrightRaider/universal-gpu-unlock";
+pub const PROJECT: &str = "https://github.com/BrightRaider/universal-gpu-unlock";
 /// GitHub takes up to 65,536 characters.
 const LOG_LIMIT: usize = 50_000;
 /// As administrator the page is opened through `sys::start_as_user`, and Windows takes no command line with
-/// more than 1,023 characters there. A longer one would open the browser with administrator rights.
+/// more than 1,023 characters there. The browser would not open with a longer one.
 pub const ADDRESS_LIMIT: usize = 940;
 
 /// What the log does not know, because it is written before Windows starts.
@@ -49,22 +49,33 @@ pub struct Report {
     pub body: String,
     /// The page already shows everything but the log.
     pub filled_in: bool,
+    /// The whole text, for a browser that the user has to open.
+    pub whole: String,
 }
 
 /// `text` is on the page as soon as it opens, only `log` has to be pasted. If the text is too long for an
 /// address, the user pastes both.
 fn issue(title: &str, text: &str, log: &str) -> Report {
-    let url = format!("{PROJECT}/issues/new?title={}", encode(title));
+    let url = address("issues/new?title=", title);
     // These may stand in an address as they are, and it stays shorter.
     let short = [("%20", "+"), ("%3A", ":"), ("%2C", ","), ("%2F", "/"), ("%28", "("), ("%29", ")"), ("%2A", "*")];
-    let whole = format!("{url}&body={}", short.iter().fold(encode(text), |t, (long, short)| t.replace(long, short)));
-    if whole.len() <= ADDRESS_LIMIT {
+    let filled = format!("{url}&body={}", short.iter().fold(encode(text), |t, (long, short)| t.replace(long, short)));
+    let whole = format!("{text}{log}");
+    if filled.len() <= ADDRESS_LIMIT {
         // It must not stick to the answer that the user may have written there.
         let body = if log.is_empty() { String::new() } else { format!("\n\n{log}") };
-        Report { url: whole, body, filled_in: true }
+        Report { url: filled, body, filled_in: true, whole }
     } else {
-        Report { url, body: format!("{text}{log}"), filled_in: false }
+        Report { url, body: whole.clone(), filled_in: false, whole }
     }
+}
+
+/// A page of the project with the title filled in. A title that is too long loses its end, the text has all of it.
+fn address(page: &str, title: &str) -> String {
+    let with = |title: &str| format!("{PROJECT}/{page}{}", encode(title));
+    let ends = title.char_indices().map(|(i, _)| i).rev();
+    let shorter = ends.map(|i| with(&format!("{}...", title[..i].trim_end())));
+    std::iter::once(with(title)).chain(shorter).find(|url| url.len() <= ADDRESS_LIMIT).unwrap_or_else(|| with(""))
 }
 
 /// A log with its text.
@@ -137,16 +148,25 @@ fn about_pc(facts: &Facts, from_here: bool) -> String {
     ])
 }
 
-/// A path in a message can name the user.
+/// A path in a message can name the user, no matter how the program that wrote it spells the folder.
 fn without_name(message: &str) -> String {
-    const USERS: &str = "\\Users\\";
-    let mut parts = message.split(USERS);
-    let mut out = parts.next().unwrap_or_default().to_string();
-    for part in parts {
-        let rest = part.find('\\').map_or("", |i| &part[i..]);
-        out += &format!("{USERS}...{rest}");
+    const USERS: &str = "users";
+    let lower = message.to_ascii_lowercase();
+    let slash = ['\\', '/'];
+    let mut out = String::new();
+    let mut done = 0;
+    for (i, _) in lower.match_indices(USERS) {
+        let after = &message[i + USERS.len()..];
+        let name = after.trim_start_matches(slash);
+        if i < done || !message[..i].ends_with(slash) || name.len() == after.len() {
+            continue;
+        }
+        let start = message.len() - name.len();
+        out += &message[done..start];
+        out += "...";
+        done = name.find(slash).map_or(message.len(), |end| start + end);
     }
-    out
+    out + &message[done..]
 }
 
 fn block(text: &str) -> String {
@@ -286,7 +306,8 @@ pub fn result(facts: &Facts, speed: &SpeedReport, before: Option<f64>, ran: (&st
     }
     let body = format!("{}\n{}\n", block(&text), log_part(if ran.1 { "Log of this start" } else { "No log of this start, this is the newest one" }, log));
     // GitHub only promises for issues that it takes over a text from the address.
-    Report { url: format!("{PROJECT}/discussions/new?category=show-and-tell&title={}", encode(&title)), body, filled_in: false }
+    let url = address("discussions/new?category=show-and-tell&title=", &title);
+    Report { url, body: body.clone(), filled_in: false, whole: body }
 }
 
 /// For example "MSI MEG X570 ACE (MS-7C35)". `maker` is the short name if it is a known one.
@@ -373,6 +394,17 @@ mod tests {
         assert!(message("disk full").contains("Message in Windows: disk full"));
         assert!(message(r"Cannot read C:\Users\Kim Lee\Downloads\a.efi (5).").contains(r"Cannot read C:\Users\...\Downloads\a.efi (5)."));
         assert!(!message(r"Cannot open C:\Users\Kim").contains("Kim"));
+        // Python, Git and Windows itself write the same folder in other ways.
+        for (written, short) in [
+            (r"c:\users\Kim Lee\a.efi", r"c:\users\...\a.efi"),
+            ("C:/Users/Kim.Lee/a.efi", "C:/Users/.../a.efi"),
+            (r"C:\\Users\\Kim-Lee\\a.efi", r"C:\\Users\\...\\a.efi"),
+            (r"\\?\C:\USERS\Kim\a.efi and /users/Kim/b", r"\\?\C:\USERS\...\a.efi and /users/.../b"),
+            (r"C:\Üsers\ü\Users\Kïm", r"C:\Üsers\ü\Users\..."),
+            ("2 users found, see D:\\Users", "2 users found, see D:\\Users"),
+        ] {
+            assert_eq!(without_name(written), short);
+        }
     }
 
     /// Issue #51: the menu never started, so there is no log that could say why.
@@ -454,6 +486,28 @@ mod tests {
         let text = format!("start{}end", "ü".repeat(200_000));
         let body = page(&problem(&facts(), ("v3.0.0", "E02"), None, None, Some(&log(&text))));
         assert!(body.chars().count() < 60_000 && body.contains("start") && body.contains("üend\n"));
+    }
+
+    /// A board and a card can have any name. The page has to open anyway, and the text has the whole name.
+    #[test]
+    fn a_long_title_never_makes_the_address_too_long() {
+        for length in [1, 40, 150, 400, 5_000] {
+            let long = Facts { board: "Ü".repeat(length), cards: vec![("NVIDIA GeForce RTX 4090".into(), Some(0x2684)); 1 + length / 40], ..facts() };
+            let long = Facts { card_details: Vec::new(), ..long };
+            let reports = [
+                problem(&long, ("v3.0.2", "E14"), None, None, Some(&log("end of the log"))),
+                support_request(&long, None, "v3.0.2"),
+                result(&long, &speed(245.2, "UNLOCKED"), Some(149.0), ("v3.0.2", true), Some(&log("ok"))),
+            ];
+            for r in reports {
+                assert!(r.url.len() <= ADDRESS_LIMIT, "{length}: {}", r.url.len());
+                assert!(r.url.contains("title=") && !r.url.ends_with('%') && r.whole.contains(&long.board));
+                assert!(r.filled_in || r.body == r.whole);
+                // Only a title that is really too long loses its end.
+                assert!(if length == 1 { !r.url.contains("...") } else { length < 5_000 || r.url.contains("...") }, "{length}: {}", r.url);
+            }
+        }
+        assert_eq!(address("issues/new?title=", "RTX 4090"), format!("{PROJECT}/issues/new?title=RTX%204090"));
     }
 
     /// Windows does not open a longer address, and then the user would see nothing at all.

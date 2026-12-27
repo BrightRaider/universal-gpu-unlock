@@ -15,45 +15,43 @@ function Get-GuInternalDisks {
     })
 }
 
+# The names that Get-BitLockerVolume takes: "X:", or "\\?\Volume{...}\" with the backslash at its end.
 function Get-GuMountPoint($Volume) {
     if (-not $Volume) { return '' }
     if ($Volume.DriveLetter) { return "$($Volume.DriveLetter):" }
-    if ($Volume.Path) { return ([string]$Volume.Path).TrimEnd('\') }
+    if ($Volume.Path) { return ([string]$Volume.Path).TrimEnd('\') + '\' }
     ''
 }
 
-# Read-only BitLocker check; never modifies encryption state.
-function Test-GuBitLockerProtected([string]$MountPoint) {
-    if (-not $MountPoint) { return $false }
+# 'on', 'off', or the reason why it is not known. It only looks and never changes the encryption.
+function Get-GuBitLockerState($Volume) {
+    $place = Get-GuMountPoint $Volume
+    if (-not $place) { return 'The volume has no name.' }
     try {
-        $bl = Get-BitLockerVolume -MountPoint $MountPoint.TrimEnd('\') -ErrorAction Stop
-        return ($bl.ProtectionStatus -eq 'On' -or $bl.VolumeStatus -in 'FullyEncrypted', 'EncryptionInProgress')
+        $bl = Get-BitLockerVolume -MountPoint $place -ErrorAction Stop
+        if (-not $bl) { return 'Windows gave no answer.' }
+        if ($bl.ProtectionStatus -eq 'On' -or $bl.VolumeStatus -in 'FullyEncrypted', 'EncryptionInProgress') { 'on' } else { 'off' }
     } catch {
-        return $false
+        "$($_.Exception.Message)".Trim()
     }
 }
 
-# The extra partition of this PC with its volume, or nothing. internal_boot.rs looks for the same names.
-function Get-GuUnlockPartition {
+# Every extra partition of this PC with its volume and BitLocker state. internal_boot.rs looks for the same names.
+function Get-GuExtraPartition {
     foreach ($part in @(Get-GuInternalDisks | Get-Partition -ErrorAction SilentlyContinue | Where-Object {
         -not $_.IsBoot -and -not $_.IsSystem -and $_.GptType -eq $GuBasicData -and $_.Size -le 2GB })) {
         $volume = $part | Get-Volume -ErrorAction SilentlyContinue
-        if ($volume.FileSystemLabel -in 'GPU_UNLOCK', 'UNLOCK_ESP' -and $volume.FileSystem -eq 'FAT32' -and
-            -not (Test-GuBitLockerProtected (Get-GuMountPoint $volume))) {
-            [pscustomobject]@{ Partition = $part; Volume = $volume }
+        if ($volume.FileSystemLabel -in 'GPU_UNLOCK', 'UNLOCK_ESP' -and $volume.FileSystem -eq 'FAT32') {
+            [pscustomobject]@{ Partition = $part; Volume = $volume; BitLocker = Get-GuBitLockerState $volume }
         }
     }
 }
 
-function Get-GuBitLockerUnlockPartition {
-    foreach ($part in @(Get-GuInternalDisks | Get-Partition -ErrorAction SilentlyContinue | Where-Object {
-        -not $_.IsBoot -and -not $_.IsSystem -and $_.GptType -eq $GuBasicData -and $_.Size -le 2GB })) {
-        $volume = $part | Get-Volume -ErrorAction SilentlyContinue
-        if ($volume.FileSystemLabel -in 'GPU_UNLOCK', 'UNLOCK_ESP' -and (Test-GuBitLockerProtected (Get-GuMountPoint $volume))) {
-            [pscustomobject]@{ Partition = $part; Volume = $volume }
-        }
-    }
-}
+# Without those that are encrypted for sure. If Windows does not say it, the first sector decides:
+# internal_boot.rs reads it before it copies anything.
+function Get-GuUnlockPartition { Get-GuExtraPartition | Where-Object BitLocker -ne 'on' }
+
+function Get-GuBitLockerUnlockPartition { Get-GuExtraPartition | Where-Object BitLocker -eq 'on' }
 
 # Takes 512 MB from the end of a drive for the partition GPU_UNLOCK. It gets no drive letter.
 function New-GuUnlockPartition([string]$Letter) {
@@ -111,9 +109,7 @@ function New-GuUnlockPartition([string]$Letter) {
         $hideWarning = "Could not hide drive letter on GPU_UNLOCK: $($_.Exception.Message)".Trim()
     }
     $checkVol = Get-Volume -Partition $new -ErrorAction SilentlyContinue
-    if (Test-GuBitLockerProtected (Get-GuMountPoint $(if ($checkVol) { $checkVol } else { $formatted }))) {
-        throw 'BITLOCKER_ENCRYPTED'
-    }
+    if ((Get-GuBitLockerState $(if ($checkVol) { $checkVol } else { $formatted })) -eq 'on') { throw 'BITLOCKER_ENCRYPTED' }
     if ($hideWarning) { return $hideWarning }
 }
 
@@ -153,7 +149,7 @@ function Get-GuUndoPlan($Found, $OnDisk, [string[]]$Entries) {
 function Get-GuCurrentUndoPlan {
     # Encrypted by Windows it is of no use for the unlock, but it must go too. A locked one has no name
     # and is not found, so nothing is deleted that cannot be read.
-    $found = @(Get-GuUnlockPartition) + @(Get-GuBitLockerUnlockPartition)
+    $found = @(Get-GuExtraPartition)
     $entries = @()
     $onDisk = @()
     if ($found.Count -eq 1) {

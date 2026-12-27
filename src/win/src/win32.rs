@@ -498,7 +498,21 @@ pub fn latest_kernel_boot_event() -> Option<KernelBootEvent> {
     let xml = latest_system_event_xml(
         "*[System[Provider[@Name='Microsoft-Windows-Kernel-Boot'] and (EventID=27)]]",
     )?;
-    parse_kernel_boot_event(&xml)
+    // A clock that was corrected after the start can have written a time that is still to come.
+    parse_kernel_boot_event(&xml).filter(|ev| unix_now().is_none_or(|now| ev.time_unix <= now + 60.0))
+}
+
+/// When the PC started the last time. With Fast Startup and after Hibernate the uptime of Windows still
+/// counts from the start before, so the event of the kernel comes first and the uptime only stands in for it.
+pub fn last_start(uptime_start: Option<f64>, kernel_boot: Option<KernelBootEvent>) -> Option<f64> {
+    match (uptime_start, kernel_boot.map(|ev| ev.time_unix)) {
+        (Some(b), Some(ev)) if ev < b - 10.0 => Some(b),
+        (b, ev) => ev.or(b),
+    }
+}
+
+pub fn last_start_unix() -> Option<f64> {
+    last_start(windows_boot_timestamp_unix(), latest_kernel_boot_event())
 }
 
 fn parse_kernel_boot_event(xml: &str) -> Option<KernelBootEvent> {
@@ -1356,6 +1370,26 @@ impl SetupApiPowerReader {
     }
 }
 
+/// The PCI bus of a graphics card. It tells two cards of the same kind apart.
+pub fn pci_bus_of(adapter: &DisplayAdapterInfo) -> Option<u32> {
+    const PCI: &str = r"SYSTEM\CurrentControlSet\Enum\PCI";
+    let driver = format!(r"{{4d36e968-e325-11ce-bfc1-08002be10318}}\{}", adapter.subkey);
+    let cards = reg_enum_subkeys(HKEY_LOCAL_MACHINE, PCI).into_iter().filter(|id| id.to_ascii_uppercase().starts_with("VEN_10DE&"));
+    let mut places = cards.flat_map(|id| {
+        let card = format!(r"{PCI}\{id}");
+        reg_enum_subkeys(HKEY_LOCAL_MACHINE, &card).into_iter().map(move |place| format!(r"{card}\{place}"))
+    });
+    let own = places.find(|key| reg_read_sz(HKEY_LOCAL_MACHINE, key, "Driver").is_some_and(|d| d.eq_ignore_ascii_case(&driver)))?;
+    parse_pci_bus(&reg_read_sz(HKEY_LOCAL_MACHINE, &own, "LocationInformation")?)
+}
+
+/// Windows writes "@System32\drivers\pci.sys,#65536;PCI bus %1, device %2, function %3;(45,0,0)".
+fn parse_pci_bus(location: &str) -> Option<u32> {
+    let (_, numbers) = location.rsplit_once(";(")?;
+    let numbers: Vec<u32> = numbers.strip_suffix(')')?.split(',').map(|n| n.trim().parse().ok()).collect::<Option<_>>()?;
+    (numbers.len() == 3).then(|| numbers[0])
+}
+
 struct NvidiaPciNode<'a> {
     adapter: &'a DisplayAdapterInfo,
     gpu_instance_id: String,
@@ -1554,8 +1588,11 @@ pub fn enumerate_nvidia_power_states(adapters: &[DisplayAdapterInfo]) -> Vec<Gpu
 
 pub fn windows_boot_timestamp_unix() -> Option<f64> {
     let uptime_ms = unsafe { GetTickCount64() };
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs_f64();
-    Some(now - (uptime_ms as f64 / 1000.0))
+    unix_now().map(|now| now - (uptime_ms as f64 / 1000.0))
+}
+
+fn unix_now() -> Option<f64> {
+    SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs_f64())
 }
 
 pub fn enumerate_drive_roots() -> Vec<String> {
@@ -2855,6 +2892,19 @@ mod tests {
     #[test]
     fn parses_live_or_sample_firmware_mode_and_boot_timestamp() {
         assert!(windows_boot_timestamp_unix().is_some());
+        // The kernel writes its event some seconds after the start of the uptime, or long after it with Fast Startup.
+        let kernel = |time_unix, boot_type| Some(KernelBootEvent { time_unix, boot_type });
+        assert_eq!(last_start(Some(1_000.0), kernel(1_003.0, 0)), Some(1_003.0));
+        assert_eq!(last_start(Some(1_000.0), kernel(90_000.0, 1)), Some(90_000.0));
+        // An event from another start, or none at all.
+        assert_eq!((last_start(Some(1_000.0), kernel(500.0, 0)), last_start(Some(1_000.0), None)), (Some(1_000.0), Some(1_000.0)));
+        assert_eq!((last_start(None, kernel(500.0, 0)), last_start(None, None)), (Some(500.0), None));
+        assert!(last_start_unix().zip(windows_boot_timestamp_unix()).is_some_and(|(start, uptime)| start > uptime - 11.0));
+
+        assert_eq!(parse_pci_bus(r"@System32\drivers\pci.sys,#65536;PCI bus %1, device %2, function %3;(45,0,0)"), Some(45));
+        for other in ["", "PCI bus 1, device 0, function 0", "x;(45,0)", "x;(a,0,0)", "x;(1,0,0"] {
+            assert_eq!(parse_pci_bus(other), None, "{other}");
+        }
     }
 
     #[test]

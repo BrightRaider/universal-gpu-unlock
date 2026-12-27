@@ -190,6 +190,8 @@ pub struct Pc {
     pub from_stick: bool,
     /// How often the PC has started without the unlock menu, although everything is prepared.
     pub missed: u32,
+    /// More than one extra partition, so nobody knows which one the BIOS should use.
+    pub two_partitions: bool,
     /// Windows has encrypted the extra partition, so the BIOS cannot read it (#51, #53).
     pub encrypted: bool,
     /// True when the latest failed boot log stopped because UEFI reported zero active GOP handles (#63).
@@ -281,6 +283,8 @@ pub enum Offer {
     Csm,
     SecureBoot,
     FastBoot,
+    /// The user has to delete the extra partitions, because the program never picks one of them.
+    TwoPartitions,
     /// BitLocker is on the extra partition.
     Encrypted,
     OldBios,
@@ -309,6 +313,9 @@ pub fn make_plan(pc: &Pc) -> Plan {
         return Plan::only(Offer::OldBios);
     }
     // A log of this start proves that the unlock came from somewhere else.
+    if pc.two_partitions && !pc.has_log {
+        return Plan::only(Offer::TwoPartitions);
+    }
     if pc.encrypted && !pc.has_log {
         return Plan::only(Offer::Encrypted);
     }
@@ -371,7 +378,7 @@ pub fn make_plan(pc: &Pc) -> Plan {
 /// space from a drive, because what is prepared already has its place.
 pub fn plan_once_more(pc: &Pc) -> Plan {
     let mut plan = make_plan(&Pc { prepared: false, no_partition_needed: pc.no_partition_needed || pc.prepared, ..pc.clone() });
-    let possible = !matches!(plan.offer, Offer::NoCard | Offer::WrongCard | Offer::OldBios | Offer::Encrypted | Offer::NoSpace);
+    let possible = !matches!(plan.offer, Offer::NoCard | Offer::WrongCard | Offer::OldBios | Offer::TwoPartitions | Offer::Encrypted | Offer::NoSpace);
     if possible && pc.prepared && !plan.steps.contains(&Step::Install) {
         plan.steps.push(Step::Install);
     }
@@ -513,6 +520,11 @@ mod tests {
         }
         // The unlock runs, so it comes from somewhere else.
         assert_eq!(encrypted(|p| (p.boot, p.has_log, p.status) = ("UNLOCKED", true, "up_to_date".into())), Plan::only(Offer::Done));
+        // There is a second one. "Remove the unlock" deletes none of the two, so the program must not lead there.
+        for change in [(|p| p.two_partitions = true) as fn(&mut Pc), |p| (p.two_partitions, p.encrypted) = (true, false)] {
+            assert_eq!(encrypted(change), Plan::only(Offer::TwoPartitions));
+        }
+        assert_eq!(encrypted(|p| (p.two_partitions, p.boot, p.has_log, p.status) = (true, "UNLOCKED", true, "up_to_date".into())), Plan::only(Offer::Done));
     }
 
     #[test]

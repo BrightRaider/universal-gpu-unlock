@@ -45,14 +45,23 @@ pub fn quote(arg: &str) -> String {
     out
 }
 
+type Start = fn(&Path, &str, Option<&Path>) -> Option<OwnedHandle>;
+
 /// Runs a program as the signed-in user, although this one may run as administrator.
-/// Browsers and Python must not get administrator rights just because the setup has them.
+/// Browsers and Python must not get administrator rights just because the setup has them,
+/// so rather nothing starts at all. Then the result is None.
 pub fn start_as_user(exe: &Path, args: &str, folder: Option<&Path>) -> Option<OwnedHandle> {
-    if is_elevated() {
-        if let Some(process) = start_with_shell_token(exe, args, folder) {
-            return Some(process);
-        }
-    }
+    let start: Start = if is_elevated() { start_with_shell_token } else { start_directly };
+    start(exe, args, folder)
+}
+
+/// False if Windows does not let this program start others without administrator rights.
+pub fn can_start_as_user() -> bool {
+    !is_elevated() || trusted_windows_exe("cmd.exe").is_some_and(|cmd| start_with_shell_token(&cmd, "/c exit", None).is_some())
+}
+
+/// With the rights of this program.
+fn start_directly(exe: &Path, args: &str, folder: Option<&Path>) -> Option<OwnedHandle> {
     let mut cmd = Command::new(exe);
     cmd.raw_arg(args).creation_flags(CREATE_NO_WINDOW);
     if let Some(folder) = folder {
@@ -98,26 +107,32 @@ fn start_with_shell_token(exe: &Path, args: &str, folder: Option<&Path>) -> Opti
     }
 }
 
-/// Opens a page in the browser of the user.
-pub fn open_page(url: &str) {
-    if !url.starts_with("https://") {
-        return;
-    }
-    if is_elevated() {
-        if let Some(rundll) = trusted_windows_exe("rundll32.exe") {
-            if start_as_user(&rundll, &format!("url.dll,FileProtocolHandler {url}"), None).is_some() {
-                return;
-            }
-        }
-    }
-    let (verb, url) = (to_wide_null("open"), to_wide_null(url));
-    unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), url.as_ptr(), null(), null(), SW_SHOWNORMAL) };
+/// Opens a page in the browser of the user. False if it did not open.
+pub fn open_page(url: &str) -> bool {
+    open_with(url, is_elevated(), start_with_shell_token, |url| {
+        let (verb, url) = (to_wide_null("open"), to_wide_null(url));
+        // Up to 32 it is the number of an error.
+        unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), url.as_ptr(), null(), null(), SW_SHOWNORMAL) as usize > 32 }
+    })
 }
 
-pub fn show_file(path: &Path) {
-    if let Some(windows) = std::env::var_os("SystemRoot") {
-        start_as_user(&PathBuf::from(windows).join("explorer.exe"), &format!("/select,{}", quote(&path.to_string_lossy())), None);
+/// `directly` gives the browser the rights of this program, so never as administrator.
+fn open_with(url: &str, elevated: bool, as_user: Start, directly: impl FnOnce(&str) -> bool) -> bool {
+    if !url.starts_with("https://") {
+        return false;
     }
+    if !elevated {
+        return directly(url);
+    }
+    let rundll = trusted_windows_exe("rundll32.exe");
+    rundll.is_some_and(|exe| as_user(&exe, &format!("url.dll,FileProtocolHandler {url}"), None).is_some())
+}
+
+/// Shows a file in the Explorer. False if it did not open.
+pub fn show_file(path: &Path) -> bool {
+    std::env::var_os("SystemRoot").is_some_and(|windows| {
+        start_as_user(&PathBuf::from(windows).join("explorer.exe"), &format!("/select,{}", quote(&path.to_string_lossy())), None).is_some()
+    })
 }
 
 /// Starts this program again with administrator rights. False if the user said no.
@@ -269,7 +284,27 @@ mod tests {
         }
     }
 
-    /// Above 1,023 characters the browser would start as administrator.
+    /// If Windows gives no way to start it as the user, nothing starts, and never with administrator rights.
+    #[test]
+    fn a_browser_never_gets_administrator_rights() {
+        let page = "https://github.com/BrightRaider";
+        let never = |_: &str| -> bool { panic!("opened with administrator rights") };
+        assert!(!open_with(page, true, |_, _, _| None, never));
+        assert!(!open_with("file:///C:/x", true, |_, _, _| panic!("no page"), never) && !open_with("calc.exe", false, |_, _, _| None, never));
+        assert!(open_with(page, false, |_, _, _| panic!("not needed"), |url| url == page) && !open_with(page, false, |_, _, _| None, |_| false));
+        // More than Windows takes there. Before, exactly this one opened the browser as administrator.
+        let too_long = format!("{page}?{}", "x".repeat(1_100));
+        assert!(!open_with(&too_long, true, start_with_shell_token, never));
+        if is_elevated() {
+            let file = std::env::temp_dir().join(format!("gu-elevated-{}.txt", std::process::id()));
+            let args = format!("/c echo x > {} & rem {}", quote(&file.to_string_lossy()), "x".repeat(1_100));
+            assert!(start_as_user(&trusted_windows_exe("cmd.exe").unwrap(), &args, None).is_none());
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            assert!(!file.exists());
+        }
+    }
+
+    /// Above 1,023 characters it would not open at all.
     #[test]
     fn the_longest_address_opens_without_administrator_rights() {
         let rundll = trusted_windows_exe("rundll32.exe").unwrap();

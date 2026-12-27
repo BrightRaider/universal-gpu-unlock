@@ -58,9 +58,14 @@ fn failed(message: String, number: &'static str) -> Event {
     Event::Failed { message, number, hint: None }
 }
 
-/// The setup stopped. Encrypted by Windows, the partition needs more than another try.
+/// The setup stopped. If the partition is the reason, another try does not help.
 fn setup_failed(message: String, lang: Lang) -> Event {
-    if internal_boot::is_encrypted_error(&message) { failed(text(T::BitLockerPartition, lang).into(), "E20") } else { copy_failed(message) }
+    let why = match () {
+        _ if internal_boot::is_several_error(&message) => T::TwoPartitions,
+        _ if internal_boot::is_encrypted_error(&message) => T::BitLockerPartition,
+        _ => return copy_failed(message),
+    };
+    failed(text(why, lang).into(), "E20")
 }
 
 /// The setup or the stick did not work, or files of the program are missing.
@@ -490,6 +495,10 @@ fn bundle_log(folder: &Path, stamp: &str) -> Result<Event, String> {
 
 fn open_dashboard(ctx: &Context) -> Event {
     let Some(files) = &ctx.files else { return failed("The Dashboard is missing.".into(), "E15") };
+    // Otherwise it would look as if Python was missing.
+    if !sys::can_start_as_user() {
+        return Event::NotOpened;
+    }
     let script = files.join("tools\\gpu_dashboard.py");
     let started = find_python().and_then(|python| sys::start_as_user(&python, &sys::quote(&script.to_string_lossy()), Some(files)));
     if started.is_some() { Event::DashboardOpen } else { Event::PythonMissing }
@@ -517,6 +526,20 @@ mod tests {
     use super::*;
     use crate::plan::sample_pc;
     use std::cell::RefCell;
+
+    /// A partition that is in the way needs its own words, and with two of them never the button that deletes none.
+    #[test]
+    fn a_setup_that_stops_at_the_partition_says_what_to_do() {
+        let of = |message: &str| match setup_failed(message.into(), Lang::En) {
+            Event::Failed { message, number, .. } => (message, number),
+            _ => panic!("no error"),
+        };
+        let (text, number) = of("Found 2 internal partitions named GPU_UNLOCK. Please keep only one.");
+        assert!(number == "E20" && text.contains("Disk Management") && !text.contains("Remove the unlock"), "{text}");
+        let (text, number) = of("Found an internal GPU_UNLOCK partition (x), but it is encrypted with BitLocker.");
+        assert!(number == "E20" && text.contains("BitLocker"));
+        assert_eq!(of("disk full"), ("disk full".to_string(), "E14"));
+    }
 
     #[derive(Default)]
     struct Mock {

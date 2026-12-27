@@ -135,13 +135,7 @@ pub fn log_matches_current_boot(
     boot_ts: Option<f64>,
     kernel_boot: Option<win32::KernelBootEvent>,
 ) -> bool {
-    let anchor = match (boot_ts, kernel_boot.map(|ev| ev.time_unix)) {
-        (Some(b), Some(ev)) if ev >= b - 10.0 => Some(ev),
-        (Some(b), _) => Some(b),
-        (None, Some(ev)) => Some(ev),
-        (None, None) => None,
-    };
-    anchor
+    win32::last_start(boot_ts, kernel_boot)
         .map(|a| mtime_unix >= a - LOG_BOOT_SLACK_SECS)
         .unwrap_or(true)
 }
@@ -159,7 +153,7 @@ pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
         win32::get_last_wake_unix(),
         win32::bios_fast_boot_suspected(boot_ts),
     );
-    if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && internal_boot::menu_missed(boot_ts) > 0 {
+    if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && internal_boot::menu_missed(win32::last_start(boot_ts, kernel_boot)) > 0 {
         boot_result = BootResult::new("MENU_NOT_STARTED", "menu_not_started");
     }
     LogScanReport {

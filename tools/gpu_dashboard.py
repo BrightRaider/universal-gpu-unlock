@@ -139,6 +139,23 @@ START_WIDTH = 1020
 MIN_WIDTH, MIN_HEIGHT = 1000, 680
 # What Windows draws around the window: the title bar and the edges.
 FRAME_WIDTH, FRAME_HEIGHT = 16, 40
+# Space beside the cards. A small screen only leaves the smaller one.
+MARGIN, SMALL_MARGIN = 20, 6
+
+
+def fit_width(room, needed):
+    """Margin and width of the content. If it is wider than the room, the lower scroll bar shows the rest."""
+    margin = max(SMALL_MARGIN, min(MARGIN, (room - needed) // 2))
+    return margin, max(room, needed + 2 * margin)
+
+
+def wheel_steps(rest, delta):
+    """Whole steps of the mouse wheel and what is left over. A touchpad sends one step in many small pieces."""
+    if rest * delta < 0:
+        rest = 0
+    rest += delta
+    steps = int(rest / 120)
+    return steps, rest - steps * 120
 
 
 class GpuUnlockApp(tk.Tk):
@@ -311,8 +328,22 @@ class GpuUnlockApp(tk.Tk):
         return max(640, right - left - FRAME_WIDTH), max(440, bottom - top - FRAME_HEIGHT)
 
     def _update_scroll_region(self, _event=None):
-        if not hasattr(self, "_scroll_canvas"):
+        if not hasattr(self, "_scroll_window"):
             return
+        room = self._scroll_canvas.winfo_width()
+        # The size of the frame itself still has the old margin after a change, so its parts are measured.
+        needed = max((part.winfo_reqwidth() for part in self._scroll_content.pack_slaves()), default=0)
+        margin, width = fit_width(room, needed)
+        if margin != self._margin:
+            self._margin = margin
+            self._scroll_content.configure(padx=margin)
+        self._scroll_canvas.itemconfigure(self._scroll_window, width=width)
+        if width > room > 1:
+            if not self._scroll_bar_x.winfo_ismapped():
+                self._scroll_bar_x.pack(side="bottom", fill="x", before=self._scroll_canvas)
+        elif self._scroll_bar_x.winfo_ismapped():
+            self._scroll_bar_x.pack_forget()
+            self._scroll_canvas.xview_moveto(0.0)
         self._scroll_canvas.configure(scrollregion=self._scroll_canvas.bbox("all"))
         canvas_h = self._scroll_canvas.winfo_height()
         content_h = self._scroll_content.winfo_reqheight()
@@ -329,9 +360,9 @@ class GpuUnlockApp(tk.Tk):
         # The open list of a selection box belongs to Tk itself, so only its name arrives here.
         if isinstance(event.widget, (str, ttk.Combobox, tk.Scale)):
             return
-        delta = int(-1 * (event.delta / 120)) if event.delta else 0
-        if delta:
-            self._scroll_canvas.yview_scroll(delta, "units")
+        steps, self._wheel_rest = wheel_steps(self._wheel_rest, event.delta)
+        if steps:
+            self._scroll_canvas.yview_scroll(-steps, "units")
 
     def _fit_window_height(self, at_start=False):
         """Fits the height to the content. The window only moves if it would end under the taskbar."""
@@ -366,17 +397,17 @@ class GpuUnlockApp(tk.Tk):
         body.pack(fill="both", expand=True)
         self._scroll_canvas = tk.Canvas(body, bg=self.c_bg, highlightthickness=0, bd=0)
         self._scroll_bar = ttk.Scrollbar(body, orient="vertical", command=self._scroll_canvas.yview)
-        self._scroll_canvas.configure(yscrollcommand=self._scroll_bar.set)
+        self._scroll_bar_x = ttk.Scrollbar(body, orient="horizontal", command=self._scroll_canvas.xview)
+        self._scroll_canvas.configure(yscrollcommand=self._scroll_bar.set, xscrollcommand=self._scroll_bar_x.set)
         self._scroll_canvas.pack(side="left", fill="both", expand=True)
 
-        container = tk.Frame(self._scroll_canvas, bg=self.c_bg, padx=20)
+        self._margin = MARGIN
+        self._wheel_rest = 0
+        container = tk.Frame(self._scroll_canvas, bg=self.c_bg, padx=MARGIN)
         self._scroll_content = container
-        win_id = self._scroll_canvas.create_window((0, 0), window=container, anchor="nw")
+        self._scroll_window = self._scroll_canvas.create_window((0, 0), window=container, anchor="nw")
         container.bind("<Configure>", self._update_scroll_region)
-        self._scroll_canvas.bind(
-            "<Configure>",
-            lambda e: (self._scroll_canvas.itemconfigure(win_id, width=e.width), self._update_scroll_region()),
-        )
+        self._scroll_canvas.bind("<Configure>", self._update_scroll_region)
         self.bind_all("<MouseWheel>", self._on_mousewheel)
 
         self._build_status_cards(container)

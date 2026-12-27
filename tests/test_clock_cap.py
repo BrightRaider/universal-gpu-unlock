@@ -1160,6 +1160,37 @@ class ClockCapTests(unittest.TestCase):
             app._remember_metrics.assert_not_called()
             self.assertEqual(app.lbl_log.config.call_args.kwargs["text"], STRINGS[lang]["speed_busy"])
 
+    def test_a_small_screen_shows_the_whole_dashboard(self):
+        from gpu_dashboard import MARGIN, MIN_WIDTH, SMALL_MARGIN, fit_width
+
+        # Usual size: full margins. The content gets all the room there is.
+        self.assertEqual(fit_width(MIN_WIDTH, 903), (MARGIN, MIN_WIDTH))
+        # 1920x1080 with 200 %, beside the scroll bar: smaller margins, and nothing is cut off.
+        margin, width = fit_width(927, 903)
+        self.assertEqual((margin, width), (12, 927))
+        # Too narrow for all of it: the content keeps its width, so that the lower scroll bar can show the rest.
+        self.assertEqual(fit_width(747, 903), (SMALL_MARGIN, 903 + 2 * SMALL_MARGIN))
+        for room in range(300, 1400):
+            margin, width = fit_width(room, 903)
+            self.assertTrue(width >= room and width - 2 * margin >= 903)
+
+    def test_a_touchpad_scrolls_too(self):
+        from gpu_dashboard import wheel_steps
+
+        def scroll(deltas):
+            rest, total = 0, 0
+            for delta in deltas:
+                steps, rest = wheel_steps(rest, delta)
+                total += steps
+            return total, rest
+
+        self.assertEqual((scroll([120]), scroll([-240])), ((1, 0), (-2, 0)))
+        # Before, every one of these counted as nothing.
+        self.assertEqual((scroll([-15] * 8), scroll([-15] * 7)), ((-1, 0), (0, -105)))
+        self.assertEqual(scroll([7] * 100), (5, 100))
+        # In the other direction nothing old is left to work off.
+        self.assertEqual((scroll([100, -120]), scroll([0])), ((-1, 0), (0, 0)))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

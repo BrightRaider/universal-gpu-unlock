@@ -268,8 +268,12 @@ impl App {
     }
 
     pub fn view(&self) -> View {
-        let card = self.card();
+        let mut card = self.card();
         let start = self.page == Page::Start;
+        // The page of the report shows these two itself.
+        let note = self.note.filter(|n| !matches!(n, T::CopyFailed | T::ReportClosed));
+        let kind = if start || note == Some(T::NotOpened) { Line::Warn } else { Line::Dim };
+        card.lines.extend(note.map(|n| (kind, self.t(n))));
         let plan = self.plan().filter(|_| start);
         let languages = Lang::ALL
             .iter()
@@ -403,7 +407,7 @@ impl App {
     /// Something else comes first, and until then the test could only show the speed from before.
     fn restart_first(&self, pc: &Pc, plan: &Plan) -> bool {
         use Offer::*;
-        matches!(plan.offer, Failed | Prepared | Waiting | Csm | SecureBoot | FastBoot | Encrypted)
+        matches!(plan.offer, Failed | Prepared | Waiting | Csm | SecureBoot | FastBoot | Encrypted | TwoPartitions)
             || plan.offer == Done && pc.boot == "SKIPPED_ONCE" && self.speed.is_none()
     }
 
@@ -442,29 +446,36 @@ impl App {
                 if *gsp_failed {
                     card.lines.push((Line::Warn, self.t(T::GspFailed)));
                 }
-                card.lines.extend(self.note.map(|n| (Line::Dim, self.t(n))));
+                self.lock(&mut card, *bitlocker);
+                card
+            }
+            Page::Report { bitlocker, .. } if self.note == Some(T::CopyFailed) => {
+                // The page is not open either, see CopyAndOpen. So there is only one thing to do now.
+                let mut card = self.page_card(T::NotCopied, Tone::Warn, vec![(Line::Warn, self.t(T::CopyFailed))]);
+                card.buttons = vec![self.button(Cmd::ReportPage, T::ReportAgain, Look::Main)];
                 self.lock(&mut card, *bitlocker);
                 card
             }
             Page::Report { report, is_result, older, bitlocker } => {
-                let not_copied = self.note == Some(T::CopyFailed);
+                let closed = self.note == Some(T::ReportClosed);
+                let filled_in = report.filled_in && !closed;
                 let support = self.pc.as_ref().is_some_and(|p| !p.cards.is_empty() && p.cards.iter().all(|c| !c.supported));
-                let (head, line) = match (report.filled_in, *is_result) {
+                let (head, line) = match (filled_in, *is_result) {
+                    _ if closed => (T::ReportClosed, T::ReportCopied),
                     (true, _) if support => (T::AlmostDone, T::RequestFilled),
                     (true, _) => (T::AlmostDone, T::ReportFilled),
                     (_, true) => (T::ResultDone, T::ReportOpen),
                     _ => (T::ReportDone, T::ReportOpen),
                 };
-                let mut card = if not_copied {
-                    // Then the page is not open either, see CopyAndOpen.
-                    self.page_card(T::NotCopied, Tone::Warn, vec![(Line::Warn, self.t(T::CopyFailed))])
-                } else {
-                    self.page_card(head, Tone::Warn, vec![(Line::Normal, self.t(line))])
-                };
-                let send = if *is_result { "Start discussion" } else { "Create" };
-                let paste = if report.filled_in { T::ReportLog } else { T::ReportPaste };
-                card.points = (!report.body.is_empty()).then(|| point(&self.t(paste))).into_iter().collect();
-                card.points.push(point(&self.f(T::ReportSend, &[send])));
+                let mut card = self.page_card(head, Tone::Warn, vec![(Line::Normal, self.t(line))]);
+                if closed {
+                    let page = format!("{}{}", crate::report::PROJECT.trim_start_matches("https://"), if *is_result { "/discussions/new/choose" } else { "/issues/new" });
+                    card.points.push(point(&self.f(T::ReportByHand, &[&page])));
+                }
+                if closed || !report.body.is_empty() {
+                    card.points.push(point(&self.t(if filled_in { T::ReportLog } else { T::ReportPaste })));
+                }
+                card.points.push(point(&self.f(T::ReportSend, &[if *is_result { "Start discussion" } else { "Create" }])));
                 if let Some(tag) = older {
                     card.points.push(point(&self.f(T::ReportRestart, &[short(tag)])));
                     self.restart(&mut card, Cmd::Restart);
@@ -511,7 +522,6 @@ impl App {
                 };
                 let mut card = self.bios_card(T::OneStep, number, *bitlocker);
                 card.points = vec![self.way(*topic), self.save_and_go_on()];
-                card.lines.extend(self.note.map(|n| (Line::Dim, self.t(n))));
                 card
             }
             Page::Key { bitlocker, on_stick } => {
@@ -770,7 +780,6 @@ impl App {
             self.before_the_setup(&mut card, pc, &plan);
         }
         self.add_speed(&mut card, pc);
-        card.lines.extend(self.note.map(|n| (Line::Warn, self.t(n))));
         // Beside the head as soon as there is something to measure, so that the row below stays short.
         let measurable = (unlocked || pc.installed || pc.has_partition || pc.out_of_sight) && pc.cards.iter().any(|c| c.supported);
         if measurable && !self.restart_first(pc, &plan) && !card.all_buttons().any(|b| b.cmd == Cmd::Measure) {
@@ -880,6 +889,12 @@ impl App {
                     (self.button(Cmd::Undo, T::Remove, Look::Main), self.t(T::RemoveWhy)),
                     (self.button(Cmd::Stick, T::TakeStick, Look::Second), self.t(T::StickInstead)),
                 ];
+                card.inline = self.what_is("E20");
+                card
+            }
+            // Removing the unlock deletes none of them, so it is no way out here.
+            Offer::TwoPartitions => {
+                let mut card = stick(page(T::OneThing, Tone::Warn, T::TwoPartitions), T::TakeStick);
                 card.inline = self.what_is("E20");
                 card
             }

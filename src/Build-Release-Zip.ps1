@@ -12,6 +12,21 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
+# The first path in a program that names a user folder of the PC it was built on, or nothing.
+# Rust writes its texts as UTF-8, Windows wants UTF-16, and that can start at an even or an odd byte.
+# Run-WindowsHostTests.ps1 loads this function from here.
+function Find-UserFolder([byte[]]$Bytes) {
+    if (-not $Bytes) { return }
+    $unicode = [Text.Encoding]::Unicode
+    foreach ($text in [Text.Encoding]::UTF8.GetString($Bytes), $unicode.GetString($Bytes), $unicode.GetString($Bytes, 1, $Bytes.Length - 1)) {
+        # A name can have dots, hyphens and spaces, but not at its start.
+        if ($text -match '(?i)[\\/]Users[\\/]+(?!(Public|Default|All Users)[\\/])[\p{L}\p{N}_][\p{L}\p{N}_ .\-]{0,63}[\\/]') { return $matches[0] }
+    }
+}
+
+# What must never be in the archive.
+$forbiddenEntries = '(^|/)(REDDIT_POST\.md|HANDOFF\.md|docs/v[^/]*_launch_drafts\.md|\.gitignore|\.gitattributes|scratch/|Boot-Logs/|__pycache__/|src/win/target/|\.github/|.*\.obj$|.*\.o$|.*\.tmp$|.*\.pyc$|.*\.zip$)'
+
 $ver = if ((Get-Content -LiteralPath (Join-Path $repoRoot 'src\version.h') -Raw) -match 'GU_VERSION_TAG\s+"([^"]+)"') { $matches[1] } else { throw 'Could not resolve version from src\version.h' }
 
 if (-not $OutPath) {
@@ -60,10 +75,8 @@ try {
 
     # Both programs come from Build-Gpu-Unlock-Cli.ps1. A plain "cargo build" writes the folders of this PC into them.
     foreach ($program in 'Universal-GPU-Unlock.exe', 'bin\gpu-unlock.exe') {
-        $bytes = [IO.File]::ReadAllBytes((Join-Path $repoRoot $program))
-        if ([Text.Encoding]::ASCII.GetString($bytes) -match '[\\/]Users[\\/]+(?!Public\b)\w+[\\/]') {
-            throw "$program contains the folder of a user ('$($matches[0])'). Build it with src\Build-Gpu-Unlock-Cli.ps1."
-        }
+        $folder = Find-UserFolder ([IO.File]::ReadAllBytes((Join-Path $repoRoot $program)))
+        if ($folder) { throw "$program contains the folder of a user ('$folder'). Build it with src\Build-Gpu-Unlock-Cli.ps1." }
     }
 
     if ($DryRun) {
@@ -102,9 +115,7 @@ try {
         $zip.Dispose()
     }
 
-    $forbidden = @($entries | Where-Object {
-        $_ -match '(^|/)(REDDIT_POST\.md|HANDOFF\.md|\.gitignore|\.gitattributes|scratch/|Boot-Logs/|__pycache__/|src/win/target/|\.github/|.*\.obj$|.*\.o$|.*\.tmp$|.*\.pyc$|.*\.zip$)'
-    })
+    $forbidden = @($entries | Where-Object { $_ -match $forbiddenEntries })
     if ($forbidden.Count -gt 0) {
         Remove-Item -LiteralPath $OutPath -Force -ErrorAction SilentlyContinue
         throw ("Forbidden dev/meta entries found in release ZIP: " + ($forbidden -join ', '))

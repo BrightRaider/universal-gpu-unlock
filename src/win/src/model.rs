@@ -244,10 +244,11 @@ pub fn decode_plm_mask(plm_val: u32) -> String {
 }
 
 /// Cards without tensor cores. There is nothing to unlock on them, so support is not possible.
-/// All chips before Volta, TU117 and TU116 (GTX 16, MX450, T400 to T1000).
+/// All chips before Volta, TU117 and TU116 (GTX 16, MX450, T400 to T1000), and the GTX 1650 with a TU106,
+/// where they are switched off.
 pub fn has_no_tensor_cores(name: &str, pci_device_id: Option<u16>) -> bool {
     match pci_device_id {
-        Some(id) => id < 0x1D80 || (0x1F80..=0x1FFF).contains(&id) || (0x2180..=0x21FF).contains(&id),
+        Some(id) => id < 0x1D80 || id == 0x1F0A || (0x1F80..=0x1FFF).contains(&id) || (0x2180..=0x21FF).contains(&id),
         None => name.to_ascii_uppercase().contains("GTX"),
     }
 }
@@ -455,7 +456,7 @@ mod tests {
         assert_eq!(turing_mob.sweetspot_mhz, 1485);
 
         assert!(is_gtx16_no_tensor("NVIDIA GeForce GTX 1660 Ti"));
-        for id in [0x1B06, 0x1D01, 0x1F82, 0x1FB1, 0x2182, 0x21C4] {
+        for id in [0x1B06, 0x1D01, 0x1F0A, 0x1F82, 0x1FB1, 0x2182, 0x21C4] {
             assert!(has_no_tensor_cores("x", Some(id)), "{id:04X}");
         }
         assert!(has_no_tensor_cores("NVIDIA GeForce GTX 1080", None) && !has_no_tensor_cores("NVIDIA GeForce RTX 5090", None));

@@ -57,7 +57,8 @@ pub fn look(files: Option<&Path>) -> Pc {
         boot: report.boot_result.code,
         boot_number: report.boot_result.number,
         from_stick: csm && run_logs.iter().find(|l| !l.menu_action_only).is_some_and(|l| !l.internal),
-        missed: internal_boot::menu_missed(win32::windows_boot_timestamp_unix()),
+        missed: internal_boot::menu_missed(win32::last_start_unix()),
+        two_partitions: internal_boot::partition_count() > 1,
         encrypted: has_partition && internal_boot::partition_encrypted() == Some(true),
         no_display_at_boot: failed && no_display(&run_logs),
         has_log: report.firmware_boot.has_current_boot_log_proof,
@@ -108,6 +109,23 @@ fn board() -> Board {
     Board::new(&from_bios("BaseBoardManufacturer"), &from_bios("BaseBoardProduct"))
 }
 
+/// The driver lists the cards in another order than Windows. Two of the same kind only differ in their PCI bus.
+/// If that is not known either, the report rather says nothing than something about the wrong card.
+fn this_card<'a, G>(bus: Option<u32>, alone: bool, same: &[(Option<u32>, &'a G)]) -> Option<&'a G> {
+    match same {
+        [(_, only)] if alone => Some(only),
+        _ => {
+            let mut there = same.iter().filter(|(other, _)| bus.is_some() && *other == bus);
+            there.next().filter(|_| there.next().is_none()).map(|(_, card)| *card)
+        }
+    }
+}
+
+/// From "00000000:2D:00.0".
+fn nvml_bus(place: &str) -> Option<u32> {
+    u32::from_str_radix(place.split(':').nth(1)?, 16).ok()
+}
+
 /// What a report says about this PC. No names, serial numbers or addresses.
 pub fn facts(pc: &Pc) -> Facts {
     let windows = |name| win32::reg_read_hklm_sz(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", name).unwrap_or_default();
@@ -117,11 +135,10 @@ pub fn facts(pc: &Pc) -> Facts {
     let telemetry = nvml.as_ref().map(|s| s.query_all(None).gpus).unwrap_or_default();
     let card_details = adapters
         .iter()
-        .enumerate()
-        .map(|(i, a)| {
-            // Two cards of the same kind: the first one here is the first one there.
-            let before = adapters[..i].iter().filter(|b| b.pci_device_id == a.pci_device_id).count();
-            let known = telemetry.iter().filter(|g| a.pci_device_id == Some(g.pci_device_id)).nth(before);
+        .map(|a| {
+            let same: Vec<_> = telemetry.iter().filter(|g| a.pci_device_id == Some(g.pci_device_id)).map(|g| (nvml_bus(&g.pci_bus_id), g)).collect();
+            let alone = adapters.iter().filter(|b| b.pci_device_id == a.pci_device_id).count() == 1;
+            let known = this_card(win32::pci_bus_of(a), alone, &same);
             let subsystem = known.and_then(|g| g.pci_subsystem.clone()).or_else(|| a.matching_device_id.as_deref().and_then(report::extract_subsys));
             let gsp = match a.enable_gpu_firmware {
                 None => "GSP default".into(),
@@ -258,6 +275,23 @@ mod tests {
         assert_eq!(decide_status("unknown", old, own), "in_place_ok");
         assert_eq!(decide_status("unknown", None, own), "unknown");
         assert_eq!(decide_status("installed_not_in_driver_order", new, own), "installed_not_in_driver_order");
+    }
+
+    /// The registry and the driver can list two cards of the same kind in opposite order.
+    #[test]
+    fn two_cards_of_the_same_kind_are_told_apart_by_their_place() {
+        assert_eq!((nvml_bus("00000000:2D:00.0"), nvml_bus("0000:01:00.0"), nvml_bus("")), (Some(45), Some(1), None));
+        let (first, second) = ("bus 1", "bus 45");
+        let both = [(Some(45), &second), (Some(1), &first)];
+        assert_eq!((this_card(Some(1), false, &both), this_card(Some(45), false, &both)), (Some(&first), Some(&second)));
+        // Rather nothing than something about the wrong card.
+        assert_eq!((this_card(None, false, &both), this_card(Some(7), false, &both)), (None, None));
+        assert_eq!(this_card(None, false, &[(None, &first), (None, &second)]), None);
+        assert_eq!(this_card(Some(1), false, &[(Some(1), &first), (Some(1), &second)]), None);
+        // The driver only sees one of the two.
+        assert_eq!((this_card(None, false, &both[1..]), this_card(Some(1), false, &both[1..])), (None, Some(&first)));
+        // A single card needs no place.
+        assert_eq!((this_card(None, true, &both[1..]), this_card(None, true, &[])), (Some(&first), None::<&&str>));
     }
 
     #[test]

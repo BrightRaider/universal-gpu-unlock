@@ -80,21 +80,29 @@ function Get-Message([scriptblock]$Action) {
     $box = @{}
     function Reset-Box([long]$Size, [long]$Offset, [string]$Fail = '') {
         $box.Log = @(); $box.Fail = $Fail; $box.Label = ''; $box.BitLocker = 'Off'; $box.HideFail = $false; $box.VolumePath = '\\?\Volume{new}\'
+        $box.FileSystem = 'FAT32'; $box.States = @{}
         $box.Parts = @((New-Part 2 'D' $Offset $Size), (New-Part 3 '' ($Offset + $Size) 600MB '{de94bba4-06d1-4d40-a16a-bfd50179d6ac}'))
         $box.Drive = [pscustomobject]@{ DriveType = 'Fixed'; FileSystem = 'NTFS'; SizeRemaining = 50GB }
         $box.Min = 1GB
     }
     function Get-BitLockerVolume {
-        param($MountPoint)
-        $status = if ($box.BitLocker -eq 'On') { 'FullyEncrypted' } else { 'FullyDecrypted' }
-        [pscustomobject]@{ ProtectionStatus = $box.BitLocker; VolumeStatus = $status }
+        param($MountPoint, $ErrorAction)
+        # Windows only takes the name of a volume for one if it ends with a backslash, and a drive letter with or without it.
+        if ($MountPoint -like '\\?\Volume{*' -and $MountPoint -notmatch '^\\\\\?\\Volume\{[^}]+\}\\$') { throw "No volume with the name '$MountPoint'." }
+        $asked = if ($box.States.ContainsKey($MountPoint)) { $box.States[$MountPoint] } else { $box.BitLocker }
+        if ($asked -eq 'Error') { throw 'The BitLocker service does not answer.' }
+        if ($asked -eq 'Nothing') { return }
+        $status = if ($asked -eq 'On') { 'FullyEncrypted' } else { 'FullyDecrypted' }
+        [pscustomobject]@{ ProtectionStatus = $asked; VolumeStatus = $status }
     }
     function Get-Disk { [pscustomobject]@{ Number = 0; UniqueId = 'disk-1'; PartitionStyle = 'GPT'; BusType = 'NVMe' } }
     function Get-Volume {
         param([Parameter(ValueFromPipeline)]$InputObject, $DriveLetter, $Partition)
         process {
             $p = if ($Partition) { $Partition } else { $InputObject }
-            if ($DriveLetter) { $box.Drive } elseif ($p -and $p.Guid -eq 'new') { [pscustomobject]@{ FileSystemLabel = $box.Label; FileSystem = 'FAT32'; DriveLetter = $p.DriveLetter; Path = $box.VolumePath } }
+            if ($DriveLetter) { $box.Drive }
+            elseif ($p -and $p.Guid -eq 'new') { [pscustomobject]@{ FileSystemLabel = $box.Label; FileSystem = $box.FileSystem; DriveLetter = $p.DriveLetter; Path = $box.VolumePath } }
+            elseif ($p -and $p.Guid -eq 'second') { [pscustomobject]@{ FileSystemLabel = 'GPU_UNLOCK'; FileSystem = 'FAT32'; DriveLetter = ''; Path = '\\?\Volume{second}\' } }
         }
     }
     function Get-Partition {
@@ -169,6 +177,52 @@ function Get-Message([scriptblock]$Action) {
     $box.Parts += $existing
     $box.Label = 'GPU_UNLOCK'
     Assert ((Get-Message { New-GuUnlockPartition 'D' }) -eq 'BITLOCKER_ENCRYPTED' -and -not $box.Log.Count) 'Existing encrypted GPU_UNLOCK must stop before shrinking.'
+
+    # The names as Windows wants them.
+    foreach ($case in @(@('F', '\\?\Volume{a}\', 'F:'), @('', '\\?\Volume{a}\', '\\?\Volume{a}\'), @('', '\\?\Volume{a}', '\\?\Volume{a}\'), @('', '', ''))) {
+        $place = Get-GuMountPoint ([pscustomobject]@{ DriveLetter = $case[0]; Path = $case[1] })
+        Assert ($place -ceq $case[2]) "Wrong name of the volume: '$place' instead of '$($case[2])'"
+    }
+    $hidden = [pscustomobject]@{ DriveLetter = ''; Path = '\\?\Volume{new}\' }
+    foreach ($state in 'On', 'Off') {
+        $box.BitLocker = $state
+        Assert ((Get-GuBitLockerState $hidden) -eq $state) "A volume without a drive letter must be asked about BitLocker $state."
+    }
+    # No answer is not the same as "not encrypted".
+    foreach ($state in 'Error', 'Nothing') {
+        $box.BitLocker = $state
+        $answer = Get-GuBitLockerState $hidden
+        Assert ($answer -and $answer -notin 'on', 'off') "Without an answer of Windows the state is not known, but it says: $answer"
+    }
+    Assert ((Get-GuBitLockerState $null) -notin 'on', 'off') 'Without a volume the state is not known.'
+
+    # Every extra partition counts exactly once, also if its state is not known. Otherwise it could never be removed.
+    Reset-Box 20GB 1MB
+    $box.Parts += $existing
+    $box.Label = 'GPU_UNLOCK'
+    foreach ($state in 'On', 'Off', 'Error', 'Nothing') {
+        $box.BitLocker = $state
+        $counts = "$(@(Get-GuUnlockPartition).Count) $(@(Get-GuBitLockerUnlockPartition).Count)"
+        Assert ($counts -eq $(if ($state -eq 'On') { '0 1' } else { '1 0' })) "Wrong partitions with BitLocker ${state}: $counts"
+        Assert (@(Get-GuExtraPartition).Count -eq 1) "The partition must count once with BitLocker $state."
+    }
+    # A volume of somebody else with the same name, encrypted or not.
+    $box.FileSystem = 'NTFS'
+    foreach ($state in 'On', 'Off') {
+        $box.BitLocker = $state
+        Assert (-not @(Get-GuExtraPartition).Count) "Only a FAT32 volume is the extra partition, but NTFS counted with BitLocker $state."
+    }
+    # Two of them, one encrypted: both stay, in any order.
+    $box.FileSystem = 'FAT32'
+    $second = New-Part 5 '' 23GB 512MB
+    $second.Guid = 'second'
+    $box.Parts += $second
+    foreach ($encrypted in '\\?\Volume{second}\', 'F:') {
+        $box.States = @{ 'F:' = 'Off'; '\\?\Volume{second}\' = 'Off' }
+        $box.States[$encrypted] = 'On'
+        $plan = Get-GuCurrentUndoPlan
+        Assert ($plan.Action -eq 'keep' -and $plan.Reason -eq 'many' -and -not $plan.Target) "Two partitions must both stay, but the plan is: $($plan.Action) $($plan.Reason)"
+    }
 
     # Issue #51: "Remove the unlock" has to find an encrypted partition too, otherwise the next setup stops at it again.
     Reset-Box 20GB 1MB
@@ -246,6 +300,40 @@ Assert ((Get-Content -LiteralPath (Join-Path $root 'src\win\src\install.rs') -Ra
     $box.Stick = New-Stick @{ Size = 3TB; PartitionStyle = 'RAW' }
     Join-GuUsbStick 'F' 3TB
     Assert (($box.Log -join ',') -eq 'init GPT,new max,format exFAT USB_DRIVE') "Wrong join of an empty 3 TB drive: $($box.Log)"
+}
+
+# Nothing private in the archive. Only the checks are taken out of the script, it does not pack anything here.
+& {
+    $packer = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'src\Build-Release-Zip.ps1'), [ref]$null, [ref]$null)
+    $function = $packer.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Find-UserFolder' }, $true)
+    . ([scriptblock]::Create($function.Extent.Text))
+    $rule = $packer.Find({ param($node) $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and "$($node.Left)" -eq '$forbiddenEntries' }, $true)
+    . ([scriptblock]::Create($rule.Extent.Text))
+
+    $noise = [byte[]](0, 1, 2, 200, 255, 65)
+    foreach ($folder in 'C:\Users\Kim\', 'C:\Users\Kim.Lee\', 'c:\users\Kim-Lee\', 'C:\Users\Kim Lee\', 'C:/Users/kim_1/', 'C:\\Users\\Kim\\', "C:\Users\J$([char]0xF6)rg\") {
+        foreach ($encoding in [Text.Encoding]::UTF8, [Text.Encoding]::Unicode) {
+            # Windows texts can start at an even or an odd byte of the program.
+            foreach ($before in $noise, ($noise + [byte]7)) {
+                $found = Find-UserFolder ([byte[]]($before + $encoding.GetBytes("${folder}src\main.rs") + $noise))
+                Assert ($found) "Not found in $($encoding.WebName) after $($before.Length) bytes: $folder"
+            }
+        }
+    }
+    foreach ($fine in 'C:\Users\Public\Desktop\', 'C:\Users\...\a.efi', 'C:\Users\', '\Users\%s\', 'users found', '/rustc/abc/library/std/') {
+        foreach ($encoding in [Text.Encoding]::UTF8, [Text.Encoding]::Unicode) {
+            $found = Find-UserFolder ([byte[]]($noise + $encoding.GetBytes($fine) + $noise))
+            Assert (-not $found) "No user folder, but found in $($encoding.WebName): $found"
+        }
+    }
+    Assert (-not (Find-UserFolder ([byte[]]@()))) 'An empty file has no user folder.'
+
+    foreach ($entry in 'HANDOFF.md', 'docs/v3.0_launch_drafts.md', 'x/docs/v3.0_launch_drafts.md', 'src/win/target/a.exe', 'Boot-Logs/RUN0001.TXT') {
+        Assert ($entry -match $forbiddenEntries) "This file must not be in the archive: $entry"
+    }
+    foreach ($entry in 'README.md', 'docs/DETAILS.md', 'docs/technical.html', 'bin/AdaUnlockDxe.efi', 'src/win/src/main.rs') {
+        Assert ($entry -notmatch $forbiddenEntries) "This file belongs in the archive: $entry"
+    }
 }
 
 $repoVer = if ((Get-Content -LiteralPath (Join-Path $root 'src\version.h') -Raw) -match 'GU_VERSION_TAG\s+"([^"]+)"') { $matches[1] } else { throw 'Unknown version.' }

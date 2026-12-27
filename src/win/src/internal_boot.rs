@@ -352,16 +352,19 @@ pub fn menu_missed(windows_start_unix: Option<f64>) -> u32 {
 /// The driver of a setup that Windows has done since this start. The next start installs it.
 pub fn waiting_driver() -> Option<PathBuf> {
     let root = PathBuf::from(any_target()?.root);
-    let waits = is_before_restart(&root.join(AUTO_INSTALL_FLAG), win32::windows_boot_timestamp_unix());
+    let waits = is_before_restart(&root.join(AUTO_INSTALL_FLAG), win32::last_start_unix());
     waits.then(|| root.join(STAGED_DRIVER)).filter(|driver| driver.is_file())
 }
 
+/// FAT32 only stores every second second. A restart takes longer than that.
+const FAT32_STEP_SECS: f64 = 2.0;
+
 fn waited_through_start(flag: &Path, windows_start_unix: Option<f64>) -> bool {
-    matches!((written_at(flag), windows_start_unix), (Some(written), Some(start)) if written < start)
+    matches!((written_at(flag), windows_start_unix), (Some(written), Some(start)) if written + FAT32_STEP_SECS < start)
 }
 
 fn is_before_restart(flag: &Path, windows_start_unix: Option<f64>) -> bool {
-    matches!((written_at(flag), windows_start_unix), (Some(written), Some(start)) if written >= start)
+    matches!((written_at(flag), windows_start_unix), (Some(written), Some(start)) if written + FAT32_STEP_SECS >= start)
 }
 
 fn written_at(file: &Path) -> Option<f64> {
@@ -419,12 +422,18 @@ fn is_bitlocker_sector(sector: &[u8]) -> bool {
     start.get(3..11) == Some(b"-FVE-FS-") || start.windows(16).any(|w| IDS.iter().any(|id| w == id))
 }
 
+/// True for the error of a setup that stopped, because there is more than one extra partition.
+pub fn is_several_error(message: &str) -> bool {
+    message.contains(KEEP_ONE)
+}
+
 /// True for the error of a setup that stopped, because Windows has encrypted the extra partition.
 pub fn is_encrypted_error(message: &str) -> bool {
     message.contains(ENCRYPTED)
 }
 
 const ENCRYPTED: &str = "it is encrypted with BitLocker";
+const KEEP_ONE: &str = "Please keep only one.";
 
 fn target(encrypted: impl Fn(&str) -> bool) -> Result<Target, String> {
     if let Some(root) = find_unlock_volume_checked(win32::enumerate_log_roots(), encrypted)? {
@@ -443,31 +452,34 @@ fn find_unlock_volume(volumes: Vec<win32::VolumeRoot>) -> Result<Option<String>,
     find_unlock_volume_checked(volumes, |_| false)
 }
 
+/// How many extra partitions this PC has. With more than one nobody knows which one the BIOS should use.
+pub fn partition_count() -> usize {
+    win32::enumerate_log_roots().iter().filter(|v| is_unlock_volume(v)).count()
+}
+
+/// It still counts as FAT32 if Windows has encrypted it.
 fn is_unlock_volume(v: &win32::VolumeRoot) -> bool {
     let is_internal_fixed = v.drive_type == win32::DRIVE_FIXED_TYPE && v.bus_type.is_some_and(|bus| bus != win32::BUS_TYPE_USB);
-    is_internal_fixed && matches!(v.volume_label.trim().to_ascii_uppercase().as_str(), "GPU_UNLOCK" | "UNLOCK_ESP")
+    is_internal_fixed && v.filesystem.eq_ignore_ascii_case("FAT32") && matches!(v.volume_label.trim().to_ascii_uppercase().as_str(), "GPU_UNLOCK" | "UNLOCK_ESP")
 }
 
 fn find_unlock_volume_checked(
     volumes: Vec<win32::VolumeRoot>,
     is_encrypted: impl Fn(&str) -> bool,
 ) -> Result<Option<String>, String> {
-    let mut found = Vec::new();
-    for v in volumes.into_iter().filter(is_unlock_volume) {
-        if is_encrypted(&v.root_path) {
-            return Err(format!(
-                "Found an internal GPU_UNLOCK partition ({}), but {ENCRYPTED}. Turn Secure Boot off temporarily, decrypt or remove that GPU_UNLOCK partition, run setup again, then turn Secure Boot back on with AdaUnlock_SecureBoot.cer.",
-                v.root_path
-            ));
-        }
-        if v.filesystem.eq_ignore_ascii_case("FAT32") {
-            found.push(v.root_path);
-        }
+    let mut found: Vec<_> = volumes.into_iter().filter(is_unlock_volume).collect();
+    // First, because removing the unlock deletes none of them. It would only lead back here.
+    if found.len() > 1 {
+        return Err(format!("Found {} internal partitions named GPU_UNLOCK. {KEEP_ONE}", found.len()));
     }
-    match found.len() {
-        0 | 1 => Ok(found.pop()),
-        n => Err(format!("Found {n} internal partitions named GPU_UNLOCK. Please keep only one.")),
+    let Some(volume) = found.pop() else { return Ok(None) };
+    if is_encrypted(&volume.root_path) {
+        return Err(format!(
+            "Found an internal GPU_UNLOCK partition ({}), but {ENCRYPTED}. Turn Secure Boot off temporarily, decrypt or remove that GPU_UNLOCK partition, run setup again, then turn Secure Boot back on with AdaUnlock_SecureBoot.cer.",
+            volume.root_path
+        ));
     }
+    Ok(Some(volume.root_path))
 }
 
 /// `key_follows`: the user goes to the BIOS next, so a missing key for Secure Boot does not stop the setup.
@@ -532,7 +544,7 @@ pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool, ke
     deploy(&root, &manifest, resolve_boot_lang_preset())?;
     let entry = register_boot_once(&mut FirmwareVars(&privilege), &option)?;
     // Last, so that a setup that failed halfway never installs anything.
-    let auto_install = allow_auto_install(&root, win32::windows_boot_timestamp_unix());
+    let auto_install = allow_auto_install(&root, win32::last_start_unix());
     let message = format!(
         "Copied {} files to the {name} partition. The boot menu ({entry}) starts once at the next restart{}",
         manifest.len(),
@@ -722,7 +734,7 @@ mod tests {
     #[test]
     #[ignore]
     fn this_pc() {
-        println!("encrypted: {:?}\nentries: {}\nmissed: {}", partition_encrypted(), entry_state(), menu_missed(win32::windows_boot_timestamp_unix()));
+        println!("encrypted: {:?}\nentries: {}\nmissed: {}", partition_encrypted(), entry_state(), menu_missed(win32::last_start_unix()));
     }
 
     #[test]
@@ -751,7 +763,15 @@ mod tests {
         let enc_err = find_unlock_volume_checked(vec![good.clone()], |p| p == good.root_path).unwrap_err();
         assert!(is_encrypted_error(&enc_err) && enc_err.contains("Secure Boot"), "{enc_err}");
         all.push(good);
-        assert!(find_unlock_volume(all).unwrap_err().contains("Found 2"));
+        assert!(find_unlock_volume(all.clone()).unwrap_err().contains("Found 2"));
+        // One of the two is encrypted: that they are two still comes first, in any order.
+        for encrypted in [5, 6] {
+            let mut two = all.clone();
+            two[encrypted].root_path = "encrypted".into();
+            let err = find_unlock_volume_checked(two, |p| p == "encrypted").unwrap_err();
+            assert!(is_several_error(&err) && !is_encrypted_error(&err), "{err}");
+        }
+        assert!(!is_several_error(&enc_err));
     }
 
     #[test]
@@ -801,6 +821,14 @@ mod tests {
         let flag = dir.join(AUTO_INSTALL_FLAG);
         assert!(!waited_through_start(&flag, Some(now - 3600.0)));
         assert!(waited_through_start(&flag, Some(now + 3600.0)));
+        // FAT32 rounds the time, and that alone is no start without the menu.
+        let written = written_at(&flag).unwrap();
+        assert!(!waited_through_start(&flag, Some(written + 1.9)) && is_before_restart(&flag, Some(written + 1.9)));
+        assert!(waited_through_start(&flag, Some(written + 2.1)) && !is_before_restart(&flag, Some(written + 2.1)));
+        // With Fast Startup the uptime still counts from before the setup. Only the event of the kernel shows the start.
+        let kernel = win32::KernelBootEvent { time_unix: written + 600.0, boot_type: 1 };
+        assert_eq!(missed_starts(&flag, win32::last_start(Some(written - 3600.0), Some(kernel))), 1);
+        assert_eq!(missed_starts(&flag, win32::last_start(Some(written - 3600.0), None)), 0);
         assert!(!waited_through_start(&flag, None) && !waited_through_start(&dir.join("none"), Some(now + 3600.0)));
         // Until then the restart is still due. Without a time nothing is claimed.
         assert!(is_before_restart(&flag, Some(now - 3600.0)) && !is_before_restart(&flag, Some(now + 3600.0)));

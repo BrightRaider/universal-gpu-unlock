@@ -4,6 +4,7 @@ use crate::app::{Action, App, Cmd, Event, Job, Page};
 use crate::draw::{self, ButtonState, Layout};
 use crate::jobs::{self, Context};
 use crate::sys;
+use crate::texts::T;
 use gpu_unlock::model::{self, VERSION_TAG};
 use gpu_unlock::win32::to_wide_null;
 use std::cell::RefCell;
@@ -295,17 +296,20 @@ unsafe fn perform(window: HWND, action: Action) {
                 refresh(window);
             }
         }
-        Action::Open(url) => sys::open_page(&url),
+        Action::Open(url) => say(window, (!sys::open_page(&url)).then_some(T::NotOpened)),
         Action::CopyAndOpen(report) => {
             // If there is nothing to paste, the clipboard keeps what the user has in it.
-            if report.body.is_empty() || sys::copy_text(window, &report.body) {
-                sys::open_page(&report.url);
+            let problem = if !report.body.is_empty() && !sys::copy_text(window, &report.body) {
+                Some(T::CopyFailed)
+            } else if sys::open_page(&report.url) {
+                None
             } else {
-                with(|ui| ui.app.copy_failed());
-                refresh(window);
-            }
+                // The user has to open the page, and then nothing is filled in there.
+                Some(if sys::copy_text(window, &report.whole) { T::ReportClosed } else { T::CopyFailed })
+            };
+            say(window, problem);
         }
-        Action::ShowFile(path) => sys::show_file(&path),
+        Action::ShowFile(path) => say(window, (!sys::show_file(&path)).then_some(T::NotOpened)),
         Action::Restart { to_stick } => {
             if sys::restart(if to_stick { "/o" } else { "" }) {
                 DestroyWindow(window);
@@ -316,6 +320,14 @@ unsafe fn perform(window: HWND, action: Action) {
         Action::Close => {
             DestroyWindow(window);
         }
+    }
+}
+
+/// Shows what did not work.
+unsafe fn say(window: HWND, problem: Option<T>) {
+    if let Some(problem) = problem {
+        with(|ui| ui.app.say(problem));
+        refresh(window);
     }
 }
 

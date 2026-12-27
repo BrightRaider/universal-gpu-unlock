@@ -26,6 +26,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Honest first page for RTX 20 without a stick**, and "only with PyTorch" instead of "N/A" in the Dashboard (`refs #51`, `refs #76`).
 - **Reports about RTX 20 cards without a stick:** The program asks for administrator rights first, because only then it can read the log and the version on the boot partition of Windows. Why the log was missing in discussion 62 is still open.
 - **Encrypted `GPU_UNLOCK` partition and no more `E17` loop (`refs #51`, `refs #53`):** The program recognizes the encryption, removes such a partition too, and offers a USB stick or a finished report after the second start without the menu. Still open: a test on a PC where Windows really encrypted the partition.
+- **Second review of `v3.0.2`:** no browser with administrator rights, a clear page for more than one `GPU_UNLOCK` partition, the start time of the kernel for `E17`, identical cards matched by PCI bus, and a Dashboard that fits 1080p at 200%.
 
 ## Shipped in `v3.0.0` (originally planned as `v2.7.0`)
 - **One-minute video** in English, German and Chinese playing inline at the top of each README.

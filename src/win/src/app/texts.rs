@@ -235,6 +235,7 @@ texts! {
     DrivesChanged: "The drives of this PC have changed. Please check again and click once more.", "Die Laufwerke dieses PCs haben sich geändert. Sieh bitte noch einmal nach und klicke dann erneut.", "这台电脑的驱动器发生了变化。请重新确认后再点击。";
     NoShrink: "Drive {0} cannot give up 512 MB. Choose another drive or use a USB stick.", "Laufwerk {0} kann keine 512 MB abgeben. Nimm ein anderes Laufwerk oder einen USB-Stick.", "驱动器 {0} 无法让出 512 MB。请选择其他驱动器或使用 U 盘。";
     BitLockerPartition: "Windows encrypted the small extra partition with BitLocker, so the BIOS cannot read it. Remove the unlock here, switch Secure Boot off in the BIOS and then unlock your card again.", "Windows hat die kleine Extra-Partition mit BitLocker verschlüsselt, deshalb kann das BIOS sie nicht lesen. Entferne hier die Entsperrung, schalte im BIOS Secure Boot aus und entsperre deine Karte dann neu.", "Windows 用 BitLocker 加密了小型额外分区，所以 BIOS 无法读取它。请先在这里移除解锁，在 BIOS 中关闭安全启动（Secure Boot），然后重新解锁显卡。";
+    TwoPartitions: "This PC has more than one small extra partition, and I delete none of them. Right-click the Start button of Windows and open Disk Management. Delete only the partitions named GPU_UNLOCK or UNLOCK_ESP there. Then unlock your card here again.", "Auf diesem PC gibt es mehr als eine kleine Extra-Partition, und ich lösche davon keine. Klicke mit rechts auf das Start-Symbol von Windows und öffne die Datenträgerverwaltung. Lösche dort nur die Partitionen mit dem Namen GPU_UNLOCK oder UNLOCK_ESP. Entsperre deine Karte dann hier neu.", "这台电脑上有不止一个小型额外分区，我不会删除其中任何一个。请右键点击 Windows 的“开始”按钮，打开“磁盘管理”，只删除其中名为 GPU_UNLOCK 或 UNLOCK_ESP 的分区，然后在这里重新解锁显卡。";
 
     // Files of this version
     NeedFiles: "I need the files of {0} for that", "Dafür brauche ich die Dateien von {0}", "这需要 {0} 的文件";
@@ -335,6 +336,10 @@ texts! {
     ReportSend: "Click **{0}** at the bottom.", "Klicke unten auf **{0}**.", "点击下方的 **{0}**。";
     ReportRestart: "Restart. Then {0} runs again.", "Starte neu. Danach läuft wieder die {0}.", "重启电脑。之后会重新使用 {0}。";
     ReportAccount: "You need a free GitHub account.", "Du brauchst ein kostenloses GitHub-Konto.", "你需要一个免费的 GitHub 账号。";
+    ReportClosed: "Your browser did not open", "Dein Browser ist nicht aufgegangen", "浏览器没有打开";
+    ReportCopied: "The whole text is copied.", "Der ganze Text ist kopiert.", "全部内容都已复制。";
+    ReportByHand: "Open **{0}** in your browser and type a short title at the top.", "Öffne in deinem Browser **{0}** und schreib oben einen kurzen Titel.", "在浏览器中打开 **{0}**，并在上方填写一个简短的标题。";
+    NotOpened: "Windows did not open that. Close this program, open it again and click once more.", "Windows hat das nicht geöffnet. Schließe dieses Programm, öffne es neu und klicke dann noch einmal.", "Windows 没有打开它。请关闭本程序，重新打开后再点击一次。";
     ReportAgain: "Open the page again", "Seite noch einmal öffnen", "重新打开页面";
     CopyFailed: "Another program is using the clipboard. Click \"Open the page again\".", "Ein anderes Programm nutzt gerade die Zwischenablage. Klicke auf „Seite noch einmal öffnen“.", "其他程序正在使用剪贴板。请点击“重新打开页面”。";
 

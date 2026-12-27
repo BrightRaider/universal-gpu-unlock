@@ -248,6 +248,8 @@ pub enum Event {
     /// Another window has taken over.
     Leave,
     DashboardOpen,
+    /// Windows did not let the program start it without administrator rights.
+    NotOpened,
     PythonMissing,
     BiosFailed,
     PauseFailed,
@@ -415,7 +417,9 @@ impl App {
         }
         // Without a log only the boot entries and the partition can say why the menu did not open.
         // And without the version and the log a report about an RTX 20 card says nothing.
-        let protected = self.page == Page::Start && self.pc.as_ref().is_some_and(|p| match cmd {
+        // The page of a failed job is not among them: its message would be lost.
+        let can_ask = matches!(self.page, Page::Start | Page::LogNone | Page::Log(_));
+        let protected = can_ask && self.pc.as_ref().is_some_and(|p| match cmd {
             Cmd::Report => p.missed > 0 || p.out_of_sight,
             Cmd::Share => p.out_of_sight,
             _ => false,
@@ -709,6 +713,7 @@ impl App {
             }
             Event::Leave => return Action::Close,
             Event::DashboardOpen => (),
+            Event::NotOpened => self.say(T::NotOpened),
             Event::PythonMissing => self.page = Page::PythonMissing,
             Event::PauseFailed => {
                 self.knows_key = true;
@@ -726,9 +731,9 @@ impl App {
         Action::None
     }
 
-    /// The text of the report is not in the clipboard.
-    pub fn copy_failed(&mut self) {
-        self.note = Some(T::CopyFailed);
+    /// What Windows did not do after a click, for example open the browser.
+    pub fn say(&mut self, problem: T) {
+        self.note = Some(problem);
     }
 
     /// The user said no to the question of Windows.
@@ -896,7 +901,7 @@ pub mod tests {
         assert_eq!(bars, [(149.0, false), (245.0, true)]);
         let shared = Action::Run(Job::Share { speed: speed(245.0, "UNLOCKED"), before: Some(149.0) });
         assert_eq!(a.press(Cmd::Share), shared);
-        let report = Report { url: "https://x".into(), body: "text".into(), filled_in: false };
+        let report = Report { url: "https://x".into(), body: "text".into(), ..Report::default() };
         assert_eq!(a.receive(Event::Report(report.clone())), Action::CopyAndOpen(report));
         assert!(!has(&a, &Cmd::Restart));
         assert!(a.view().card.points.len() == 2 && a.view().card.under.iter().any(|l| l == text(T::ReportSafe, Lang::De)));
@@ -1121,19 +1126,31 @@ pub mod tests {
 
         let mut a = app(true, failed);
         assert_eq!(a.press(Cmd::OlderPc("v2.6.0", true)), Action::Run(Job::Older { tag: "v2.6.0", report: true }));
-        let report = Report { url: "https://x".into(), body: "log".into(), filled_in: true };
+        let report = Report { url: "https://x".into(), body: "log".into(), filled_in: true, whole: "text and log".into() };
         let done = Event::OlderDone { tag: "v2.6.0", report: Some(report.clone()), bitlocker: Lock::Paused };
         assert_eq!(a.receive(done), Action::CopyAndOpen(report.clone()));
         assert!(a.view().card.points.len() == 3 && has(&a, &Cmd::Restart));
         assert_eq!(a.press(Cmd::ReportPage), Action::CopyAndOpen(report));
-        // Nothing is in the clipboard, so the page must not say so.
+        // Nothing is in the clipboard and the page is not open, so there is nothing to click or to paste there yet.
         assert_eq!(a.view().card.head, text(T::AlmostDone, Lang::De));
-        a.copy_failed();
+        a.say(T::CopyFailed);
         let v = a.view();
         assert_eq!((v.card.head.as_str(), v.card.lines.len()), (text(T::NotCopied, Lang::De), 1));
         assert_eq!(v.card.lines[0].1, text(T::CopyFailed, Lang::De));
+        assert!(v.card.points.is_empty() && v.card.foot.is_none());
+        assert_eq!(v.card.under, [text(T::LockPaused, Lang::De)]);
+        assert_eq!(v.card.all_buttons().map(|b| (b.cmd.clone(), b.look)).collect::<Vec<_>>(), [(Cmd::ReportPage, Look::Main)]);
         a.press(Cmd::ReportPage);
         assert_eq!(a.view().card.head, text(T::AlmostDone, Lang::De));
+
+        // The browser did not open. Nothing is filled in on the page that the user opens, so all of it has to be pasted.
+        a.say(T::ReportClosed);
+        let v = a.view();
+        let points: Vec<String> = v.card.points.iter().map(|p| p.parts.iter().map(|(_, t)| t.as_str()).collect()).collect();
+        assert_eq!((v.card.head.as_str(), points.len()), (text(T::ReportClosed, Lang::De), 4));
+        assert!(points[0].contains("github.com/BrightRaider/universal-gpu-unlock/issues/new") && points[1].contains("alles einzufügen"), "{points:?}");
+        a.press(Cmd::ReportPage);
+        assert_eq!(a.view().card.points.len(), 3);
 
         // Without a log there is nothing to paste.
         a.page = Page::Report { report: Report { body: String::new(), ..report_of(&a) }, is_result: false, older: None, bitlocker: Lock::None };
@@ -1396,11 +1413,26 @@ pub mod tests {
         let hidden = |p: &mut Pc| p.out_of_sight = true;
         assert_eq!(app(false, hidden).press(Cmd::Report), Action::Elevate("report".into()));
         assert_eq!(app(true, hidden).press(Cmd::Report), Action::Run(Job::Report { message: None }));
-        // There is no log, but the report still says why.
-        let mut a = app(true, missed(1));
-        a.press(Cmd::SaveLog);
+        // There is no log, but the report still says why. Also from the pages that the log button leads to.
+        for change in [missed(1), missed(2)] {
+            for found in [Event::LogNone, Event::LogDone("x.zip".into())] {
+                let mut a = app(false, change);
+                a.press(Cmd::SaveLog);
+                a.receive(found.clone());
+                assert!(has(&a, &Cmd::Report));
+                assert_eq!(a.press(Cmd::Report), Action::Elevate("report".into()));
+                let mut a = app(true, change);
+                a.receive(found);
+                assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None }));
+            }
+        }
+        let mut a = app(false, hidden);
         a.receive(Event::LogNone);
-        assert!(has(&a, &Cmd::Report));
+        assert_eq!(a.press(Cmd::Report), Action::Elevate("report".into()));
+        // The message of a failed job would be lost with the question of Windows.
+        let mut a = app(false, missed(2));
+        a.receive(Event::Failed { message: "x".into(), number: "E14", hint: None });
+        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: Some("x".into()) }));
         let mut a = app(true, |_| ());
         a.receive(Event::LogNone);
         assert!(!has(&a, &Cmd::Report));
@@ -1411,6 +1443,30 @@ pub mod tests {
         assert_eq!(v.card.lines[0].1, text(T::BitLockerPartition, Lang::De));
         assert_eq!(v.buttons().filter(|b| b.cmd == Cmd::Undo).count(), 1);
         assert_eq!(a.press(Cmd::Undo), Action::Run(Job::UndoPlan));
+
+        // With a second partition removing deletes none, so the only ways are the one in Windows and the stick.
+        let a = app(true, |p| (p.has_partition, p.encrypted, p.two_partitions) = (true, true, true));
+        let v = a.view();
+        assert_eq!(v.card.lines[0].1, text(T::TwoPartitions, Lang::De));
+        assert!(v.card.lines[0].1.contains("Datenträgerverwaltung") && !v.card.all_buttons().any(|b| matches!(b.cmd, Cmd::Undo | Cmd::Setup)));
+        assert!(v.card.all_buttons().any(|b| b.cmd == Cmd::Stick));
+    }
+
+    #[test]
+    fn a_click_that_windows_does_not_carry_out_is_never_silent() {
+        for page in [Page::Start, Page::LogNone, Page::Log("x.zip".into()), Page::Older, Page::PythonMissing, Page::StickDone] {
+            let mut a = app(true, installed);
+            a.page = page.clone();
+            a.say(T::NotOpened);
+            let shown = |a: &App| a.view().card.lines.iter().filter(|(kind, l)| *kind == crate::view::Line::Warn && l == text(T::NotOpened, Lang::De)).count();
+            assert_eq!(shown(&a), 1, "{page:?}");
+            a.press(Cmd::Link("https://x".into()));
+            assert_eq!(shown(&a), 0);
+        }
+        let mut a = app(true, installed);
+        a.press(Cmd::Dashboard);
+        a.receive(Event::NotOpened);
+        assert!(a.page == Page::Start && a.view().card.lines.iter().any(|(_, l)| l == text(T::NotOpened, Lang::De)));
     }
 
     #[test]

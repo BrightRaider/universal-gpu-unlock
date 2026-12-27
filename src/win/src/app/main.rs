@@ -163,7 +163,7 @@ mod pictures {
         let sticks = vec![stick(StickAction::Copy), stick(StickAction::Split)];
         let split = Stick { is_split: true, prepared: true, ..stick(StickAction::Copy) };
         let report = |is_result: bool, older: Option<&'static str>| {
-            let report = Report { url: String::new(), body: "log".into(), filled_in: !is_result };
+            let report = Report { body: "log".into(), filled_in: !is_result, ..Report::default() };
             Page::Report { report, is_result, older, bitlocker: Lock::None }
         };
         let no_log = Page::Report { report: Report { filled_in: true, ..Report::default() }, is_result: false, older: None, bitlocker: Lock::None };
@@ -234,6 +234,7 @@ mod pictures {
                 p.cards[0] = Card { name: "NVIDIA GeForce GTX 1660 SUPER".into(), no_tensor: true, ..Card::default() };
             })),
             ("09b_kein_platz", start(&|p: &mut Pc| p.drives.clear())),
+            ("09g_zwei_partitionen", start(&|p: &mut Pc| (p.has_partition, p.encrypted, p.two_partitions) = (true, true, true))),
             ("09c_altes_bios", start(&|p: &mut Pc| p.uefi = false)),
             ("09d_altes_bios_geht", start(&|p: &mut Pc| (p.uefi, p.to_uefi) = (false, ToUefi::Possible))),
             ("09e_altes_bios_bitlocker", start(&|p: &mut Pc| (p.uefi, p.to_uefi) = (false, ToUefi::Encrypted))),
@@ -252,7 +253,17 @@ mod pictures {
             ("12f_karte_melden", at(&|p: &mut Pc| p.cards[0].supported = false, no_log)),
             ("12d_nicht_kopiert", {
                 let mut a = at(&failed, report(false, None));
-                a.copy_failed();
+                a.say(T::CopyFailed);
+                a
+            }),
+            ("12g_browser_ging_nicht_auf", {
+                let mut a = at(&failed, report(false, Some("v2.6.0")));
+                a.say(T::ReportClosed);
+                a
+            }),
+            ("12h_nicht_geoeffnet", {
+                let mut a = at(&installed, Page::Start);
+                a.say(T::NotOpened);
                 a
             }),
             ("12c_teilen", at(&installed, report(true, None))),
