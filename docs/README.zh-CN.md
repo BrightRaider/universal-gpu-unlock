@@ -92,6 +92,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 | **RTX 4060 8GB (`10DE:2882`)** | ASRock B760M PG Lightning/D4（`v3.0.2`，Secure Boot 开启，免 U 盘，BIOS `Fast Boot` 关闭，S3 已就绪） | ~28 -> **~46 TFLOPS** | **~+64%** | [@Wormix48 in #78](https://github.com/BrightRaider/universal-gpu-unlock/issues/78) |
 | **RTX 4070 12GB (`10DE:2786`) + RTX 2060 6GB (`10DE:1F08`)** | ASUS ROG Strix B550（`5900X`，`v2.5.0`，混插双卡，`GPU_UNLOCK`，冷/热启动正常） | **88.6** / **37.8 TFLOPS**（`90.7` BF16） | **+36.5%** / **+54–63%** | [@ECR-S in #47](https://github.com/BrightRaider/universal-gpu-unlock/issues/47) |
 | **RTX 4070 12GB** | 未提供主板、版本与 S3 细节 | 58 -> **89 TFLOPS** | **+53.4%** | [@FlyByPC in #71](https://github.com/BrightRaider/universal-gpu-unlock/discussions/71) |
+| **RTX 4060 Ti 8GB (`10DE:2788`)** | MSI B650（纯 UEFI，`ReBAR 8192 MiB`，`PCIe Gen4 x8`） | **76.0 TFLOPS** |  | [@CangrejoDios in #35](https://github.com/BrightRaider/universal-gpu-unlock/issues/35) |
 | **RTX 4060 Laptop 8GB** | Monster Tulpar T5 (`115 W`) | **53.93 TFLOPS** |  | [@fadedninna in #36](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
 | **RTX 4060 Laptop 8GB** | ASUS ROG Zephyrus G16 | 32.27 -> **53.79 TFLOPS** | **+66.7%** | [@KunalSoude in #39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
 | **EVGA RTX 3090 Ti 24GB** | ASUS PRIME Z490-P (`i7-10700`) | 65.55 -> **132.4 TFLOPS** | **+102%** | [@m4ttfx in #495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
