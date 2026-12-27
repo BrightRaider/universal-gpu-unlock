@@ -906,12 +906,16 @@ pub fn print_verify_human(rep: &VerifyReport) {
             .bar1_total_mib
             .map(|v| format!("{v} MiB"))
             .unwrap_or_else(|| "N/A".into());
+        let pl_lim = g
+            .power_limit_w
+            .or(g.power_default_w)
+            .map(|v| format!("{v:.0}"))
+            .unwrap_or_else(|| "n/a".into());
         println!(
-            "  * GPU [{}] {} | PL={:.0}/{:.0} W | SM={} MHz | ReBAR={} ({bar_txt}) | PCIe=Gen{} x{}",
+            "  * GPU [{}] {} | PL={:.0}/{pl_lim} W | SM={} MHz | ReBAR={} ({bar_txt}) | PCIe=Gen{} x{}",
             g.index,
             g.name,
             g.power_draw_w.unwrap_or(0.0),
-            g.power_limit_w.unwrap_or(0.0),
             g.sm_clock_mhz
                 .map(|v| v.to_string())
                 .unwrap_or_else(|| "?".into()),

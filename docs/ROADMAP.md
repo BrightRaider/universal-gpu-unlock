@@ -9,13 +9,14 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Closed issues:** `#45`, `#47` / PR `#48`, `#49` (verified passing in both slot orders and with NVLink ON `25.781 GB/s`, `p2p: true` on dual 22 GB RTX 2080 Ti `10DE:1E07`), `#51` (`ASRock B550M Pro4` + `RTX 4060`, Secure Boot ON), `#53` (BitLocker Secure Boot order + cold-boot `E02`), and `#63` (`MSI PRO B650M-P` + `RTX 4060`, unlocked on `RUN0002.TXT` in `#64`, `46 TFLOPS`, `v3.0.1`).
 - **Active open issues:** **`#41`** (MSI Z390 + RTX 3070, awaiting true `(BOOTX64.EFI)` `[P]` log), **`#50`** (RTX 4070 Laptop `0x2860` `GA605WI`, awaiting CachyOS `BAR0` check), **`#54`** (RTX A5000 16GB Mobile `10DE:24B6`, `GA104GLM`, awaiting stock speed check), **`#55`** (RTX 4090 Laptop `ASUS G834JYR`, awaiting pasted report), **`#56`** (RTX 3080 `Gigabyte B450 AORUS PRO-CF`, awaiting `status`/`preflight` without USB stick), **`#60`** (`RTX 4090`, `ASRock X670E PG Lightning`, `v2.6.0` worked stickless, `v3.0.0` reported not unlocking, awaiting `v3.0.1` check + report), and **`#65`** (`RTX 2070 Max-Q`, `10DE:1F14` `TU106M`, Dell G5, awaiting stock `nvidia-smi` + `verify --builtin`).
 
-## In `v3.0.2` (pre-release `v3.0.2-test.1` on `feat/v3.0.2`, awaiting `#65` hardware check)
-- **`RTX 2070 Mobile / Max-Q Refresh` (`10DE:1F14`, `TU106M`, `refs #65`):** Added in sync across C, Rust, and docs (`92` PCI IDs); stays as pre-release until confirmed on real hardware.
+## In `v3.0.2` (pre-release `v3.0.2-test.2` on `feat/v3.0.2`, awaiting `#65` & `#67` hardware checks)
+- **`RTX 3070 Ti Laptop` (`10DE:24E0`, `GA104M`, `refs #67`):** Added in sync across C, Rust, and docs (`93` PCI IDs); stays in pre-release until confirmed on real hardware.
+- **Power-limit fallback (`refs #65`):** Uses `nvmlDeviceGetEnforcedPowerLimit` when `nvmlDeviceGetPowerManagementLimit` returns `None` and prints `n/a` instead of `0` W.
+- **`RTX 2070 Mobile / Max-Q Refresh` (`10DE:1F14`, `TU106M`, `refs #65`):** Added in sync across C, Rust, and docs; stays in pre-release until confirmed on real hardware.
 - **One-click "Request support" button (`refs #54`, `refs #65`):** Copies `DevID`, subsystem, driver, power limit, GSP flag, and stock speed from `Offer::WrongCard` without needing terminal commands.
 - **Subtle "Prepare again" link (`refs #53`):** Shown in the footer on `Offer::Prepared` and on `Offer::Failed` when `Step::Install` is not already queued (One-Click stays the default).
 - **Note that updating is optional when already unlocked (`refs #60`):** Shown on quiet `Offer::Older` / `Offer::Replace` cards when `is_unlocked(pc)` is `true`.
 - **Clear message for `Gops(): EFI_NOT_FOUND` (`refs #63`):** Translates `Preflight failed at Gops(): 0x800000000000000e` into a plain-language monitor / dummy-plug hint. Single-GPU headless bypass remains deferred unless a confirmed headless tester requests it.
-- **Follow-up before promoting final `v3.0.2` (`refs #65`):** Replace `power_limit_w.unwrap_or(0.0)` (`PL: 10/0 W` on mobile Turing when NVML omits `nvmlDeviceGetPowerManagementLimit`) in `src/win/src/verify.rs` and `src/win/src/main.rs` with a fallback to `power_default_w` or `n/a`.
 
 ## Shipped in `v3.0.0` (originally planned as `v2.7.0`)
 - **One-minute video** in English, German and Chinese playing inline at the top of each README.

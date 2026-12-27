@@ -314,6 +314,7 @@ impl NvmlSession {
             .map(|mw| mw as f64 / 1000.0);
         let power_limit_w = self
             .get_u32_query(dev, b"nvmlDeviceGetPowerManagementLimit\0")
+            .or_else(|| self.get_u32_query(dev, b"nvmlDeviceGetEnforcedPowerLimit\0"))
             .map(|mw| mw as f64 / 1000.0);
         let power_default_w = self
             .get_u32_query(dev, b"nvmlDeviceGetPowerManagementDefaultLimit\0")

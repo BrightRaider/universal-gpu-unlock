@@ -536,15 +536,19 @@ fn cmd_telemetry(raw_args: &[String], json_mode: bool) -> ExitCode {
                 .bar1_total_mib
                 .map(|v| format!("{v} MiB"))
                 .unwrap_or_else(|| "N/A".into());
+            let pl_lim = g
+                .power_limit_w
+                .or(g.power_default_w)
+                .map(|v| format!("{v:.0}"))
+                .unwrap_or_else(|| "n/a".into());
             println!(
-                "[{}] {} | UUID={} | Temp={}C | Util={}% | Power={:.1}/{:.0}W | SM={} MHz (max {}) | ReBAR={} ({})",
+                "[{}] {} | UUID={} | Temp={}C | Util={}% | Power={:.1}/{pl_lim}W | SM={} MHz (max {}) | ReBAR={} ({})",
                 g.index,
                 g.name,
                 g.uuid,
                 g.temp_c.map(|v| v.to_string()).unwrap_or_else(|| "?".into()),
                 g.utilization_gpu_pct.map(|v| v.to_string()).unwrap_or_else(|| "?".into()),
                 g.power_draw_w.unwrap_or(0.0),
-                g.power_limit_w.unwrap_or(0.0),
                 g.sm_clock_mhz.map(|v| v.to_string()).unwrap_or_else(|| "?".into()),
                 g.max_sm_clock_mhz.map(|v| v.to_string()).unwrap_or_else(|| "?".into()),
                 g.rebar_active.map(|b| if b { "ON" } else { "OFF" }).unwrap_or("?"),

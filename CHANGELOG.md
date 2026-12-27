@@ -6,12 +6,14 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
-## [v3.0.2] - 2026-12-26 (pre-release `v3.0.2-test.1`, pending hardware test `#65`)
+## [v3.0.2] - 2026-12-27 (pre-release `v3.0.2-test.2`, pending hardware tests `#65`, `#67`)
 
-Small quality-of-life fixes from the first `v3.0.x` reports plus experimental `RTX 2070 Max-Q` (`10DE:1F14`) support for `#65`:
+Small quality-of-life fixes from the first `v3.0.x` reports plus experimental `RTX 2070 Max-Q` (`10DE:1F14`) and `RTX 3070 Ti Laptop` (`10DE:24E0`) support:
 
 ### Key Changes
-- **Added `RTX 2070 Mobile / Max-Q Refresh` (`10DE:1F14`, `TU106M`, `refs #65`):** Registered `0x1F14` in `src/gpu_device_ids.h`, `is_mobile_gpu_device_id()` in `src/win/src/win32.rs`, `docs/DETAILS*.md`, `docs/technical.html`, and `docs/index.html`. Shipped first as pre-release `v3.0.2-test.1` until confirmed on real hardware.
+- **Added `RTX 3070 Ti Laptop` (`10DE:24E0`, `GA104M`, `refs #67`):** Registered `0x24E0` in `src/gpu_device_ids.h`, `is_mobile_gpu_device_id()` in `src/win/src/win32.rs`, `docs/DETAILS*.md`, `docs/technical.html`, and `docs/index.html`. Shipped first in pre-release `v3.0.2-test.2` until confirmed on real hardware.
+- **Power-Limit Readout Fallback (`src/win/src/nvml.rs`, `verify.rs`, `main.rs`, `refs #65`):** Falls back to `nvmlDeviceGetEnforcedPowerLimit` when `nvmlDeviceGetPowerManagementLimit` is unsupported (fixing `PL=10/0 W` on mobile Turing) and prints `n/a` instead of `0` when neither default nor enforced limit is available.
+- **Added `RTX 2070 Mobile / Max-Q Refresh` (`10DE:1F14`, `TU106M`, `refs #65`):** Registered `0x1F14` in `src/gpu_device_ids.h`, `is_mobile_gpu_device_id()` in `src/win/src/win32.rs`, `docs/DETAILS*.md`, `docs/technical.html`, and `docs/index.html`. Shipped first as pre-release `v3.0.2-test.1` / `v3.0.2-test.2` until confirmed on real hardware.
 - **One-Click "Request support" Button for Unsupported Cards (`src/win/src/app/report.rs`, `pc.rs`, `jobs.rs`, `texts.rs`, `view.rs`, `refs #54`, `refs #65`):** Replaced the dead-end unsupported-GPU card with a one-click **Request support** button that gathers `DevID`, subsystem ID, driver version, power limit, GSP flag, and stock Vulkan speed (no terminal commands needed) and prepares a ready-to-paste GitHub issue report.
 - **Subtle "Prepare again" Link (`src/win/src/app/texts.rs`, `view.rs`, `refs #53`):** Adds a small **Prepare again** link at the bottom when `pc.prepared` is already set (`Offer::Prepared`) or on `Offer::Failed` when `Cmd::Setup` is not already offered, keeping One-Click as the default.
 - **Calm Optional-Update Note (`src/win/src/app/texts.rs`, `view.rs`, `refs #60`):** Adds *"Your card is already unlocked — updating is optional."* when an already-unlocked PC sees a quiet `Older` / `Replace` update offer.
