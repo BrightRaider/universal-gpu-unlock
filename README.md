@@ -98,6 +98,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 | **EVGA RTX 3080 Ti 12GB** | MSI X570-A PRO | 64.5 -> **119.0 TFLOPS** | **+84.5%** | [@Tank-99 in #12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
 | **RTX 3080 Ti 12GB** | ASUS TUF GAMING Z490-PLUS (details/version/S3 not reported) | 65 -> **99 TFLOPS** | **+52.3%** | [@SteveReno in #66](https://github.com/BrightRaider/universal-gpu-unlock/discussions/66) |
 | **Gainward RTX 3080 Phoenix 10GB** | ASRock A520M-HVS | 54.76 -> **106.05 TFLOPS** | **+93.7%** | [@KaengiSchmaengi in #17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) |
+| **GT 710 + RTX 3080 (`10DE:2206`)** | ASRock Z390 Taichi Ultimate (`v3.0.1`, Pure UEFI, `ReBAR 16384 MiB`, Secure Boot OFF, no USB, S3 armed) | **87 TFLOPS** |  | [@southern98 in #68](https://github.com/BrightRaider/universal-gpu-unlock/discussions/68) |
 | **RTX 3080 Laptop 16GB (`10DE:249c`)** | Mobile UEFI (Hybrid, `155 W` TGP) | **73.72 TFLOPS** (`7.00x` CUDA) |  | [@offbyoneBB in #26](https://github.com/BrightRaider/universal-gpu-unlock/discussions/26) |
 | **RTX 3070 8GB** | ASUS TUF GAMING B550M-PLUS (`5600G`) | 36.9 -> **71.92 TFLOPS** | **+94.6%** | [@orouge97 in #37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
 | **RTX 3060 Ti 8GB** | MSI PRO Z790-A WIFI (`i5-14600KF`) | **61.23 TFLOPS** | **+104.4%** | [@karadeveci in #22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
