@@ -82,6 +82,7 @@ texts! {
     ThenRestart: "Then you restart once.", "Danach startest du einmal neu.", "之后重启一次即可。";
     OtherDrive: "Another drive", "Anderes Laufwerk", "其他驱动器";
     Unlocked: "Your card is unlocked", "Deine Karte ist entsperrt", "你的显卡已解锁";
+    SpeedScopeTip: "Faster: image/video AI, training & LLM prompt reading (prefill). Single-chat token output stays near stock (VRAM-limited).", "Schneller: Bild-/Video-KI, Training & LLM-Prompt-Lesen (Prefill). Einzelne Chat-Tokens bleiben nah am Werkstempo (VRAM-Limit).", "提速场景：图像/视频 AI、训练和 LLM 提示词读取（Prefill）。单人对话逐字输出受显存带宽限制，基本保持原速。";
     NotUnlocked: "Your card is not unlocked", "Deine Karte ist nicht entsperrt", "你的显卡未解锁";
     ByStick: "The USB stick did that at this start. From now on it can happen by itself, without the stick.", "Das hat bei diesem Start der USB-Stick gemacht. Ab jetzt geht es auch von selbst, ohne Stick.", "这次启动由 U 盘完成解锁。以后也可以自动解锁，不需要 U 盘。";
     IsOlder: "An older version is set up on this PC", "Auf diesem PC ist eine ältere Version", "这台电脑上设置的是旧版本";

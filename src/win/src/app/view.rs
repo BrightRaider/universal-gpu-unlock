@@ -734,6 +734,9 @@ impl App {
             _ => self.offer_card(pc, &plan, unlocked),
         };
         card.kicker = pc.cards.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");
+        if card.tone == Tone::Good {
+            card.lines.push((Line::Dim, self.t(T::SpeedScopeTip)));
+        }
         if plan.steps.contains(&Step::Install) && !self.is_quiet_update(pc, &plan) {
             self.before_the_setup(&mut card, pc, &plan);
         }

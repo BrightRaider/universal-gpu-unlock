@@ -140,8 +140,9 @@ class GpuUnlockApp(tk.Tk):
         self.lang = load_saved_language()
         self.title(self._t("window_title"))
         self._set_window_icon()
-        self.geometry("1020x960")
-        self.minsize(940, 880)
+        self._max_win_w, self._max_win_h = self._usable_window_bounds()
+        self.geometry(f"{min(1020, self._max_win_w)}x{min(900, self._max_win_h)}")
+        self.minsize(min(940, self._max_win_w), min(680, self._max_win_h))
         self.configure(bg="#121212")
 
         # Color Palette
@@ -278,19 +279,101 @@ class GpuUnlockApp(tk.Tk):
             detail = self._t("rebar_unavailable")
         return txt, color, detail
 
+    def _usable_work_rect(self):
+        """Usable desktop rectangle (left, top, right, bottom) excluding the taskbar."""
+        if os.name == "nt":
+            try:
+                class _Rect(ctypes.Structure):
+                    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                                ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+                rect = _Rect()
+                if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
+                    if rect.right - rect.left >= 640 and rect.bottom - rect.top >= 480:
+                        return int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)
+            except Exception:
+                pass
+        return 0, 0, int(self.winfo_screenwidth()), max(480, int(self.winfo_screenheight()) - 48)
+
+    def _usable_window_bounds(self):
+        """Maximum window size that stays clear of the Windows taskbar (DPI-safe)."""
+        left, top, right, bottom = self._usable_work_rect()
+        return max(860, right - left - 24), max(560, bottom - top - 38)
+
+    def _update_scroll_region(self, _event=None):
+        if not hasattr(self, "_scroll_canvas"):
+            return
+        self._scroll_canvas.configure(scrollregion=self._scroll_canvas.bbox("all"))
+        canvas_h = self._scroll_canvas.winfo_height()
+        content_h = self._scroll_content.winfo_reqheight()
+        if content_h > canvas_h + 2:
+            if not self._scroll_bar.winfo_ismapped():
+                self._scroll_bar.pack(side="right", fill="y")
+        elif self._scroll_bar.winfo_ismapped():
+            self._scroll_bar.pack_forget()
+            self._scroll_canvas.yview_moveto(0.0)
+
+    def _on_mousewheel(self, event):
+        if not hasattr(self, "_scroll_canvas") or not self._scroll_bar.winfo_ismapped():
+            return
+        if isinstance(event.widget, (ttk.Combobox, tk.Scale)):
+            return
+        delta = int(-1 * (event.delta / 120)) if event.delta else 0
+        if delta:
+            self._scroll_canvas.yview_scroll(delta, "units")
+
+    def _fit_window_height(self, target_content=True):
+        """Fit window height to content while keeping both height and y-position clear of the taskbar."""
+        left, top, right, bottom = self._usable_work_rect()
+        self._max_win_w, self._max_win_h = max(860, right - left - 24), max(560, bottom - top - 38)
+        self.update_idletasks()
+        cur_w = min(max(self.winfo_width(), 940), self._max_win_w)
+        if cur_w < 860:
+            cur_w = min(1020, self._max_win_w)
+        if target_content and hasattr(self, "_scroll_content"):
+            header_h = self._header_frame.winfo_reqheight() if hasattr(self, "_header_frame") else 80
+            want_h = header_h + self._scroll_content.winfo_reqheight() + 8
+            new_h = min(max(want_h, min(680, self._max_win_h)), self._max_win_h)
+            cur_x = self.winfo_x()
+            cur_y = self.winfo_y()
+            frame_pad = 38
+            if cur_y + new_h + frame_pad > bottom:
+                cur_y = max(top, bottom - new_h - frame_pad)
+            if cur_x + cur_w + 16 > right:
+                cur_x = max(left, right - cur_w - 16)
+            self.geometry(f"{cur_w}x{new_h}+{max(left, cur_x)}+{max(top, cur_y)}")
+        self.minsize(min(940, self._max_win_w), min(680, self._max_win_h))
+        self.after_idle(self._update_scroll_region)
+
     def build_ui(self):
         self._build_header()
-        container = tk.Frame(self, bg=self.c_bg, padx=20)
-        container.pack(fill="both", expand=True)
+        body = tk.Frame(self, bg=self.c_bg)
+        body.pack(fill="both", expand=True)
+        self._scroll_canvas = tk.Canvas(body, bg=self.c_bg, highlightthickness=0, bd=0)
+        self._scroll_bar = ttk.Scrollbar(body, orient="vertical", command=self._scroll_canvas.yview)
+        self._scroll_canvas.configure(yscrollcommand=self._scroll_bar.set)
+        self._scroll_canvas.pack(side="left", fill="both", expand=True)
+
+        container = tk.Frame(self._scroll_canvas, bg=self.c_bg, padx=20)
+        self._scroll_content = container
+        win_id = self._scroll_canvas.create_window((0, 0), window=container, anchor="nw")
+        container.bind("<Configure>", self._update_scroll_region)
+        self._scroll_canvas.bind(
+            "<Configure>",
+            lambda e: (self._scroll_canvas.itemconfigure(win_id, width=e.width), self._update_scroll_region()),
+        )
+        self.bind_all("<MouseWheel>", self._on_mousewheel)
+
         self._build_status_cards(container)
         self._build_benchmark_box(container)
         self._build_tuning_controls(container)
         self._build_action_row(container)
         self._build_tools_row(container)
         self._build_footer(container)
+        self.after_idle(self._fit_window_height)
 
     def _build_header(self):
         header = tk.Frame(self, bg=self.c_bg, padx=20, pady=12)
+        self._header_frame = header
         header.pack(fill="x")
 
         title_frame = tk.Frame(header, bg=self.c_bg)
@@ -404,6 +487,7 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_rebar_detail = tk.Label(
             self.card_rebar, text=bar_sub,
             font=self._font(9), fg=self.c_text_dim, bg=self.c_card,
+            wraplength=270, justify="left",
         )
         self.lbl_rebar_detail.pack(anchor="w", padx=12, pady=(0, 10))
 
@@ -446,6 +530,13 @@ class GpuUnlockApp(tk.Tk):
             font=self._font(9, "bold"), fg="#82B1FF", bg=self.c_card,
         )
         self.lbl_baseline_delta.pack(pady=(2, 0))
+
+        self.lbl_speed_scope_tip = tk.Label(
+            tflops_center, text=self._t("speed_scope_tip"),
+            font=self._font(8), fg=self.c_text_dim, bg=self.c_card,
+            wraplength=860, justify="center",
+        )
+        self.lbl_speed_scope_tip.pack(pady=(3, 0))
 
         metrics_frame = tk.Frame(bench_box, bg=self.c_card, padx=20, pady=8)
         metrics_frame.pack(fill="x")
@@ -527,6 +618,7 @@ class GpuUnlockApp(tk.Tk):
         else:
             self.tuning_advanced_frame.pack_forget()
             self.btn_tuning_advanced.config(text=self._t("btn_tuning_advanced_show"))
+        self.after_idle(self._fit_window_height)
 
     def _build_power_limit_card(self, container):
         """Stepless slider and Eco/Stock/Max markers (inside Advanced panel)."""
@@ -977,6 +1069,7 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_tflops_big.config(font=self._font(34, "bold"))
         self.lbl_tflops_subtitle.config(font=self._font(9))
         self.lbl_baseline_delta.config(font=self._font(9, "bold"))
+        self.lbl_speed_scope_tip.config(text=self._t("speed_scope_tip"), font=self._font(8))
 
         if self.last_benchmark_args is not None:
             self.display_benchmark_results(*self.last_benchmark_args)
