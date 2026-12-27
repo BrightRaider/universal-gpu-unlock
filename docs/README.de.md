@@ -89,6 +89,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **RTX 4060 8GB** | Desktop (`v2.3.2`) | ComfyUI & Topaz | **+30 %+** | [@khladky in #46](https://github.com/BrightRaider/universal-gpu-unlock/discussions/46) |
 | **RTX 4060 8GB (`10DE:2882`)** | ASRock B550M Pro4 (`v2.6.0`, Pure UEFI, `ReBAR 8192 MiB`, Secure Boot AN, `ESP`) | Entsperrt (keine TFLOPS gemeldet) |  | [@NikosDi in #51](https://github.com/BrightRaider/universal-gpu-unlock/issues/51) |
 | **RTX 4060 8GB (`10DE:2882`)** | MSI PRO B650M-P (`v3.0.1`, Pure UEFI, `ReBAR 8192 MiB`, Secure Boot AUS, ohne Stick) | **46 TFLOPS** |  | [@Salim-Shadman in #64](https://github.com/BrightRaider/universal-gpu-unlock/discussions/64) |
+| **RTX 4060 8GB (`10DE:2882`)** | Gigabyte Z790 GAMING X AX (`v3.0.1`, Pure UEFI, `ReBAR AUS`, Secure Boot AUS, ohne Stick, S3 scharf) | 28 -> **45 TFLOPS** | **+60,7 %** | [@Numidiaware in #69](https://github.com/BrightRaider/universal-gpu-unlock/discussions/69) |
 | **RTX 4060 Laptop 8GB** | Monster Tulpar T5 (`115 W`) | **53,93 TFLOPS** |  | [@fadedninna in #36](https://github.com/BrightRaider/universal-gpu-unlock/issues/36) |
 | **RTX 4060 Laptop 8GB** | ASUS ROG Zephyrus G16 | 32,27 -> **53,79 TFLOPS** | **+66,7 %** | [@KunalSoude in #39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
 | **EVGA RTX 3090 Ti 24GB** | ASUS PRIME Z490-P (`i7-10700`) | 65,55 -> **132,4 TFLOPS** | **+102 %** | [@m4ttfx in #495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
