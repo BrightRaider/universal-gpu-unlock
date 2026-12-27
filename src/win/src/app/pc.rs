@@ -5,7 +5,7 @@ use crate::sys;
 use gpu_unlock::logs::RunLogCandidate;
 use gpu_unlock::model::{self, VERSION_TAG};
 use gpu_unlock::older::Older;
-use gpu_unlock::preflight::collect_preflight_report;
+use gpu_unlock::preflight::{collect_preflight_report, turing_only};
 use gpu_unlock::{disks, install, internal_boot, logs, tweak, win32};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
@@ -61,6 +61,7 @@ pub fn look(files: Option<&Path>) -> Pc {
         encrypted: has_partition && internal_boot::partition_encrypted() == Some(true),
         no_display_at_boot: failed && no_display(&run_logs),
         has_log: report.firmware_boot.has_current_boot_log_proof,
+        out_of_sight: !report.elevated && !has_partition && !found.installed_on_disk && turing_only(&report.display_adapters),
         fast_boot: report.firmware_boot.fast_boot_suspected,
         bitlocker: report.bitlocker_c.active == Some(true),
         modern_standby: report.acpi_s3.s0ix_active,

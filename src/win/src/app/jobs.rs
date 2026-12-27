@@ -301,8 +301,12 @@ fn share(speed: &gpu_speed::SpeedReport, before: Option<f64>) -> Report {
     let pc = pc::look(None);
     let facts = pc::facts(&pc);
     let logs = logs::scan_run_logs(&win32::get_s3_capabilities()).logs;
-    let log = logs.iter().find(|l| l.from_current_boot && l.unlock_ok).and_then(|l| read_log(l, &facts.cards));
-    report::result(&facts, speed, before, log.as_ref())
+    let of_this_start = logs.iter().find(|l| l.from_current_boot && l.unlock_ok);
+    // An older one from this PC still says more than none.
+    let found = of_this_start.or(logs.iter().find(|l| l.internal && !l.menu_action_only));
+    let log = found.and_then(|l| read_log(l, &facts.cards));
+    let version = of_this_start.and_then(|l| l.version.clone()).unwrap_or_default();
+    report::result(&facts, speed, before, (&version, of_this_start.is_some()), log.as_ref())
 }
 
 fn toggle(switch: Switch, on: bool) -> Result<Event, String> {

@@ -196,6 +196,9 @@ pub struct Pc {
     pub no_display_at_boot: bool,
     /// A log of this start exists.
     pub has_log: bool,
+    /// Only RTX 20 cards: the unlock may be on the boot partition of Windows, and without administrator
+    /// rights nobody can see it, its version or its logs.
+    pub out_of_sight: bool,
     pub fast_boot: bool,
     pub bitlocker: bool,
     pub modern_standby: bool,

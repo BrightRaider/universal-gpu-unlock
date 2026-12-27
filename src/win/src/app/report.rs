@@ -241,21 +241,24 @@ pub fn extract_subsys(matching_id: &str) -> Option<String> {
     (hex.len() == 8 && hex.chars().all(|c| c.is_ascii_hexdigit())).then_some(hex)
 }
 
-pub fn result(facts: &Facts, speed: &SpeedReport, before: Option<f64>, log: Option<&Log>) -> Report {
+/// `ran`: the version in the log of this start, and if there is such a log. Without it `log` is the newest one.
+pub fn result(facts: &Facts, speed: &SpeedReport, before: Option<f64>, ran: (&str, bool), log: Option<&Log>) -> Report {
     let value = |g: &gpu_unlock::gpu_speed::GpuSpeed| g.matmul_tflops.unwrap_or(g.tensor_tflops);
     let now: Vec<String> = speed.gpus.iter().map(|g| format!("{:.0}", value(g))).collect();
     let before = before.filter(|_| speed.gpus.len() == 1).map(|b| format!("{b:.0}"));
     let change = before.as_ref().map(|b| format!("{b} -> ")).unwrap_or_default();
     let title = format!("{}: {change}{} TFLOPS", subject(facts, true), now.join(" + "));
     let way = if facts.on_pc { "without USB stick" } else { "with USB stick" };
-    let version = if facts.version.is_empty() { way.into() } else { format!("{}, {way}", facts.version) };
+    // The log knows best what ran, for example from a stick.
+    let version = [ran.0, &facts.version, "version not found"].into_iter().find(|v| !v.is_empty()).unwrap_or_default();
+    let version = format!("{version}, {way}");
     let mut text = about_pc(facts, true) + &table(&[("Version", version)]) + "\n";
     text += &table(&[("Before", before.map(|b| format!("{b} TFLOPS")).unwrap_or_default())]);
     for (gpu, value) in speed.gpus.iter().zip(&now) {
         let name = if speed.gpus.len() > 1 { format!(" ({})", short_card(&gpu.name)) } else { String::new() };
         text += &table(&[("Now", format!("{value} TFLOPS{name}"))]);
     }
-    let body = format!("{}\n{}\n", block(&text), log_part("Log of this start", log));
+    let body = format!("{}\n{}\n", block(&text), log_part(if ran.1 { "Log of this start" } else { "No log of this start, this is the newest one" }, log));
     Report { url: format!("{PROJECT}/discussions/new?category=show-and-tell&title={}", encode(&title)), body }
 }
 
@@ -377,14 +380,21 @@ mod tests {
 
     #[test]
     fn a_result_shows_before_and_now() {
-        let r = result(&facts(), &speed(245.2, "UNLOCKED"), Some(149.0), Some(&log("ok")));
+        let r = result(&facts(), &speed(245.2, "UNLOCKED"), Some(149.0), ("v3.0.0", true), Some(&log("ok")));
         assert!(r.url.ends_with("title=RTX%204090%2C%20MSI%20MEG%20X570%20ACE%3A%20149%20-%3E%20245%20TFLOPS"), "{}", r.url);
-        for part in ["Version:     v3.0.0, without USB stick", "Before:      149 TFLOPS", "Now:         245 TFLOPS"] {
+        for part in ["Version:     v3.0.0, without USB stick", "Before:      149 TFLOPS", "Now:         245 TFLOPS", "Log of this start (RUN0042.TXT)"] {
             assert!(r.body.contains(part), "{part}\n{}", r.body);
         }
+        // From a stick, so this PC has no files of the unlock (discussion 62).
+        let stick = Facts { version: String::new(), on_pc: false, ..facts() };
+        let of = |ran, log: Option<&Log>| result(&stick, &speed(47.0, "UNLOCKED"), None, ran, log).body;
+        assert!(of(("v3.0.2", true), Some(&log("ok"))).contains("Version:     v3.0.2, with USB stick"));
+        let older = of(("", false), Some(&log("ok")));
+        assert!(older.contains("Version:     version not found, with USB stick") && older.contains("No log of this start, this is the newest one (RUN0042.TXT)"));
+        assert!(of(("", false), None).contains("No log was found."));
         let mut two = speed(75.0, "UNLOCKED");
         two.gpus.push(two.gpus[0].clone());
-        assert!(result(&facts(), &two, Some(149.0), None).url.ends_with("75%20%2B%2075%20TFLOPS"));
+        assert!(result(&facts(), &two, Some(149.0), ("", false), None).url.ends_with("75%20%2B%2075%20TFLOPS"));
     }
 
     #[test]

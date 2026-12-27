@@ -123,6 +123,7 @@ impl Cmd {
             Cmd::Again => "again".into(),
             Cmd::Prepare => "prepare".into(),
             Cmd::Report => "report".into(),
+            Cmd::Share => "share".into(),
             Cmd::Newest => "newest".into(),
             Cmd::OlderPc(tag, false) => format!("older-pc-{tag}"),
             Cmd::OlderPc(tag, true) => format!("older-report-{tag}"),
@@ -139,7 +140,7 @@ impl Cmd {
     }
 
     pub fn from_word(word: &str) -> Option<Cmd> {
-        let fixed = [Cmd::Setup, Cmd::Again, Cmd::Prepare, Cmd::Newest, Cmd::Report, Cmd::Stick, Cmd::Undo, Cmd::SaveLog, Cmd::Update, Cmd::Dashboard, Cmd::BiosNow];
+        let fixed = [Cmd::Setup, Cmd::Again, Cmd::Prepare, Cmd::Newest, Cmd::Report, Cmd::Share, Cmd::Stick, Cmd::Undo, Cmd::SaveLog, Cmd::Update, Cmd::Dashboard, Cmd::BiosNow];
         let toggles = Switch::ALL.iter().flat_map(|&s| [Cmd::Toggle(s, true), Cmd::Toggle(s, false)]);
         let older = VERSIONS.iter().flat_map(|v| {
             let on_pc = [false, true].map(|report| v.on_pc.then_some(Cmd::OlderPc(v.tag, report)));
@@ -310,6 +311,8 @@ pub struct App {
     restart_after: bool,
     /// The report is about a measured result.
     sharing: bool,
+    /// The report about the result follows right after the test.
+    share_after: bool,
     /// The user knows that Windows may ask for the key of the drive.
     knows_key: bool,
     /// The last click that can need a download, and the page it was on.
@@ -334,6 +337,7 @@ impl App {
             stick_version: None,
             restart_after: false,
             sharing: false,
+            share_after: false,
             knows_key: false,
             tried: None,
         }
@@ -410,7 +414,12 @@ impl App {
             self.tried = Some((self.page.clone(), cmd.clone()));
         }
         // Without a log only the boot entries and the partition can say why the menu did not open.
-        let protected = cmd == Cmd::Report && self.page == Page::Start && self.pc.as_ref().is_some_and(|p| p.missed > 0);
+        // And without the version and the log a report about an RTX 20 card says nothing.
+        let protected = self.page == Page::Start && self.pc.as_ref().is_some_and(|p| match cmd {
+            Cmd::Report => p.missed > 0 || p.out_of_sight,
+            Cmd::Share => p.out_of_sight,
+            _ => false,
+        });
         if (cmd.needs_admin() || protected) && !self.admin {
             self.page = Page::Working(T::AskWindows, None, None);
             return Action::Elevate(cmd.word().unwrap_or_default());
@@ -438,14 +447,21 @@ impl App {
                 }
                 None => Action::None,
             },
-            Cmd::Measure => self.working(T::Measuring, Some(T::MeasuringWhy), Job::Measure),
+            Cmd::Measure => {
+                self.share_after = false;
+                self.working(T::Measuring, Some(T::MeasuringWhy), Job::Measure)
+            }
             Cmd::Share => match self.speed.clone() {
                 Some(speed) => {
                     self.sharing = true;
                     let before = self.pc.as_ref().and_then(|p| p.before);
                     self.working(T::DoReport, None, Job::Share { speed, before })
                 }
-                None => Action::None,
+                // Started again as administrator, so the result has to be measured once more.
+                None => {
+                    self.share_after = true;
+                    self.working(T::Measuring, Some(T::MeasuringWhy), Job::Measure)
+                }
             },
             Cmd::Report => {
                 self.sharing = false;
@@ -649,8 +665,12 @@ impl App {
                 return Action::CopyAndOpen(report);
             }
             Event::Speed(report) => {
+                let share = std::mem::take(&mut self.share_after) && report.unlocked() == Some(true);
                 self.speed = Some(report);
                 self.page = Page::Start;
+                if share {
+                    return self.press(Cmd::Share);
+                }
             }
             Event::Sticks(list) => {
                 // The user may have gone on already.
@@ -876,6 +896,23 @@ pub mod tests {
         let v = a.view();
         assert_eq!((v.card.tone, v.card.bars.len()), (Tone::Bad, 1));
         assert!(!has(&a, &Cmd::Share) && has(&a, &Cmd::Report));
+    }
+
+    #[test]
+    fn a_result_from_the_boot_partition_is_measured_again_as_administrator() {
+        let mut a = app(false, |p| p.out_of_sight = true);
+        a.receive(Event::Speed(speed(47.0, "UNLOCKED")));
+        assert_eq!(a.press(Cmd::Share), Action::Elevate("share".into()));
+
+        let second = |result: SpeedReport| {
+            let mut a = App::new(Lang::De, true, None);
+            a.pending = Cmd::from_word("share");
+            assert_eq!(a.receive(Event::Pc(Box::new(sample_pc()))), Action::Run(Job::Measure));
+            a.receive(Event::Speed(result))
+        };
+        let shared = Action::Run(Job::Share { speed: speed(47.0, "UNLOCKED"), before: None });
+        assert_eq!(second(speed(47.0, "UNLOCKED")), shared);
+        assert_eq!(second(speed(28.0, "STOCK")), Action::None);
     }
 
     #[test]
@@ -1320,6 +1357,10 @@ pub mod tests {
         // The boot entries are only readable as administrator.
         assert_eq!(app(false, missed(2)).press(Cmd::Report), Action::Elevate("report".into()));
         assert_eq!(app(false, failed).press(Cmd::Report), Action::Run(Job::Report { message: None }));
+        // An RTX 20 card can be unlocked from the boot partition of Windows, where only an administrator finds the log.
+        let hidden = |p: &mut Pc| p.out_of_sight = true;
+        assert_eq!(app(false, hidden).press(Cmd::Report), Action::Elevate("report".into()));
+        assert_eq!(app(true, hidden).press(Cmd::Report), Action::Run(Job::Report { message: None }));
         // There is no log, but the report still says why.
         let mut a = app(true, missed(1));
         a.press(Cmd::SaveLog);

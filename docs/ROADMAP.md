@@ -22,6 +22,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Note that updating is optional when already unlocked (`refs #60`):** Shown on quiet `Offer::Older` / `Offer::Replace` cards when `is_unlocked(pc)` is `true`.
 - **Clear message for `Gops(): EFI_NOT_FOUND` (`refs #63`):** Translates `Preflight failed at Gops(): 0x800000000000000e` into a plain-language monitor / dummy-plug hint. Single-GPU headless bypass remains deferred unless a confirmed headless tester requests it.
 - **Read-only `mbr2gpt /validate` check & CSM log fix (`refs #70`):** Added on `feat/v3.0.2` after `v3.0.2-test.2` (ships in final `v3.0.2`; never runs `/convert` automatically).
+- **Reports about RTX 20 cards without a stick:** The program asks for administrator rights first, because only then it can read the log and the version on the boot partition of Windows. Why the log was missing in discussion 62 is still open.
 - **Encrypted `GPU_UNLOCK` partition and no more `E17` loop (`refs #51`, `refs #53`):** The program recognizes the encryption, removes such a partition too, and offers a USB stick or a finished report after the second start without the menu. Still open: a test on a PC where Windows really encrypted the partition.
 
 ## Shipped in `v3.0.0` (originally planned as `v2.7.0`)
