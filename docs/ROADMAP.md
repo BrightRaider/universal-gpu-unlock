@@ -28,6 +28,11 @@ Tracked notes for changes I deliberately held back until active issues settle or
   - **I do not touch TPC topology** (no `tpc_unlock` or disabled-TPC overrides).
   - External evidence: `physicsdolphin/nv-uefi-unlocker#359` (commit `f62ba21`) recorded two `0x133 DPC_WATCHDOG_VIOLATION` crashes ~5–6 min after S3 wake on `RTX 2060 Mobile` (`10DE:1F11`) when bypassing the loader with `tpc_unlock=all-off`, while stock S3 resumed cleanly.
   - No code changes are needed yet; this keeps the scope boundary explicit before publishing a `test/turing-s3` build.
+  - **`v3.0.1` `[U]` baseline passed (`2026-12-28`):** `@Solismuchengxue` verified both 22 GB `RTX 2080 Ti` cards (`RUN0003.TXT`, `75.82` / `80.23` TFLOPS peaks, both NVLink links `25.781 GB/s`, classic S3 available; `RUN0001` hung only when BIOS VGA Boot Device and DisplayPort slot disagreed — good note for `#49`). First `[P]` test will run with **SLI off (bridge installed)** before testing SLI on.
+- **Distinguish `S0IX_WARN` from Windows-blocked S3 (`src/win/src/win32.rs:457-459`, `logs.rs:658-669`, `refs #58`):**
+  - `get_s3_capabilities()` currently flips `s0ix_active = true` whenever `GetPwrCapabilities()` returns `SystemS3 == 0`, even if `fadt.s0ix_fadt` is `false`. Split **Modern Standby (ACPI S0ix)** from **S3 temporarily blocked by Windows/driver**.
+- **Real-world BitLocker confirmation (`refs #51`, `refs #80`):**
+  - `@NikosDi` manually decrypted the `GPU_UNLOCK` partition (`manage-bde -off`), updated to `v3.0.2` in a single restart, re-enabled Secure Boot, and reported `30 -> 48 TFLOPS` (`+60.0%`). New hardware report `#81` (`RTX 4090`, `ASUS ROG MAXIMUS Z690 EXTREME`, `v3.0.2` USB, `244 TFLOPS`) is also logged across all 7 doc tables.
 
 ## Shipped in `v3.0.2` (`2026-12-27`, released)
 - **Prefill-vs.-decode one-liner (`refs #63`, `refs #71`, `refs #76`):** Added on green unlocked cards (`Universal-GPU-Unlock.exe`) and inside the Dashboard benchmark box in EN/DE/ZH.
