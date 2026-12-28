@@ -373,11 +373,12 @@ pub fn menu_missed_unless_dxe_unlocked(missed: u32, logs: &[crate::logs::RunLogC
 
 /// Only the unlock menu deletes AUTOINST.FLG. If the prepared driver has unlocked the card after that file was written,
 /// the menu has set it up. That stays true at every later start. A driver of another version is the one from before,
-/// so the menu did not open and the update is still missing.
+/// so the menu did not open and the update is still missing. If the prepared driver is gone or not readable, no log
+/// is a proof, and the next setup copies it again.
 fn prepared_has_run(flag_unix: Option<f64>, prepared: Option<&str>, logs: &[crate::logs::RunLogCandidate]) -> bool {
     let Some(flag) = flag_unix else { return false };
     logs.iter().any(|l| {
-        let same = prepared.is_none() || l.version.as_deref() == prepared;
+        let same = prepared.is_some_and(|p| l.version.as_deref() == Some(p));
         l.internal && l.dxe_run && l.unlock_ok && same && l.mtime_unix >= flag - FAT32_STEP_SECS
     })
 }
@@ -627,7 +628,9 @@ mod tests {
         assert!(!done(log("v3.0.3", 1010.0, |l| l.unlock_ok = false)));
         assert!(!done(log("v3.0.3", 1010.0, |l| l.internal = false)) && !done(log("v3.0.3", 1010.0, |l| l.dxe_run = false)));
         let good = [log("v3.0.3", 1010.0, |_| ())];
-        assert!(prepared_has_run(Some(1000.0), None, &good) && !prepared_has_run(None, Some("v3.0.3"), &good));
+        assert!(!prepared_has_run(None, Some("v3.0.3"), &good));
+        // Without the prepared driver nobody knows if the log is from it, so it proves nothing.
+        assert!(!prepared_has_run(Some(1000.0), None, &good));
         assert_eq!(menu_missed_unless_dxe_unlocked(0, &good), 0);
     }
 
