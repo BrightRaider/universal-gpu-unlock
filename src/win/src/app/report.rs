@@ -261,8 +261,10 @@ pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worke
         text += &format!("\nMessage in Windows: {}\n", without_name(message));
     }
     let mut body = format!("{}\n", block(&text));
-    if facts.menu.is_some() {
+    if facts.menu.is_some() && log.is_none() {
         body += "No log, because the unlock menu did not start.\n\n";
+    } else if facts.menu.is_some() {
+        body += "A log was still found on this PC (possibly from an interrupted start before the menu finished).\n\n";
     } else if log.is_none() {
         body += &format!("{}\n", log_part("", None));
     }
@@ -270,7 +272,7 @@ pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worke
         body += "**Which card and which mainboard does that PC have?** (please write it here)\n\n\n";
     }
     body += "**What did you see on the screen?** (please write one sentence here)\n\n";
-    let log = log.filter(|_| facts.menu.is_none()).map(|l| log_part("Log of the failed start", Some(l)));
+    let log = log.map(|l| log_part(if facts.menu.is_some() { "Log found on this PC" } else { "Log of the failed start" }, Some(l)));
     issue(&title, &body, &log.unwrap_or_default())
 }
 
@@ -460,6 +462,10 @@ mod tests {
             assert!(whole.contains(part), "{part}\n{whole}");
         }
         assert!(page(&of(Some(false))).contains("GPU_UNLOCK:  not encrypted") && page(&of(None)).contains("not known if it is encrypted"));
+        // Issue #83: if GpuUnlock.efi flashed and exited before deleting AUTOINST.FLG, keep the found log on E17.
+        let found = problem(&Facts { menu: Some(menu(Some(false))), ..facts() }, ("v3.0.2", "E17"), None, None, Some(&log("booted briefly")));
+        let found_body = page(&found);
+        assert!(found_body.contains("Log found on this PC (RUN0042.TXT)") && found_body.contains("booted briefly") && !found_body.contains("No log, because"));
     }
 
     #[test]

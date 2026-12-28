@@ -291,14 +291,16 @@ fn problem(message: Option<&str>, ctx: &Context) -> Report {
     }
     let logs = logs::scan_run_logs(&win32::get_s3_capabilities()).logs;
     let chosen = pc.older.as_ref();
-    // If the menu did not open, every log is from another start.
-    let found = report::find_log(&logs, chosen.map(|c| c.instead_of.as_str())).filter(|_| facts.menu.is_none());
+    // Even on E17, keep any internal log found on GPU_UNLOCK / ESP: GpuUnlock.efi may have
+    // started and stopped before deleting AUTOINST.FLG (#83).
+    let found = report::find_log(&logs, chosen.map(|c| c.instead_of.as_str()))
+        .filter(|l| facts.menu.is_none() || l.internal);
     let log = found.and_then(|l| Some((read_log(l, &facts.cards)?, l.version.clone())));
     let (log, of_log) = log.map_or((None, None), |(log, version)| (Some(log), version));
     if let Some(place) = log_folder(ctx) {
         logs::export_boot_logs(&place, 10, win32::is_elevated(), false);
     }
-    let version = chosen.map(|c| c.instead_of.clone()).or(of_log).unwrap_or(VERSION_TAG.into());
+    let version = chosen.map(|c| c.instead_of.clone()).or(of_log.filter(|_| facts.menu.is_none())).unwrap_or(VERSION_TAG.into());
     let number = pc.boot_number;
     if let Some(choice) = chosen {
         ThisPc.remember(Some(&Choice { reported: true, ..choice.clone() }));
