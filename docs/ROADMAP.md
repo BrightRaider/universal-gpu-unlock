@@ -23,6 +23,11 @@ Tracked notes for changes I deliberately held back until active issues settle or
   - Check replies from `#51` (`ASRock B550M Pro4`), `#54` (`RTX A5000 Mobile` `10DE:24B6`), `#70` (`Gigabyte Z97-D3H-CF`), `#50` (`GA605WI`), and `#41` (`MSI Z390` S3 wake).
   - Pre-filled `v3.0.2` issue reports (`#78`) and **Share the result** Discussion titles (`#77`) are confirmed working in the wild; still check whether Discussions URL body prefill works.
   - Also clean up superseded remote test tags `v3.0.2-test.1` / `v3.0.2-test.2` only if desired.
+- **Turing S3 testing scope (`refs #58`):**
+  - Testing in Discussion `#58` covers **SS-rate-only wake stability** (stock Windows driver with `EnableGpuFirmware=1`).
+  - **I do not touch TPC topology** (no `tpc_unlock` or disabled-TPC overrides).
+  - External evidence: `physicsdolphin/nv-uefi-unlocker#359` (commit `f62ba21`) recorded two `0x133 DPC_WATCHDOG_VIOLATION` crashes ~5–6 min after S3 wake on `RTX 2060 Mobile` (`10DE:1F11`) when bypassing the loader with `tpc_unlock=all-off`, while stock S3 resumed cleanly.
+  - No code changes are needed yet; this keeps the scope boundary explicit before publishing a `test/turing-s3` build.
 
 ## Shipped in `v3.0.2` (`2026-12-27`, released)
 - **Prefill-vs.-decode one-liner (`refs #63`, `refs #71`, `refs #76`):** Added on green unlocked cards (`Universal-GPU-Unlock.exe`) and inside the Dashboard benchmark box in EN/DE/ZH.
