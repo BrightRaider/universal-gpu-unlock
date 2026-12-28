@@ -17,7 +17,6 @@ Tracked notes for changes I deliberately held back until active issues settle or
   - Dedicated `FAST_BOOT_RACE` (`E10`) from `Alive() graph=0` only (no standalone `SS0=0x0`), with BIOS button + Ultra Fast Boot hint + way back.
   - `S3_BLOCKED` split from `S0IX_WARN` (including BIOS-disabled S3 hint) and Rust-provided `S3ArmedReport.ui` (`en`/`de`/`zh`) as single source of truth for the Dashboard.
   - Quiet 12 pt pre-restart hints (max 2, prioritized: BitLocker → `ASRock B760M` → Fast Boot → Laptop Hybrid → Modern Standby), quiet `SpeedScopeTip` under the bars, Windows-only README framing, and consistent Hybrid / Restart-first doc wording.
-  - Reversible `.github/workflows/spam-guard.yml` (`minimizeComment`, SHA-pinned, `WebClient`/`DownloadString`, strict URL boundaries, `pull-requests: write`; kept off `main` until reviewed).
 - **Still open before `v3.0.3` release:**
   - Decide whether to merge `test/issue-82-handoff-memmap` (`v3.0.3-test.1`, `#82`) into `v3.0.3`. If so, the EFI files have to be built and signed again.
   - Flip `10DE:1F14` (`#65`) and `10DE:24E0` (`#67`) from "unconfirmed" to verified in docs/`index.html` once real-hardware logs arrive.
