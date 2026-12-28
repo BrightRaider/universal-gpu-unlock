@@ -25,7 +25,7 @@
    - **新版本：** 有新版本时，**测速**旁边会出现绿色按钮**更新到 …**。如果显卡还没有解锁，顶部会有一个链接。不会自动更新。
 2. **开机引导与解锁（`F8` / `F11` / `F12`）：** 大字版 UEFI 菜单在启动时实时检测 **CSM 与 Resizable BAR**（按 **`[L]`** 切换 `EN` / `简体中文` / `DE`，按 **`[Space]`** 暂停倒计时）：
    - `[U]` **单次解锁：** 仅在本次开机期间有效 *（完全关机断电后自动恢复原厂状态）*。
-   - `[P]` **解锁 + Windows 睡眠：** 在 Windows 睡眠唤醒（`ACPI S3`）后保持解锁 *（支持全系 RTX 30/40 单卡与多卡；RTX 20 请改用 `[U]` 或 `[I]` + 休眠）*。
+   - `[P]` **解锁 + Windows 睡眠：** 在 Windows 睡眠唤醒（`ACPI S3`）后保持解锁 *（支持全系 RTX 30/40 单卡与多卡；RTX 20 请改用 `[U]` 或 `[I]`，睡眠后重启，也可选用休眠）*。
    - `[I]` **免 U 盘自动解锁（`Stickless`）：** 安装一个小巧的 UEFI 引导驱动，之后每次开机无需插 U 盘即可自动解锁，并在 **RTX 30/40** 上同步启用睡眠保持 *（输入 `INSTALL` + Enter 确认）*。
    - `[R]` **卸载驱动**（输入 `REMOVE` + Enter） / `[S]` **原厂模式启动 Windows**。
    - *升级现有免 U 盘 `[I]`？* 打开新版程序，点击绿色的**更新**按钮。使用 U 盘：从新版 U 盘启动并选择 `[I]` 即可。如果菜单因旧版本而拒绝（`E16`），请先执行 `[R]` -> 重启 -> `[I]`。
@@ -46,7 +46,7 @@
 > **首次启动 BIOS 与 RTX 20（Turing）检查项：**
 > - 务必在 BIOS 中设置 **CSM = Disabled（纯 UEFI）**，否则可能黑屏或报 Error Code 43。**Above 4G Decoding** 与 **Resizable BAR** 属于可选加速项（+10–15% 带宽），关闭也不会阻止解锁。
 > - **RTX 20 / `CMP 40HX`（Turing）：** **解锁显卡**会自动开启 RTX 20 所需的设置。使用 U 盘时，请先在程序中开启它并重启，否则 Windows 驱动会报 **Error Code 43**（见 [#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)、[#18](https://github.com/BrightRaider/universal-gpu-unlock/issues/18)）。
-> - **RTX 20 / Turing 睡眠：** 传统 Windows 睡眠会重置 RTX 20 显卡寄存器（仅含 RTX 20 的机器会在菜单中自动隐藏 `[P]`）。如需跨休眠保持解锁，请使用**重启**或**休眠（`[I]` + 程序中的休眠开关）**（见 [#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)）。
+> - **RTX 20 / Turing 睡眠：** 传统 Windows 睡眠会重置 RTX 20 显卡寄存器（仅含 RTX 20 的机器会在菜单中自动隐藏 `[P]`）。睡眠后请**重启电脑**（程序中的休眠开关也可按需启用休眠）（见 [#33](https://github.com/BrightRaider/universal-gpu-unlock/issues/33)）。
 
 ---
 
@@ -56,10 +56,10 @@
 | :--- | :--- | :--- | :--- |
 | **RTX 40 系列** | **Ada Lovelace** | RTX 4090 / 4090D、RTX 4080 / SUPER、RTX 4070 Ti SUPER / Ti / SUPER / 4070、RTX 4060 Ti (8GB/16GB) / 4060、RTX 4090–4050 笔记本 | 约 85 MB ESP *（`100 MB` ESP 由设置程序腾出空间；支持单卡与多卡 ACPI S3 睡眠）* |
 | **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / Laptop、RTX 3080 / Laptop、RTX 3070 Ti / 3070 / Laptop、RTX 3060 Ti / 3060、RTX 3050 Ti / 3050 / Laptop、RTX 2050 Mobile、CMP 90HX | 约 85 MB ESP *（`100 MB` ESP 由设置程序腾出空间；支持单卡与多卡 ACPI S3 睡眠）* |
-| **RTX 20 系列** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile & Max-Q、CMP 50HX / 40HX、Quadro RTX | 约 28 MB ESP *（可放入 `100 MB` ESP；需开启 GSP；不支持 ACPI S3 睡眠——请用重启或 S4 休眠）* |
+| **RTX 20 系列** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile & Max-Q、CMP 50HX / 40HX、Quadro RTX | 约 28 MB ESP *（可放入 `100 MB` ESP；需开启 GSP；不支持 ACPI S3 睡眠——睡眠后重启，可选休眠）* |
 
 - **平台与多卡支持：** 适配 Founders Edition 与非公卡、Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)、多硬盘 / VeraCrypt 系统，以及**无头计算与多 GPU 混插**（核显输出画面，独显专注 AI 计算，支持全系 RTX 30/40 单卡与多卡 S3 睡眠保持）。
-- **硬件限制与笔记本提示：** 不支持 **RTX 50（Blackwell）**、**GTX 16 系列** 与 **USB4 / 雷电外置显卡坞**。**笔记本电脑**如支持 **独显直连（MUX）** 请优先在 BIOS 中开启，否则请在控制面板中开启 **Idle Guard**，或在程序中开启**保持显卡唤醒**（同一个开关），避免空闲节能重置解锁状态。
+- **硬件限制与笔记本提示：** 不支持 **RTX 50（Blackwell）**、**GTX 16 系列** 与 **USB4 / 雷电外置显卡坞**。**笔记本电脑**只有解锁没有成功时，才在 BIOS 中切换到 **Hybrid**；平时请在控制面板中开启 **Idle Guard**，或在程序中开启**保持显卡唤醒**（同一个开关），避免空闲节能重置解锁状态。
 
 <details>
 <summary><b>完整 PCI 设备 ID 列表与技术限制说明</b></summary>
@@ -78,7 +78,7 @@
 - **RTX 50（Blackwell，如 `GB202`/`GB206` `0x2d04`）：** 虽存在类似 `FUSE_SS_FMLA32` 限速（`FEAT_OVR_PLM = 0xfffffb8f`，仅限 PL3），但无已知 SEC2 Falcon 访问路径（`0xbadf5720`），当前无法解锁。
 - **GTX 16xx（`TU116`/`TU117`）：** 硬件无 Tensor Core，即使预引导寄存器写入成功，Windows `nvlddmkm` 仍会在 `RmInitAdapter` 报错 **Error Code 43**。
 - **USB4 / 雷电外置显卡坞（如 `ASM2464PD`）：** 面向直连主板 PCIe 插槽，隧道显卡坞存在 `ExitBootServices` 前 `ConnectController` / ACPI（`_PR0`/D3Cold）卡死风险，以及系统连接管理器（`Usb4DeviceRouter` / Linux `thunderbolt`）隧道重建重置寄存器的情况。
-- **笔记本独显直连（MUX）、`RTD3` 与 Root Port `D3cold`：** 带 MUX 开关的笔记本在进行任何系统调节前，请优先将 **`BIOS -> Graphic Device` 设为 `Discrete Graphics`（纯独显模式）**。在混合模式下，部分机型仅 `RMDisableRtd3=1` 即可保持（如 ASUS TUF A15 `25a2`），而触发母 PCIe Root Port `_PR3`/`PMCSR=D3` 断电的笔记本还需禁用 Root Port `D3cold`（`Idle Guard` 在移动端会自动完成两项防护；若启动卡死在开机 Logo，可在 BIOS 中尝试关闭 Thunderbolt/USB4）。**联想拯救者（Lenovo Legion）** 笔记本若在 FLR 后卡死在开机 Logo 且风扇满转，但 CapsLock、`Ctrl+Alt+Del` 与电源键仍有响应，多属于 EC/FLR 软锁死。
+- **笔记本独显直连（MUX）、`RTD3` 与 Root Port `D3cold`：** 只有解锁没有成功时，才在 BIOS 中切换到 **Hybrid**。在混合模式下，部分机型仅 `RMDisableRtd3=1` 即可保持（如 ASUS TUF A15 `25a2`），而触发母 PCIe Root Port `_PR3`/`PMCSR=D3` 断电的笔记本还需禁用 Root Port `D3cold`（`Idle Guard` 在移动端会自动完成两项防护；若启动卡死在开机 Logo，可在 BIOS 中尝试关闭 Thunderbolt/USB4）。**联想拯救者（Lenovo Legion）** 笔记本若在 FLR 后卡死在开机 Logo 且风扇满转，但 CapsLock、`Ctrl+Alt+Del` 与电源键仍有响应，多属于 EC/FLR 软锁死。
 - **魔改桌面 PCB 移动核心 ReBAR 上限与 `bcdedit /application BOOTAPP`：** 搭载 `GA106M`（`0x2520` / `0x2560`）移动芯片的魔改桌面显卡在 `2 GiB` / `16 GiB` ReBAR 下通常可正常启动，而开启 `32 GiB` 可能在系统内核加载前卡死。`BOOTX64.EFI` 属于 `Subsystem = 10`（`EFI_APPLICATION`），不能通过 `bcdedit /application BOOTAPP`（`Subsystem = 16`）添加引导（会报 `0xc000007b`），请改用 UEFI 启动项或免 U 盘 `[I]`。
 - **MSI Z390 / Z790 与 DXE 诊断：** 详见 [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)（包含固件跳过 `DriverOrder` 时经硬件验证的内建 ESP UEFI Shell `startup.nsh` 链式引导方案）。
 
@@ -238,7 +238,7 @@
 <summary><b>Vanguard、睡眠底层与架构补充说明</b></summary>
 
 - **S4 休眠与第三方 `ReBarDxe` 注意事项：** 纯寄存器解锁配合 S4 休眠（休眠状态 `0 W`）安全稳定，但若同时加载第三方 pre-boot `ReBarDxe` 补丁（`0x610`/`0xBC0`）再使用 S4 休眠可能触发 `Kernel-Power 41`。Idle Guard 仅对交流电源关闭 PCIe ASPM（`ASPM=0`），但会在注册表中全局写入 `RMDisableRtd3=1` 及移动端母 PCIe Root Port `D3cold` 禁用（`D3ColdSupported=0`、`D3ColdEnabled=0`、`PnPCapabilities=24`）——需要最长电池续航时可在控制面板或程序中一键关闭。
-- **S3 睡眠 + Vanguard：** 在 **Secure Boot 开启**（`Confirm-SecureBootUEFI: True`）且 `vgk` / `vgtray` / Riot Client 运行下，免 U 盘重启（**224.52 TFLOPS**）与 ACPI S3 唤醒（**221.19 TFLOPS**）均已验证通过。稳定保持需 BIOS 开启经典 **ACPI S3**；**现代待机（`S0ix`）** 仅取决于单次周期电源策略的随机运气（建议改用 **ACPI S3**、**Idle Guard** 或 **S4 休眠**）。
+- **S3 睡眠 + Vanguard：** 在 **Secure Boot 开启**（`Confirm-SecureBootUEFI: True`）且 `vgk` / `vgtray` / Riot Client 运行下，免 U 盘重启（**224.52 TFLOPS**）与 ACPI S3 唤醒（**221.19 TFLOPS**）均已验证通过。稳定保持需 BIOS 开启传统睡眠模式（**ACPI S3 / Suspend to RAM**）；**现代待机（`S0ix`）** 请在睡眠后重启（**S4 休眠**可按需选用）。
 - **快速启动（Fast Startup）：** 若意外断电触发 `0xC00000D4` 导致 `vgk.sys` 暂停，执行一次正常 Windows **重启（Restart）**（跳过 `hiberfil.sys`）即可。
 - **架构文档：** [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md) · [DOCUMENTATION.md](../DOCUMENTATION.md)
 

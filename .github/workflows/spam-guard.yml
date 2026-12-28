@@ -13,6 +13,7 @@ on:
 permissions:
   contents: read
   issues: write
+  pull-requests: write
   discussions: write
 
 jobs:
@@ -29,15 +30,10 @@ jobs:
               ? (context.payload.comment?.body || '')
               : `${context.payload.issue?.title || context.payload.discussion?.title || ''}\n${context.payload.issue?.body || context.payload.discussion?.body || ''}`;
 
-            // Skip markdown quote lines so warnings that quote a bad command are not flagged.
-            const stripped = rawBody
-              .split(/\r?\n/)
-              .filter((line) => !/^\s*>/.test(line))
-              .join('\n');
-
-            // Ignore well-known benign package-installer one-liners (e.g. uv, Scoop, Chocolatey).
-            const cleaned = stripped.replace(
-              /https?:\/\/(?:astral\.sh\/uv\/|get\.scoop\.sh|community\.chocolatey\.org|bootstrap\.pypa\.io)[^\s"'`)]*/gi,
+            // Do NOT strip '>' quote lines for non-collaborators so attackers cannot bypass by quoting.
+            // Ignore only exact well-known package-installer URLs (must end at a URL boundary).
+            const cleaned = rawBody.replace(
+              /https?:\/\/(?:astral\.sh\/uv\/[^\s"'`)]*|get\.scoop\.sh(?:[\/?#][^\s"'`)]*)?|community\.chocolatey\.org(?:[\/?#][^\s"'`)]*)?|bootstrap\.pypa\.io(?:[\/?#][^\s"'`)]*)?)(?=[\s"'`)]|$)/gi,
               ''
             );
 
@@ -45,6 +41,9 @@ jobs:
               // Obfuscated string-format or concatenation fed into PowerShell execution helpers.
               /\b(?:iex|Invoke-Expression)\s*\([\s\S]{0,120}(?:-f\b|['"]\s*\+\s*['"])/i,
               /\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\s*\([\s\S]{0,120}(?:-f\b|['"]\s*\+\s*['"])/i,
+              // WebClient / DownloadString droppers executed with iex / Invoke-Expression.
+              /\b(?:iex|Invoke-Expression)\b[\s\S]{0,160}\b(?:WebClient|DownloadString)\b/i,
+              /\b(?:WebClient|DownloadString)\b[\s\S]{0,160}\b(?:iex|Invoke-Expression)\b/i,
               // Download-and-execute pipelines (including multi-line and iwr/irm variants).
               /\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\b[\s\S]{0,160}https?:\/\/[\s\S]{0,160}\|\s*(?:iex|Invoke-Expression)\b/i,
               /\b(?:iex|Invoke-Expression)\s*\([\s\S]{0,40}\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\b[\s\S]{0,120}https?:\/\//i,

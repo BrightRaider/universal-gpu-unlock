@@ -1498,6 +1498,37 @@ pub mod tests {
     }
 
     #[test]
+    fn start_hints_stay_capped_at_two_and_fast_boot_race_opens_bios() {
+        let all_on = app(true, |p| {
+            p.board = crate::plan::Board::new("ASRock", "B760M PG Lightning/D4");
+            p.bitlocker = true;
+            p.fast_boot = true;
+            p.laptop = true;
+            p.modern_standby = true;
+        });
+        let under = all_on.view().card.under;
+        assert_eq!(under.len(), 2, "{under:?}");
+        assert!(under[0].contains("BitLocker") && under[1].contains("ASRock B760M"), "{under:?}");
+
+        let laptop_unlocked = app(true, |p| {
+            installed(p);
+            p.laptop = true;
+        });
+        assert!(!laptop_unlocked.view().card.under.iter().any(|l| l.contains("Hybrid")));
+
+        let race = app(true, |p| {
+            installed(p);
+            p.board = crate::plan::Board::new("ASRock", "B760M PG Lightning/D4");
+            p.fast_boot = true;
+            (p.boot, p.boot_number) = ("FAST_BOOT_RACE", "E10");
+        });
+        let rv = race.view();
+        assert_eq!(rv.card.pair[0].0.cmd, Cmd::Bios(Topic::FastBoot));
+        assert_eq!(rv.card.pair[1].0.cmd, Cmd::Report);
+        assert!(!rv.card.under.iter().any(|l| l.contains("Fast Boot")), "{:?}", rv.card.under);
+    }
+
+    #[test]
     fn undo_lists_everything_before_it_starts() {
         let mut a = app(true, installed);
         assert_eq!(a.press(Cmd::UndoNow), Action::None);

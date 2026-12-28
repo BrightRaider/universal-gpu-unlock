@@ -819,15 +819,19 @@ pub fn build_mobile_and_rebar_warnings(
     if mobile_platform {
         if !idle_guard_active || root_port_d3cold_protected == Some(false) {
             notes.push(
-                "Laptop / mobile GPU detected without full Hybrid/Root-Port D3cold protection: prefer BIOS -> Graphic Device: Discrete Graphics (MUX) first, or run 'gpu-unlock tweak idle-guard enable' (Dashboard Idle Guard)."
+                "Laptop / mobile GPU detected without full Hybrid/Root-Port D3cold protection: if the unlock does not work, try BIOS -> Hybrid graphics mode; otherwise enable Idle Guard ('gpu-unlock tweak idle-guard enable' / Dashboard)."
                     .to_string(),
             );
         }
         if acpi_s3.s0ix_active {
-            notes.push(
-                "Mobile Modern Standby (S0ix) active: classic sleep mode (ACPI S3 / Suspend to RAM) is unavailable. Keep Idle Guard enabled (Universal-GPU-Unlock.exe) and restart after sleep if speed drops — many laptops omit an S3 toggle in BIOS."
-                    .to_string(),
-            );
+            let s3_note = if acpi_s3.s3_supported == Some(false) {
+                "Mobile Modern Standby (S0ix) active and classic sleep mode (ACPI S3 / Suspend to RAM) is unavailable."
+            } else {
+                "Mobile Modern Standby (S0ix) active (classic sleep mode ACPI S3 / Suspend to RAM may be unavailable)."
+            };
+            notes.push(format!(
+                "{s3_note} Keep Idle Guard enabled (Universal-GPU-Unlock.exe) and restart after sleep if speed drops — many laptops omit an S3 toggle in BIOS."
+            ));
         }
     }
     for g in &nvml.gpus {
@@ -1385,7 +1389,7 @@ mod tests {
 
         let notes =
             build_mobile_and_rebar_warnings(true, false, Some(false), &s3_s0ix, &nvml_ga106m);
-        assert!(notes.iter().any(|n| n.contains("Discrete Graphics (MUX)")));
+        assert!(notes.iter().any(|n| n.contains("Hybrid graphics mode")));
         assert!(notes.iter().any(|n| n.contains("classic sleep mode (ACPI S3") && n.contains("Idle Guard")));
         assert!(notes.iter().any(|n| n.contains("GA106M (0x2520)") && n.contains("32 GiB ReBAR")));
 

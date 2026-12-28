@@ -124,19 +124,35 @@ fn s3_ui_texts(code: &str, log_name: Option<&str>) -> S3UiTexts {
             zh: mk("保持解锁: 不一定", "现代待机 (S0ix)，非传统睡眠 (S3)。睡眠后变慢请重启"),
         },
         "S3_BLOCKED" => S3UiTexts {
-            en: mk("Stays unlocked: Blocked", "Windows blocked classic sleep (S3) for now; restart the PC"),
-            de: mk("Bleibt entsperrt: Blockiert", "Windows blockiert den klassischen Standby (S3); PC neu starten"),
-            zh: mk("保持解锁: 暂时受阻", "Windows 暂时阻止了传统睡眠 (S3)，请重启电脑"),
+            en: mk(
+                "Stays unlocked: Blocked",
+                "Windows blocked classic sleep (S3) for now; restart the PC. If a restart does not help, S3 is turned off in the BIOS.",
+            ),
+            de: mk(
+                "Bleibt entsperrt: Blockiert",
+                "Windows blockiert den klassischen Standby (S3); PC neu starten. Hilft ein Neustart nicht, ist der Energiesparmodus (S3) im BIOS ausgeschaltet.",
+            ),
+            zh: mk(
+                "保持解锁: 暂时受阻",
+                "Windows 暂时阻止了传统睡眠 (S3)，请重启电脑。如果重启无效，说明 BIOS 中已关闭传统睡眠模式（S3）。",
+            ),
         },
         "NOT_ARMED" => S3UiTexts {
             en: mk("Stays unlocked: No", "Press P or I in the boot menu to change this"),
             de: mk("Bleibt entsperrt: Nein", "Ändern: im Boot-Menü P oder I drücken"),
             zh: mk("保持解锁: 否", "在启动菜单中按 P 或 I 可更改"),
         },
-        _ => S3UiTexts {
-            en: mk("Stays unlocked: Unknown", "No log from this start was found"),
-            de: mk("Bleibt entsperrt: Unbekannt", "Kein Log von diesem Start gefunden"),
-            zh: mk("保持解锁: 未知", "未找到本次启动的日志"),
+        _ => match log_name {
+            Some(_) => S3UiTexts {
+                en: mk("Stays unlocked: Unknown", "Not active on this start"),
+                de: mk("Bleibt entsperrt: Unbekannt", "Bei diesem Start nicht aktiv"),
+                zh: mk("保持解锁: 未知", "本次启动未启用"),
+            },
+            None => S3UiTexts {
+                en: mk("Stays unlocked: Unknown", "No log from this start was found"),
+                de: mk("Bleibt entsperrt: Unbekannt", "Kein Log von diesem Start gefunden"),
+                zh: mk("保持解锁: 未知", "未找到本次启动的日志"),
+            },
         },
     }
 }
@@ -596,7 +612,7 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
     let alive_graph_zero = txt.contains("Preflight failed at Alive(): 0x8000000000000003")
         && txt.contains("graph=0");
     // SS0=0x0 is normal on cold Ada boots (even successful ones), so never treat it alone as Fast Boot.
-    let fast_boot_race = !unlock_ok && alive_graph_zero;
+    let fast_boot_race = dxe_run && !unlock_ok && alive_graph_zero;
 
     let shadow_facs = find_hex_field(txt, "ShadowFACS=");
     let real_facs = find_hex_field(txt, "RealFACS=");
@@ -769,7 +785,7 @@ fn classify_s3_status_inner(
         return S3ArmedReport {
             code: "S3_BLOCKED".to_string(),
             label: "S3 BLOCKED BY WINDOWS".to_string(),
-            detail: "Firmware does not advertise Modern Standby (S0ix), but Windows currently reports classic sleep mode (S3) unavailable (often a temporary display/driver block cleared by a normal restart)."
+            detail: "Firmware does not advertise Modern Standby (S0ix), but Windows currently reports classic sleep mode (S3) unavailable (often a temporary display/driver block cleared by a normal restart). If a restart does not help, classic sleep mode (S3) is turned off in the BIOS."
                 .to_string(),
             s3_supported: caps.s3_supported,
             s0ix_active: false,
@@ -1143,6 +1159,8 @@ pub fn export_boot_logs(
                 .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                 .map(|d| d.as_secs_f64())
                 .unwrap_or(0.0);
+            let txt = fs::read_to_string(entry.path()).unwrap_or_default();
+            let parsed = parse_run_log_text(&txt);
             esp_logs.push(RunLogCandidate {
                 path: entry.path().to_string_lossy().into_owned(),
                 name,
@@ -1153,6 +1171,25 @@ pub fn export_boot_logs(
                 mtime_unix,
                 from_current_boot: true,
                 attempt_flag_present,
+                s3_tier1: parsed.s3_tier1,
+                s3_tier2: parsed.s3_tier2,
+                unlock_ok: parsed.unlock_ok,
+                stock_mode: parsed.stock_mode,
+                safeguard_skipped: parsed.safeguard_skipped,
+                dxe_bypassed: parsed.dxe_bypassed,
+                dxe_auto_disabled: parsed.dxe_auto_disabled,
+                dxe_run: parsed.dxe_run,
+                menu_action_only: parsed.menu_action_only,
+                gops_not_found: parsed.gops_not_found,
+                fast_boot_race: parsed.fast_boot_race,
+                shadow_facs: parsed.shadow_facs,
+                real_facs: parsed.real_facs,
+                plm_hex: parsed.plm_hex,
+                plm_summary: parsed.plm_summary,
+                relock_detected: parsed.relock_detected,
+                version: parsed.version,
+                csm_stopped: parsed.csm_stopped,
+                cards: parsed.cards,
                 internal: true,
                 ..RunLogCandidate::default()
             });

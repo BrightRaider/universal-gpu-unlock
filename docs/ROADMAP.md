@@ -9,35 +9,30 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Closed issues:** `#45`, `#47` / PR `#48`, `#49` (verified passing in both slot orders and with NVLink ON `25.781 GB/s`, `p2p: true` on dual 22 GB RTX 2080 Ti `10DE:1E07`), `#53` (BitLocker Secure Boot order + cold-boot `E02`), `#55` (empty `v3.0.0` report, fixed by pre-filled reports in `v3.0.2`), `#56` (`[I]`/`[R]` `E02` misclassification, fixed since `v3.0.1`), `#60` (no log attached; `v3.0.2` adds optional-update note + pre-filled reports), `#63` (`MSI PRO B650M-P` + `RTX 4060`, unlocked in `#64`, `46 TFLOPS`), `#76` (`RTX 3090`, `104 TFLOPS` / `96%`, ReBAR enabled via Zotac VBIOS update), and `#78` (`RTX 4060`, `ASRock B760M PG Lightning/D4`, `~28 -> ~46 TFLOPS` on `v3.0.2` with Secure Boot ON after disabling BIOS `Fast Boot` / `Ultra Fast Boot`).
 - **Active open issues:** **`#41`** (MSI Z390 + RTX 3070, awaiting true `(BOOTX64.EFI)` `[P]` log), **`#50`** (RTX 4070 Laptop `0x2860` `GA605WI`, awaiting CachyOS `BAR0` check), **`#51`** (reopened: `v3.0.1` `E17` + empty `Save log` + 125% DPI Dashboard, awaiting `v3.0.2` report), **`#54`** (RTX A5000 16GB Mobile `10DE:24B6`, `GA104GLM`, awaiting one-click **Request support** from `v3.0.2`), **`#65`** (`RTX 2070 Max-Q` `10DE:1F14`, awaiting real-hardware confirmation on `v3.0.2`), **`#67`** (`RTX 3070 Ti Laptop` `10DE:24E0`, awaiting real-hardware confirmation on `v3.0.2`), and **`#70`** (`RTX 2070 SUPER`, `Gigabyte Z97-D3H-CF`, awaiting `v3.0.2` `mbr2gpt /validate` / `msinfo32` result).
 
-## Planned for `v3.0.3` (zero-terminal diagnostics & pending hardware reports)
-- **Always-complete problem reports (`src/win/src/app/jobs.rs`, `report.rs`, `refs #78`, `refs #51`):**
-  - Include `pc.boot_number` even for `E10` (`fast_boot`), `E12` (`no_log`), and `E13` (`slept`) — `jobs.rs:296` currently drops it whenever `!pc.failed() && facts.menu.is_none()`.
-  - Include `entry_state()` (`Driver####` / `DriverOrder` / `BootNext`) and `partition_encrypted()` on every problem report (not only `E17`), so boards that skip or drop `Driver####` after the first boot can be diagnosed from a single click with zero terminal commands.
-  - Show the attached log's date/age and whether it belongs to the current boot or an older start (so an older successful log like `RUN0003.TXT` in `#78` is clearly separated from the current failed boot).
-- **`BOOT_LOG_INFO.txt` diagnostics inside `Save log` ZIP (`src/win/src/app/jobs.rs`, `logs.rs`, `refs #78`, `refs #51`):**
-  - Append privacy-safe `DriverOrder`, `BootNext`, `Secure Boot`, `last_start`, and boot result code to the existing `BOOT_LOG_INFO.txt` inside `Support_Bundle_*.zip` (no usernames, paths, or serials; no extra file needed).
-- **Detect `Fast Boot` / `Ultra Fast Boot` DXE race (`src/win/src/logs.rs`, `refs #78`):**
-  - Map `Preflight failed at Alive(): 0x8000000000000003` (`graph=0`) and early `Driver####` runs starting with `SS0=0x0` into a clear **`Fast Boot` (`E10`)** hint (mentioning **ASRock B760M**); evaluate `@Wormix48`'s late `StartImage` retry prototype separately afterwards (remembering `Preflight` deferral and already-armed `Plan C` S3 state).
-- **Confirm pending hardware & follow-up issues:**
+## In progress on `feat/v3.0.3` (zero-terminal diagnostics & scope cleanup)
+- **Already implemented locally on `feat/v3.0.3` (zero C/EFI changes yet):**
+  - Complete problem reports (`pc.boot_number`, `Boot entry` when readable, `GPU_UNLOCK` encryption state, local older-log dates, internal-first log filtering on `E17`, accurate `setup failed` / neutral `UNLOCKED` / `E12` / `E13` phrasing, and failed-rollback version attribution).
+  - `BOOT_LOG_INFO.txt` diagnostics (`BootResult`, `SecureBoot`, `LastStartUnix`, `BootEntry`), accurate ESP log parsing, and export-scoped `RUN*.TXT` count/newest filename on **Save log**.
+  - Dedicated `FAST_BOOT_RACE` (`E10`) from `Alive() graph=0` only (no standalone `SS0=0x0`), with BIOS button + Ultra Fast Boot hint + way back.
+  - `S3_BLOCKED` split from `S0IX_WARN` (including BIOS-disabled S3 hint) and Rust-provided `S3ArmedReport.ui` (`en`/`de`/`zh`) as single source of truth for the Dashboard.
+  - Quiet 12 pt pre-restart hints (max 2, prioritized: BitLocker → `ASRock B760M` → Fast Boot → Laptop Hybrid → Modern Standby), quiet `SpeedScopeTip` under the bars, Windows-only README framing, and consistent Hybrid / Restart-first doc wording.
+  - Reversible `.github/workflows/spam-guard.yml` (`minimizeComment`, SHA-pinned, `WebClient`/`DownloadString`, strict URL boundaries, `pull-requests: write`; kept off `main` until reviewed).
+- **Still open before `v3.0.3` release:**
+  - Decide whether to merge `test/issue-82-handoff-memmap` (`v3.0.3-test.1`, `#82`) into `v3.0.3` before rebuilding EFIs.
   - Flip `10DE:1F14` (`#65`) and `10DE:24E0` (`#67`) from "unconfirmed" to verified in docs/`index.html` once real-hardware logs arrive.
-  - Check replies from `#51` (`ASRock B550M Pro4`), `#54` (`RTX A5000 Mobile` `10DE:24B6`), `#70` (`Gigabyte Z97-D3H-CF`), `#50` (`GA605WI`), and `#41` (`MSI Z390` S3 wake).
-  - Pre-filled `v3.0.2` issue reports (`#78`) and **Share the result** Discussion titles (`#77`) are confirmed working in the wild; still check whether Discussions URL body prefill works.
-  - Also clean up superseded remote test tags `v3.0.2-test.1` / `v3.0.2-test.2` only if desired.
+  - Check replies from `#58` (`v3.0.3-test.2`), `#70`, `#82`, and `#85` (`#83` and `#84` are already verified and documented).
+  - Clean up superseded remote test tags `v3.0.2-test.1` / `v3.0.2-test.2` only if desired.
 - **Turing S3 testing scope (`refs #58`):**
   - Testing in Discussion `#58` covers **SS-rate-only wake stability** (stock Windows driver with `EnableGpuFirmware=1`).
   - **I do not touch TPC topology** (no `tpc_unlock` or disabled-TPC overrides).
   - External evidence: `physicsdolphin/nv-uefi-unlocker#359` (commit `f62ba21`) recorded two `0x133 DPC_WATCHDOG_VIOLATION` crashes ~5–6 min after S3 wake on `RTX 2060 Mobile` (`10DE:1F11`) when bypassing the loader with `tpc_unlock=all-off`, while stock S3 resumed cleanly.
-  - No code changes are needed yet; this keeps the scope boundary explicit before publishing a `test/turing-s3` build.
-  - **`v3.0.1` `[U]` baseline passed (`2026-12-28`):** `@Solismuchengxue` verified both 22 GB `RTX 2080 Ti` cards (`RUN0003.TXT`, `75.82` / `80.23` TFLOPS peaks, both NVLink links `25.781 GB/s`, classic S3 available; `RUN0001` hung only when BIOS VGA Boot Device and DisplayPort slot disagreed — good note for `#49`). First `[P]` test will run with **SLI off (bridge installed)** before testing SLI on.
-- **Distinguish `S0IX_WARN` from Windows-blocked S3 (`src/win/src/win32.rs:457-459`, `logs.rs:658-669`, `refs #58`):**
-  - `get_s3_capabilities()` currently flips `s0ix_active = true` whenever `GetPwrCapabilities()` returns `SystemS3 == 0`, even if `fadt.s0ix_fadt` is `false`. Split **Modern Standby (ACPI S0ix)** from **S3 temporarily blocked by Windows/driver**.
-- **NVIDIA driver SSD-write bug (`7116722`):** *Removed from `Universal-GPU-Unlock.exe` in `feat/v3.0.3` per scope cleanup (unrelated to the unlock).*
+  - **`v3.0.1` `[U]` baseline passed (`2026-12-28`):** `@Solismuchengxue` verified both 22 GB `RTX 2080 Ti` cards (`RUN0003.TXT`, `75.82` / `80.23` TFLOPS peaks, both NVLink links `25.781 GB/s`, classic S3 available; `RUN0001` hung only when BIOS VGA Boot Device and DisplayPort slot disagreed — good note for `#49`). First `[P]` test runs with **SLI off (bridge installed)** before testing SLI on.
 - **Pending field-confirmed tips (add to UI/docs once logs confirm):**
   - **Multi-GPU display slot (`refs #49`, `refs #58`):** keep the monitor cable and BIOS primary VGA boot slot on the same GPU to avoid the `RUN0001` detach hang seen on `HP Z6 G4`.
   - **Gigabyte `F12` vs. `Boot Override` (`refs #82`):** recommend `DEL` -> `Boot Override` instead of `F12` once `v3.0.3-test.1` confirms descriptor pressure on `X570 AORUS XTREME`.
   - **Cleanup on merge (`refs #82`):** fold the 3 minor `v3.0.3-test.1` review items (`Gu.retained` guard in `GuBootFreeAssets()`, `GuReleaseStagedVbiosEfiImage()` on DXE ESC bypass, `desc_size` retry check) when merging `test/issue-82-handoff-memmap`.
 - **Real-world BitLocker confirmation (`refs #51`, `refs #80`):**
-  - `@NikosDi` manually decrypted the `GPU_UNLOCK` partition (`manage-bde -off`), updated to `v3.0.2` in a single restart, re-enabled Secure Boot, and reported `30 -> 48 TFLOPS` (`+60.0%`). New hardware report `#81` (`RTX 4090`, `ASUS ROG MAXIMUS Z690 EXTREME`, `v3.0.2` USB, `244 TFLOPS`) is also logged across all 7 doc tables.
+  - `@NikosDi` manually decrypted the `GPU_UNLOCK` partition (`manage-bde -off`), updated to `v3.0.2` in a single restart, re-enabled Secure Boot, and reported `30 -> 48 TFLOPS` (`+60.0%`). New verified hardware reports `#81` (`RTX 4090`), `#83` (`RTX 4070 Laptop`), and `#84` (`RTX 3050`) are logged across all 7 doc tables.
 
 ## Shipped in `v3.0.2` (`2026-12-27`, released)
 - **Prefill-vs.-decode one-liner (`refs #63`, `refs #71`, `refs #76`):** Added on green unlocked cards (`Universal-GPU-Unlock.exe`) and inside the Dashboard benchmark box in EN/DE/ZH.

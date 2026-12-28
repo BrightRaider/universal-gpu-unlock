@@ -42,7 +42,6 @@ pub fn look(files: Option<&Path>) -> Pc {
     let raw_missed = internal_boot::menu_missed(win32::last_start_unix());
     let run_logs = if failed || csm || older.is_some() || raw_missed > 0 { logs::scan_run_logs(&report.acpi_s3).logs } else { Vec::new() };
     let missed = internal_boot::menu_missed_unless_dxe_unlocked(raw_missed, internal_boot::auto_install_flag_mtime(), &run_logs);
-    let driver_version = gpu_unlock::nvml::NvmlSession::open().ok().and_then(|s| s.driver_version()).unwrap_or_default();
     Pc {
         before: before(&cards),
         uefi: report.firmware.is_uefi,
@@ -78,7 +77,6 @@ pub fn look(files: Option<&Path>) -> Pc {
             .collect(),
         switches: switches(report.display_adapters.iter().any(turing)),
         board: board(),
-        driver: driver_version,
         cards,
     }
 }
@@ -155,7 +153,9 @@ pub fn facts(pc: &Pc) -> Facts {
         })
         .collect();
     let need_entry = pc.installed || pc.has_partition || pc.missed > 0;
-    let entry = need_entry.then(internal_boot::entry_state);
+    let entry = need_entry
+        .then(internal_boot::entry_state)
+        .filter(|e| !e.starts_with("not readable"));
     let encrypted = need_entry.then(internal_boot::partition_encrypted).flatten();
     let menu = (pc.missed > 0).then(|| MissedMenu {
         starts: pc.missed,
@@ -173,6 +173,7 @@ pub fn facts(pc: &Pc) -> Facts {
         fast_boot: pc.fast_boot,
         version: pc.version.clone(),
         on_pc: pc.installed,
+        unlocked: pc.unlocked(),
         menu,
         boot_entry: entry,
         partition_encrypted: encrypted,

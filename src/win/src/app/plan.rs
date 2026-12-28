@@ -108,13 +108,13 @@ impl Board {
             ("msi", Topic::SecureBoot) => ("F7", &["Settings", "Advanced", WINDOWS, "Secure Boot", "Disabled"]),
             ("msi", Topic::Csm) if self.newer_msi => ("F7", &["Settings", "Advanced", "BIOS UEFI/CSM Mode", "UEFI"]),
             ("msi", Topic::Csm) => ("F7", &["Settings", "Advanced", WINDOWS, "BIOS UEFI/CSM Mode", "UEFI"]),
-            ("asrock", Topic::SecureBoot) => ("F6", &["Security", "Secure Boot", "Disabled"]),
-            ("asrock", Topic::Csm) => ("F6", &["Boot", "CSM", "Disabled"]),
+            ("asrock", Topic::SecureBoot) => ("", &["Security", "Secure Boot", "Disabled"]),
+            ("asrock", Topic::Csm) => ("", &["Boot", "CSM", "Disabled"]),
             ("gigabyte", Topic::SecureBoot) => ("F2", &["Boot", "Secure Boot", "Disabled"]),
             ("gigabyte", Topic::Csm) => ("F2", &["Boot", "CSM Support", "Disabled"]),
             (_, Topic::SecureBoot) => ("", &["Secure Boot", "Disabled"]),
             (_, Topic::Csm) => ("", &["CSM", "Disabled"]),
-            (_, Topic::FastBoot) => ("", &["Fast Boot", "Disabled"]),
+            (_, Topic::FastBoot) => ("", &["Fast Boot / Ultra Fast Boot", "Disabled"]),
         }
     }
 
@@ -220,8 +220,6 @@ pub struct Pc {
     pub instead_ran: bool,
     pub switches: Vec<(Switch, bool)>,
     pub board: Board,
-    /// Installed NVIDIA driver version (e.g. "621.47") for problem reports.
-    pub driver: String,
     /// A measured value of the locked card from an earlier test, in TFLOPS.
     pub before: Option<f64>,
 }

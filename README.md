@@ -55,7 +55,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 > **First-Boot Checklist:**
 > - **BIOS:** Set **CSM = Disabled** (Pure UEFI). This is required for a picture and a clean driver start. **Above 4G Decoding** + **Resizable BAR** are optional and add speed.
 > - **Secure Boot:** Switch it off or [add my key](#secure-boot--anti-cheat). With BitLocker, keep your recovery key at hand.
-> - **RTX 20:** The setup switches on the extra setting for these cards by itself. With a USB stick, switch it on in the program first. For sleep, use **Hibernate** (the program can show it in the Start menu).
+> - **RTX 20:** The setup switches on the extra setting for these cards by itself. With a USB stick, switch it on in the program first. After sleep mode, restart the PC (Hibernate is available as an optional Start menu switch).
 
 ---
 
@@ -65,10 +65,10 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 | :--- | :--- | :--- | :--- |
 | **RTX 40 Series** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti / 4060, RTX 4090–4050 Laptop | Yes, single & multi-GPU |
 | **RTX 30 Series** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080, RTX 3070 Ti / 3070, RTX 3060 Ti / 3060, RTX 3050, RTX 3080 Ti–2050 Laptop, CMP 90HX | Yes, single & multi-GPU |
-| **RTX 20 Series** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Via Hibernate |
+| **RTX 20 Series** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Restart (Hibernate optional) |
 
 - **Platforms & Multi-GPU:** Founders Edition and custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), several GPUs in one PC, and headless setups with the display on the iGPU.
-- **Laptops:** Switch the BIOS to **dGPU-Direct (MUX)** if available, or turn on **Idle Guard** in the Dashboard. It keeps the unlock active when the GPU is idle.
+- **Laptops:** Only if the unlock does not work, switch the BIOS to **Hybrid** graphics mode. Otherwise turn on **Idle Guard** in the Dashboard to keep the unlock active when the GPU is idle.
 - **Not supported:** RTX 50 (Blackwell), GTX 16xx, and USB4 / Thunderbolt eGPUs. All PCI Device IDs are in the [details](docs/DETAILS.md#supported-hardware).
 
 <details>
@@ -165,7 +165,7 @@ In real programs it is usually a bit less. Games run as fast as before. **[Value
 
 ## Documentation & Help
 
-- **Docs:** [Technical details](docs/DETAILS.md) · [Sleep & auto-boot](docs/OPERATIONS_AND_PERSISTENCE.md) · [Linux / Multi-Boot](docs/LINUX.md) · [Full manual](DOCUMENTATION.md) · [Changelog](CHANGELOG.md) · [Build it yourself](docs/DETAILS.md#build-tests--documentation)
+- **Docs:** [Technical details](docs/DETAILS.md) · [Sleep & auto-boot](docs/OPERATIONS_AND_PERSISTENCE.md) · [Full manual](DOCUMENTATION.md) · [Changelog](CHANGELOG.md) · [Build it yourself](docs/DETAILS.md#build-tests--documentation)
 - **Quick help:** [Black screen, stick, sleep mode](https://brightraider.github.io/universal-gpu-unlock/#help)
 - **Questions?** Click **Save log** and then **Report the problem** in the program. It fills in the report on GitHub for you, you only paste the log and send it. Or [open an issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose) yourself. I will take a look.
 - **Good to know:** This is my private project. You use it at your own risk.

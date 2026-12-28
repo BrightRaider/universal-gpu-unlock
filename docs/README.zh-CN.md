@@ -55,7 +55,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 > **首次启动检查项：**
 > - **BIOS：** 设置 **CSM = Disabled**（纯 UEFI），这是正常显示画面和驱动正常启动的前提。**Above 4G Decoding** 与 **Resizable BAR** 为可选项，可以提速。
 > - **Secure Boot：** 关闭，或者[添加我的密钥](#安全启动与反作弊)。使用 BitLocker 时请准备好恢复密钥。
-> - **RTX 20：** 设置时会自动开启这类显卡所需的额外设置。使用 U 盘时，请先在程序中开启它。需要睡眠时请使用**休眠**（程序可以在开始菜单中显示它）。
+> - **RTX 20：** 设置时会自动开启这类显卡所需的额外设置。使用 U 盘时，请先在程序中开启它。睡眠后重启电脑即可（开始菜单中也可以按需显示休眠）。
 
 ---
 
@@ -65,10 +65,10 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 | :--- | :--- | :--- | :--- |
 | **RTX 40 系列** | **Ada Lovelace** | RTX 4090 / 4090D、RTX 4080 / SUPER、RTX 4070 Ti SUPER / Ti / SUPER / 4070、RTX 4060 Ti / 4060、RTX 4090–4050 笔记本 | 支持，单卡与多卡 |
 | **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / 3080、RTX 3070 Ti / 3070、RTX 3060 Ti / 3060、RTX 3050、RTX 3080 Ti–2050 笔记本、CMP 90HX | 支持，单卡与多卡 |
-| **RTX 20 系列** | **Turing** | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile、Quadro RTX、CMP 50HX / 40HX | 通过休眠 |
+| **RTX 20 系列** | **Turing** | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile、Quadro RTX、CMP 50HX / 40HX | 重启（可选休眠） |
 
 - **平台与多卡支持：** Founders Edition 与非公卡，Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)，一台电脑多张显卡，以及由核显输出画面的无头计算系统。
-- **笔记本：** 如有 **独显直连（MUX）** 请在 BIOS 中开启，或在控制面板中开启 **Idle Guard**，空闲时也能保持解锁。
+- **笔记本：** 只有解锁没有成功时，才在 BIOS 中切换到 **Hybrid** 混合显卡模式。平时可在控制面板中开启 **Idle Guard**，空闲时也能保持解锁。
 - **不支持：** RTX 50（Blackwell）、GTX 16 系列与 USB4 / 雷电外置显卡。全部 PCI 设备 ID 见[技术细节](DETAILS.zh-CN.md#支持的硬件)。
 
 <details>
@@ -165,7 +165,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 
 ## 文档与帮助
 
-- **文档：** [技术细节](DETAILS.zh-CN.md) · [睡眠与自动启动](OPERATIONS_AND_PERSISTENCE.md) · [Linux / 双系统](LINUX.md) · [完整手册](../DOCUMENTATION.md) · [更新日志](../CHANGELOG.md) · [自行编译](DETAILS.zh-CN.md#编译测试与文档)
+- **文档：** [技术细节](DETAILS.zh-CN.md) · [睡眠与自动启动](OPERATIONS_AND_PERSISTENCE.md) · [完整手册](../DOCUMENTATION.md) · [更新日志](../CHANGELOG.md) · [自行编译](DETAILS.zh-CN.md#编译测试与文档)
 - **快速帮助：** [黑屏、U 盘、睡眠](https://brightraider.github.io/universal-gpu-unlock/?lang=zh#help)
 - **有问题？** 在程序中点击**保存日志**，再点击**反馈问题**。它会在 GitHub 上替你填好报告，你只需粘贴日志并提交。也可以自己[提交 Issue](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose)。我会查看。
 - **须知：** 这是我的个人项目，使用风险由你自己承担。

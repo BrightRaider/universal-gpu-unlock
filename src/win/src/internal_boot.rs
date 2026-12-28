@@ -379,9 +379,13 @@ pub fn menu_missed_unless_dxe_unlocked(
         return 0;
     }
     let Some(flag_ts) = flag_unix else { return missed };
-    let dxe_unlocked = logs
-        .iter()
-        .any(|l| l.internal && l.dxe_run && l.unlock_ok && l.mtime_unix >= flag_ts - FAT32_STEP_SECS);
+    let dxe_unlocked = logs.iter().any(|l| {
+        l.internal
+            && l.from_current_boot
+            && l.dxe_run
+            && l.unlock_ok
+            && l.mtime_unix >= flag_ts - FAT32_STEP_SECS
+    });
     if dxe_unlocked { 0 } else { missed }
 }
 
@@ -896,14 +900,15 @@ mod tests {
             error: None,
         };
         assert_eq!(format_driver_order_state(&st_miss), "DriverOrder: missing (1 other)");
-        // Issue #83: stale AUTOINST.FLG must not trigger E17 once AdaUnlockDxe.efi unlocked after it.
-        let mk = |dxe_run, unlock_ok, internal, mtime_unix| crate::logs::RunLogCandidate {
-            dxe_run, unlock_ok, internal, mtime_unix, ..crate::logs::RunLogCandidate::default()
+        // Issue #83: stale AUTOINST.FLG must not trigger E17 once AdaUnlockDxe.efi unlocked on this boot after it.
+        let mk = |dxe_run, unlock_ok, internal, from_current_boot, mtime_unix| crate::logs::RunLogCandidate {
+            dxe_run, unlock_ok, internal, from_current_boot, mtime_unix, ..crate::logs::RunLogCandidate::default()
         };
-        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, true, 998.5)]), 0);
-        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, true, 990.0)]), 2);
-        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, false, true, 1010.0)]), 2);
-        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, false, 1010.0)]), 2);
+        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, true, true, 998.5)]), 0);
+        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, true, false, 1010.0)]), 2);
+        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, true, true, 990.0)]), 2);
+        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, false, true, true, 1010.0)]), 2);
+        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, false, true, 1010.0)]), 2);
         assert_eq!(menu_missed_unless_dxe_unlocked(0, Some(1000.0), &[]), 0);
         let menu = include_str!("../../boot_io.c");
         assert!(menu.contains("L\"\\\\GPU-UNLOCK\\\\AUTOINST.FLG\""));

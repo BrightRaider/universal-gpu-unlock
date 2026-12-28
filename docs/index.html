@@ -7,7 +7,7 @@
 <meta name="description" content="Free Windows 10/11 UEFI GPU unlock for RTX 40, 30 &amp; 20. One setup window (Universal-GPU-Unlock.exe), prebuilt self-signed boot files, no compiling or LLVM, RAM-only, and S3 sleep auto-boot on RTX 30/40.">
 <link rel="icon" type="image/png" href="images/brightraider-logo.png">
 <meta property="og:title" content="Universal GPU Unlock v3.0 — Windows UEFI AI Unlock by BrightRaider">
-<meta property="og:description" content="One setup window, prebuilt boot files (self-signed Secure Boot cert), no compiling or LLVM, RAM-only, and S3 sleep auto-boot on RTX 30/40 (Hibernate on RTX 20).">
+<meta property="og:description" content="One setup window, prebuilt boot files (self-signed Secure Boot cert), no compiling or LLVM, RAM-only, and S3 sleep auto-boot on RTX 30/40 (restart on RTX 20, Hibernate optional).">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://brightraider.github.io/universal-gpu-unlock/">
 <meta property="og:image" content="https://brightraider.github.io/universal-gpu-unlock/images/og-preview.png">
@@ -241,8 +241,8 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
       <h3 data-t="s4_h">Check if it worked</h3>
       <p data-t="s4">Open the program again. It says if your card is unlocked. Click "Test the speed" to see how fast it is now. From now on, the card is unlocked at every start.</p>
       <p class="small" data-t="s4b">The speed is shown in TFLOPS, so you can compare your card with the results on this page. Close other programs first, otherwise the value is too low. "Share the result" helps others who have the same card.</p>
-      <div class="note" id="n_turing" data-t="n_turing">RTX 20: the unlock does not survive sleep mode. Restart the PC afterwards, or use Hibernate instead of Sleep.</div>
-      <div class="note" id="n_laptop" data-t="n_laptop">Laptop: if your BIOS offers "Discrete graphics only", choose it. Otherwise switch on "Keep the card awake" in the program. Switch it off when you run on battery, because it uses more power.</div>
+      <div class="note" id="n_turing" data-t="n_turing">RTX 20: the unlock does not survive sleep mode. Restart the PC afterwards (Hibernate is optional).</div>
+      <div class="note" id="n_laptop" data-t="n_laptop">Laptop: if the unlock does not work, switch the BIOS to Hybrid. Otherwise turn on "Keep the card awake" in the program (switch it off on battery).</div>
     </div></li>
   </ol>
 </section>
@@ -304,7 +304,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
   <details><summary data-t="q1">Black screen at the first start</summary><div data-t="a1"><p>Wait two minutes. Then hold the power button until the PC is off, and switch it on again. The next start skips the unlock and Windows starts normally.</p><p>Check that CSM is switched off in the BIOS. If it is on, the screen can stay black.</p></div></details>
   <details><summary data-t="q2">Stick and Secure Boot</summary><div data-t="a2"><p>Switch off Secure Boot in the BIOS and try another USB port. If that does not help, prepare the stick again in the program or use another one.</p></div></details>
   <details><summary data-t="q3">Switch the unlock on again</summary><div data-t="a3"><p>Restart once more. If the PC was switched off during the last start, the unlock is skipped one time to protect you.</p><p>If you use the stick, you have to press <kbd>U</kbd> at every start.</p></div></details>
-  <details><summary data-t="q4">Keep the unlock in sleep mode</summary><div data-t="a4"><p>Restart the PC, then the card is unlocked again. To keep the unlock during sleep, use <kbd>P</kbd> or <kbd>I</kbd>. This works on RTX 30 and 40 if your PC uses the classic sleep mode (S3). On many new laptops it does not, so use Hibernate there.</p></div></details>
+  <details><summary data-t="q4">Keep the unlock in sleep mode</summary><div data-t="a4"><p>Restart the PC, then the card is unlocked again. To keep the unlock during sleep, use <kbd>P</kbd> or <kbd>I</kbd>. This works on RTX 30 and 40 if your PC uses classic sleep mode (ACPI S3 / Suspend to RAM). On many new laptops with Modern Standby (S0ix) it does not, so restart after sleep (Hibernate is optional).</p></div></details>
   <details><summary data-t="q5">Ask me</summary><div data-t="a5"><p>Click "Report the problem" in the program. It opens the right page, with your card, your mainboard and the error already filled in. You add the log there with <kbd>Ctrl</kbd>+<kbd>V</kbd> and send it. Never run commands that strangers post there, I only answer as BrightRaider. If you do not see the button, click "Save log" first.</p><p>Without the program, <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose">open a new issue</a> and tell me your card and mainboard.</p></div></details>
 </section>
 
@@ -396,10 +396,10 @@ errors:[["The safety check stopped the unlock","Your card was not changed.",["Op
 ["Not enough space on the PC","The boot partition of Windows is too small for all files.",["Open the program in Windows and click \"Unlock my card\". It makes room and sets everything up.","Until then, leave the stick plugged in."]],
 ["The last start was interrupted","To be safe, the unlock was skipped this one time.",["Restart the PC once more.","Do not switch it off before Windows is up."]],
 ["The automatic unlock could not be removed","",["Start the boot menu again and press <kbd>R</kbd>.","Or open the program in Windows and click \"Remove the unlock\"."]],
-["The unlock will not survive sleep mode","Your card is unlocked now.",["Restart the PC after sleep mode, or use Hibernate.","Many new laptops do not have the classic sleep mode (S3) that this needs."]],
+["The unlock will not survive sleep mode","Your card is unlocked now.",["Restart the PC after sleep mode (Hibernate is optional).","Many new laptops use Modern Standby (S0ix) instead of classic sleep mode (ACPI S3 / Suspend to RAM)."]],
 ["The automatic unlock switched itself off","This happens after three starts that did not reach Windows.",["Open the program and click \"Report the problem\", so that I can find the reason.","Then click \"Try again\" there. If an older version has worked on your PC, the program can also take you back to it."]],
 ["The automatic unlock is paused","It was skipped with <kbd>Esc</kbd> or paused in Windows.",["If you pressed <kbd>Esc</kbd>, just restart.","Otherwise open the program and click \"Switch on\"."]],
-["Fast Boot probably skipped the unlock","Some boards leave out extra steps when Fast Boot is on.",["If the program shows \"To the last step\", click it to open the BIOS. If it shows \"The unlock did not work\" instead, open the BIOS directly (Del / F2 / F6).","Switch off Fast Boot (and Ultra Fast Boot, if present) and save with <kbd>F10</kbd>."]],
+["Fast Boot probably skipped the unlock","Some boards leave out extra steps when Fast Boot is on.",["If the program shows \"To the last step\", click it to open the BIOS. If it shows \"The unlock did not work\" instead, open the BIOS directly (Del / F2).","Switch off Fast Boot (and Ultra Fast Boot, if present) and save with <kbd>F10</kbd>."]],
 ["Your card is not unlocked","This start was without the unlock.",["Open the program. If it offers \"Unlock my card\", click it. Then the card is unlocked at every start.","If the unlock is set up already, restart once. If that does not help, click \"Report the problem\" in the program.","Or start from the stick and press <kbd>U</kbd> for just one time."]],
 ["There is no log from this start","So the check cannot tell what happened.",["If you use the stick, leave it plugged in and check again.","If the card is slow, restart and press <kbd>U</kbd> in the boot menu."]],
 ["The PC was in sleep mode","Your card was unlocked at the start, but it may be locked again.",["Open the program and click \"Test the speed\". Often the card is still unlocked, and there is nothing to do.","If it is not, restart the PC."]],
@@ -415,7 +415,7 @@ errors:[["The safety check stopped the unlock","Your card was not changed.",["Op
 lotse_p:"Pick what happened for the fastest fix:",lotse_b1:"Black screen / no signal",lotse_b2:"USB stick not in boot menu",lotse_b3:"Slow again after sleep",lotse_b4:"Restart loop / turn off",
 lotse_black:"<strong>Black screen / no signal</strong><ol><li>Wait 2 minutes, then hold the power button until the PC is off and turn it back on.</li><li>Switch off <strong>CSM</strong> in the BIOS.</li><li>If it happened after sleep (S3), tap <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> first.</li></ol>",
 lotse_nousb:"<strong>USB stick not in boot menu</strong><ol><li>Use a FAT32 stick (1–32 GB) and try another USB port.</li><li>Switch off <strong>Secure Boot</strong> in the BIOS (or add <code>AdaUnlock_SecureBoot.cer</code>).</li><li>Restart and tap <kbd>F8</kbd> (ASUS), <kbd>F11</kbd> (MSI/ASRock) or <kbd>F12</kbd> (Gigabyte).</li></ol>",
-lotse_sleep:"<strong>Slow again after sleep</strong><ol><li>Restart the PC once to unlock again.</li><li>For RTX 30/40, use <kbd>P</kbd> or <kbd>I</kbd> (classic S3 sleep only).</li><li>On laptops or RTX 20, use <strong>Hibernate</strong> instead of Sleep (or turn on Idle Guard on AC power).</li></ol>",
+lotse_sleep:"<strong>Slow again after sleep</strong><ol><li>Restart the PC once to unlock again.</li><li>For RTX 30/40, use <kbd>P</kbd> or <kbd>I</kbd> (classic sleep mode ACPI S3 / Suspend to RAM only).</li><li>On laptops with Modern Standby (S0ix) or RTX 20, restart after sleep (Hibernate is optional; Idle Guard helps on AC power).</li></ol>",
 lotse_loop:"<strong>Restart loop / turn off</strong><ol><li>Tap <kbd>ESC</kbd> early at startup to skip once.</li><li>After 3 failed starts, auto-unlock turns itself off automatically.</li><li>In Windows, open the program and switch \"Unlock at every start\" off, or boot USB and press <kbd>R</kbd>.</li></ol>"
 };
 var DE={
@@ -455,13 +455,13 @@ u3_h:"Drücke U",u3:"Das war es schon. Die Karte wird entsperrt und Windows star
 keys_h:"Was machen die anderen Tasten?",k_u:"Einmal ausprobieren. Beim Ausschalten ist alles wieder weg.",k_p:"Wie U, die Karte bleibt aber auch nach dem Standby entsperrt (RTX 30 und 40).",k_i:"Bei jedem Start automatisch entsperren, ohne Stick.",k_r:"Die automatische Entsperrung wieder entfernen.",k_s:"Windows normal starten, ohne Entsperrung.",
 u4_h:"Zufrieden? Dann dauerhaft einrichten",u4:"Öffne in Windows das Programm und klicke auf „Bei jedem Start entsperren“. Danach brauchst du den Stick nicht mehr.",
 u4b:"Es geht auch vom Stick: Drücke <kbd>I</kbd>, tippe <code>INSTALL</code> und drücke <kbd>Enter</kbd>. Steht dort, dass der USB-Stick stecken bleiben muss, ist die Startpartition von Windows zu klein. „Karte entsperren“ im Programm schafft den Platz.",
-n_turing:"RTX 20: Nach dem Standby ist die Entsperrung weg. Starte den PC dann neu oder nimm den Ruhezustand statt Standby.",
-n_laptop:"Laptop: Wenn dein BIOS „Nur dedizierte Grafik“ anbietet, wähle das aus. Sonst schalte im Programm „Karte wach halten“ ein. Im Akkubetrieb schaltest du es wieder aus, weil es mehr Strom braucht.",
+n_turing:"RTX 20: Nach dem Standby ist die Entsperrung weg. Starte den PC dann neu (der Ruhezustand bleibt optional).",
+n_laptop:"Laptop: Klappt die Entsperrung nicht, stelle im BIOS auf Hybrid. Sonst schalte im Programm „Karte wach halten“ ein (im Akkubetrieb wieder aus).",
 help_h:"Schnelle Hilfe",
 q1:"Schwarzer Bildschirm beim ersten Start",a1:"<p>Warte zwei Minuten. Halte dann den Einschaltknopf gedrückt, bis der PC aus ist, und schalte ihn wieder ein. Der nächste Start überspringt die Entsperrung, und Windows startet normal.</p><p>Prüfe, ob CSM im BIOS ausgeschaltet ist. Ist es an, kann der Bildschirm schwarz bleiben.</p>",
 q2:"Stick und Secure Boot",a2:"<p>Schalte Secure Boot im BIOS aus und probiere einen anderen USB-Anschluss. Hilft das nicht, bereite den Stick im Programm neu vor oder nimm einen anderen.</p>",
 q3:"Entsperrung wieder einschalten",a3:"<p>Starte noch einmal neu. Wurde der PC beim letzten Start ausgeschaltet, wird die Entsperrung zum Schutz einmal übersprungen.</p><p>Wenn du den Stick benutzt, musst du bei jedem Start <kbd>U</kbd> drücken.</p>",
-q4:"Entsperrung im Standby behalten",a4:"<p>Starte den PC neu, dann ist die Karte wieder entsperrt. Damit sie im Standby entsperrt bleibt, nimm <kbd>P</kbd> oder <kbd>I</kbd>. Das geht mit RTX 30 und 40, wenn dein PC den klassischen Standby (S3) nutzt. Viele neue Laptops tun das nicht, nimm dort den Ruhezustand.</p>",
+q4:"Entsperrung im Standby behalten",a4:"<p>Starte den PC neu, dann ist die Karte wieder entsperrt. Damit sie im Standby entsperrt bleibt, nimm <kbd>P</kbd> oder <kbd>I</kbd>. Das geht mit RTX 30 und 40, wenn dein PC den klassischen Energiesparmodus (ACPI S3 / Suspend to RAM) nutzt. Viele neue Laptops nutzen Modern Standby (S0ix) — dort einfach nach dem Standby neu starten (Ruhezustand bleibt optional).</p>",
 q5:"Frag mich",a5:"<p>Klicke im Programm auf „Problem melden“. Es öffnet die richtige Seite, dort sind Karte, Mainboard und Fehler schon eingetragen. Mit <kbd>Strg</kbd>+<kbd>V</kbd> fügst du das Log ein und schickst den Bericht ab. Führe keine Befehle aus, die Fremde dir dort schicken, ich antworte nur als BrightRaider. Siehst du den Knopf nicht, klicke zuerst auf „Log speichern“.</p><p>Ohne das Programm: <a href=\"https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose\">Melde das Problem auf GitHub</a> und schreib dazu, welche Karte und welches Mainboard du hast.</p>",
 faq_h:"Gut zu wissen",
 f1:"Laufen meine Spiele schneller?",b1:"<p>Nein. Spiele nutzen den Teil der Karte nicht, den NVIDIA ausbremst. Sie laufen aber auch nicht langsamer.</p>",
@@ -490,10 +490,10 @@ errors:[["Die Sicherheitsprüfung hat gestoppt","Deine Karte wurde nicht veränd
 ["Zu wenig Platz auf dem PC","Die Startpartition von Windows ist zu klein für alle Dateien.",["Öffne in Windows das Programm und klicke auf „Karte entsperren“. Es schafft Platz und richtet alles ein.","Lass den Stick bis dahin stecken."]],
 ["Der letzte Start wurde unterbrochen","Zur Sicherheit wurde die Entsperrung dieses eine Mal übersprungen.",["Starte den PC noch einmal neu.","Schalte ihn nicht aus, bevor Windows da ist."]],
 ["Die automatische Entsperrung ließ sich nicht entfernen","",["Öffne das Boot-Menü noch einmal und drücke <kbd>R</kbd>.","Oder öffne in Windows das Programm und klicke auf „Entsperrung entfernen“."]],
-["Die Entsperrung übersteht den Standby nicht","Deine Karte ist jetzt entsperrt.",["Starte den PC nach dem Standby neu, oder nimm den Ruhezustand.","Viele neue Laptops haben den klassischen Standby (S3) nicht, der dafür nötig ist."]],
+["Die Entsperrung übersteht den Standby nicht","Deine Karte ist jetzt entsperrt.",["Starte den PC nach dem Standby neu (der Ruhezustand bleibt optional).","Viele neue Laptops nutzen Modern Standby (S0ix) statt des klassischen Energiesparmodus (ACPI S3 / Suspend to RAM)."]],
 ["Die automatische Entsperrung hat sich ausgeschaltet","Das passiert nach drei Starts, die nicht bis Windows gekommen sind.",["Öffne das Programm und klicke auf „Problem melden“, damit ich den Grund finden kann.","Klicke dort dann auf „Noch einmal versuchen“. Lief auf deinem PC schon eine ältere Version, bringt dich das Programm auch dorthin zurück."]],
 ["Die automatische Entsperrung macht Pause","Sie wurde mit <kbd>Esc</kbd> übersprungen oder in Windows pausiert.",["Hast du <kbd>Esc</kbd> gedrückt, starte einfach neu.","Sonst öffne das Programm und klicke auf „Einschalten“."]],
-["Fast Boot hat die Entsperrung vermutlich übersprungen","Manche Boards lassen mit Fast Boot zusätzliche Schritte weg.",["Zeigt das Programm „Zum letzten Schritt“, klicke darauf, um das BIOS zu öffnen. Steht dort „Die Entsperrung hat nicht geklappt“, öffne das BIOS direkt (Entf / F2 / F6).","Schalte Fast Boot (und ggf. Ultra Fast Boot) aus und speichere mit <kbd>F10</kbd>."]],
+["Fast Boot hat die Entsperrung vermutlich übersprungen","Manche Boards lassen mit Fast Boot zusätzliche Schritte weg.",["Zeigt das Programm „Zum letzten Schritt“, klicke darauf, um das BIOS zu öffnen. Steht dort „Die Entsperrung hat nicht geklappt“, öffne das BIOS direkt (Entf / F2).","Schalte Fast Boot (und ggf. Ultra Fast Boot) aus und speichere mit <kbd>F10</kbd>."]],
 ["Deine Karte ist nicht entsperrt","Dieser Start war ohne Entsperrung.",["Öffne das Programm. Steht dort „Karte entsperren“, klicke darauf. Dann ist die Karte bei jedem Start entsperrt.","Ist die Entsperrung schon eingerichtet, starte einmal neu. Hilft das nicht, klicke im Programm auf „Problem melden“.","Oder starte vom Stick und drücke <kbd>U</kbd>, wenn es nur für dieses eine Mal sein soll."]],
 ["Es gibt kein Log von diesem Start","Deshalb weiß die Prüfung nicht, was passiert ist.",["Benutzt du den Stick, lass ihn stecken und prüfe noch einmal.","Ist die Karte langsam, starte neu und drücke im Boot-Menü <kbd>U</kbd>."]],
 ["Der PC war im Standby","Deine Karte war beim Start entsperrt, kann jetzt aber wieder gebremst sein.",["Öffne das Programm und klicke auf „Tempo messen“. Oft ist die Karte noch entsperrt, dann musst du nichts tun.","Ist sie es nicht mehr, starte den PC neu."]],
@@ -509,7 +509,7 @@ errors:[["Die Sicherheitsprüfung hat gestoppt","Deine Karte wurde nicht veränd
 lotse_p:"Wähle kurz, was passiert ist:",lotse_b1:"Schwarzer Bildschirm / kein Signal",lotse_b2:"USB-Stick fehlt im Boot-Menü",lotse_b3:"Nach dem Standby wieder langsam",lotse_b4:"Startschleife / abschalten",
 lotse_black:"<strong>Schwarzer Bildschirm / kein Signal</strong><ol><li>Warte 2 Minuten, halte dann den Einschaltknopf gedrückt, bis der PC aus ist, und schalte ihn wieder ein.</li><li>Schalte <strong>CSM</strong> im BIOS aus.</li><li>Passiert es nach dem Standby (S3), drücke zuerst <kbd>Win</kbd>+<kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>B</kbd>.</li></ol>",
 lotse_nousb:"<strong>USB-Stick fehlt im Boot-Menü</strong><ol><li>Nutze einen FAT32-Stick (1–32 GB) und probiere einen anderen USB-Anschluss.</li><li>Schalte <strong>Secure Boot</strong> im BIOS aus (oder füge <code>AdaUnlock_SecureBoot.cer</code> hinzu).</li><li>Starte neu und drücke <kbd>F8</kbd> (ASUS), <kbd>F11</kbd> (MSI/ASRock) oder <kbd>F12</kbd> (Gigabyte).</li></ol>",
-lotse_sleep:"<strong>Nach dem Standby wieder langsam</strong><ol><li>Starte den PC einmal neu, dann ist die Karte wieder entsperrt.</li><li>Bei RTX 30/40 nutze <kbd>P</kbd> oder <kbd>I</kbd> (nur klassisches S3).</li><li>Auf Laptops oder RTX 20 nutze den <strong>Ruhezustand</strong> statt Standby (oder Idle Guard am Netzteil).</li></ol>",
+lotse_sleep:"<strong>Nach dem Standby wieder langsam</strong><ol><li>Starte den PC einmal neu, dann ist die Karte wieder entsperrt.</li><li>Bei RTX 30/40 nutze <kbd>P</kbd> oder <kbd>I</kbd> (nur klassischer Energiesparmodus ACPI S3 / Suspend to RAM).</li><li>Auf Laptops mit Modern Standby (S0ix) oder RTX 20 nach dem Standby neu starten (Ruhezustand bleibt optional; Idle Guard hilft am Netzteil).</li></ol>",
 lotse_loop:"<strong>Startschleife / abschalten</strong><ol><li>Drücke beim Start früh <kbd>ESC</kbd>, um einmal zu überspringen.</li><li>Nach 3 fehlgeschlagenen Starts schaltet sich der Auto-Unlock selbst ab.</li><li>In Windows kannst du im Programm „Bei jedem Start entsperren“ ausschalten oder sie per USB mit <kbd>R</kbd> entfernen.</li></ol>"
 };
 var ZH={
@@ -548,13 +548,13 @@ u3_h:"按 U",u3:"这样就完成了。显卡会被解锁，Windows 自动启动�
 keys_h:"其他按键有什么用？",k_u:"试用一次，关机后自动恢复。",k_p:"和 U 一样，但睡眠后仍保持解锁（RTX 30 和 40）。",k_i:"每次开机自动解锁，不需要 U 盘。",k_r:"移除自动解锁。",k_s:"正常启动 Windows，不解锁。",
 u4_h:"满意吗？设为永久生效",u4:"在 Windows 中打开程序，点击“每次启动都解锁”。之后就不再需要 U 盘了。",
 u4b:"也可以用 U 盘完成：按 <kbd>I</kbd>，输入 <code>INSTALL</code>，再按 <kbd>Enter</kbd>。如果提示必须保持 U 盘连接，说明 Windows 启动分区太小。程序中的“解锁显卡”会腾出空间。",
-n_turing:"RTX 20：睡眠后解锁会失效。请重启电脑，或者用休眠代替睡眠。",
-n_laptop:"笔记本：如果 BIOS 提供“仅独立显卡”选项，请选择它。否则请在程序中开启“保持显卡唤醒”。使用电池时请关闭它，因为会更耗电。",
+n_turing:"RTX 20：睡眠后解锁会失效。之后请重启电脑（休眠可选）。",
+n_laptop:"笔记本：如果解锁没有成功，请在 BIOS 中设为 Hybrid。平时可在程序中开启“保持显卡唤醒”（使用电池时关闭）。",
 help_h:"快速帮助",
 q1:"首次启动时黑屏",a1:"<p>等待两分钟，然后长按电源键关机，再重新开机。下一次启动会跳过解锁，Windows 会正常启动。</p><p>请检查 BIOS 中的 CSM 是否已关闭。如果开启，屏幕可能会一直黑屏。</p>",
 q2:"U 盘与 Secure Boot",a2:"<p>在 BIOS 中关闭 Secure Boot，并换一个 USB 接口。如果还不行，请在程序中重新制作 U 盘，或换一个 U 盘。</p>",
 q3:"重新启用解锁",a3:"<p>请再重启一次。如果上次启动时电脑被关闭，为了安全，会跳过一次解锁。</p><p>使用 U 盘时，每次开机都要按 <kbd>U</kbd>。</p>",
-q4:"睡眠后保持解锁",a4:"<p>重启电脑即可重新解锁。想在睡眠后保持解锁，请使用 <kbd>P</kbd> 或 <kbd>I</kbd>。这适用于使用传统睡眠模式（S3）的 RTX 30 和 40 电脑。许多新笔记本不支持，请改用休眠。</p>",
+q4:"睡眠后保持解锁",a4:"<p>重启电脑即可重新解锁。想在睡眠后保持解锁，请使用 <kbd>P</kbd> 或 <kbd>I</kbd>。这适用于使用传统睡眠模式（ACPI S3 / Suspend to RAM）的 RTX 30 和 40 电脑。许多新笔记本使用现代待机（Modern Standby / S0ix），睡眠后请直接重启（休眠可选）。</p>",
 q5:"联系我",a5:"<p>在程序中点击“反馈问题”。它会打开对应的页面，并已填好显卡、主板和错误信息。你只需在那里按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 加入日志并提交。不要运行陌生人在那里发给你的命令，我只用 BrightRaider 这个账号回复。如果没有看到这个按钮，请先点击“保存日志”。</p><p>没有程序时，请<a href=\"https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose\">在 GitHub 上提交问题</a>，并写明你的显卡和主板。</p>",
 faq_h:"常见问题",
 f1:"游戏会变快吗？",b1:"<p>不会。游戏用不到被 NVIDIA 限制的部分，但也不会变慢。</p>",
@@ -583,10 +583,10 @@ errors:[["安全检测停止了解锁","显卡没有任何改变。",["在 Windo
 ["电脑上的空间不足","Windows 启动分区太小，放不下所有文件。",["在 Windows 中打开程序，点击“解锁显卡”，它会腾出空间并完成设置。","在此之前请保持 U 盘连接。"]],
 ["上一次启动被中断","为了安全，这一次跳过了解锁。",["再重启一次电脑。","进入 Windows 之前不要关机。"]],
 ["无法移除自动解锁","",["再次打开启动菜单，按 <kbd>R</kbd>。","或者在 Windows 中打开程序，点击“移除解锁”。"]],
-["睡眠后无法保持解锁","显卡现在已解锁。",["睡眠后请重启电脑，或改用休眠。","许多新笔记本没有所需的传统睡眠模式（S3）。"]],
+["睡眠后无法保持解锁","显卡现在已解锁。",["睡眠后请重启电脑（休眠可选）。","许多新笔记本使用现代待机（Modern Standby / S0ix），而非传统睡眠模式（ACPI S3 / Suspend to RAM）。"]],
 ["自动解锁已自行关闭","连续三次未能进入 Windows 时会这样。",["打开程序，点击“反馈问题”，这样我才能找到原因。","然后在那里点击“再试一次”。如果旧版本在你的电脑上成功过，程序也可以帮你换回旧版本。"]],
 ["自动解锁已暂停","它被 <kbd>Esc</kbd> 跳过，或在 Windows 中被暂停。",["如果你按了 <kbd>Esc</kbd>，重启即可。","否则请打开程序，点击“开启”。"]],
-["Fast Boot 可能跳过了解锁","开启 Fast Boot 时，有些主板会省略额外的步骤。",["如果程序显示“前往最后一步”，请点击它以打开 BIOS。如果显示“解锁没有成功”，请直接进入 BIOS（Del / F2 / F6）。","关闭 Fast Boot（如果有 Ultra Fast Boot 也一并关闭），然后按 <kbd>F10</kbd> 保存。"]],
+["Fast Boot 可能跳过了解锁","开启 Fast Boot 时，有些主板会省略额外的步骤。",["如果程序显示“前往最后一步”，请点击它以打开 BIOS。如果显示“解锁没有成功”，请直接进入 BIOS（Del / F2）。","关闭 Fast Boot（如果有 Ultra Fast Boot 也一并关闭），然后按 <kbd>F10</kbd> 保存。"]],
 ["显卡未解锁","本次启动没有进行解锁。",["打开程序。如果显示“解锁显卡”，请点击它，以后每次开机都会解锁。","如果已经设置过解锁，请重启一次。如果还不行，请在程序中点击“反馈问题”。","或者从 U 盘启动并按 <kbd>U</kbd>，只解锁这一次。"]],
 ["没有本次启动的日志","因此无法判断发生了什么。",["如果使用 U 盘，请保持连接后再检查一次。","如果显卡速度慢，请重启并在启动菜单中按 <kbd>U</kbd>。"]],
 ["电脑曾进入睡眠","启动时显卡已解锁，但现在可能又被限速。",["打开程序，点击“测速”。显卡往往仍是解锁状态，这时无需任何操作。","如果已不再解锁，请重启电脑。"]],
@@ -602,7 +602,7 @@ errors:[["安全检测停止了解锁","显卡没有任何改变。",["在 Windo
 lotse_p:"选择遇到的情况，查看最快的解决办法：",lotse_b1:"黑屏 / 无信号",lotse_b2:"启动菜单找不到 U 盘",lotse_b3:"睡眠后又变慢",lotse_b4:"重启循环 / 关闭自动解锁",
 lotse_black:"<strong>黑屏 / 无信号</strong><ol><li>等待 2 分钟，长按电源键关机，再重新开机。</li><li>在 BIOS 中关闭 <strong>CSM</strong>。</li><li>如果是睡眠唤醒（S3）后黑屏，先按 <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>。</li></ol>",
 lotse_nousb:"<strong>启动菜单找不到 U 盘</strong><ol><li>使用 1–32 GB 的 FAT32 U 盘，并换一个 USB 接口。</li><li>在 BIOS 中关闭 <strong>Secure Boot</strong>（或导入 <code>AdaUnlock_SecureBoot.cer</code>）。</li><li>重启并连按 <kbd>F8</kbd>（华硕）、<kbd>F11</kbd>（微星/华擎）或 <kbd>F12</kbd>（技嘉）。</li></ol>",
-lotse_sleep:"<strong>睡眠后又变慢</strong><ol><li>重启一次电脑即可恢复解锁。</li><li>RTX 30/40 请使用 <kbd>P</kbd> 或 <kbd>I</kbd>（仅限传统 S3 睡眠）。</li><li>笔记本或 RTX 20 请改用<strong>休眠</strong>代替睡眠（或接电源时开启 Idle Guard）。</li></ol>",
+lotse_sleep:"<strong>睡眠后又变慢</strong><ol><li>重启一次电脑即可恢复解锁。</li><li>RTX 30/40 请使用 <kbd>P</kbd> 或 <kbd>I</kbd>（仅限传统睡眠模式 ACPI S3 / Suspend to RAM）。</li><li>使用现代待机（Modern Standby / S0ix）的笔记本或 RTX 20，睡眠后请重启（休眠可选；接电源时可开启 Idle Guard）。</li></ol>",
 lotse_loop:"<strong>重启循环 / 关闭自动解锁</strong><ol><li>开机早期按 <kbd>ESC</kbd> 可跳过一次。</li><li>连续 3 次未完成启动后，自动解锁会自动关闭。</li><li>在 Windows 中打开程序，关闭“每次启动都解锁”，或从 U 盘启动并按 <kbd>R</kbd> 移除。</li></ol>"
 };
 EN.other_o=EN.other; EN.other="Other or unknown";

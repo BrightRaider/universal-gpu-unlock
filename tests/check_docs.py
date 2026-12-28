@@ -87,22 +87,24 @@ def check_error_numbers():
         count = len(re.findall(r'^\["', entries, flags=re.M))
         if count != max(map(int, shown)):
             problems.append(f"docs/index.html explains {count} numbers, the programs show up to E{max(shown)}")
-    # Ensure E10 help matches both Offer::FastBoot ("To the last step") and FAST_BOOT_RACE ("The unlock did not work").
+    # Verify quoted button/heading labels across ALL E01-E22 help entries match real strings in texts.rs.
     texts_rs = read("src/win/src/app/texts.rs")
-    for idx, (label_a, label_b) in enumerate((
-        ("To the last step", "The unlock did not work"),
-        ("Zum letzten Schritt", "Die Entsperrung hat nicht geklappt"),
-        ("前往最后一步", "解锁没有成功"),
-    )):
-        for required in (label_a, label_b):
-            if required not in texts_rs:
-                problems.append(f"texts.rs missing expected UI label {required!r}")
-        rows = re.findall(r'^\["[^\n]*$', lists[idx], flags=re.M)
-        if len(rows) >= 10:
-            e10 = rows[9]
-            for required in (label_a, label_b):
-                if required not in e10:
-                    problems.append(f"docs/index.html E10 ({idx}) missing {required!r}")
+    all_ui_strings = set(re.findall(r'"([^"]+)"', texts_rs))
+    # Action words that legitimately appear in index.html prose/BIOS menus rather than texts.rs buttons.
+    ignored_quotes = {
+        "Ultimate", "Discrete", "Custom", "Key Management", "db", "Authorized Signatures",
+        "Append", "Delete", "Clear", "GPU Unlock Setup", "To the last step",
+        "Windows 安全中心", "开始", "磁盘管理", "Nur dedizierte Grafik", "仅独立显卡",
+    }
+    for lang_idx, quote_re in enumerate((r'\\"([^\\"]+)\\"', r'„([^“]+)“', r'“([^”]+)”')):
+        rows = re.findall(r'^\["[^\n]*$', lists[lang_idx], flags=re.M)
+        for num, row in enumerate(rows, 1):
+            prose = re.sub(r"<[^>]+>", "", row)
+            for quoted in re.findall(quote_re, prose):
+                if quoted in ignored_quotes or quoted.startswith("E"):
+                    continue
+                if quoted not in all_ui_strings:
+                    problems.append(f"docs/index.html E{num:02d} (lang {lang_idx}) quotes {quoted!r} which is not in texts.rs")
     return problems
 
 

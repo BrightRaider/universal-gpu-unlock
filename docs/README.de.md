@@ -55,7 +55,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 > **Checkliste vor dem ersten Start:**
 > - **BIOS:** **CSM = Disabled** einstellen (Pure UEFI). Das ist nötig für ein Bild und einen sauberen Treiberstart. **Above 4G Decoding** + **Resizable BAR** sind optional und bringen Tempo.
 > - **Secure Boot:** Ausschalten oder [meinen Schlüssel hinzufügen](#secure-boot--anti-cheat). Mit BitLocker den Wiederherstellungsschlüssel bereithalten.
-> - **RTX 20:** Die Extra-Einstellung für diese Karten schaltet das Einrichten von selbst ein. Mit USB-Stick schaltest du sie vorher im Programm ein. Für den Standby den **Ruhezustand** nutzen (das Programm zeigt ihn dir auf Wunsch im Startmenü an).
+> - **RTX 20:** Die Extra-Einstellung für diese Karten schaltet das Einrichten von selbst ein. Mit USB-Stick schaltest du sie vorher im Programm ein. Nach dem Standby einfach neu starten (der Ruhezustand steht optional als Startmenü-Schalter bereit).
 
 ---
 
@@ -65,10 +65,10 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | :--- | :--- | :--- | :--- |
 | **RTX 40 Serie** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti / 4060, RTX 4090–4050 Laptop | Ja, Single- & Multi-GPU |
 | **RTX 30 Serie** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080, RTX 3070 Ti / 3070, RTX 3060 Ti / 3060, RTX 3050, RTX 3080 Ti–2050 Laptop, CMP 90HX | Ja, Single- & Multi-GPU |
-| **RTX 20 Serie** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Per Ruhezustand |
+| **RTX 20 Serie** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Neustart (Ruhezustand opt.) |
 
 - **Plattformen & Multi-GPU:** Founders Edition und Custom-Karten, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), mehrere GPUs in einem PC und Headless-Systeme mit Bild über die iGPU.
-- **Laptops:** Im BIOS **dGPU-Direct (MUX)** wählen, falls vorhanden, oder im Dashboard **Idle Guard** einschalten. Er hält den Unlock im Leerlauf aktiv.
+- **Laptops:** Nur wenn die Entsperrung nicht klappt, stelle im BIOS auf den **Hybrid**-Grafikmodus. Sonst schalte im Dashboard den **Idle Guard** ein, damit der Unlock im Leerlauf aktiv bleibt.
 - **Nicht unterstützt:** RTX 50 (Blackwell), GTX 16xx und USB4-/Thunderbolt-eGPUs. Alle PCI-Device-IDs stehen in den [Details](DETAILS.de.md#unterstützte-hardware).
 
 <details>
@@ -165,7 +165,7 @@ In fertigen Programmen ist es meist etwas weniger. Spiele laufen gleich schnell 
 
 ## Dokumentation & Hilfe
 
-- **Doku:** [Technische Details](DETAILS.de.md) · [Standby & Auto-Boot](OPERATIONS_AND_PERSISTENCE.md) · [Linux / Multi-Boot](LINUX.md) · [Handbuch](../DOCUMENTATION.md) · [Changelog](../CHANGELOG.md) · [Selbst bauen](DETAILS.de.md#build-tests--dokumentation)
+- **Doku:** [Technische Details](DETAILS.de.md) · [Standby & Auto-Boot](OPERATIONS_AND_PERSISTENCE.md) · [Handbuch](../DOCUMENTATION.md) · [Changelog](../CHANGELOG.md) · [Selbst bauen](DETAILS.de.md#build-tests--dokumentation)
 - **Schnelle Hilfe:** [Schwarzer Bildschirm, Stick, Standby](https://brightraider.github.io/universal-gpu-unlock/?lang=de#help)
 - **Fragen?** Im Programm auf **Log speichern** und dann auf **Problem melden** klicken. Es füllt den Bericht auf GitHub für dich aus, du fügst nur noch das Log ein und schickst ihn ab. Oder selbst ein [Issue öffnen](https://github.com/BrightRaider/universal-gpu-unlock/issues/new/choose). Ich schaue es mir an.
 - **Gut zu wissen:** Das ist mein privates Projekt. Du nutzt es auf eigenes Risiko.

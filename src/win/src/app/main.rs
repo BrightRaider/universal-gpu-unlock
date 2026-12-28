@@ -210,6 +210,16 @@ mod pictures {
                 installed(p);
                 (p.boot, p.boot_number) = ("FAST_BOOT_RACE", "E10");
             })),
+            ("03g_fast_boot_race_b760m", start(&|p: &mut Pc| {
+                installed(p);
+                p.board = Board::new("ASRock", "B760M PG Lightning/D4");
+                p.fast_boot = true;
+                (p.boot, p.boot_number) = ("FAST_BOOT_RACE", "E10");
+            })),
+            ("03h_fast_boot_race_wayback", start(&|p: &mut Pc| {
+                failed(p);
+                (p.boot, p.boot_number) = ("FAST_BOOT_RACE", "E10");
+            })),
             ("04_26_nicht_gemeldet", after(start(&went_back), Event::Speed(speed(245.0, "UNLOCKED")))),
             ("04a_26_freiwillig", after(start(&|p: &mut Pc| {
                 went_back(p);

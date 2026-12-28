@@ -976,6 +976,19 @@ class ClockCapTests(unittest.TestCase):
         qc_py = (Path(__file__).resolve().parents[1] / "tools" / "quick_check.py").read_text(encoding="utf-8")
         self.assertIn('"S3_BLOCKED"', dash_py)
         self.assertIn('"S3_BLOCKED"', qc_py)
+        # Verify S3_BLOCKED color mapping is yellow (not red fallback) in Quick Check and Dashboard.
+        self.assertRegex(dash_py, r'if code in \([^)]*"S3_BLOCKED"[^)]*\):\s*\n\s*return self\.c_yellow')
+        self.assertRegex(qc_py, r'C_YELLOW if code in \([^)]*"S3_BLOCKED"[^)]*\)')
+        # Verify Rust s3_ui_texts() fallback strings match dashboard_i18n.py for every static code.
+        logs_src = logs_rs.read_text(encoding="utf-8")
+        for code in ("SAFEGUARD", "S0IX_WARN", "S3_BLOCKED", "NOT_ARMED"):
+            m_block = re.search(rf'"{code}"\s*=>\s*S3UiTexts\s*\{{(.*?)\n\s*\}},', logs_src, re.S)
+            self.assertIsNotNone(m_block, f"missing s3_ui_texts block for {code}")
+            for lang in di18n.SUPPORTED_LANGUAGES:
+                m_line = re.search(rf'{lang}:\s*mk\(\s*"([^"]+)",\s*"([^"]+)"', m_block.group(1))
+                self.assertIsNotNone(m_line, f"missing {code}/{lang} in s3_ui_texts")
+                py_h, py_d = di18n.translate_s3_status(lang, {"code": code}, True)
+                self.assertEqual((m_line.group(1), m_line.group(2)), (py_h, py_d), f"Rust/Python mismatch for {code}/{lang}")
         # Rust-provided `ui` texts take precedence over the Python fallback table.
         rust_s3 = {
             "code": "S3_BLOCKED",

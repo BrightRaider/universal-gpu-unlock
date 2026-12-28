@@ -84,7 +84,7 @@ texts! {
     ThenRestart: "Then you restart once.", "Danach startest du einmal neu.", "之后重启一次即可。";
     OtherDrive: "Another drive", "Anderes Laufwerk", "其他驱动器";
     Unlocked: "Your card is unlocked", "Deine Karte ist entsperrt", "你的显卡已解锁";
-    SpeedScopeTip: "Faster: image/video AI, training & LLM prompt reading (prefill). Single-chat token output stays near stock (VRAM-limited).", "Schneller: Bild-/Video-KI, Training & LLM-Prompt-Lesen (Prefill). Einzelne Chat-Tokens bleiben nah am Werkstempo (VRAM-Limit).", "提速场景：图像/视频 AI、训练和 LLM 提示词读取（Prefill）。单人对话逐字输出受显存带宽限制，基本保持原速。";
+    SpeedScopeTip: "Faster: image/video AI, training and long prompts; single chats barely.", "Schneller werden Bild- und Video-KI, Training und lange Prompts, einzelne Chats kaum.", "提速明显：图像/视频 AI、训练和长提示词；单轮聊天几乎不变。";
     NotUnlocked: "Your card is not unlocked", "Deine Karte ist nicht entsperrt", "你的显卡未解锁";
     ByStick: "The USB stick did that at this start. From now on it can happen by itself, without the stick.", "Das hat bei diesem Start der USB-Stick gemacht. Ab jetzt geht es auch von selbst, ohne Stick.", "这次启动由 U 盘完成解锁。以后也可以自动解锁，不需要 U 盘。";
     IsOlder: "An older version is set up on this PC", "Auf diesem PC ist eine ältere Version", "这台电脑上设置的是旧版本";
@@ -125,10 +125,10 @@ texts! {
     RequestSupport: "Request support", "Unterstützung anfragen", "申请支持";
     RequestSupportWhy: "Copies your card info for GitHub (no terminal needed).", "Kopiert deine Karteninfos für GitHub (ohne Terminal).", "将显卡信息复制到剪贴板，方便发到 GitHub（无需命令行）。";
     BitLocker: "Your drive is encrypted with BitLocker, and Windows may ask for the key. Write it down first: aka.ms/myrecoverykey", "Deine Festplatte ist mit BitLocker verschlüsselt, und Windows kann nach dem Schlüssel fragen. Schreib ihn dir vorher auf: aka.ms/myrecoverykey", "硬盘已用 BitLocker 加密，Windows 可能会要求输入密钥。请先记下它：aka.ms/myrecoverykey";
-    ModernStandby: "This PC uses Modern Standby (S0ix) instead of classic sleep mode (S3). If the card is slow after sleep mode, restart the PC.", "Dieser PC nutzt Modern Standby (S0ix) statt des klassischen Energiesparmodus (S3). Ist die Karte nach dem Standby langsam, starte den PC neu.", "此电脑使用现代待机（Modern Standby / S0ix），而非传统睡眠模式（S3）。如果睡眠后显卡变慢，请重启电脑。";
-    FastBootNote: "Fast Boot seems to be on in the BIOS. If the unlock is skipped later, switch it off there.", "Fast Boot ist im BIOS anscheinend an. Wird die Entsperrung später übersprungen, schalte es dort aus.", "BIOS 中的 Fast Boot 似乎已开启。如果以后解锁被跳过，请在 BIOS 中关闭它。";
-    BoardB760mTip: "ASRock B760M: turn off Fast Boot and Ultra Fast Boot in the BIOS before restarting, so the card is ready at startup.", "ASRock B760M: Schalte Fast Boot und Ultra Fast Boot vor dem Neustart im BIOS aus, damit die Karte rechtzeitig bereit ist.", "ASRock B760M：重启前请在 BIOS 中关闭 Fast Boot 和 Ultra Fast Boot，确保显卡在启动时已就绪。";
-    LaptopMuxTip: "Laptop hint: if the screen stays black or the unlock stops, try the normal Hybrid graphics mode instead of Discrete/Ultimate in BIOS.", "Laptop-Hinweis: Bleibt der Bildschirm schwarz oder stoppt der Unlock, nutze im BIOS den normalen Hybrid-Grafikmodus statt Discrete/Ultimate.", "笔记本提示：如果黑屏或解锁中止，请在 BIOS 中尝试使用普通的混合显卡模式（Hybrid），而非独显直连（Discrete/Ultimate）。";
+    ModernStandby: "If the card is slow after sleep, restart the PC.", "Ist die Karte nach dem Standby langsam, starte den PC neu.", "如果睡眠后显卡变慢，请重启电脑。";
+    FastBootNote: "If the unlock does not work, turn off Fast Boot in the BIOS.", "Klappt die Entsperrung nicht, schalte Fast Boot im BIOS aus.", "如果解锁没有成功，请在 BIOS 中关闭 Fast Boot。";
+    BoardB760mTip: "ASRock B760M: turn off Fast Boot and Ultra Fast Boot in the BIOS first.", "ASRock B760M: Schalte vorher Fast Boot und Ultra Fast Boot im BIOS aus.", "ASRock B760M：请先在 BIOS 中关闭 Fast Boot 和 Ultra Fast Boot。";
+    LaptopMuxTip: "Laptop: if the unlock does not work, switch the BIOS to Hybrid.", "Laptop: Klappt die Entsperrung nicht, stelle im BIOS auf Hybrid.", "笔记本：如果解锁没有成功，请在 BIOS 中设为 Hybrid。";
 
     // Why the card is not unlocked
     WhySkipped: "The last start was interrupted, so the unlock was skipped once to be safe. Restart the PC.", "Der letzte Start wurde unterbrochen, deshalb wurde die Entsperrung zur Sicherheit einmal übersprungen. Starte den PC neu.", "上次启动被中断，为了安全，这次跳过了解锁。请重启电脑。";
@@ -146,6 +146,7 @@ texts! {
     ColdBootTip: "If a restart does not help, hold Shift while clicking Shut down, then power the PC back on.", "Hilft ein Neustart nicht, halte beim Klick auf Herunterfahren die Umschalttaste (Shift) gedrückt und schalte den PC frisch ein.", "如果重启无效，请按住 Shift 键点击“关机”，再重新开机。";
     NoDisplayTip: "No monitor was detected during boot. Plug a monitor directly into this card, turn it on, then restart — or use a dummy plug if this PC runs without a monitor.", "Beim Start wurde kein Monitor erkannt. Schließe einen Monitor direkt an diese Karte an, schalte ihn ein und starte neu — oder nutze ohne Monitor einen Dummy-Plug.", "启动时未检测到显示器。请将显示器直接接到这张显卡上并开机后重启；如果主机不接显示器，请使用显卡欺骗器。";
     FastBootRaceTip: "The GPU was not ready yet at startup (Fast Boot / Ultra Fast Boot, e.g. ASRock B760M). Turn both off in the BIOS, then restart.", "Die GPU war beim Start noch nicht fertig (Fast Boot / Ultra Fast Boot, z. B. ASRock B760M). Schalte beides im BIOS aus und starte neu.", "启动时显卡尚未初始化完成（Fast Boot / Ultra Fast Boot，例如 ASRock B760M）。请在 BIOS 中关闭这两项，然后重启。";
+    FastBootRaceBiosWhy: "Opens the BIOS to turn Fast Boot off.", "Öffnet das BIOS für Fast Boot.", "打开 BIOS 以关闭 Fast Boot。";
     WhatIs: "Error {0}: What does that mean?", "Fehler {0}: Was heißt das?", "错误 {0}：这是什么意思？";
     BackAndReport: "Back to {0} and report", "Zurück zur {0} und melden", "换回 {0} 并反馈";
     WorkedOn: "{0} last worked here on {1}.", "Die {0} lief hier zuletzt am {1}", "{0} 上次在这里成功是 {1}。";
@@ -227,7 +228,7 @@ texts! {
     Tile3: "Windows starts", "Windows startet", "Windows 启动";
     Tile3Why: "Your card is unlocked.", "Deine Karte ist entsperrt.", "你的显卡已解锁。";
     NoBlackScreen: "No black screen? Open this program again, and it shows you how to go on.", "Kein schwarzer Bildschirm? Öffne dieses Programm noch einmal, es zeigt dir dann, wie es weitergeht.", "没有出现黑色画面？请再次打开本程序，它会告诉你接下来怎么做。";
-    LockPaused: "Your drive is encrypted. BitLocker takes a short break for this, so Windows does not ask for the key.", "Deine Festplatte ist verschlüsselt. BitLocker macht dafür kurz Pause, damit Windows nicht nach dem Schlüssel fragt.", "你的硬盘已加密。BitLocker 会为此短暂暂停，这样 Windows 不会要求输入密钥。";
+    LockPaused: "BitLocker pauses briefly so Windows will not ask for the key.", "BitLocker macht kurz Pause, damit Windows nicht nach dem Schlüssel fragt.", "BitLocker 会短暂暂停，这样 Windows 不会要求输入密钥。";
     PausedOff: "Done. The unlock is on again", "Fertig. Die Entsperrung ist wieder an", "完成。解锁已重新开启";
     FromNextStart: "Your card is unlocked from the next start.", "Ab dem nächsten Start ist deine Karte entsperrt.", "从下次启动起，显卡会被解锁。";
     GspFailed: "The extra setting for RTX 20 cards did not work. Click \"Back\" and switch it on there.", "Die Zusatz-Einstellung für RTX-20-Karten hat nicht geklappt. Klicke auf „Zurück“ und schalte sie dort ein.", "RTX 20 显卡的额外设置没有成功。请点击“返回”，在那里开启它。";
@@ -319,8 +320,8 @@ texts! {
     // Log
     DoLog: "Looking for the newest log...", "Ich suche das neueste Log...", "正在查找最新日志...";
     LogDone: "The log is saved", "Das Log ist gespeichert", "日志已保存";
-    LogFound: "{0} log(s) found (latest: {1}) — attach this ZIP to your issue.", "{0} Log(s) gefunden (neuestes: {1}) — hänge dieses ZIP einfach an dein Issue an.", "已找到 {0} 份日志（最新：{1}）——将此 ZIP 附加到 Issue 即可。";
-    LogEmpty: "No RUN*.TXT log was found inside — only general diagnostic info was saved.", "Kein RUN*.TXT-Log enthalten — es wurden nur allgemeine Diagnoseinfos gespeichert.", "未在其中找到 RUN*.TXT 日志，仅保存了常规诊断信息。";
+    LogFound: "{0} log(s) found (latest: {1}).", "{0} Log(s) gefunden (neuestes: {1}).", "已找到 {0} 份日志（最新：{1}）。";
+    LogEmpty: "No RUN*.TXT log was found inside.", "Kein RUN*.TXT-Log enthalten.", "未在其中找到 RUN*.TXT 日志。";
     LogNext: "\"Report the problem\" writes a finished report with the log for you.", "„Problem melden“ schreibt dir einen fertigen Bericht, in dem das Log schon drin ist.", "点击“反馈问题”，会自动生成包含日志的完整报告。";
     LogNone: "No log found. The unlock has not run on this PC yet, or its log is on a USB stick that is not plugged in.", "Kein Log gefunden. Die Entsperrung ist auf diesem PC noch nicht gelaufen, oder das Log liegt auf einem USB-Stick, der nicht steckt.", "未找到日志。解锁还没有在这台电脑上运行过，或者日志在未插入的 U 盘上。";
     ShowFile: "Show the file", "Datei zeigen", "显示文件";

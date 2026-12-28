@@ -145,6 +145,8 @@ pub struct CardView {
     pub progress: Option<Option<f32>>,
     pub bars: Vec<Bar>,
     pub measured: Option<Foot>,
+    /// Quiet one-line note placed below the speed bars (or below the unlocked card body without bars).
+    pub under_bars: Option<String>,
     pub rows: Vec<Button>,
     pub versions: Vec<VersionRow>,
     pub points: Vec<Point>,
@@ -778,13 +780,13 @@ impl App {
             _ => self.offer_card(pc, &plan, unlocked),
         };
         card.kicker = pc.cards.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");
-        if card.tone == Tone::Good {
-            card.lines.push((Line::Dim, self.t(T::SpeedScopeTip)));
-        }
         if plan.steps.contains(&Step::Install) && !self.is_quiet_update(pc, &plan) && !self.from_somewhere(pc) {
             self.before_the_setup(&mut card, pc, &plan);
         }
         self.add_speed(&mut card, pc);
+        if card.tone == Tone::Good {
+            card.under_bars = Some(self.t(T::SpeedScopeTip));
+        }
         // Beside the head as soon as there is something to measure, so that the row below stays short.
         let measurable = (unlocked || pc.installed || pc.has_partition || pc.out_of_sight) && pc.cards.iter().any(|c| c.supported);
         if measurable && !self.restart_first(pc, &plan) && !card.all_buttons().any(|b| b.cmd == Cmd::Measure) {
@@ -946,7 +948,21 @@ impl App {
             (if pc.installed { Cmd::Restart } else { Cmd::RestartToStick }, T::RestartNow, T::SaveFirst)
         };
         let way_back = pc.way_back().and_then(|w| Some((w, Older::find(&w.version)?)));
-        if let Some((worked, older)) = way_back {
+        if pc.boot == "FAST_BOOT_RACE" {
+            card.pair = vec![
+                (self.button(Cmd::Bios(Topic::FastBoot), T::LastStep, Look::Main), self.t(T::FastBootRaceBiosWhy)),
+                (self.button(Cmd::Report, T::Report, Look::Second), self.t(T::ReportWhy)),
+            ];
+            let right = if let Some((worked, older)) = way_back {
+                let old = short(older.tag);
+                Some(Button::new(Cmd::OlderPc(older.tag, false), self.f(T::BackOnly, &[old]), Look::SmallLink))
+                    .map(|b| (b, worked))
+                    .map(|(b, _)| b)
+            } else {
+                Some(self.button(Cmd::Older, T::TryOlder, Look::SmallLink))
+            };
+            card.foot = Some(Foot { right, ..Foot::default() });
+        } else if let Some((worked, older)) = way_back {
             let old = short(older.tag);
             let now = if pc.version.is_empty() { VERSION_TAG } else { &pc.version };
             card.pair = vec![
@@ -1031,13 +1047,15 @@ impl App {
                 card.under.insert(0, text);
             }
         }
-        // Show at most 2 pre-restart hints, highest priority first (BitLocker -> board quirk -> Fast Boot -> Laptop -> S0ix).
-        let board_fast_boot = pc.board.fast_boot_risk && !pc.unlocked();
+        // Show at most 2 quiet pre-restart hints, highest priority first (BitLocker -> ASRock B760M -> Fast Boot -> Laptop -> Modern Standby).
+        let is_fast_boot_race = pc.boot == "FAST_BOOT_RACE";
+        let unlocked = self.is_unlocked(pc);
+        let board_fast_boot = pc.board.fast_boot_risk && !unlocked && !is_fast_boot_race;
         let notes = [
             (pc.bitlocker, T::LockPaused),
             (board_fast_boot, T::BoardB760mTip),
-            (pc.fast_boot && !board_fast_boot, T::FastBootNote),
-            (pc.laptop, T::LaptopMuxTip),
+            (pc.fast_boot && !board_fast_boot && !is_fast_boot_race, T::FastBootNote),
+            (pc.laptop && !unlocked, T::LaptopMuxTip),
             (pc.modern_standby, T::ModernStandby),
         ];
         card.under.extend(notes.iter().filter(|(on, _)| *on).take(2).map(|&(_, key)| self.t(key)));

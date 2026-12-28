@@ -28,6 +28,8 @@ pub struct Facts {
     pub version: String,
     /// It starts from this PC and not from a stick.
     pub on_pc: bool,
+    /// True when the card is confirmed unlocked on this boot.
+    pub unlocked: bool,
     /// Only if the unlock menu did not open after the setup (E17).
     pub menu: Option<MissedMenu>,
     /// Boot entry state for any installed/partitioned problem report (not only E17, #78 / #51).
@@ -93,21 +95,12 @@ pub struct Log {
     pub older_boot_note: Option<String>,
 }
 
-/// Formats a UTC date label for an older log without pulling in a date crate.
-pub fn older_log_label(mtime_unix: f64) -> String {
-    if !mtime_unix.is_finite() || mtime_unix <= 0.0 {
+/// Formats a local date label for an older log without pulling in a date crate.
+pub fn older_log_label(date: (u16, u16, u16)) -> String {
+    let (year, m, d) = date;
+    if year == 0 || m == 0 || d == 0 {
         return "older start, not current boot".into();
     }
-    let z = (mtime_unix as i64).div_euclid(86_400) + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = y + i64::from(m <= 2);
     format!("{year:04}-{m:02}-{d:02}, older start, not current boot")
 }
 
@@ -221,11 +214,36 @@ fn log_part(title: &str, log: Option<&Log>) -> String {
 pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worked: Option<&Worked>, log: Option<&Log>) -> Report {
     let from_here = log.is_none_or(|l| l.is_from_here);
     let (version, why) = failed;
-    let works = worked.map(|w| format!(", {} works", w.version)).unwrap_or_default();
+    let is_setup_failure = message.is_some();
+    let works = worked.filter(|_| !is_setup_failure).map(|w| format!(", {} works", w.version)).unwrap_or_default();
     let subject = if from_here { format!(": {}", subject(facts, true)) } else { String::new() };
-    let what = if facts.menu.is_some() { "menu did not open" } else { "did not unlock" };
+    let what = if is_setup_failure {
+        "setup failed"
+    } else if facts.menu.is_some() {
+        "menu did not open"
+    } else if facts.unlocked {
+        "problem report"
+    } else if why == "E12" {
+        "status unknown"
+    } else if why == "E13" {
+        "status unknown after sleep"
+    } else {
+        "did not unlock"
+    };
     let title = format!("{version} {what}{works}{subject}");
-    let mut results = vec![(version, format!("not unlocked{}", if why.is_empty() { String::new() } else { format!(", error {why}") }))];
+    let err_suffix = if why.is_empty() { String::new() } else { format!(", error {why}") };
+    let status = if is_setup_failure {
+        format!("setup failed{err_suffix}")
+    } else if facts.unlocked {
+        format!("unlocked{err_suffix}")
+    } else if why == "E12" {
+        format!("status unknown{err_suffix}")
+    } else if why == "E13" {
+        format!("status unknown after sleep{err_suffix}")
+    } else {
+        format!("not unlocked{err_suffix}")
+    };
+    let mut results = vec![(version, status)];
     if let Some(w) = worked {
         let (y, m, d) = w.date;
         results.push((&w.version, format!("worked here on {y}-{m:02}-{d:02}")));
@@ -272,7 +290,14 @@ pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worke
         body += "**Which card and which mainboard does that PC have?** (please write it here)\n\n\n";
     }
     body += "**What did you see on the screen?** (please write one sentence here)\n\n";
-    let log = log.map(|l| log_part(if facts.menu.is_some() { "Log found on this PC" } else { "Log of the failed start" }, Some(l)));
+    let log = log.map(|l| {
+        let heading = if facts.menu.is_some() || facts.unlocked || l.older_boot_note.is_some() {
+            "Log found on this PC"
+        } else {
+            "Log of the failed start"
+        };
+        log_part(heading, Some(l))
+    });
     issue(&title, &body, &log.unwrap_or_default())
 }
 
@@ -388,6 +413,7 @@ mod tests {
             fast_boot: false,
             version: "v3.0.0".into(),
             on_pc: true,
+            unlocked: false,
             menu: None,
             boot_entry: None,
             partition_encrypted: None,
@@ -614,7 +640,7 @@ mod tests {
         f.partition_encrypted = Some(false);
         let old_log = Log {
             name: "RUN0003.TXT".into(),
-            older_boot_note: Some(older_log_label(1_766_793_600.0)),
+            older_boot_note: Some(older_log_label((2025, 12, 27))),
             ..log("old ok")
         };
         let r = problem(&f, ("v3.0.2", "E10"), None, None, Some(&old_log));
@@ -622,7 +648,20 @@ mod tests {
         assert!(body.contains("v3.0.2:      not unlocked, error E10"), "{body}");
         assert!(body.contains("Boot entry:  Boot0001 is number 3 of 3"), "{body}");
         assert!(body.contains("GPU_UNLOCK:  not encrypted"), "{body}");
-        assert!(body.contains("RUN0003.TXT — 2025-12-27, older start, not current boot"), "{body}");
-        assert_eq!(older_log_label(0.0), "older start, not current boot");
+        assert!(body.contains("Log found on this PC (RUN0003.TXT — 2025-12-27, older start, not current boot)"), "{body}");
+        assert_eq!(older_log_label((0, 0, 0)), "older start, not current boot");
+
+        // Setup failure, unlocked report, E12 and E13 must not claim "not unlocked".
+        let setup_err = page(&problem(&f, ("v3.0.2", "E14"), Some("disk full"), None, None));
+        assert!(setup_err.contains("setup failed") && setup_err.contains("error E14") && !setup_err.contains("not unlocked"), "{setup_err}");
+        let mut f_ok = facts();
+        f_ok.unlocked = true;
+        let ok_r = problem(&f_ok, ("v3.0.2", ""), None, None, None);
+        let ok_rep = page(&ok_r);
+        assert!(ok_r.url.contains("problem%20report") && ok_rep.contains("v3.0.2:      unlocked") && !ok_rep.contains("not unlocked"), "{}\n{ok_rep}", ok_r.url);
+        let e12 = page(&problem(&f, ("v3.0.2", "E12"), None, None, None));
+        assert!(e12.contains("status unknown, error E12") && !e12.contains("not unlocked"), "{e12}");
+        let e13 = page(&problem(&f, ("v3.0.2", "E13"), None, None, None));
+        assert!(e13.contains("status unknown after sleep, error E13") && !e13.contains("not unlocked"), "{e13}");
     }
 }

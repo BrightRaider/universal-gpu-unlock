@@ -272,13 +272,32 @@ fn go_back(tag: &'static str, with_report: bool, ctx: &Context) -> Result<Event,
 
 fn read_log(log: &logs::RunLogCandidate, cards: &[(String, Option<u16>)]) -> Option<report::Log> {
     let text = String::from_utf8_lossy(&std::fs::read(&log.path).ok()?).into_owned();
-    let older_boot_note = (!log.from_current_boot).then(|| report::older_log_label(log.mtime_unix));
+    let older_boot_note = (!log.from_current_boot).then(|| report::older_log_label(sys::local_date(log.mtime_unix)));
     Some(report::Log {
         name: log.name.clone(),
         text,
         is_from_here: report::is_from_here(log, cards),
         older_boot_note,
     })
+}
+
+/// Uses the replaced version only when the current boot did not fail on the older version itself.
+fn chosen_for_report<'a>(older: Option<&'a Choice>, failed: bool) -> Option<&'a Choice> {
+    older.filter(|_| !failed)
+}
+
+/// Picks the version to attribute the report to: own version for Windows setup failures,
+/// replaced version when rolling back from a non-failed older start, or log/own version otherwise.
+fn report_version<'a>(is_setup_failure: bool, chosen: Option<&'a Choice>, of_log: Option<&'a str>, has_menu: bool) -> &'a str {
+    if is_setup_failure {
+        VERSION_TAG
+    } else if let Some(c) = chosen {
+        &c.instead_of
+    } else if !has_menu {
+        of_log.unwrap_or(VERSION_TAG)
+    } else {
+        VERSION_TAG
+    }
 }
 
 /// Everything about the start that did not work. The log is saved too, because logs are deleted after some time.
@@ -289,18 +308,21 @@ fn problem(message: Option<&str>, number: Option<&str>, ctx: &Context) -> Report
         let speed = gpu_speed::run_isolated();
         return report::support_request(&facts, Some(&speed), VERSION_TAG);
     }
-    let logs = logs::scan_run_logs(&win32::get_s3_capabilities()).logs;
-    let chosen = pc.older.as_ref();
-    // Even on E17, keep any internal log found on GPU_UNLOCK / ESP: GpuUnlock.efi may have
-    // started and stopped before deleting AUTOINST.FLG (#83).
-    let found = report::find_log(&logs, chosen.map(|c| c.instead_of.as_str()))
-        .filter(|l| facts.menu.is_none() || l.internal);
+    let all_logs = logs::scan_run_logs(&win32::get_s3_capabilities()).logs;
+    let chosen = chosen_for_report(pc.older.as_ref(), pc.failed());
+    // When E17 is active, filter to internal logs FIRST so a USB stick log never masks an internal run (#83).
+    let candidate_logs: Vec<logs::RunLogCandidate> = if facts.menu.is_some() {
+        all_logs.into_iter().filter(|l| l.internal).collect()
+    } else {
+        all_logs
+    };
+    let found = report::find_log(&candidate_logs, chosen.map(|c| c.instead_of.as_str()));
     let log = found.and_then(|l| Some((read_log(l, &facts.cards)?, l.version.clone())));
     let (log, of_log) = log.map_or((None, None), |(log, version)| (Some(log), version));
     if let Some(place) = log_folder(ctx) {
         logs::export_boot_logs(&place, 10, win32::is_elevated(), false);
     }
-    let version = chosen.map(|c| c.instead_of.clone()).or(of_log.filter(|_| facts.menu.is_none())).unwrap_or(VERSION_TAG.into());
+    let version = report_version(message.is_some(), chosen, of_log.as_deref(), facts.menu.is_some()).to_string();
     // When reporting an earlier failure page (e.g. E14), keep its error number instead of today's boot number.
     // When reporting a replaced version, omit today's boot number because it belongs to the version running now.
     let number = report_error_number(number, chosen.is_some(), pc.boot_number);
@@ -492,19 +514,33 @@ fn save_log(ctx: &Context) -> Result<Event, Event> {
         // The log may be on the boot partition of Windows, which only an administrator can read.
         return Ok(if admin { Event::LogNone } else { Event::NeedsAdmin(Cmd::SaveLog) });
     }
-    bundle_log(&folder, &sys::timestamp()).map_err(|e| failed(e, ""))
+    bundle_log(&folder, &sys::timestamp(), &report.exported_files).map_err(|e| failed(e, ""))
 }
 
 /// One ZIP file with all logs in the folder, ready for a question on GitHub.
-fn bundle_log(folder: &Path, stamp: &str) -> Result<Event, String> {
+/// Counts only the `RUN*.TXT` files exported by this run, ordered by modification time.
+fn bundle_log(folder: &Path, stamp: &str, exported: &[String]) -> Result<Event, String> {
     let mut paths: Vec<PathBuf> = std::fs::read_dir(folder).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).collect();
     paths.retain(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt")));
     paths.sort();
     let name = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let mut run_names: Vec<String> = paths.iter().map(|p| name(p)).filter(|n| n.to_ascii_uppercase().starts_with("RUN")).collect();
-    run_names.sort();
-    let run_count = run_names.len();
-    let latest_run = run_names.pop().unwrap_or_default();
+    let mtime = |p: &Path| {
+        std::fs::metadata(p)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0)
+    };
+    let mut run_items: Vec<(f64, String)> = exported
+        .iter()
+        .map(PathBuf::from)
+        .filter(|p| p.is_file() && name(p).to_ascii_uppercase().starts_with("RUN"))
+        .map(|p| (mtime(&p), name(&p)))
+        .collect();
+    run_items.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.1.cmp(&b.1)));
+    let run_count = run_items.len();
+    let latest_run = run_items.pop().map(|(_, n)| n).unwrap_or_default();
     let files = paths.iter().map(|p| Ok((name(p), std::fs::read(p)?))).collect::<std::io::Result<Vec<_>>>().map_err(|e| e.to_string())?;
     let bundle = folder.join(format!("Support_Bundle_{stamp}.zip"));
     std::fs::write(&bundle, zip::pack(&files)).map_err(|e| format!("{}: {e}", bundle.display()))?;
@@ -802,8 +838,10 @@ mod tests {
         for (name, content) in [("RUN0002.TXT", "two"), ("RUN0001.TXT", "one"), ("BOOT_LOG_INFO.txt", "info"), ("old.zip", "x")] {
             std::fs::write(folder.join(name), content).unwrap();
         }
-        let Ok(Event::LogDone { path, count, latest }) = bundle_log(&folder, "20261222-120000") else { panic!() };
-        assert_eq!((count, latest.as_str()), (2, "RUN0002.TXT"));
+        // Only files exported by this run count toward (count, latest); stale prior files stay out of the count.
+        let exported = vec![folder.join("RUN0001.TXT").to_string_lossy().into_owned()];
+        let Ok(Event::LogDone { path, count, latest }) = bundle_log(&folder, "20261222-120000", &exported) else { panic!() };
+        assert_eq!((count, latest.as_str()), (1, "RUN0001.TXT"));
         assert!(path.ends_with("Support_Bundle_20261222-120000.zip"));
         let target = folder.join("out");
         zip::unpack(&std::fs::read(&path).unwrap(), &target).unwrap();
@@ -812,12 +850,18 @@ mod tests {
     }
 
     #[test]
-    fn report_error_number_prefers_page_error_and_omits_boot_number_for_replaced_version() {
+    fn report_error_number_and_version_handle_failed_rollback_and_setup_errors() {
         assert_eq!(report_error_number(Some("E14"), false, "E12"), "E14");
         assert_eq!(report_error_number(Some("E14"), true, "E12"), "E14");
         assert_eq!(report_error_number(Some(""), false, "E12"), "");
         assert_eq!(report_error_number(None, true, "E12"), "");
         assert_eq!(report_error_number(None, false, "E12"), "E12");
+        let older = Choice { version: "v2.6.0".into(), instead_of: "v3.0.2".into(), reported: false };
+        assert!(chosen_for_report(Some(&older), false).is_some());
+        assert!(chosen_for_report(Some(&older), true).is_none());
+        assert_eq!(report_version(true, Some(&older), Some("v2.6.0"), false), VERSION_TAG);
+        assert_eq!(report_version(false, Some(&older), Some("v2.6.0"), false), "v3.0.2");
+        assert_eq!(report_version(false, None, Some("v2.6.0"), false), "v2.6.0");
     }
 
     /// Looks for Python, for sticks and at the extra partition of this PC. Only reads.

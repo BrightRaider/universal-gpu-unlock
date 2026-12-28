@@ -331,7 +331,7 @@
   <section id="setup-compass">
     <h2>Interactive Windows Setup Compass</h2>
     <p class="sec-sub">
-      Select your GPU family, usage mode, and system layout to generate the exact pre-boot key, Sleep strategy, Secure Boot path, and laptop power setting. Generic pre-boot UEFI works before any OS (Linux/multi-boot compatible); native Windows Cockpit &amp; CLI tooling are provided first-class.
+      Select your GPU family, usage mode, and system layout to generate the exact pre-boot key, Sleep strategy, Secure Boot path, and laptop power setting. Native Windows app &amp; CLI tooling are provided first-class.
     </p>
 
     <div class="compass-grid">
@@ -487,7 +487,7 @@
           </tr>
           <tr>
             <td><strong>S3 Sleep Auto-Boot vs. Hibernate</strong></td>
-            <td>Classic ACPI <strong>S3 sleep persistence</strong> works on single &amp; multi-GPU <strong>RTX 30/40</strong> only. <strong>RTX 20 (Turing)</strong> and <strong>Modern Standby (S0ix)</strong> laptops reset across standard Sleep — use Restart or <strong>S4 Hibernate</strong>.</td>
+            <td>Classic ACPI <strong>S3 sleep persistence</strong> works on single &amp; multi-GPU <strong>RTX 30/40</strong> only. On <strong>RTX 20 (Turing)</strong> and <strong>Modern Standby (S0ix)</strong> laptops, restart after sleep (S4 Hibernate is available optionally).</td>
           </tr>
           <tr>
             <td><strong>Secure Boot &amp; Self-Signed Certificate</strong></td>
@@ -621,7 +621,7 @@
       var isTuring = state.arch === "turing";
       var keyBadge = "[I] Stickless Auto-Boot";
       if (state.mode === "one_shot") keyBadge = "[U] Unlock Once";
-      else if (isTuring && state.mode === "laptop") keyBadge = "[U] or [I] + S4 Hibernate";
+      else if (isTuring && state.mode === "laptop") keyBadge = "[U] or [I] (restart after sleep)";
 
       var steps = [];
       steps.push("<strong>UEFI Prerequisite:</strong> Ensure <strong>BIOS CSM = Disabled (Pure UEFI)</strong>. Optional <em>Above 4G Decoding</em> &amp; <em>Resizable BAR</em> boost transfer speed (+10–15%) without blocking the unlock.");
@@ -646,9 +646,9 @@
       if (state.mode === "laptop") {
         steps.push("<strong>Laptop Hybrid Power &amp; Idle Guard:</strong> If your notebook has a BIOS MUX switch, prefer <strong>dGPU-Direct</strong>. On Hybrid/Optimus laptops, turn on <strong>Idle Guard</strong> in the Dashboard (sets <code>RMDisableRtd3=1</code> and suppresses parent PCIe Root-Port <code>D3cold</code>).");
       } else if (isTuring) {
-        steps.push("<strong>Sleep Persistence on RTX 20:</strong> Classic Windows Sleep (<code>[P]</code>) resets Turing cards and is intentionally hidden when only RTX 20 GPUs are present. Use a cold restart or <strong>S4 Hibernate</strong> (the switch in <code>Universal-GPU-Unlock.exe</code> shows it in the Start menu).");
+        steps.push("<strong>Sleep Persistence on RTX 20:</strong> Classic Windows Sleep (<code>[P]</code>) resets Turing cards and is intentionally hidden when only RTX 20 GPUs are present. Restart after sleep (S4 Hibernate is available optionally in the Start menu via <code>Universal-GPU-Unlock.exe</code>).");
       } else if (state.mode === "auto_sleep") {
-        steps.push("<strong>Windows Sleep Persistence:</strong> Stickless <code>[I]</code> (and USB <code>[P]</code>) arms Tier-2 ACPI <code>ShadowFACS</code> automatically across single and multi-GPU RTX 30/40 setups (requires classic <strong>ACPI S3</strong> in BIOS; on <strong>Modern Standby S0ix</strong> boards, use <strong>S4 Hibernate</strong>; a switch in <code>Universal-GPU-Unlock.exe</code> shows it in the Start menu).");
+        steps.push("<strong>Windows Sleep Persistence:</strong> Stickless <code>[I]</code> (and USB <code>[P]</code>) arms Tier-2 ACPI <code>ShadowFACS</code> automatically across single and multi-GPU RTX 30/40 setups (requires classic sleep mode <strong>ACPI S3 / Suspend to RAM</strong> in BIOS; on <strong>Modern Standby S0ix</strong> boards, restart after sleep — S4 Hibernate stays available optionally).");
       }
 
       steps.push("<strong>Verify &amp; Tune:</strong> Open <code>Universal-GPU-Unlock.exe</code> in Windows: <strong>Test the speed</strong> measures the TFLOPS, and in the Dashboard you can pick <strong>Balanced</strong> or <strong>Economical</strong> clock caps.");

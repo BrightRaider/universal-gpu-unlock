@@ -26,6 +26,8 @@ const ERASE: u32 = 0xb3261e;
 const TEXT: u32 = 0xf2f2f2;
 const SOFT: u32 = 0xc4c4c4;
 const DIM: u32 = 0xa0a0a0;
+/// Quieter secondary hints below the main action and speed bars (still readable on CARD 0x1e1e1e).
+const QUIET_DIM: u32 = 0x7e7e7e;
 const GOOD_TEXT: u32 = 0x00e676;
 const WARN_TEXT: u32 = 0xffc95c;
 const FAILED_TEXT: u32 = 0xffb74d;
@@ -93,6 +95,7 @@ const fn bold(size: u32) -> Font {
 
 const NORMAL: Font = font(15);
 const SMALL: Font = font(13);
+const QUIET: Font = font(12);
 const HEAD: Font = bold(27);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -510,6 +513,10 @@ impl Builder<'_> {
             self.y += self.px(6.0);
             self.foot(foot, x, width);
         }
+        if let Some(note) = &card.under_bars {
+            self.y += self.px(6.0);
+            self.y += self.text(x, width, note, QUIET, QUIET_DIM);
+        }
         for row in &card.rows {
             self.y += self.px(if row.look == Look::Row { 8.0 } else { 12.0 });
             let rect = Rect { x, y: self.y, w: width, h: self.button_size(row).1 };
@@ -531,11 +538,11 @@ impl Builder<'_> {
         }
         for (i, text) in card.under.iter().enumerate() {
             if i == 0 {
-                self.divider(x, width, if card.versions.is_empty() { 18.0 } else { 0.0 }, 14.0);
+                self.divider(x, width, if card.versions.is_empty() { 12.0 } else { 0.0 }, 8.0);
             } else {
-                self.y += self.px(6.0);
+                self.y += self.px(3.0);
             }
-            self.y += self.text(x, width, text, SMALL, DIM);
+            self.y += self.text(x, width, text, QUIET, QUIET_DIM);
         }
         if let Some(s) = &card.switch {
             self.divider(x, width, 18.0, 10.0);
