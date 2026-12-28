@@ -101,17 +101,53 @@ def check_error_numbers():
         for num, row in enumerate(rows, 1):
             prose = re.sub(r"<[^>]+>", "", row)
             for quoted in re.findall(quote_re, prose):
-                if quoted in ignored_quotes or quoted.startswith("E"):
+                if quoted in ignored_quotes or re.fullmatch(r"E\d\d", quoted):
                     continue
                 if quoted not in all_ui_strings:
                     problems.append(f"docs/index.html E{num:02d} (lang {lang_idx}) quotes {quoted!r} which is not in texts.rs")
     return problems
 
 
+def ways_of_the_program(plan_rs):
+    """{(number, board): [way, ...]} from Board::way(). The older MSI menu comes first."""
+    body = re.search(r"pub fn way\(&self.*?\n    \}\n", plan_rs, flags=re.S)[0]
+    windows = re.search(r'const WINDOWS: &str = "([^"]+)"', body)[1]
+    number = {"Csm": 1, "FastBoot": 10, "SecureBoot": 19}
+    ways = {}
+    for board, topic, newer, chips in re.findall(
+            r'\(("\w+"|_), Topic::(\w+)\)( if self\.newer_msi)? => \("\w*", &\[(.*?)\]\)', body):
+        names = [windows if name == "WINDOWS" else name.strip('"') for name in chips.split(", ")]
+        place = ways.setdefault((number[topic], board.strip('"_')), [])
+        place.insert(len(place) if newer else 0, "|".join(names))
+    return ways
+
+
+def ways_of_the_page(html):
+    """The same from WAYS on the project page."""
+    body = re.search(r"^var WAYS=\{\n(.*?)^\};", html, flags=re.S | re.M)[1]
+    ways = {}
+    for number, boards in re.findall(r"^(\d+):\{(.*)\},?$", body, flags=re.M):
+        for board, entry in re.findall(r'(\w+|""):\[([^\]]*)\]', boards):
+            ways[(int(number), board.strip('"'))] = re.findall(r'"([^"]*)"', entry)[1:]
+    return ways
+
+
+def check_bios_ways():
+    """The project page and the program name the same menus of the BIOS."""
+    program = ways_of_the_program(read("src/win/src/app/plan.rs"))
+    page = ways_of_the_page(read("docs/index.html"))
+    if len(program) < 11:
+        return [f"src/win/src/app/plan.rs: only {len(program)} ways found in Board::way()"]
+    return [f"E{number:02d} {board or 'other boards'}: the program says {program.get((number, board))}, "
+            f"docs/index.html {page.get((number, board))}"
+            for number, board in sorted(program.keys() | page.keys())
+            if program.get((number, board)) != page.get((number, board))]
+
+
 def main():
     tracked = subprocess.run(["git", "ls-files", "*.md", "*.html"], cwd=ROOT, capture_output=True, text=True, check=True)
     paths = [p for p in tracked.stdout.split() if not p.startswith(SKIPPED) and os.path.isfile(os.path.join(ROOT, p))]
-    problems = check_links(paths) + check_error_numbers()
+    problems = check_links(paths) + check_error_numbers() + check_bios_ways()
     problems += [f"{p}: old name {name}" for p in paths for name in OLD_NAMES if name in read(p)]
     for problem in problems:
         print(problem)

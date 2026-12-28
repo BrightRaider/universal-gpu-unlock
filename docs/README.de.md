@@ -68,7 +68,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **RTX 20 Serie** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Neustart (Ruhezustand opt.) |
 
 - **Plattformen & Multi-GPU:** Founders Edition und Custom-Karten, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), mehrere GPUs in einem PC und Headless-Systeme mit Bild über die iGPU.
-- **Laptops:** Nur wenn die Entsperrung nicht klappt, stelle im BIOS auf den **Hybrid**-Grafikmodus. Sonst schalte im Dashboard den **Idle Guard** ein, damit der Unlock im Leerlauf aktiv bleibt.
+- **Laptops:** Nur wenn die Entsperrung nicht klappt, stelle im BIOS auf den **Hybrid**-Grafikmodus. Schalte im Hybrid-Modus im Dashboard den **Idle Guard** ein, damit die Karte auch im Leerlauf entsperrt bleibt.
 - **Nicht unterstützt:** RTX 50 (Blackwell), GTX 16xx und USB4-/Thunderbolt-eGPUs. Alle PCI-Device-IDs stehen in den [Details](DETAILS.de.md#unterstützte-hardware).
 
 <details>

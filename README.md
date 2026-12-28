@@ -68,7 +68,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 | **RTX 20 Series** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Restart (Hibernate optional) |
 
 - **Platforms & Multi-GPU:** Founders Edition and custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), several GPUs in one PC, and headless setups with the display on the iGPU.
-- **Laptops:** Only if the unlock does not work, switch the BIOS to **Hybrid** graphics mode. Otherwise turn on **Idle Guard** in the Dashboard to keep the unlock active when the GPU is idle.
+- **Laptops:** Only if the unlock does not work, switch the BIOS to **Hybrid** graphics mode. In Hybrid mode, turn on **Idle Guard** in the Dashboard, so the card stays unlocked when it is idle.
 - **Not supported:** RTX 50 (Blackwell), GTX 16xx, and USB4 / Thunderbolt eGPUs. All PCI Device IDs are in the [details](docs/DETAILS.md#supported-hardware).
 
 <details>

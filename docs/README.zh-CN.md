@@ -68,7 +68,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 | **RTX 20 系列** | **Turing** | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile、Quadro RTX、CMP 50HX / 40HX | 重启（可选休眠） |
 
 - **平台与多卡支持：** Founders Edition 与非公卡，Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)，一台电脑多张显卡，以及由核显输出画面的无头计算系统。
-- **笔记本：** 只有解锁没有成功时，才在 BIOS 中切换到 **Hybrid** 混合显卡模式。平时可在控制面板中开启 **Idle Guard**，空闲时也能保持解锁。
+- **笔记本：** 只有解锁没有成功时，才在 BIOS 中切换到 **Hybrid** 混合显卡模式。在 Hybrid 模式下，请在控制面板中开启 **Idle Guard**，这样空闲时也能保持解锁。
 - **不支持：** RTX 50（Blackwell）、GTX 16 系列与 USB4 / 雷电外置显卡。全部 PCI 设备 ID 见[技术细节](DETAILS.zh-CN.md#支持的硬件)。
 
 <details>

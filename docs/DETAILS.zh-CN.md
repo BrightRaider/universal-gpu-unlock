@@ -9,7 +9,7 @@
 我是一名 PC 玩家，同时也在同一台主力机上跑本地 AI 任务。NVIDIA 在消费级 GeForce 固件中限制了 AI 矩阵计算性能（`FP16/BF16 -> FP32`），但游戏相关的性能完全保持原样。通过这个 UEFI 预引导解锁工具，你可以恢复完整的 AI 算力——而且**不刷写 VBIOS**、**安装后无需插 U 盘开机（`[I]`）**、**支持 Windows 睡眠保持（`[P]` / `[I]`）**，并兼容 **Secure Boot 与 Riot Vanguard**（零永久写入、游戏性能 `0%` 变化）。
 
 - **端到端实际 AI 提速（不止 TFLOPS）：** 已实测 **FLUX.1-dev 生图提速 +64.2%**（RTX 4090 `25.0s -> 15.2s`）、**MiniMax-H3 视频 DiT +36.3%**（`304s -> 223s`）、**ComfyUI 提速约 45%**（RTX 3060 [#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)）、**SDXL `42s -> 33s`**（RTX 2080 Ti [#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)），以及 **Strata LLM Prefill 高达 `1,376.5 tok/s`**（RTX 3070 [#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)）——同时游戏（`FP32`）保持原厂水平。
-- **通用 Pre-OS UEFI 引导与交互主页：** 以 **Windows**（图形面板、`gpu-unlock.exe`、睡眠与反作弊）为主力场景，同时因在任何操作系统启动前完成寄存器解锁，也天然兼容 **Linux 与多系统引导**。交互式跑分对比与安装向导见 **[GitHub Pages](https://brightraider.github.io/universal-gpu-unlock/technical.html)** 或下方 **[画面预览与演示锚点](#demo--画面预览)**。
+- **专为 Windows 打造与交互主页：** 解锁在 UEFI 中、Windows 启动之前完成。程序、控制面板和 `gpu-unlock.exe` 均专为 **Windows** 打造。交互式跑分对比与安装向导见 **[GitHub Pages](https://brightraider.github.io/universal-gpu-unlock/technical.html)** 或下方 **[画面预览与演示锚点](#demo--画面预览)**。
 
 ## 60 秒快速上手
 
@@ -59,7 +59,7 @@
 | **RTX 20 系列** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile & Max-Q、CMP 50HX / 40HX、Quadro RTX | 约 28 MB ESP *（可放入 `100 MB` ESP；需开启 GSP；不支持 ACPI S3 睡眠——睡眠后重启，可选休眠）* |
 
 - **平台与多卡支持：** 适配 Founders Edition 与非公卡、Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)、多硬盘 / VeraCrypt 系统，以及**无头计算与多 GPU 混插**（核显输出画面，独显专注 AI 计算，支持全系 RTX 30/40 单卡与多卡 S3 睡眠保持）。
-- **硬件限制与笔记本提示：** 不支持 **RTX 50（Blackwell）**、**GTX 16 系列** 与 **USB4 / 雷电外置显卡坞**。**笔记本电脑**只有解锁没有成功时，才在 BIOS 中切换到 **Hybrid**；平时请在控制面板中开启 **Idle Guard**，或在程序中开启**保持显卡唤醒**（同一个开关），避免空闲节能重置解锁状态。
+- **硬件限制与笔记本提示：** 不支持 **RTX 50（Blackwell）**、**GTX 16 系列** 与 **USB4 / 雷电外置显卡坞**。**笔记本电脑**只有解锁没有成功时，才在 BIOS 中切换到 **Hybrid**。在 Hybrid 模式下，请在控制面板中开启 **Idle Guard**，或在程序中开启**保持显卡唤醒**（同一个开关），避免空闲节能重置解锁状态。
 
 <details>
 <summary><b>完整 PCI 设备 ID 列表与技术限制说明</b></summary>
