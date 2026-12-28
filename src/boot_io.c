@@ -958,6 +958,25 @@ EFI_STATUS GuBootLoadAssets(VOID) {
   return GuAssetsValid() ? EFI_SUCCESS : EFI_CRC_ERROR;
 }
 
+VOID GuBootFreeAssets(VOID) {
+  UINTN freed = 0;
+  UINT64 bytes = 0;
+  for (UINTN i = 0; i < GU_ASSET_COUNT; i++) {
+    if (GuAssets[i].firmware.data) {
+      bytes += (UINT64)GuAssets[i].firmware.size;
+      GuFree((VOID *)GuAssets[i].firmware.data);
+      GuAssets[i].firmware.data = NULL;
+      GuAssets[i].firmware.size = 0;
+      GuAssets[i].name = NULL;
+      freed++;
+    }
+  }
+  if (freed > 0) {
+    GuLog("GuBootFreeAssets: freed=%u bytes=%llu\n",
+          (unsigned)freed, (unsigned long long)bytes);
+  }
+}
+
 static UINT16 GuReadLe16(const UINT8 *b, UINTN off) {
   return (UINT16)((UINT32)b[off] | ((UINT32)b[off + 1U] << 8));
 }
@@ -1751,10 +1770,143 @@ static VOID GuBootLogError(EFI_STATUS ErrorStatus) {
   }
 }
 
+typedef struct {
+  UINT32 total;
+  UINT32 bs_code;
+  UINT32 bs_data;
+  UINT32 loader_code;
+  UINT32 loader_data;
+  UINT32 rt_code;
+  UINT32 rt_data;
+  UINT32 conv;
+  UINT32 tiny_conv;
+  UINT32 reserved;
+  UINT32 acpi;
+  UINT32 mmio;
+  UINT32 other;
+  UINT64 low_conv_bytes;
+  UINT64 largest_low_bytes;
+  UINT64 largest_low_start;
+} GU_MEMMAP_SUMMARY;
+
+static VOID GuSummarizeMemoryMap(const UINT8 *buf, UINTN mmap_size,
+                                 UINTN desc_size, GU_MEMMAP_SUMMARY *out) {
+  memset(out, 0, sizeof(*out));
+  if (!buf || desc_size < sizeof(EFI_MEMORY_DESCRIPTOR))
+    return;
+  for (UINTN off = 0; off + sizeof(EFI_MEMORY_DESCRIPTOR) <= mmap_size; off += desc_size) {
+    const EFI_MEMORY_DESCRIPTOR *md = (const EFI_MEMORY_DESCRIPTOR *)(buf + off);
+    out->total++;
+    switch (md->Type) {
+      case EfiBootServicesCode: out->bs_code++; break;
+      case EfiBootServicesData: out->bs_data++; break;
+      case EfiLoaderCode: out->loader_code++; break;
+      case EfiLoaderData: out->loader_data++; break;
+      case EfiRuntimeServicesCode: out->rt_code++; break;
+      case EfiRuntimeServicesData: out->rt_data++; break;
+      case EfiReservedMemoryType: out->reserved++; break;
+      case EfiACPIReclaimMemory:
+      case EfiACPIMemoryNVS: out->acpi++; break;
+      case EfiMemoryMappedIO:
+      case EfiMemoryMappedIOPortSpace: out->mmio++; break;
+      case EfiConventionalMemory:
+        out->conv++;
+        if (md->NumberOfPages <= 16ULL)
+          out->tiny_conv++;
+        if (md->PhysicalStart < 0x100000000ULL && md->NumberOfPages > 0 &&
+            md->NumberOfPages <= ((0xffffffffffffffffULL - md->PhysicalStart) >> 12)) {
+          UINT64 end = md->PhysicalStart + (md->NumberOfPages << 12);
+          UINT64 low_end = end < 0x100000000ULL ? end : 0x100000000ULL;
+          UINT64 low_bytes = low_end - md->PhysicalStart;
+          out->low_conv_bytes += low_bytes;
+          if (low_bytes > out->largest_low_bytes) {
+            out->largest_low_bytes = low_bytes;
+            out->largest_low_start = md->PhysicalStart;
+          }
+        }
+        break;
+      default: out->other++; break;
+    }
+  }
+}
+
+static UINTN GuCountResidentAssets(VOID) {
+  UINTN count = 0;
+  for (UINTN i = 0; i < GU_ASSET_COUNT; i++) {
+    if (GuAssets[i].firmware.data)
+      count++;
+  }
+  return count;
+}
+
+static VOID GuLogHandoffMemoryMap(VOID) {
+  EFI_BOOT_SERVICES *b = Table ? Table->BootServices : NULL;
+  if (!b || !b->GetMemoryMap || !b->AllocatePool || !b->FreePool || !GuBootLogOpen())
+    return;
+  UINTN mmap_size = 0, map_key = 0, desc_size = 0;
+  UINT32 desc_ver = 0;
+  EFI_STATUS ms = b->GetMemoryMap(&mmap_size, NULL, &map_key, &desc_size, &desc_ver);
+  if (ms != EFI_BUFFER_TOO_SMALL || desc_size < sizeof(EFI_MEMORY_DESCRIPTOR) || mmap_size == 0) {
+    GuLog("HANDOFF-MEMMAP: GetMemoryMap sizing failed status=%#llx desc_size=%zu\n",
+          (unsigned long long)ms, (size_t)desc_size);
+    return;
+  }
+  VOID *buf = NULL;
+  for (UINTN attempt = 0; attempt < 2; attempt++) {
+    if (desc_size > (~(UINTN)0) / 8U || mmap_size > (~(UINTN)0) - desc_size * 8U) {
+      GuLog("HANDOFF-MEMMAP: size overflow\n");
+      return;
+    }
+    mmap_size += desc_size * 8U;
+    if (b->AllocatePool(EfiBootServicesData, mmap_size, &buf) != EFI_SUCCESS || !buf) {
+      GuLog("HANDOFF-MEMMAP: AllocatePool failed bytes=%zu\n", (size_t)mmap_size);
+      return;
+    }
+    ms = b->GetMemoryMap(&mmap_size, (EFI_MEMORY_DESCRIPTOR *)buf, &map_key, &desc_size, &desc_ver);
+    if (ms == EFI_SUCCESS)
+      break;
+    (VOID)b->FreePool(buf);
+    buf = NULL;
+    if (ms != EFI_BUFFER_TOO_SMALL) {
+      GuLog("HANDOFF-MEMMAP: GetMemoryMap failed status=%#llx\n", (unsigned long long)ms);
+      return;
+    }
+  }
+  if (!buf) {
+    GuLog("HANDOFF-MEMMAP: GetMemoryMap buffer remained too small\n");
+    return;
+  }
+  GU_MEMMAP_SUMMARY sum;
+  GuSummarizeMemoryMap((const UINT8 *)buf, mmap_size, desc_size, &sum);
+  (VOID)b->FreePool(buf);
+
+  GuLog("HANDOFF-MEMMAP: desc=%u desc_size=%zu bs_code=%u bs_data=%u loader_code=%u loader_data=%u rt_code=%u rt_data=%u conv=%u tiny_conv=%u reserved=%u acpi=%u mmio=%u other=%u\n",
+        (unsigned)sum.total, (size_t)desc_size,
+        (unsigned)sum.bs_code, (unsigned)sum.bs_data,
+        (unsigned)sum.loader_code, (unsigned)sum.loader_data,
+        (unsigned)sum.rt_code, (unsigned)sum.rt_data,
+        (unsigned)sum.conv, (unsigned)sum.tiny_conv,
+        (unsigned)sum.reserved, (unsigned)sum.acpi,
+        (unsigned)sum.mmio, (unsigned)sum.other);
+  GuLog("HANDOFF-MEMMAP-LOW4G: conv_mib=%llu largest_mib=%llu largest_base=%#llx assets_resident=%u\n",
+        (unsigned long long)(sum.low_conv_bytes >> 20),
+        (unsigned long long)(sum.largest_low_bytes >> 20),
+        (unsigned long long)sum.largest_low_start,
+        (unsigned)GuCountResidentAssets());
+  if (sum.total > 950U) {
+    GuLog("WARNING: HANDOFF-MEMMAP descriptor count %u exceeds 950 (winload.efi static pool ceiling is ~1024; 0xC000009A risk!)\n",
+          (unsigned)sum.total);
+  }
+}
+
 EFI_STATUS GuBootWindows(VOID) {
 
   if (!Windows)
     return EFI_NOT_READY;
+
+  /* Free preloaded EfiLoaderData firmware assets before handoff so they cannot
+   * split low-4 GiB conventional memory or add unnecessary descriptors. */
+  GuBootFreeAssets();
 
   /* Plan C: Refresh shadow chain from live ACPI tables and install EBS hook before Windows */
   (VOID)GuAcpiRefreshShadowChain(NULL);
@@ -1763,6 +1915,7 @@ EFI_STATUS GuBootWindows(VOID) {
   /* Apply Shadow ACPI tables immediately before StartImage(Windows) */
   (VOID)GuAcpiApplyShadowConfigTable();
 
+  GuLogHandoffMemoryMap();
   GuLog("GuBootWindows: Calling StartImage(Windows=%p)...\n", Windows);
   GuGopConClose(&GopCon, Table, TRUE);
   (VOID)GuBootClose();

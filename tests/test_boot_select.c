@@ -12,8 +12,9 @@ size_t GuFormatV(char *d, size_t c, const char *f, va_list a) { (void)d; (void)c
 BOOLEAN GuAssetsValid(VOID) { return TRUE; }
 BOOLEAN GuIsUnlocked(VOID) { return FALSE; }
 const GU_ARCH_ASSETS *GuGetArchAssets(VOID) { return NULL; }
+static UINTN MockGuFreeCalls = 0;
 VOID *GuAlloc(size_t n) { (void)n; return NULL; }
-VOID GuFree(VOID *p) { (void)p; }
+VOID GuFree(VOID *p) { if (p) MockGuFreeCalls++; }
 EFI_STATUS GuAcpiRefreshShadowChain(GU_ACPI_SHADOW_REFRESH_INFO *RefreshInfo) { (void)RefreshInfo; return EFI_SUCCESS; }
 EFI_STATUS GuAcpiInstallEbsHook(EFI_SYSTEM_TABLE *SystemTable) { (void)SystemTable; return EFI_SUCCESS; }
 EFI_STATUS GuAcpiUninstallEbsHook(EFI_SYSTEM_TABLE *SystemTable) { (void)SystemTable; return EFI_SUCCESS; }
@@ -897,6 +898,54 @@ int main(void) {
     GuCleanupDxeKeyNotifies();
     CHECK(MockKeyUnregCalls == 9U);
     CHECK(MockKeyReadCalls == 0U);
+  }
+
+  /* GuBootFreeAssets + GuSummarizeMemoryMap (refs #82). */
+  {
+    static UINT8 fake_a[16], fake_b[32];
+    memset(GuAssets, 0, sizeof(GuAssets));
+    GuAssets[0].name = "a";
+    GuAssets[0].firmware.size = sizeof(fake_a);
+    GuAssets[0].firmware.data = fake_a;
+    GuAssets[2].name = "b";
+    GuAssets[2].firmware.size = 84277400;
+    GuAssets[2].firmware.data = fake_b;
+    MockGuFreeCalls = 0U;
+    CHECK(GuCountResidentAssets() == 2U);
+    GuBootFreeAssets();
+    CHECK(MockGuFreeCalls == 2U && GuCountResidentAssets() == 0U);
+    CHECK(GuAssets[0].name == NULL && GuAssets[0].firmware.data == NULL && GuAssets[0].firmware.size == 0);
+    CHECK(GuAssets[2].name == NULL && GuAssets[2].firmware.data == NULL && GuAssets[2].firmware.size == 0);
+    /* Idempotent: second call frees nothing more. */
+    GuBootFreeAssets();
+    CHECK(MockGuFreeCalls == 2U);
+
+    /* Stride larger than sizeof(EFI_MEMORY_DESCRIPTOR), tiny conv, >4GiB clamp, overflow guard. */
+    const UINTN stride = sizeof(EFI_MEMORY_DESCRIPTOR) + 8U;
+    UINT8 raw[(sizeof(EFI_MEMORY_DESCRIPTOR) + 8U) * 7U];
+    memset(raw, 0, sizeof(raw));
+    EFI_MEMORY_DESCRIPTOR *d;
+    d = (EFI_MEMORY_DESCRIPTOR *)(raw + 0U * stride);
+    d->Type = EfiConventionalMemory; d->PhysicalStart = 0x100000ULL; d->NumberOfPages = 16ULL; /* 64 KiB tiny */
+    d = (EFI_MEMORY_DESCRIPTOR *)(raw + 1U * stride);
+    d->Type = EfiConventionalMemory; d->PhysicalStart = 0x2000000ULL; d->NumberOfPages = 0x80000ULL; /* 2 GiB */
+    d = (EFI_MEMORY_DESCRIPTOR *)(raw + 2U * stride);
+    d->Type = EfiConventionalMemory; d->PhysicalStart = 0xF0000000ULL; d->NumberOfPages = 0x30000ULL; /* crosses 4 GiB -> 256 MiB low */
+    d = (EFI_MEMORY_DESCRIPTOR *)(raw + 3U * stride);
+    d->Type = EfiConventionalMemory; d->PhysicalStart = 0x100000000ULL; d->NumberOfPages = 0x100000ULL; /* entirely above 4 GiB */
+    d = (EFI_MEMORY_DESCRIPTOR *)(raw + 4U * stride);
+    d->Type = EfiLoaderData; d->PhysicalStart = 0xA8000000ULL; d->NumberOfPages = 0x5000ULL;
+    d = (EFI_MEMORY_DESCRIPTOR *)(raw + 5U * stride);
+    d->Type = EfiBootServicesData; d->PhysicalStart = 0xB0000000ULL; d->NumberOfPages = 10ULL;
+    d = (EFI_MEMORY_DESCRIPTOR *)(raw + 6U * stride);
+    d->Type = EfiConventionalMemory; d->PhysicalStart = 0xFFFFFFFFFFF00000ULL; d->NumberOfPages = 0x200ULL; /* wraps -> skipped in range sum */
+
+    GU_MEMMAP_SUMMARY sum;
+    GuSummarizeMemoryMap(raw, sizeof(raw), stride, &sum);
+    CHECK(sum.total == 7U && sum.conv == 5U && sum.tiny_conv == 1U);
+    CHECK(sum.loader_data == 1U && sum.bs_data == 1U);
+    CHECK(sum.largest_low_bytes == (0x80000ULL << 12) && sum.largest_low_start == 0x2000000ULL);
+    CHECK(sum.low_conv_bytes == ((16ULL + 0x80000ULL + 0x10000ULL) << 12));
   }
 
   if (failures) printf("test_boot_select: %d FAILED\n", failures);

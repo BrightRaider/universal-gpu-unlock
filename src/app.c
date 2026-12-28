@@ -50,6 +50,7 @@ static EFI_STATUS RunFailure(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
     }
 
     GuReleaseStagedVbiosEfiImage();
+    GuBootFreeAssets();
 
     if (Automatic) {
       /* The driver was installed a moment ago. It would stop in the same way at the next start. */
@@ -64,6 +65,7 @@ static EFI_STATUS RunFailure(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   }
 
   GuReleaseStagedVbiosEfiImage();
+  GuBootFreeAssets();
   (VOID) GuClearSafeguardFlag();
 
   GuBootSay(GuBootUiStr(GU_STR_FAIL_HDR));
@@ -225,6 +227,7 @@ static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   GuLog("TRANSACTION OK: %u of %u GPU(s) unlocked, hardware readbacks passed!\n",
         (unsigned)unlocked_count, (unsigned)device_count);
 
+  GuBootFreeAssets();
   s = GuBootWindows();
 
   GuBootHalt();

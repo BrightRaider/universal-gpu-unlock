@@ -361,6 +361,7 @@ static VOID EFIAPI AdaUnlockOnReadyToBoot(EFI_EVENT event, VOID *context) {
     ReportDxePhase(mDxeTable, 4, EFI_ABORTED);
     (VOID)GuClearSafeguardFlag();
     GuLog("DXE-DRIVER: [ESC BYPASS] ESC key detected before unlock! Skipping unlock once.\n");
+    GuBootFreeAssets();
     (VOID)GuBootSyncLog();
     (VOID)GuBootClose();
     return;
@@ -450,6 +451,7 @@ finish:
       }
     }
   }
+  GuBootFreeAssets();
   (VOID)GuBootClose();
 }
 

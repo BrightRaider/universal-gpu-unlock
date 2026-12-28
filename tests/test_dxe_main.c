@@ -30,6 +30,8 @@ static UINTN clear_safeguard_calls = 0;
 static BOOLEAN mock_safeguard_present = FALSE;
 static BOOLEAN mock_disable_present = FALSE;
 static BOOLEAN mock_esc_pressed = FALSE;
+static UINTN mock_esc_calls = 0;
+static UINTN mock_esc_on_call = 0;
 static BOOLEAN mock_setup_key_pressed = FALSE;
 static BOOLEAN mock_boot_to_fw_ui = FALSE;
 static UINTN init_key_notify_calls = 0;
@@ -44,6 +46,7 @@ static UINTN phase_calls;
 static UINT32 last_phase;
 static UINT64 last_phase_status;
 static UINTN unlock_calls = 0;
+static UINTN free_assets_calls = 0;
 static UINTN disable_driver_calls = 0;
 static EFI_STATUS mock_create_ex_status = EFI_SUCCESS;
 static EFI_EVENT_NOTIFY last_callback = NULL;
@@ -97,7 +100,11 @@ VOID GuInitDxeKeyNotifies(EFI_SYSTEM_TABLE *t, VOID (*on_setup_key)(VOID)) {
   last_setup_key_cb = on_setup_key;
 }
 VOID GuCleanupDxeKeyNotifies(VOID) { cleanup_key_notify_calls++; }
-BOOLEAN GuCheckEscPressed(EFI_SYSTEM_TABLE *t) { (void)t; return mock_esc_pressed; }
+BOOLEAN GuCheckEscPressed(EFI_SYSTEM_TABLE *t) {
+  (void)t;
+  mock_esc_calls++;
+  return mock_esc_pressed || (mock_esc_on_call != 0 && mock_esc_calls == mock_esc_on_call);
+}
 BOOLEAN GuCheckSetupKeyPressed(VOID) { return mock_setup_key_pressed; }
 BOOLEAN GuCheckBootToFwUi(EFI_SYSTEM_TABLE *t) { (void)t; return mock_boot_to_fw_ui; }
 UINT32 GuPeekDxePendingCount(VOID) { return mock_pending_count; }
@@ -112,6 +119,7 @@ EFI_STATUS GuClearDxePendingCount(VOID) {
   return EFI_SUCCESS;
 }
 EFI_STATUS GuBootLoadAssets(VOID) { return EFI_SUCCESS; }
+VOID GuBootFreeAssets(VOID) { free_assets_calls++; }
 EFI_STATUS GuPrepare(VOID) { return EFI_SUCCESS; }
 BOOLEAN GuUnlockMutated(VOID) { return FALSE; }
 EFI_STATUS GuClearMaster(VOID) { return EFI_SUCCESS; }
@@ -352,6 +360,8 @@ static VOID ResetTestState(BOOLEAN use_create_ex) {
   mock_safeguard_present = FALSE;
   mock_disable_present = FALSE;
   mock_esc_pressed = FALSE;
+  mock_esc_calls = 0;
+  mock_esc_on_call = 0;
   mock_setup_key_pressed = FALSE;
   mock_boot_to_fw_ui = FALSE;
   init_key_notify_calls = 0;
@@ -366,6 +376,7 @@ static VOID ResetTestState(BOOLEAN use_create_ex) {
   last_phase = 0;
   last_phase_status = 0;
   unlock_calls = 0;
+  free_assets_calls = 0;
   disable_driver_calls = 0;
   last_callback = NULL;
   last_context = NULL;
@@ -578,11 +589,21 @@ int main(void) {
   last_callback(mPlanCReadyToBootEvent, last_context);
   CHECK(cleanup_key_notify_calls == 1);
 
-  /*    i) No-S3 success cleans up key notifies immediately. */
+  /*    i) No-S3 success cleans up key notifies immediately and frees assets. */
   ResetTestState(TRUE);
   mock_s3_armed = FALSE;
   CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
-  CHECK(init_key_notify_calls == 1 && cleanup_key_notify_calls == 1);
+  CHECK(init_key_notify_calls == 1 && cleanup_key_notify_calls == 1 && free_assets_calls == 1);
+
+  /*    j) ESC bypass at entry returns before loading assets; ESC after loading assets frees them. */
+  ResetTestState(TRUE);
+  mock_esc_pressed = TRUE;
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(unlock_calls == 0 && free_assets_calls == 0);
+  ResetTestState(TRUE);
+  mock_esc_on_call = 2;
+  CHECK(AdaUnlockDriverEntryPoint(img, &MockSt) == EFI_SUCCESS);
+  CHECK(unlock_calls == 0 && free_assets_calls == 1);
 
   /* Several GPUs: the one with the monitor is unlocked first and connected last. */
   ResetTestState(TRUE);

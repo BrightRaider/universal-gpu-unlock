@@ -4,6 +4,7 @@
 #include "uefi_lang.h"
 EFI_STATUS GuBootOpen(EFI_HANDLE,EFI_SYSTEM_TABLE *);
 EFI_STATUS GuBootLoadAssets(VOID);
+VOID GuBootFreeAssets(VOID);
 EFI_STATUS GuBootLoadWindows(VOID);
 /* The operator's key, or GU_CHOICE_AUTOMATIC after a setup that was confirmed in Windows. */
 #define GU_CHOICE_AUTOMATIC L'A'

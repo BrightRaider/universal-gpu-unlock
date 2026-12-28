@@ -47,6 +47,7 @@ VOID GuBootHalt(VOID) { Step('H'); }
 EFI_STATUS GuBootWindows(VOID) { Step('W'); return EFI_SUCCESS; }
 EFI_STATUS GuBootLoadWindows(VOID) { return m.windows; }
 EFI_STATUS GuBootLoadAssets(VOID) { return EFI_SUCCESS; }
+VOID GuBootFreeAssets(VOID) { Step('a'); }
 const CHAR16 *GuBootGetLogPath(VOID) { return L"RUN0001.TXT"; }
 const CHAR16 *GuBootUiStr(UINT32 id) {
   if (id == GU_STR_ST_S3_FAIL) m.said_s3_failed++;
@@ -141,39 +142,39 @@ int main(void) {
 
   /* The keys of the menu do what they always did. */
   Fresh(L'S'); Run(); CHECK(Steps("W"));
-  Fresh(L'U'); Run(); CHECK(Steps("FOUCKfWH") && !(m.options & GU_UNLOCK_REGISTER_S3));
-  Fresh(L'P'); Run(); CHECK(Steps("FOUCKfWH") && (m.options & GU_UNLOCK_REGISTER_S3));
+  Fresh(L'U'); Run(); CHECK(Steps("FOUCKfaWH") && !(m.options & GU_UNLOCK_REGISTER_S3));
+  Fresh(L'P'); Run(); CHECK(Steps("FOUCKfaWH") && (m.options & GU_UNLOCK_REGISTER_S3));
   Fresh(L'P'); m.s3_works = FALSE; Run(); CHECK(m.said_s3_failed == 1 && m.said_unlock_ok == 0);
   Fresh(L'I'); Run(); CHECK(Steps("IR") && m.said_restart_text == 1);
   CHECK(m.install_mask == GU_ARCH_BIT_ADA && m.last_mask == 0);
 
   /* The setup from Windows: installed first, then unlocked, no restart in between. */
   Fresh(GU_CHOICE_AUTOMATIC); Run();
-  CHECK(Steps("IFOUCKfWH") && (m.options & GU_UNLOCK_REGISTER_S3) && m.said_restart_text == 0);
+  CHECK(Steps("IFOUCKfaWH") && (m.options & GU_UNLOCK_REGISTER_S3) && m.said_restart_text == 0);
   Fresh(GU_CHOICE_AUTOMATIC); m.s3_works = FALSE; Run();
-  CHECK(Steps("IFOUCKfWH") && m.said_s3_failed == 0 && m.said_unlock_ok == 1);
+  CHECK(Steps("IFOUCKfaWH") && m.said_s3_failed == 0 && m.said_unlock_ok == 1);
   Fresh(GU_CHOICE_AUTOMATIC); m.turing = TRUE; Run();
-  CHECK(Steps("IFOUCKfWH") && !(m.options & GU_UNLOCK_REGISTER_S3) && m.install_mask == GU_ARCH_BIT_TURING);
+  CHECK(Steps("IFOUCKfaWH") && !(m.options & GU_UNLOCK_REGISTER_S3) && m.install_mask == GU_ARCH_BIT_TURING);
 
   /* It could not be installed: nothing is unlocked, Windows starts. */
   Fresh(GU_CHOICE_AUTOMATIC); m.install = EFI_VOLUME_FULL; Run(); CHECK(Steps("IW"));
   Fresh(GU_CHOICE_AUTOMATIC); m.inventory = EFI_NOT_FOUND; Run(); CHECK(Steps("W"));
   /* No Windows image to start from here: the way with two restarts. */
   Fresh(GU_CHOICE_AUTOMATIC); m.windows = EFI_NOT_FOUND; Run(); CHECK(Steps("IR"));
-  Fresh(L'U'); m.windows = EFI_NOT_FOUND; Run(); CHECK(Steps("fW"));
+  Fresh(L'U'); m.windows = EFI_NOT_FOUND; Run(); CHECK(Steps("afW"));
 
   /* The unlock was refused before any change: Windows starts, the driver stays. */
-  Fresh(GU_CHOICE_AUTOMATIC); m.unlock = EFI_NOT_READY; Run(); CHECK(Steps("IFOUfW"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.unlock = EFI_NOT_READY; Run(); CHECK(Steps("IFOUafW"));
   /* It stopped in the middle: the driver must not repeat that at the next start. */
-  Fresh(GU_CHOICE_AUTOMATIC); m.unlock = EFI_NOT_READY; m.mutated = TRUE; Run(); CHECK(Steps("IFOUCDH"));
-  Fresh(L'U'); m.unlock = EFI_NOT_READY; m.mutated = TRUE; Run(); CHECK(Steps("FOUCH"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.unlock = EFI_NOT_READY; m.mutated = TRUE; Run(); CHECK(Steps("IFOUCaDH"));
+  Fresh(L'U'); m.unlock = EFI_NOT_READY; m.mutated = TRUE; Run(); CHECK(Steps("FOUCaH"));
 
   /* Two GPUs: the one with the monitor is first in the unlock and last to be connected. */
   Fresh(L'U'); m.gpus = 2; Run();
-  CHECK(Steps("FOUCCKfWH") && m.last_connected == (EFI_HANDLE)(UINTN)0x201);
+  CHECK(Steps("FOUCCKfaWH") && m.last_connected == (EFI_HANDLE)(UINTN)0x201);
   /* The second one fails: the monitor is connected first, so the message can be read. */
   Fresh(L'U'); m.gpus = 2; m.unlock = EFI_NOT_READY; m.mutated = TRUE; m.failed = 1; Run();
-  CHECK(Steps("FOUCCH") && m.first_connected == (EFI_HANDLE)(UINTN)0x201);
+  CHECK(Steps("FOUCCaH") && m.first_connected == (EFI_HANDLE)(UINTN)0x201);
 
   if (failures) printf("test_app: %d FAILED\n", failures);
   else printf("test_app: all checks passed\n");
