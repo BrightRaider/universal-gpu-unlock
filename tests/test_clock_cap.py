@@ -989,6 +989,18 @@ class ClockCapTests(unittest.TestCase):
                 self.assertIsNotNone(m_line, f"missing {code}/{lang} in s3_ui_texts")
                 py_h, py_d = di18n.translate_s3_status(lang, {"code": code}, True)
                 self.assertEqual((m_line.group(1), m_line.group(2)), (py_h, py_d), f"Rust/Python mismatch for {code}/{lang}")
+        # ARMED and UNVERIFIED have one text with a log of this start and one without.
+        for code, start in (("ARMED", '"ARMED"'), ("UNVERIFIED", "_")):
+            both = re.search(rf'\n        {start} => match log_name \{{(.*?)\n        \}},', logs_src, re.S)
+            self.assertIsNotNone(both, f"missing s3_ui_texts block for {code}")
+            parts = both.group(1).split("None => S3UiTexts")
+            self.assertEqual(len(parts), 2, code)
+            for part, log_name in zip(parts, ("RUN0042.TXT", None)):
+                for lang in di18n.SUPPORTED_LANGUAGES:
+                    m_line = re.search(rf'{lang}:\s*mk\(\s*"([^"]+)",\s*(?:&format!\()?"([^"]+)"', part)
+                    self.assertIsNotNone(m_line, f"missing {code}/{lang} in s3_ui_texts")
+                    expected = (m_line.group(1), m_line.group(2).replace("{name}", "RUN0042.TXT"))
+                    self.assertEqual(expected, di18n.translate_s3_status(lang, {"code": code, "log_name": log_name}, True), f"{code}/{lang}")
         # Rust-provided `ui` texts take precedence over the Python fallback table.
         rust_s3 = {
             "code": "S3_BLOCKED",

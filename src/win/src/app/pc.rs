@@ -1,5 +1,5 @@
 //! Reads the state of this PC for the start page.
-use crate::plan::{is_newer, parse_version, Board, Card, Choice, Drive, Pc, Switch, ToUefi, Worked};
+use crate::plan::{is_newer, version_order, Board, Card, Choice, Drive, Pc, Switch, ToUefi, Worked};
 use crate::report::{self, Facts, MissedMenu};
 use crate::sys;
 use gpu_unlock::logs::RunLogCandidate;
@@ -33,22 +33,21 @@ pub fn look(files: Option<&Path>) -> Pc {
     let drives = if has_partition || no_partition_needed { Vec::new() } else { disks::drives_with_space() };
     let gb = |bytes: u64| bytes as f64 / (1u64 << 30) as f64;
     let found = &report.stickless_status;
-    let driver = found.active_binary.as_ref().and_then(|p| std::fs::read(p).ok()).as_deref().and_then(version_in);
-    let version = driver.map(|[a, b, c]| format!("v{a}.{b}.{c}")).unwrap_or_default();
+    let version = found.active_binary.as_ref().and_then(|p| std::fs::read(p).ok()).as_deref().and_then(internal_boot::driver_version).unwrap_or_default();
     let failed = matches!(report.boot_result.code, "FAILED" | "AUTO_DISABLED" | "FAST_BOOT_RACE");
     // A newer program than the one that was replaced may offer itself again.
     let older = choice().filter(|c| c.version == version && !is_newer(&c.instead_of, VERSION_TAG));
     let csm = report.boot_result.code == "CSM_STOPPED";
     let raw_missed = internal_boot::menu_missed(win32::last_start_unix());
     let run_logs = if failed || csm || older.is_some() || raw_missed > 0 { logs::scan_run_logs(&report.acpi_s3).logs } else { Vec::new() };
-    let missed = internal_boot::menu_missed_unless_dxe_unlocked(raw_missed, internal_boot::auto_install_flag_mtime(), &run_logs);
+    let missed = internal_boot::menu_missed_unless_dxe_unlocked(raw_missed, &run_logs);
     Pc {
         before: before(&cards),
         uefi: report.firmware.is_uefi,
         to_uefi: if report.firmware.is_uefi { ToUefi::default() } else { to_uefi() },
         key_missing: report.firmware_boot.secure_boot_blocks,
         // Without the files of this version, or if the PC has a newer one, the version in the driver decides.
-        status: decide_status(&found.status, driver, parse_version(VERSION_TAG)).to_string(),
+        status: decide_status(&found.status, version_order(&version), version_order(VERSION_TAG)).to_string(),
         installed: found.installed_on_disk || found.adaunlock_in_driver_order,
         paused: report.dxe_safety.disable_flag_present,
         prepared: internal_boot::waiting_driver().is_some_and(|d| is_prepared(&d, found.target_sha256.as_deref())),
@@ -211,7 +210,7 @@ pub fn save_choice(choice: Option<&Choice>) {
     let _ = model::save_user_config_to(&folder, &config);
 }
 
-fn decide_status(status: &str, installed: Option<[u32; 3]>, own: Option<[u32; 3]>) -> &str {
+fn decide_status<T: PartialOrd>(status: &str, installed: Option<T>, own: Option<T>) -> &str {
     match status {
         // This program is older than the unlock on the PC. It must never go back.
         "in_place_ok" | "reinstall_via_remove_recommended" | "unknown" if installed > own => "up_to_date",
@@ -224,22 +223,13 @@ fn decide_status(status: &str, installed: Option<[u32; 3]>, own: Option<[u32; 3]
 /// The driver that waits for the restart is the one of this program, or of a newer one.
 /// `own_sha256`: of the driver next to this program. Without it the version decides.
 fn is_prepared(waiting: &Path, own_sha256: Option<&str>) -> bool {
-    let version = std::fs::read(waiting).ok().as_deref().and_then(version_in);
-    let own = parse_version(VERSION_TAG);
+    let version = std::fs::read(waiting).ok().as_deref().and_then(internal_boot::driver_version).as_deref().and_then(version_order);
+    let own = version_order(VERSION_TAG);
     version > own
         || match own_sha256 {
             Some(own) => install::sha256_file(waiting).is_ok_and(|(sha, _)| sha == own),
             None => version == own,
         }
-}
-
-/// The text v3.0.0 in the driver file.
-fn version_in(driver: &[u8]) -> Option<[u32; 3]> {
-    let is_part = |b: &u8| b.is_ascii_digit() || *b == b'.';
-    (0..driver.len()).filter(|&i| driver[i] == b'v').find_map(|i| {
-        let len = driver[i + 1..].iter().take(20).take_while(|b| is_part(b)).count();
-        parse_version(std::str::from_utf8(&driver[i..i + 1 + len]).ok()?)
-    })
 }
 
 pub fn switches(turing: bool) -> Vec<(Switch, bool)> {
@@ -284,6 +274,9 @@ mod tests {
         assert_eq!(decide_status("unknown", old, own), "in_place_ok");
         assert_eq!(decide_status("unknown", None, own), "unknown");
         assert_eq!(decide_status("installed_not_in_driver_order", new, own), "installed_not_in_driver_order");
+        // A test version is older than the release that came out of it.
+        assert_eq!(decide_status("unknown", version_order("v3.0.3-test.1"), version_order("v3.0.3")), "in_place_ok");
+        assert_eq!(decide_status("in_place_ok", version_order("v3.0.4-test.1"), version_order("v3.0.3")), "up_to_date");
     }
 
     /// The registry and the driver can list two cards of the same kind in opposite order.
@@ -315,6 +308,7 @@ mod tests {
         // Another build of the same version has to be copied first.
         assert!(!is_ready(VERSION_TAG, Some(false)));
         assert!(!is_ready("v2.6.0", None) && !is_ready("v2.6.0", Some(false)));
+        assert!(!is_ready(&format!("{VERSION_TAG}-test.1"), None));
         // An older program does not replace what a newer one has prepared.
         assert!(is_ready("v99.0.0", None) && is_ready("v99.0.0", Some(false)));
         std::fs::remove_file(&file).unwrap();
@@ -323,10 +317,12 @@ mod tests {
 
     #[test]
     fn the_version_is_read_from_the_driver() {
-        assert_eq!(version_in(b"\0driver v1 v.2 v3.10.4\0rest"), Some([3, 10, 4]));
-        assert_eq!(version_in(b"nothing v"), None);
+        let version_in = internal_boot::driver_version;
+        assert_eq!(version_in(b"\0driver v1 v.2 v3.10.4\0rest").as_deref(), Some("v3.10.4"));
+        assert_eq!(version_in(b"vv1.2 v3.0.3-test.1\0").as_deref(), Some("v3.0.3-test.1"));
+        assert_eq!((version_in(b"nothing v"), version_in(b"v1.2.3.4 v1..2")), (None, None));
         let driver = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(r"..\..\bin\AdaUnlockDxe.efi")).unwrap();
-        assert_eq!(version_in(&driver), parse_version(VERSION_TAG));
+        assert_eq!(version_in(&driver).as_deref(), Some(VERSION_TAG));
     }
 
     #[test]

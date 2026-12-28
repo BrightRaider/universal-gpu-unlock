@@ -363,30 +363,35 @@ pub fn menu_missed(windows_start_unix: Option<f64>) -> u32 {
     any_target().map_or(0, |t| missed_starts(&Path::new(&t.root).join(AUTO_INSTALL_FLAG), windows_start_unix))
 }
 
-/// Modification time of `GPU-UNLOCK\AUTOINST.FLG`, if present.
-pub fn auto_install_flag_mtime() -> Option<f64> {
-    written_at(&Path::new(&any_target()?.root).join(AUTO_INSTALL_FLAG))
+/// `missed` from `menu_missed()`, or 0 if a log proves that the setup is done although its file is still there (#83).
+pub fn menu_missed_unless_dxe_unlocked(missed: u32, logs: &[crate::logs::RunLogCandidate]) -> u32 {
+    let Some(target) = any_target().filter(|_| missed > 0) else { return missed };
+    let root = Path::new(&target.root);
+    let prepared = std::fs::read(root.join(STAGED_DRIVER)).ok().as_deref().and_then(driver_version);
+    if prepared_has_run(written_at(&root.join(AUTO_INSTALL_FLAG)), prepared.as_deref(), logs) { 0 } else { missed }
 }
 
-/// Suppresses a stale E17 when `AdaUnlockDxe.efi` already unlocked after `AUTOINST.FLG` was written
-/// (only `GpuUnlock.efi` deletes `AUTOINST.FLG`, #83).
-pub fn menu_missed_unless_dxe_unlocked(
-    missed: u32,
-    flag_unix: Option<f64>,
-    logs: &[crate::logs::RunLogCandidate],
-) -> u32 {
-    if missed == 0 {
-        return 0;
-    }
-    let Some(flag_ts) = flag_unix else { return missed };
-    let dxe_unlocked = logs.iter().any(|l| {
-        l.internal
-            && l.from_current_boot
-            && l.dxe_run
-            && l.unlock_ok
-            && l.mtime_unix >= flag_ts - FAT32_STEP_SECS
-    });
-    if dxe_unlocked { 0 } else { missed }
+/// Only the unlock menu deletes AUTOINST.FLG. If the prepared driver has unlocked the card after that file was written,
+/// the menu has set it up. That stays true at every later start. A driver of another version is the one from before,
+/// so the menu did not open and the update is still missing.
+fn prepared_has_run(flag_unix: Option<f64>, prepared: Option<&str>, logs: &[crate::logs::RunLogCandidate]) -> bool {
+    let Some(flag) = flag_unix else { return false };
+    logs.iter().any(|l| {
+        let same = prepared.is_none() || l.version.as_deref() == prepared;
+        l.internal && l.dxe_run && l.unlock_ok && same && l.mtime_unix >= flag - FAT32_STEP_SECS
+    })
+}
+
+/// The version in a driver file, for example v3.0.0 or v3.0.0-test.1.
+pub fn driver_version(driver: &[u8]) -> Option<String> {
+    let is_part = |b: &u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-');
+    (0..driver.len()).filter(|&i| driver[i] == b'v').find_map(|i| {
+        let len = driver[i + 1..].iter().take(24).take_while(|b| is_part(b)).count();
+        let version = std::str::from_utf8(&driver[i..i + 1 + len]).ok()?;
+        let plain = version[1..].split('-').next()?;
+        let numbers = plain.split('.').filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).count();
+        (numbers == 3 && plain.split('.').count() == 3).then(|| version.to_string())
+    })
 }
 
 /// The driver of a setup that Windows has done since this start. The next start installs it.
@@ -601,6 +606,30 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
     use std::io::Cursor;
+
+    /// Issue #83: the menu was open, but AUTOINST.FLG is still there. And the other way round: the menu did not open,
+    /// and only the driver from before the update has unlocked the card.
+    #[test]
+    fn a_setup_is_done_when_its_own_driver_has_unlocked_the_card() {
+        use crate::logs::RunLogCandidate;
+        let log = |version: &str, mtime_unix, change: fn(&mut RunLogCandidate)| {
+            let mut log = RunLogCandidate { version: Some(version.into()), dxe_run: true, unlock_ok: true, internal: true, mtime_unix, ..Default::default() };
+            change(&mut log);
+            log
+        };
+        let done = |log: RunLogCandidate| prepared_has_run(Some(1000.0), Some("v3.0.3"), &[log]);
+        assert!(done(log("v3.0.3", 998.5, |l| l.from_current_boot = true)));
+        // It stays true at a later start without a log.
+        assert!(done(log("v3.0.3", 1010.0, |_| ())));
+        // The version from before the update, also at this start.
+        assert!(!done(log("v3.0.2", 1010.0, |l| l.from_current_boot = true)) && !done(log("v3.0.3-test.1", 1010.0, |_| ())));
+        assert!(!done(log("v3.0.3", 990.0, |_| ())));
+        assert!(!done(log("v3.0.3", 1010.0, |l| l.unlock_ok = false)));
+        assert!(!done(log("v3.0.3", 1010.0, |l| l.internal = false)) && !done(log("v3.0.3", 1010.0, |l| l.dxe_run = false)));
+        let good = [log("v3.0.3", 1010.0, |_| ())];
+        assert!(prepared_has_run(Some(1000.0), None, &good) && !prepared_has_run(None, Some("v3.0.3"), &good));
+        assert_eq!(menu_missed_unless_dxe_unlocked(0, &good), 0);
+    }
 
     #[derive(Default, Clone)]
     struct Mock {
@@ -900,16 +929,6 @@ mod tests {
             error: None,
         };
         assert_eq!(format_driver_order_state(&st_miss), "DriverOrder: missing (1 other)");
-        // Issue #83: stale AUTOINST.FLG must not trigger E17 once AdaUnlockDxe.efi unlocked on this boot after it.
-        let mk = |dxe_run, unlock_ok, internal, from_current_boot, mtime_unix| crate::logs::RunLogCandidate {
-            dxe_run, unlock_ok, internal, from_current_boot, mtime_unix, ..crate::logs::RunLogCandidate::default()
-        };
-        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, true, true, 998.5)]), 0);
-        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, true, false, 1010.0)]), 2);
-        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, true, true, 990.0)]), 2);
-        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, false, true, true, 1010.0)]), 2);
-        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, false, true, 1010.0)]), 2);
-        assert_eq!(menu_missed_unless_dxe_unlocked(0, Some(1000.0), &[]), 0);
         let menu = include_str!("../../boot_io.c");
         assert!(menu.contains("L\"\\\\GPU-UNLOCK\\\\AUTOINST.FLG\""));
         std::fs::remove_dir_all(&dir).unwrap();

@@ -138,6 +138,7 @@ STRINGS = {
         "s3_detail_s0ix": "Modern Standby (S0ix) instead of classic sleep (S3). Restart if slow after sleep",
         "s3_detail_s3_blocked": "Windows blocked classic sleep (S3) for now; restart the PC. If a restart does not help, S3 is turned off in the BIOS.",
         "s3_detail_unverified": "No log from this start was found",
+        "s3_detail_inactive": "Not active on this start",
         "s3_detail_not_armed": "Press P or I in the boot menu to change this",
         "s3_detail_turing_nos3": "Restart after sleep",
         "s3_label_safeguard": "NOT UNLOCKED at this start",
@@ -325,6 +326,7 @@ STRINGS = {
         "s3_detail_s0ix": "现代待机 (S0ix)，非传统睡眠 (S3)。睡眠后变慢请重启",
         "s3_detail_s3_blocked": "Windows 暂时阻止了传统睡眠 (S3)，请重启电脑。如果重启无效，说明 BIOS 中已关闭传统睡眠模式（S3）。",
         "s3_detail_unverified": "未找到本次启动的日志",
+        "s3_detail_inactive": "本次启动未启用",
         "s3_detail_not_armed": "在启动菜单中按 P 或 I 可更改",
         "s3_detail_turing_nos3": "睡眠后请重启",
         "s3_label_safeguard": "本次启动未解锁",
@@ -512,6 +514,7 @@ STRINGS = {
         "s3_detail_s0ix": "Modern Standby (S0ix) statt klassischem Standby (S3). Danach evtl. neu starten",
         "s3_detail_s3_blocked": "Windows blockiert den klassischen Standby (S3); PC neu starten. Hilft ein Neustart nicht, ist der Energiesparmodus (S3) im BIOS ausgeschaltet.",
         "s3_detail_unverified": "Kein Log von diesem Start gefunden",
+        "s3_detail_inactive": "Bei diesem Start nicht aktiv",
         "s3_detail_not_armed": "Ändern: im Boot-Menü P oder I drücken",
         "s3_detail_turing_nos3": "Nach dem Standby neu starten",
         "s3_label_safeguard": "Bei diesem Start NICHT ENTSPERRT",
@@ -712,7 +715,8 @@ def translate_s3_status(lang, s3_status, fw_is_uefi, gpu_arch=None):
         return t(lang, "s3_label_s3_blocked"), t(lang, "s3_detail_s3_blocked")
     if code == "NOT_ARMED":
         return t(lang, "s3_label_not_armed"), t(lang, "s3_detail_not_armed")
-    return t(lang, "s3_label_unverified"), t(lang, "s3_detail_unverified")
+    # The unlock ran at this start and stopped, so there is a log.
+    return t(lang, "s3_label_unverified"), t(lang, "s3_detail_inactive" if s3_status.get("log_name") else "s3_detail_unverified")
 
 
 def translate_boot_result(lang, s3_status):

@@ -404,10 +404,14 @@ pub fn short(tag: &str) -> &str {
 
 /// True if `latest` (for example v3.1.0) is newer than `current`.
 pub fn is_newer(current: &str, latest: &str) -> bool {
-    match (parse_version(current), parse_version(latest)) {
-        (Some(c), Some(l)) => l > c,
-        _ => false,
-    }
+    // `latest` is never a test version.
+    parse_version(latest).zip(version_order(current)).is_some_and(|(l, c)| (l, true) > c)
+}
+
+/// For comparing. A test version such as v3.0.3-test.1 comes before v3.0.3.
+pub fn version_order(tag: &str) -> Option<([u32; 3], bool)> {
+    let plain = tag.split('-').next()?;
+    Some((parse_version(plain)?, plain == tag))
 }
 
 /// Only plain release versions such as v3.0.0.
@@ -622,6 +626,7 @@ mod tests {
         assert_eq!(msi("MAG B650 TOMAHAWK WIFI (MS-7D75)"), ["Settings", "Security", "Secure Boot", "Disabled"]);
         assert!(is_newer("v2.6.0", "v3.0.0") && is_newer("v3.0.9", "v3.0.10"));
         assert!(!is_newer("v3.0.0", "v3.0.0") && !is_newer("v3.0.0", "v2.6.0"));
+        assert!(is_newer("v3.0.3-test.1", "v3.0.3") && !is_newer("v3.0.2", "v3.0.3-test.1") && !is_newer("v3.0.3-test.1", "v3.0.2"));
         for bad in ["3.0.0", "v3.0", "v3.0.0-rc1", "v3.0.0.1", "v3..0", "v../..", ""] {
             assert_eq!(parse_version(bad), None, "{bad}");
         }

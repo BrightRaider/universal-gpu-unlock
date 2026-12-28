@@ -240,7 +240,6 @@ pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
     );
     let missed = internal_boot::menu_missed_unless_dxe_unlocked(
         internal_boot::menu_missed(win32::last_start(boot_ts, kernel_boot)),
-        internal_boot::auto_install_flag_mtime(),
         &logs,
     );
     if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && missed > 0 {
@@ -475,82 +474,100 @@ pub fn collect_run_log_candidates_for_boot(
 ) -> Vec<RunLogCandidate> {
     let mut candidates = Vec::new();
     for vol in win32::enumerate_log_roots() {
-        for sub in LOG_SUBDIRS {
-            let folder = Path::new(&vol.root_path).join(sub);
-            let Ok(read_dir) = fs::read_dir(&folder) else {
-                continue;
-            };
-            let attempt_flag_present = folder.join("ATTEMPT.FLG").exists();
-            let disable_flag_present = folder.join("DISABLE.FLG").exists();
-            let dxe_pending_count = read_dxe_pending_count(&folder);
-            for entry in read_dir.flatten() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                let upper = name.to_ascii_uppercase();
-                if !upper.starts_with("RUN") || !upper.ends_with(".TXT") {
-                    continue;
-                }
-                let full_path = entry.path();
-                let Ok(meta) = entry.metadata() else {
-                    continue;
-                };
-                if !meta.is_file() {
-                    continue;
-                }
-                let mtime_unix = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_secs_f64())
-                    .unwrap_or(0.0);
-                let parsed = fs::read(&full_path)
-                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-                    .map(|txt| parse_run_log_text(&txt))
-                    .unwrap_or_default();
-                let from_current_boot = log_matches_current_boot(mtime_unix, boot_ts, kernel_boot);
-                candidates.push(RunLogCandidate {
-                    path: full_path.to_string_lossy().into_owned(),
-                    name,
-                    folder: folder.to_string_lossy().into_owned(),
-                    volume_label: vol.volume_label.clone(),
-                    filesystem: vol.filesystem.clone(),
-                    is_hidden: vol.is_hidden,
-                    mtime_unix,
-                    from_current_boot,
-                    attempt_flag_present,
-                    s3_tier1: parsed.s3_tier1,
-                    s3_tier2: parsed.s3_tier2,
-                    unlock_ok: parsed.unlock_ok,
-                    stock_mode: parsed.stock_mode,
-                    safeguard_skipped: parsed.safeguard_skipped,
-                    disable_flag_present,
-                    dxe_pending_count,
-                    dxe_bypassed: parsed.dxe_bypassed,
-                    dxe_auto_disabled: parsed.dxe_auto_disabled,
-                    dxe_run: parsed.dxe_run,
-                    menu_action_only: parsed.menu_action_only,
-                    gops_not_found: parsed.gops_not_found,
-                    fast_boot_race: parsed.fast_boot_race,
-                    shadow_facs: parsed.shadow_facs,
-                    real_facs: parsed.real_facs,
-                    plm_hex: parsed.plm_hex,
-                    plm_summary: parsed.plm_summary,
-                    relock_detected: parsed.relock_detected,
-                    version: parsed.version,
-                    csm_stopped: parsed.csm_stopped,
-                    cards: parsed.cards,
-                    internal: vol.drive_type == win32::DRIVE_FIXED_TYPE && vol.bus_type.is_some_and(|bus| bus != win32::BUS_TYPE_USB),
-                });
-            }
-        }
+        let place = RunLogCandidate {
+            volume_label: vol.volume_label.clone(),
+            filesystem: vol.filesystem.clone(),
+            is_hidden: vol.is_hidden,
+            internal: vol.drive_type == win32::DRIVE_FIXED_TYPE && vol.bus_type.is_some_and(|bus| bus != win32::BUS_TYPE_USB),
+            ..RunLogCandidate::default()
+        };
+        candidates.extend(logs_on(Path::new(&vol.root_path), &place, boot_ts, kernel_boot));
     }
+    newest_first(&mut candidates);
+    candidates
+}
 
-    candidates.sort_by(|a, b| {
+fn newest_first(logs: &mut [RunLogCandidate]) {
+    logs.sort_by(|a, b| {
         b.mtime_unix
             .partial_cmp(&a.mtime_unix)
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| b.name.cmp(&a.name))
     });
-    candidates
+}
+
+/// Every log on one drive. `place` has what is the same for all of them.
+fn logs_on(
+    root: &Path,
+    place: &RunLogCandidate,
+    boot_ts: Option<f64>,
+    kernel_boot: Option<win32::KernelBootEvent>,
+) -> Vec<RunLogCandidate> {
+    let mut found = Vec::new();
+    for sub in LOG_SUBDIRS {
+        let folder = root.join(sub);
+        let Ok(read_dir) = fs::read_dir(&folder) else {
+            continue;
+        };
+        let attempt_flag_present = folder.join("ATTEMPT.FLG").exists();
+        let disable_flag_present = folder.join("DISABLE.FLG").exists();
+        let dxe_pending_count = read_dxe_pending_count(&folder);
+        for entry in read_dir.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let upper = name.to_ascii_uppercase();
+            if !upper.starts_with("RUN") || !upper.ends_with(".TXT") {
+                continue;
+            }
+            let full_path = entry.path();
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if !meta.is_file() {
+                continue;
+            }
+            let mtime_unix = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs_f64())
+                .unwrap_or(0.0);
+            let parsed = fs::read(&full_path)
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .map(|txt| parse_run_log_text(&txt))
+                .unwrap_or_default();
+            found.push(RunLogCandidate {
+                path: full_path.to_string_lossy().into_owned(),
+                name,
+                folder: folder.to_string_lossy().into_owned(),
+                mtime_unix,
+                from_current_boot: log_matches_current_boot(mtime_unix, boot_ts, kernel_boot),
+                attempt_flag_present,
+                s3_tier1: parsed.s3_tier1,
+                s3_tier2: parsed.s3_tier2,
+                unlock_ok: parsed.unlock_ok,
+                stock_mode: parsed.stock_mode,
+                safeguard_skipped: parsed.safeguard_skipped,
+                disable_flag_present,
+                dxe_pending_count,
+                dxe_bypassed: parsed.dxe_bypassed,
+                dxe_auto_disabled: parsed.dxe_auto_disabled,
+                dxe_run: parsed.dxe_run,
+                menu_action_only: parsed.menu_action_only,
+                gops_not_found: parsed.gops_not_found,
+                fast_boot_race: parsed.fast_boot_race,
+                shadow_facs: parsed.shadow_facs,
+                real_facs: parsed.real_facs,
+                plm_hex: parsed.plm_hex,
+                plm_summary: parsed.plm_summary,
+                relock_detected: parsed.relock_detected,
+                version: parsed.version,
+                csm_stopped: parsed.csm_stopped,
+                cards: parsed.cards,
+                ..place.clone()
+            });
+        }
+    }
+    found
 }
 
 #[derive(Default)]
@@ -929,28 +946,24 @@ fn classify_s3_status_inner(
         }
     }
 
+    let of_this_start = log.filter(|l| l.from_current_boot);
     S3ArmedReport {
         code: "UNVERIFIED".to_string(),
-        label: "S3 READY (Log Not Mounted)".to_string(),
-        detail: match (fw_ctrl, log.filter(|l| !l.from_current_boot)) {
-            (Some(fc), Some(stale)) => format!(
-                "ACPI S3 supported (FADT FirmwareCtrl=0x{fc:08X}); latest log ({}) is from an earlier boot.",
-                stale.name
-            ),
-            (Some(fc), None) => format!(
-                "ACPI S3 supported (FADT FirmwareCtrl=0x{fc:08X}); current-boot RUN*.TXT not mounted."
-            ),
-            (None, Some(stale)) => format!(
-                "ACPI S3 supported; latest log ({}) is from an earlier boot.",
-                stale.name
-            ),
-            (None, None) => "ACPI S3 supported; current-boot RUN*.TXT not mounted.".to_string(),
+        label: if of_this_start.is_some() { "S3 NOT ACTIVE (Unlock Did Not Finish)" } else { "S3 READY (Log Not Mounted)" }.to_string(),
+        detail: {
+            let fadt = fw_ctrl.map(|fc| format!(" (FADT FirmwareCtrl=0x{fc:08X})")).unwrap_or_default();
+            let why = match log {
+                Some(l) if l.from_current_boot => format!("the unlock did not finish at this start ({}).", l.name),
+                Some(l) => format!("latest log ({}) is from an earlier boot.", l.name),
+                None => "current-boot RUN*.TXT not mounted.".to_string(),
+            };
+            format!("ACPI S3 supported{fadt}; {why}")
         },
         s3_supported: caps.s3_supported,
         s0ix_active: false,
         firmware_ctrl: fw_ctrl,
         shadow_facs: None,
-        log_name: None,
+        log_name: of_this_start.map(|l| l.name.clone()),
         ui: None,
     }
 }
@@ -1133,74 +1146,15 @@ pub fn export_boot_logs(
         }
     };
 
-    let mut esp_logs = Vec::new();
-    let esp_root = esp_guard.root_path();
-    for sub in LOG_SUBDIRS {
-        let folder = Path::new(&esp_root).join(sub);
-        let Ok(rd) = fs::read_dir(&folder) else {
-            continue;
-        };
-        let attempt_flag_present = folder.join("ATTEMPT.FLG").exists();
-        for entry in rd.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let up = name.to_ascii_uppercase();
-            if !up.starts_with("RUN") || !up.ends_with(".TXT") {
-                continue;
-            }
-            let Ok(meta) = entry.metadata() else {
-                continue;
-            };
-            if !meta.is_file() {
-                continue;
-            }
-            let mtime_unix = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_secs_f64())
-                .unwrap_or(0.0);
-            let txt = fs::read_to_string(entry.path()).unwrap_or_default();
-            let parsed = parse_run_log_text(&txt);
-            esp_logs.push(RunLogCandidate {
-                path: entry.path().to_string_lossy().into_owned(),
-                name,
-                folder: folder.to_string_lossy().into_owned(),
-                volume_label: "EFI System Partition".to_string(),
-                filesystem: "FAT32".to_string(),
-                is_hidden: true,
-                mtime_unix,
-                from_current_boot: true,
-                attempt_flag_present,
-                s3_tier1: parsed.s3_tier1,
-                s3_tier2: parsed.s3_tier2,
-                unlock_ok: parsed.unlock_ok,
-                stock_mode: parsed.stock_mode,
-                safeguard_skipped: parsed.safeguard_skipped,
-                dxe_bypassed: parsed.dxe_bypassed,
-                dxe_auto_disabled: parsed.dxe_auto_disabled,
-                dxe_run: parsed.dxe_run,
-                menu_action_only: parsed.menu_action_only,
-                gops_not_found: parsed.gops_not_found,
-                fast_boot_race: parsed.fast_boot_race,
-                shadow_facs: parsed.shadow_facs,
-                real_facs: parsed.real_facs,
-                plm_hex: parsed.plm_hex,
-                plm_summary: parsed.plm_summary,
-                relock_detected: parsed.relock_detected,
-                version: parsed.version,
-                csm_stopped: parsed.csm_stopped,
-                cards: parsed.cards,
-                internal: true,
-                ..RunLogCandidate::default()
-            });
-        }
-    }
-    esp_logs.sort_by(|a, b| {
-        b.mtime_unix
-            .partial_cmp(&a.mtime_unix)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| b.name.cmp(&a.name))
-    });
+    let place = RunLogCandidate {
+        volume_label: "EFI System Partition".to_string(),
+        filesystem: "FAT32".to_string(),
+        is_hidden: true,
+        internal: true,
+        ..RunLogCandidate::default()
+    };
+    let mut esp_logs = logs_on(Path::new(&esp_guard.root_path()), &place, boot_ts, win32::latest_kernel_boot_event());
+    newest_first(&mut esp_logs);
 
     if esp_logs.is_empty() {
         return LogExportReport {
@@ -1328,7 +1282,6 @@ fn copy_candidates(
         let last_start = win32::last_start(boot_ts, kernel_boot);
         let missed = internal_boot::menu_missed_unless_dxe_unlocked(
             internal_boot::menu_missed(last_start),
-            internal_boot::auto_install_flag_mtime(),
             &candidates,
         );
         if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && missed > 0 {
@@ -1379,6 +1332,27 @@ fn copy_candidates(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A log is one of this start only by its time, wherever it was found.
+    #[test]
+    fn an_old_log_never_counts_for_this_start() {
+        let root = std::env::temp_dir().join(format!("gu_logs_on_{}", std::process::id()));
+        let folder = root.join(LOG_SUBDIRS[0]);
+        fs::create_dir_all(&folder).unwrap();
+        let start = 1_790_000_000.0;
+        for (name, before) in [("RUN0001.TXT", 86_400.0), ("RUN0002.TXT", 30.0)] {
+            fs::write(folder.join(name), "=== Universal Multi-Gen GPU Unlock v3.0.3 (AdaUnlockDxe) ===\nRESULT: 100% UNLOCKED\n").unwrap();
+            let file = fs::File::options().write(true).open(folder.join(name)).unwrap();
+            file.set_modified(UNIX_EPOCH + std::time::Duration::from_secs_f64(start - before)).unwrap();
+        }
+        let place = RunLogCandidate { volume_label: "EFI System Partition".into(), internal: true, ..RunLogCandidate::default() };
+        let mut found = logs_on(&root, &place, Some(start), None);
+        newest_first(&mut found);
+        let of: Vec<_> = found.iter().map(|l| (l.name.as_str(), l.from_current_boot, l.unlock_ok, l.internal)).collect();
+        assert_eq!(of, [("RUN0002.TXT", true, true, true), ("RUN0001.TXT", false, true, true)]);
+        assert_eq!(found[0].volume_label, "EFI System Partition");
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn a_pause_counts_on_the_drive_of_the_driver_and_ends_everywhere() {
@@ -1641,6 +1615,18 @@ TRANSACTION OK PLM=0xffffffff\n";
         assert_eq!(shifted.code, "UNVERIFIED");
         assert!(shifted.detail.contains("RUN0001.TXT"));
         assert!(shifted.detail.contains("earlier boot"));
+        assert_eq!(shifted.log_name, None);
+        assert!(shifted.with_ui().ui.unwrap().de.detail.contains("Kein Log von diesem Start"));
+
+        // The unlock ran at this start and stopped (E02, E10). There is a log, so nothing may say that there is none.
+        let mut stopped = log.clone();
+        (stopped.s3_tier1, stopped.s3_tier2, stopped.unlock_ok, stopped.stock_mode) = (false, false, false, false);
+        assert!(stopped.from_current_boot);
+        let stopped = classify_s3_status_pure(&caps_shifted_stock, Some(&stopped), None, None);
+        assert_eq!((stopped.code.as_str(), stopped.log_name.as_deref()), ("UNVERIFIED", Some("RUN0001.TXT")));
+        assert!(stopped.detail.contains("did not finish") && !stopped.detail.contains("not mounted"), "{}", stopped.detail);
+        let ui = stopped.with_ui().ui.unwrap();
+        assert_eq!((ui.de.detail.as_str(), ui.en.detail.as_str()), ("Bei diesem Start nicht aktiv", "Not active on this start"));
 
         // Even with a stale log pointing to yesterday's ShadowFACS, live XSDT proof confirms ARMED.
         let caps_live_shadow = S3Capabilities {
