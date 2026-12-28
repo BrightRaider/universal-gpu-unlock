@@ -31,6 +31,9 @@ Tracked notes for changes I deliberately held back until active issues settle or
   - **`v3.0.1` `[U]` baseline passed (`2026-12-28`):** `@Solismuchengxue` verified both 22 GB `RTX 2080 Ti` cards (`RUN0003.TXT`, `75.82` / `80.23` TFLOPS peaks, both NVLink links `25.781 GB/s`, classic S3 available; `RUN0001` hung only when BIOS VGA Boot Device and DisplayPort slot disagreed — good note for `#49`). First `[P]` test will run with **SLI off (bridge installed)** before testing SLI on.
 - **Distinguish `S0IX_WARN` from Windows-blocked S3 (`src/win/src/win32.rs:457-459`, `logs.rs:658-669`, `refs #58`):**
   - `get_s3_capabilities()` currently flips `s0ix_active = true` whenever `GetPwrCapabilities()` returns `SystemS3 == 0`, even if `fadt.s0ix_fadt` is `false`. Split **Modern Standby (ACPI S0ix)** from **S3 temporarily blocked by Windows/driver**.
+- **Warn on NVIDIA driver SSD-write bug (`7116722`) inside `Universal-GPU-Unlock.exe`:**
+  - Show a short, plain-language warning (with a note to update to `621.40` or newer) when the detected driver is **`621.14`**, **`621.24`**, or hotfix **`621.35`** (where `NVDisplay.Container.exe` can continuously write `nvlog.nvlgstg` to the SSD even while idle — seen in real reports like `#80`, which ran `621.24`). Keep it silent on pre-regression drivers (`<= 621.01`) and fixed drivers (`>= 621.40`).
+  - Also mention the separate NVIDIA App overlay/gallery indexing issue only in docs if relevant; never tell users to run random registry scripts blindly.
 - **Real-world BitLocker confirmation (`refs #51`, `refs #80`):**
   - `@NikosDi` manually decrypted the `GPU_UNLOCK` partition (`manage-bde -off`), updated to `v3.0.2` in a single restart, re-enabled Secure Boot, and reported `30 -> 48 TFLOPS` (`+60.0%`). New hardware report `#81` (`RTX 4090`, `ASUS ROG MAXIMUS Z690 EXTREME`, `v3.0.2` USB, `244 TFLOPS`) is also logged across all 7 doc tables.
 
