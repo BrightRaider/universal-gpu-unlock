@@ -1,13 +1,13 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v3.0.2<br>
+> **Version:** v3.0.3<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
 
-### `feat/v3.0.3` (in progress — zero C/EFI changes yet)
+### `v3.0.3` (prepared locally — awaiting `#82` before release; no C source changes)
 - **Second-review fixes & quiet UI (`src/win/src/app/draw.rs`, `view.rs`, `texts.rs`, `plan.rs`, `jobs.rs`, `pc.rs`, `report.rs`, `app.rs`, `logs.rs`, `internal_boot.rs`, `verify.rs`, `tools/dashboard_i18n.py`, `tools/gpu_dashboard.py`, `tools/quick_check.py`, `.github/workflows/spam-guard.yml`, `README*.md`, `docs/DETAILS*.md`, `docs/ROADMAP.md`, `docs/index.html`, `docs/technical.html`, `tests/check_docs.py`, `tests/test_clock_cap.py`, `refs #51`, `refs #58`, `refs #63`, `refs #78`, `refs #83`):** Quiet 12 pt / `0x7e7e7e` one-line pre-restart hints (max 2, prioritized: BitLocker → `ASRock B760M` → Fast Boot → Laptop Hybrid → Modern Standby), quiet `SpeedScopeTip` under the speed bars, `FAST_BOOT_RACE` (`E10`) BIOS button (`Fast Boot / Ultra Fast Boot`, ASRock `F6` removed, no duplicate hint or second-restart line), consistent Hybrid-on-failure & restart-first wording across docs and Dashboard, `S3_BLOCKED` BIOS-disabled hint + `S3ArmedReport.ui` single source of truth + color/fallback sync tests, accurate failed-rollback / setup-failure / `UNLOCKED` / `E12` / `E13` report wording, `from_current_boot`-guarded stale-`E17` suppression, internal-first `E17` log selection, parsed Windows ESP logs in `BOOT_LOG_INFO.txt`, export-scoped `Save log` mtime ordering, omitted unreadable `Boot entry`, local older-log dates, `all-E` button-label checks in `check_docs.py`, and hardened `spam-guard.yml` (`WebClient`/`DownloadString`, strict URL boundary, no quote stripping, `pull-requests: write`, `minimizeComment`, SHA-pinned `v7.1.0`; kept off `main`).
 
 ### `v3.0.2` (2026-12-27, released)

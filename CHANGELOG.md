@@ -6,9 +6,9 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
-## [Unreleased — feat/v3.0.3]
+## [v3.0.3] - prepared locally (2026-12-28, awaiting #82)
 
-Windows app diagnostics & advisories (no C/EFI changes yet; `v3.0.2` remains the released version):
+Windows app diagnostics & advisories (no C source changes; EFI and EXE binaries rebuilt locally for `v3.0.3`; not yet published while waiting on `#82`):
 
 ### Key Changes
 - **Tighter Scope, Quiet Hints & Cleaner Start Page (`src/win/src/app/draw.rs`, `view.rs`, `texts.rs`, `plan.rs`, `main.rs`, `README.md`, `docs/README*.md`, `docs/DETAILS*.md`, `docs/ROADMAP.md`, `docs/index.html`, `docs/technical.html`, `tests/check_docs.py`):**
