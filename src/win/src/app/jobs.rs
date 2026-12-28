@@ -285,7 +285,7 @@ fn read_log(log: &logs::RunLogCandidate, cards: &[(String, Option<u16>)]) -> Opt
 /// `page_number`: from the page of a setup that failed in Windows, today's start has nothing to do with it.
 /// `found`: the version of the log for the report, only if nothing else is known.
 fn about(pc: &Pc, failed_setup: bool, page_number: Option<&str>, measured: Option<bool>, logs: &[logs::RunLogCandidate], found: Option<&str>) -> About {
-    let of = |version: &str, why: &str, unlocked| About { version: version.into(), why: why.into(), unlocked };
+    let of = |version: &str, why: &str, unlocked| About { version: version.into(), why: why.into(), unlocked, measured: false };
     if failed_setup {
         return of(VERSION_TAG, page_number.unwrap_or(pc.boot_number), false);
     }
@@ -304,7 +304,7 @@ fn about(pc: &Pc, failed_setup: bool, page_number: Option<&str>, measured: Optio
     }
     let of_this_start = logs.iter().find(|l| l.from_current_boot && !l.menu_action_only).and_then(|l| l.version.as_deref());
     let installed = Some(pc.version.as_str()).filter(|v| !v.is_empty());
-    of(of_this_start.or(installed).or(found).unwrap_or(VERSION_TAG), why, unlocked)
+    About { measured: measured.is_some(), ..of(of_this_start.or(installed).or(found).unwrap_or(VERSION_TAG), why, unlocked) }
 }
 
 /// Everything about the start that did not work. The log is saved too, because logs are deleted after some time.
@@ -894,6 +894,11 @@ mod tests {
         assert_eq!(of(&boot("UNLOCKED", ""), None, None, &[], None), is("v3.0.1", "", true));
         assert_eq!(of(&boot("UNLOCKED", ""), None, Some(false), &[], None), is("v3.0.1", "E11", false));
         assert_eq!(of(&boot("FAILED", "E02"), None, Some(false), &[], None), is("v3.0.1", "E02", false));
+        // The number stays the one that the page shows.
+        assert_eq!(of(&boot("UNLOCKED_BEFORE_SLEEP", "E13"), None, Some(false), &[], None), is("v3.0.1", "E13", false));
+        let mut slept = sample_pc();
+        boot("UNLOCKED_BEFORE_SLEEP", "E13")(&mut slept);
+        assert!(about(&slept, false, None, Some(false), &[], None).measured && !about(&slept, false, None, None, &[], None).measured);
         // A setup that failed in Windows is always one of this version.
         assert_eq!(of(&back("UNLOCKED", ""), Some("E14"), None, &[], None), is(VERSION_TAG, "E14", false));
         // The menu of this version did not open.

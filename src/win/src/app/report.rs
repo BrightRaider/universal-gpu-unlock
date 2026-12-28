@@ -221,6 +221,8 @@ pub struct About {
     pub why: String,
     /// This version has unlocked the card at this start.
     pub unlocked: bool,
+    /// The speed test has shown that, so it is certain even after sleep mode.
+    pub measured: bool,
 }
 
 /// `message`: what the setup in Windows said.
@@ -230,6 +232,7 @@ pub fn problem(facts: &Facts, about: &About, message: Option<&str>, worked: Opti
     let is_setup_failure = message.is_some();
     let works = worked.filter(|_| !is_setup_failure).map(|w| format!(", {} works", w.version)).unwrap_or_default();
     let subject = if from_here { format!(": {}", subject(facts, true)) } else { String::new() };
+    let slept = if about.measured { "not unlocked after sleep" } else { "status unknown after sleep" };
     let what = if is_setup_failure {
         "setup failed"
     } else if facts.menu.is_some() {
@@ -239,7 +242,7 @@ pub fn problem(facts: &Facts, about: &About, message: Option<&str>, worked: Opti
     } else if why == "E12" {
         "status unknown"
     } else if why == "E13" {
-        "status unknown after sleep"
+        slept
     } else {
         "did not unlock"
     };
@@ -255,7 +258,7 @@ pub fn problem(facts: &Facts, about: &About, message: Option<&str>, worked: Opti
     } else if why == "E12" {
         format!("status unknown{err_suffix}")
     } else if why == "E13" {
-        format!("status unknown after sleep{err_suffix}")
+        format!("{slept}{err_suffix}")
     } else {
         format!("not unlocked{err_suffix}")
     };
@@ -457,7 +460,7 @@ mod tests {
     }
 
     fn about(version: &str, why: &str) -> About {
-        About { version: version.into(), why: why.into(), unlocked: false }
+        About { version: version.into(), why: why.into(), ..About::default() }
     }
 
     fn log(text: &str) -> Log {
@@ -703,6 +706,9 @@ mod tests {
         assert!(e12.contains("status unknown, error E12") && !e12.contains("not unlocked"), "{e12}");
         let e13 = page(&problem(&f, &about("v3.0.2", "E13"), None, None, None));
         assert!(e13.contains("status unknown after sleep, error E13") && !e13.contains("not unlocked"), "{e13}");
+        // The speed test has shown it after sleep mode.
+        let slow = problem(&f, &About { measured: true, ..about("v3.0.2", "E13") }, None, None, None);
+        assert!(slow.url.contains("v3.0.2%20not%20unlocked%20after%20sleep") && page(&slow).contains("v3.0.2:      not unlocked after sleep, error E13"), "{}", page(&slow));
         // The card was unlocked at that start, or it is only slow, so its log is not one of a failed start.
         for (why, heading) in [("E13", "Log of this start"), ("E11", "Log of this start"), ("E02", "Log of the failed start")] {
             assert!(page(&problem(&facts(), &about("v3.0.2", why), None, None, Some(&log("x")))).contains(heading), "{why}");
