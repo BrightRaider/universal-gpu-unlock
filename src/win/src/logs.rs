@@ -679,7 +679,7 @@ pub fn classify_s3_status_pure(
         return S3ArmedReport {
             code: "S0IX_WARN".to_string(),
             label: "S3 WARN (Modern Standby S0ix)".to_string(),
-            detail: "BIOS/Windows uses Modern Standby (S0ix); switch BIOS to classic ACPI S3 for [P]."
+            detail: "Firmware/Windows uses Modern Standby (S0ix) instead of classic sleep mode (ACPI S3 / Suspend to RAM). If your BIOS offers Sleep State / Suspend Mode, select S3 (many laptops omit this option); otherwise restart after sleep if speed drops."
                 .to_string(),
             s3_supported: caps.s3_supported,
             s0ix_active: true,
@@ -692,7 +692,7 @@ pub fn classify_s3_status_pure(
         return S3ArmedReport {
             code: "S3_BLOCKED".to_string(),
             label: "S3 BLOCKED BY WINDOWS".to_string(),
-            detail: "Firmware does not advertise Modern Standby (S0ix), but Windows currently reports S3 unavailable (often a temporary display/driver block cleared by a normal restart)."
+            detail: "Firmware does not advertise Modern Standby (S0ix), but Windows currently reports classic sleep mode (S3) unavailable (often a temporary display/driver block cleared by a normal restart)."
                 .to_string(),
             s3_supported: caps.s3_supported,
             s0ix_active: false,

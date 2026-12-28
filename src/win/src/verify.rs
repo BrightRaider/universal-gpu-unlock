@@ -729,7 +729,7 @@ fn build_recommendations(
     }
     if acpi_s3.s0ix_active {
         rec.push(
-            "Modern Standby (S0ix) detected in ACPI FADT; switch BIOS Sleep State to classic ACPI S3 for [P].".to_string(),
+            "Modern Standby (S0ix) detected in ACPI FADT; if your BIOS offers Sleep State / Suspend Mode, select classic sleep mode (ACPI S3 / Suspend to RAM) — many laptops omit this option.".to_string(),
         );
     }
     for g in &nvml.gpus {
@@ -825,7 +825,7 @@ pub fn build_mobile_and_rebar_warnings(
         }
         if acpi_s3.s0ix_active {
             notes.push(
-                "Mobile Modern Standby (S0ix) active: prefer S4 Hibernate + Idle Guard (switches in Universal-GPU-Unlock.exe) when classic ACPI S3 is unavailable."
+                "Mobile Modern Standby (S0ix) active: classic sleep mode (ACPI S3 / Suspend to RAM) is unavailable. Keep Idle Guard enabled (Universal-GPU-Unlock.exe) and restart after sleep if speed drops — many laptops omit an S3 toggle in BIOS."
                     .to_string(),
             );
         }
@@ -1385,7 +1385,7 @@ mod tests {
         let notes =
             build_mobile_and_rebar_warnings(true, false, Some(false), &s3_s0ix, &nvml_ga106m);
         assert!(notes.iter().any(|n| n.contains("Discrete Graphics (MUX)")));
-        assert!(notes.iter().any(|n| n.contains("S4 Hibernate + Idle Guard")));
+        assert!(notes.iter().any(|n| n.contains("classic sleep mode (ACPI S3") && n.contains("Idle Guard")));
         assert!(notes.iter().any(|n| n.contains("GA106M (0x2520)") && n.contains("32 GiB ReBAR")));
 
         let protected =

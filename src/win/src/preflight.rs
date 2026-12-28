@@ -259,7 +259,7 @@ fn preflight_findings(r: &PreflightReport) -> (Vec<String>, Vec<String>) {
     }
     if r.acpi_s3.s0ix_active {
         warnings.push(
-            "Modern Standby (S0ix) detected: [P] S3 persistence requires classic ACPI S3 in BIOS."
+            "Modern Standby (S0ix) detected: keeping the unlock across sleep ([P]) requires classic sleep mode (ACPI S3 / Suspend to RAM) in BIOS (many laptops omit this option)."
                 .to_string(),
         );
     }
