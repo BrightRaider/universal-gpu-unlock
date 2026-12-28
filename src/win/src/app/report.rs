@@ -28,8 +28,6 @@ pub struct Facts {
     pub version: String,
     /// It starts from this PC and not from a stick.
     pub on_pc: bool,
-    /// True when the card is confirmed unlocked on this boot.
-    pub unlocked: bool,
     /// Only if the unlock menu did not open after the setup (E17).
     pub menu: Option<MissedMenu>,
     /// Boot entry state for any installed/partitioned problem report (not only E17, #78 / #51).
@@ -108,16 +106,21 @@ pub fn short_card(name: &str) -> String {
     name.replace("NVIDIA ", "").replace("GeForce ", "")
 }
 
-/// The log of the start that did not work. `version` is the one that failed, if it is not the newest log.
+/// The log that says why. `version` is the one that failed, if it is not the one of the newest log.
 pub fn find_log<'a>(logs: &'a [RunLogCandidate], version: Option<&str>) -> Option<&'a RunLogCandidate> {
     let fits = |l: &&RunLogCandidate| !l.menu_action_only && version.is_none_or(|v| l.version.as_deref() == Some(v));
-    let newest = logs.iter().find(|l| fits(l));
-    // The start that switched the unlock off says nothing about the reason, the one before it does.
-    let reason = logs.iter().filter(fits).find(|l| !l.dxe_auto_disabled && !l.unlock_ok);
-    match newest {
-        Some(l) if l.dxe_auto_disabled || version.is_some() => reason.or(newest),
-        _ => newest,
-    }
+    let newest = logs.iter().find(|l| fits(l))?;
+    let mut others = logs.iter().filter(|l| fits(l) && !l.dxe_auto_disabled);
+    let better = if newest.dxe_auto_disabled {
+        // The start that switched the unlock off says nothing about the reason, the one before it does. It may
+        // well have unlocked the card, because what counts is that the start of Windows was not finished.
+        others.find(|l| l.version == newest.version)
+    } else if version.is_some() {
+        others.find(|l| !l.unlock_ok)
+    } else {
+        None
+    };
+    better.or(Some(newest))
 }
 
 /// A log on a drive in this PC is from here. One on a stick only if it has the same card and is from this start.
@@ -210,10 +213,20 @@ fn log_part(title: &str, log: Option<&Log>) -> String {
     format!("<details><summary>{title} ({label})</summary>\n\n{}\n</details>\n", block(&shorten(&log.text)))
 }
 
-/// `failed`: the version that did not work and why. `message`: what the setup in Windows said.
-pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worked: Option<&Worked>, log: Option<&Log>) -> Report {
+/// What a problem report is about.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct About {
+    pub version: String,
+    /// The error number, or empty.
+    pub why: String,
+    /// This version has unlocked the card at this start.
+    pub unlocked: bool,
+}
+
+/// `message`: what the setup in Windows said.
+pub fn problem(facts: &Facts, about: &About, message: Option<&str>, worked: Option<&Worked>, log: Option<&Log>) -> Report {
     let from_here = log.is_none_or(|l| l.is_from_here);
-    let (version, why) = failed;
+    let (version, why) = (about.version.as_str(), about.why.as_str());
     let is_setup_failure = message.is_some();
     let works = worked.filter(|_| !is_setup_failure).map(|w| format!(", {} works", w.version)).unwrap_or_default();
     let subject = if from_here { format!(": {}", subject(facts, true)) } else { String::new() };
@@ -221,7 +234,7 @@ pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worke
         "setup failed"
     } else if facts.menu.is_some() {
         "menu did not open"
-    } else if facts.unlocked {
+    } else if !from_here || about.unlocked {
         "problem report"
     } else if why == "E12" {
         "status unknown"
@@ -234,7 +247,10 @@ pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worke
     let err_suffix = if why.is_empty() { String::new() } else { format!(", error {why}") };
     let status = if is_setup_failure {
         format!("setup failed{err_suffix}")
-    } else if facts.unlocked {
+    } else if !from_here {
+        // The state and the error number are those of this PC and say nothing about the other one.
+        "see the log, it may be from another PC".into()
+    } else if about.unlocked {
         format!("unlocked{err_suffix}")
     } else if why == "E12" {
         format!("status unknown{err_suffix}")
@@ -264,7 +280,7 @@ pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worke
             ("Boot entry", menu.entry.clone()),
             ("GPU_UNLOCK", encrypted.into()),
         ]);
-    } else if facts.boot_entry.is_some() || facts.partition_encrypted.is_some() {
+    } else if from_here && (facts.boot_entry.is_some() || facts.partition_encrypted.is_some()) {
         let encrypted = match facts.partition_encrypted {
             Some(true) => "encrypted with BitLocker, the BIOS cannot read it".into(),
             Some(false) => "not encrypted".into(),
@@ -291,8 +307,12 @@ pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worke
     }
     body += "**What did you see on the screen?** (please write one sentence here)\n\n";
     let log = log.map(|l| {
-        let heading = if facts.menu.is_some() || facts.unlocked || l.older_boot_note.is_some() {
+        let heading = if !from_here {
+            "Log, maybe from another PC"
+        } else if facts.menu.is_some() || l.older_boot_note.is_some() {
             "Log found on this PC"
+        } else if about.unlocked || matches!(why, "E11" | "E13") {
+            "Log of this start"
         } else {
             "Log of the failed start"
         };
@@ -413,7 +433,6 @@ mod tests {
             fast_boot: false,
             version: "v3.0.0".into(),
             on_pc: true,
-            unlocked: false,
             menu: None,
             boot_entry: None,
             partition_encrypted: None,
@@ -437,6 +456,10 @@ mod tests {
         String::from_utf8(bytes).unwrap() + &r.body
     }
 
+    fn about(version: &str, why: &str) -> About {
+        About { version: version.into(), why: why.into(), unlocked: false }
+    }
+
     fn log(text: &str) -> Log {
         Log { name: "RUN0042.TXT".into(), text: text.into(), is_from_here: true, older_boot_note: None }
     }
@@ -444,7 +467,7 @@ mod tests {
     #[test]
     fn a_problem_has_everything_i_would_ask_for() {
         let worked = Worked { version: "v2.6.0".into(), date: (2026, 12, 21) };
-        let r = problem(&facts(), ("v3.0.0", "E02"), None, Some(&worked), Some(&log("=== log ===\n```\nend")));
+        let r = problem(&facts(), &about("v3.0.0", "E02"), None, Some(&worked), Some(&log("=== log ===\n```\nend")));
         let title = "v3.0.0%20did%20not%20unlock%2C%20v2.6.0%20works%3A%20RTX%204090%2C%20MSI%20MEG%20X570%20ACE";
         assert!(r.url.starts_with(&format!("{PROJECT}/issues/new?title={title}&body=")) && r.filled_in);
         // Only the log has to be pasted, everything else is on the page already (#55, #60, #75).
@@ -453,10 +476,14 @@ mod tests {
         for part in ["Card:        NVIDIA GeForce RTX 4090 (10DE:2684)", "Mainboard:   MSI MEG X570 ACE (MS-7C35)", "Secure Boot on", "v3.0.0:      not unlocked, error E02", "v2.6.0:      worked here on 2026-12-21", "RUN0042.TXT", "=== log ==="] {
             assert!(whole.contains(part), "{part}\n{whole}");
         }
+        // After the way back: the older version runs and has unlocked the card, but the report is about the newer one.
+        let back = problem(&facts(), &about("v3.0.3", ""), None, Some(&worked), Some(&Log { older_boot_note: Some("2026-12-20".into()), ..log("x") }));
+        assert!(back.url.contains("title=v3.0.3%20did%20not%20unlock%2C%20v2.6.0%20works"), "{}", back.url);
+        assert!(page(&back).contains("v3.0.3:      not unlocked\n") && page(&back).contains("Log found on this PC (RUN0042.TXT"), "{}", page(&back));
         // Only the two blocks, the log cannot end one.
         assert_eq!(whole.matches("```").count(), 4);
         assert!(!whole.contains("Which card"));
-        let without_log = |m: &str| problem(&facts(), ("v3.0.0", ""), Some(m), None, None);
+        let without_log = |m: &str| problem(&facts(), &about("v3.0.0", ""), Some(m), None, None);
         assert!(without_log("x").body.is_empty() && page(&without_log("x")).contains("No log was found."));
         let message = |m: &str| page(&without_log(m));
         assert!(message("disk full").contains("Message in Windows: disk full"));
@@ -479,7 +506,7 @@ mod tests {
     #[test]
     fn a_menu_that_did_not_open_is_explained_without_a_log() {
         let menu = |encrypted| MissedMenu { starts: 2, entry: "Boot0007 is number 4 of 4 in BootOrder, BootNext is used up".into(), encrypted };
-        let of = |encrypted| problem(&Facts { menu: Some(menu(encrypted)), ..facts() }, ("v3.0.2", "E17"), None, None, None);
+        let of = |encrypted| problem(&Facts { menu: Some(menu(encrypted)), ..facts() }, &about("v3.0.2", "E17"), None, None, None);
         let r = of(Some(true));
         assert!(r.url.contains("title=v3.0.2%20menu%20did%20not%20open%3A%20RTX%204090"), "{}", r.url);
         assert!(r.body.is_empty() && r.filled_in);
@@ -489,7 +516,7 @@ mod tests {
         }
         assert!(page(&of(Some(false))).contains("GPU_UNLOCK:  not encrypted") && page(&of(None)).contains("not known if it is encrypted"));
         // Issue #83: if GpuUnlock.efi flashed and exited before deleting AUTOINST.FLG, keep the found log on E17.
-        let found = problem(&Facts { menu: Some(menu(Some(false))), ..facts() }, ("v3.0.2", "E17"), None, None, Some(&log("booted briefly")));
+        let found = problem(&Facts { menu: Some(menu(Some(false))), ..facts() }, &about("v3.0.2", "E17"), None, None, Some(&log("booted briefly")));
         let found_body = page(&found);
         assert!(found_body.contains("Log found on this PC (RUN0042.TXT)") && found_body.contains("booted briefly") && !found_body.contains("No log, because"));
     }
@@ -497,10 +524,18 @@ mod tests {
     #[test]
     fn a_log_from_another_pc_does_not_get_the_board_of_this_one() {
         let other = Log { is_from_here: false, ..log("x") };
-        let r = problem(&facts(), ("v3.0.0", "E02"), None, None, Some(&other));
+        let r = problem(&facts(), &about("v3.0.0", "E02"), None, None, Some(&other));
         let whole = page(&r);
         assert!(!whole.contains("X570") && !whole.contains("4090") && !r.url.contains("X570"));
         assert!(whole.contains("Which card and which mainboard"));
+        // The error number, the boot entry and the partition are those of this PC too.
+        let here = Facts { boot_entry: Some("Boot0001".into()), partition_encrypted: Some(false), ..facts() };
+        for why in ["E02", "E12", "E13"] {
+            let r = problem(&here, &about("v3.0.0", why), None, None, Some(&other));
+            let whole = page(&r);
+            assert!(whole.contains("v3.0.0:      see the log") && whole.contains("Log, maybe from another PC (RUN0042.TXT)"), "{whole}");
+            assert!(!whole.contains(why) && !whole.contains("Boot0001") && !whole.contains("GPU_UNLOCK") && !r.url.contains("unlock%3A"), "{whole}");
+        }
 
         let cards = facts().cards;
         let found = |internal, from_current_boot, id| {
@@ -524,6 +559,13 @@ mod tests {
         assert_eq!(name(&logs[2..], None), Some("3"));
         // The start before the unlock has switched itself off shows the reason.
         assert_eq!(name(&logs[1..], None), Some("3"));
+        // What counts for that are starts of Windows that were not finished, the card was unlocked in them.
+        // A failed start of another version from before has nothing to do with it (E08 after the way back).
+        let counted = [entry("9", "v2.6.0", false, true), entry("8", "v2.6.0", true, false), entry("7", "v2.6.0", true, false), entry("3", "v3.0.0", false, false)];
+        assert_eq!(name(&counted, None), Some("8"));
+        let without = [counted[0].clone(), counted[3].clone()];
+        assert_eq!(name(&without, None), Some("9"));
+        assert_eq!(name(&counted, Some("v2.6.0")), Some("8"));
         // With the older version in use, the log of the newer one counts.
         assert_eq!(name(&logs, Some("v3.0.0")), Some("3"));
         assert_eq!(name(&logs[..1], Some("v3.0.0")), None);
@@ -556,7 +598,7 @@ mod tests {
     #[test]
     fn a_very_long_log_still_fits_on_github() {
         let text = format!("start{}end", "ü".repeat(200_000));
-        let body = page(&problem(&facts(), ("v3.0.0", "E02"), None, None, Some(&log(&text))));
+        let body = page(&problem(&facts(), &about("v3.0.0", "E02"), None, None, Some(&log(&text))));
         assert!(body.chars().count() < 60_000 && body.contains("start") && body.contains("üend\n"));
     }
 
@@ -567,7 +609,7 @@ mod tests {
             let long = Facts { board: "Ü".repeat(length), cards: vec![("NVIDIA GeForce RTX 4090".into(), Some(0x2684)); 1 + length / 40], ..facts() };
             let long = Facts { card_details: Vec::new(), ..long };
             let reports = [
-                problem(&long, ("v3.0.2", "E14"), None, None, Some(&log("end of the log"))),
+                problem(&long, &about("v3.0.2", "E14"), None, None, Some(&log("end of the log"))),
                 support_request(&long, None, "v3.0.2"),
                 result(&long, &speed(245.2, "UNLOCKED"), Some(149.0), ("v3.0.2", true), Some(&log("ok"))),
             ];
@@ -585,7 +627,7 @@ mod tests {
     /// Windows does not open a longer address, and then the user would see nothing at all.
     #[test]
     fn a_text_that_is_too_long_for_an_address_is_pasted_as_a_whole() {
-        let of = |length: usize| problem(&facts(), ("v3.0.2", "E14"), Some(&"ü".repeat(length)), None, Some(&log("end of the log")));
+        let of = |length: usize| problem(&facts(), &about("v3.0.2", "E14"), Some(&"ü".repeat(length)), None, Some(&log("end of the log")));
         assert!((1..400).all(|length| of(length).url.len() <= ADDRESS_LIMIT));
         // The longest usual report still fits: two cards, an older version and a menu that did not open.
         let two = Facts {
@@ -595,7 +637,7 @@ mod tests {
             ..facts()
         };
         let worked = Worked { version: "v2.6.0".into(), date: (2026, 12, 21) };
-        let long = problem(&two, ("v3.0.2", "E17"), None, Some(&worked), None);
+        let long = problem(&two, &about("v3.0.2", "E17"), None, Some(&worked), None);
         assert!(long.filled_in, "{}", long.body.len());
         let r = of(400);
         assert!(!r.filled_in && !r.url.contains("&body="));
@@ -643,7 +685,7 @@ mod tests {
             older_boot_note: Some(older_log_label((2025, 12, 27))),
             ..log("old ok")
         };
-        let r = problem(&f, ("v3.0.2", "E10"), None, None, Some(&old_log));
+        let r = problem(&f, &about("v3.0.2", "E10"), None, None, Some(&old_log));
         let body = page(&r);
         assert!(body.contains("v3.0.2:      not unlocked, error E10"), "{body}");
         assert!(body.contains("Boot entry:  Boot0001 is number 3 of 3"), "{body}");
@@ -652,16 +694,18 @@ mod tests {
         assert_eq!(older_log_label((0, 0, 0)), "older start, not current boot");
 
         // Setup failure, unlocked report, E12 and E13 must not claim "not unlocked".
-        let setup_err = page(&problem(&f, ("v3.0.2", "E14"), Some("disk full"), None, None));
+        let setup_err = page(&problem(&f, &about("v3.0.2", "E14"), Some("disk full"), None, None));
         assert!(setup_err.contains("setup failed") && setup_err.contains("error E14") && !setup_err.contains("not unlocked"), "{setup_err}");
-        let mut f_ok = facts();
-        f_ok.unlocked = true;
-        let ok_r = problem(&f_ok, ("v3.0.2", ""), None, None, None);
+        let ok_r = problem(&facts(), &About { unlocked: true, ..about("v3.0.2", "") }, None, None, None);
         let ok_rep = page(&ok_r);
         assert!(ok_r.url.contains("problem%20report") && ok_rep.contains("v3.0.2:      unlocked") && !ok_rep.contains("not unlocked"), "{}\n{ok_rep}", ok_r.url);
-        let e12 = page(&problem(&f, ("v3.0.2", "E12"), None, None, None));
+        let e12 = page(&problem(&f, &about("v3.0.2", "E12"), None, None, None));
         assert!(e12.contains("status unknown, error E12") && !e12.contains("not unlocked"), "{e12}");
-        let e13 = page(&problem(&f, ("v3.0.2", "E13"), None, None, None));
+        let e13 = page(&problem(&f, &about("v3.0.2", "E13"), None, None, None));
         assert!(e13.contains("status unknown after sleep, error E13") && !e13.contains("not unlocked"), "{e13}");
+        // The card was unlocked at that start, or it is only slow, so its log is not one of a failed start.
+        for (why, heading) in [("E13", "Log of this start"), ("E11", "Log of this start"), ("E02", "Log of the failed start")] {
+            assert!(page(&problem(&facts(), &about("v3.0.2", why), None, None, Some(&log("x")))).contains(heading), "{why}");
+        }
     }
 }

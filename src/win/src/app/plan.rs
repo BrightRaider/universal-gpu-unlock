@@ -234,6 +234,14 @@ impl Pc {
         matches!(self.boot, "FAILED" | "AUTO_DISABLED" | "FAST_BOOT_RACE")
     }
 
+    /// The newer version that the user went back from, if the older one has unlocked the card now and the newer
+    /// one never has here. Otherwise the older version itself is what did not work.
+    /// `measured`: what the speed test says about the card. It knows better than the log.
+    pub fn replaced(&self, measured: Option<bool>) -> Option<&Choice> {
+        let older_works = measured.unwrap_or(matches!(self.boot, "UNLOCKED" | "UNLOCKED_BEFORE_SLEEP"));
+        self.older.as_ref().filter(|_| older_works && !self.instead_ran)
+    }
+
     /// The files fit somewhere without taking space from a drive.
     fn has_room(&self) -> bool {
         self.has_partition || self.no_partition_needed

@@ -340,7 +340,8 @@ impl App {
 
     /// After the way back to an older version, if the newer one did not run here and that is not reported yet.
     fn report_button(&self, pc: &Pc) -> Option<Button> {
-        let older = pc.older.as_ref().filter(|o| !o.reported && !pc.instead_ran && !pc.failed() && self.newer().is_none())?;
+        let measured = self.speed.as_ref().and_then(|s| s.unlocked());
+        let older = pc.replaced(measured).filter(|o| !o.reported && self.newer().is_none())?;
         Some(Button::new(Cmd::Report, self.f(T::ReportVersion, &[short(&older.instead_of)]), Look::Notice))
     }
 

@@ -2,7 +2,7 @@
 use crate::app::{Cmd, Event, How, Job, Lock, Release, Stick, StickAction, UndoPlan};
 use crate::plan::{is_newer, make_plan, plan_once_more, Choice, Pc, Step, Switch, Topic, Worked};
 use crate::release::{self, LoadError, EXE};
-use crate::report::{self, Report};
+use crate::report::{self, About, Report};
 use crate::texts::{fill, text, Lang, T};
 use crate::{pc, sys, zip};
 use gpu_unlock::model::VERSION_TAG;
@@ -34,7 +34,7 @@ pub fn run(job: Job, ctx: &Context, send: &dyn Fn(Event)) {
             set_up(&ThisPc, drive.as_deref(), how, ctx, send, &mut || get_files(release.clone(), ctx, send))
         }
         Job::Older { tag, report } => go_back(tag, report, ctx),
-        Job::Report { message, number } => Ok(Event::Report(problem(message.as_deref(), number, ctx))),
+        Job::Report { message, number, measured } => Ok(Event::Report(problem(message.as_deref(), number, measured, ctx))),
         Job::Share { speed, before } => Ok(Event::Report(share(&speed, before))),
         Job::Measure => Ok(Event::Speed(gpu_speed::run_isolated())),
         Job::Dashboard => Ok(open_dashboard(ctx)),
@@ -263,7 +263,7 @@ fn go_back(tag: &'static str, with_report: bool, ctx: &Context) -> Result<Event,
     let (Some(older), Some(files)) = (Older::find(tag), &ctx.files) else { return Err(failed(format!("{tag} is missing."), "E15")) };
     let pc = pc::look(Some(files));
     // Before the change, because afterwards the state is a different one.
-    let report = with_report.then(|| problem(None, None, ctx));
+    let report = with_report.then(|| problem(None, None, None, ctx));
     older::install_on_pc(files, older, false).map_err(copy_failed)?;
     let bitlocker = pause(&ThisPc, &pc, 1);
     ThisPc.remember(Some(&Choice { version: tag.into(), instead_of: VERSION_TAG.into(), reported: with_report }));
@@ -281,27 +281,32 @@ fn read_log(log: &logs::RunLogCandidate, cards: &[(String, Option<u16>)]) -> Opt
     })
 }
 
-/// Uses the replaced version only when the current boot did not fail on the older version itself.
-fn chosen_for_report<'a>(older: Option<&'a Choice>, failed: bool) -> Option<&'a Choice> {
-    older.filter(|_| !failed)
-}
-
-/// Picks the version to attribute the report to: own version for Windows setup failures,
-/// replaced version when rolling back from a non-failed older start, or log/own version otherwise.
-fn report_version<'a>(is_setup_failure: bool, chosen: Option<&'a Choice>, of_log: Option<&'a str>, has_menu: bool) -> &'a str {
-    if is_setup_failure {
-        VERSION_TAG
-    } else if let Some(c) = chosen {
-        &c.instead_of
-    } else if !has_menu {
-        of_log.unwrap_or(VERSION_TAG)
-    } else {
-        VERSION_TAG
+/// Which version a report is about, its error number and if it has unlocked the card.
+/// `page_number`: from the page of a setup that failed in Windows, today's start has nothing to do with it.
+/// `found`: the version of the log for the report, only if nothing else is known.
+fn about(pc: &Pc, failed_setup: bool, page_number: Option<&str>, measured: Option<bool>, logs: &[logs::RunLogCandidate], found: Option<&str>) -> About {
+    let of = |version: &str, why: &str, unlocked| About { version: version.into(), why: why.into(), unlocked };
+    if failed_setup {
+        return of(VERSION_TAG, page_number.unwrap_or(pc.boot_number), false);
     }
+    // The number of this start belongs to the older version, which runs now.
+    if let Some(replaced) = pc.replaced(measured) {
+        return of(&replaced.instead_of, "", false);
+    }
+    let unlocked = measured.unwrap_or(pc.unlocked());
+    // The log says that the card is unlocked, but it runs at stock speed.
+    let why = if measured == Some(false) && matches!(pc.boot, "UNLOCKED" | "UNKNOWN") { "E11" } else { pc.boot_number };
+    // After a setup whose menu did not open, it is about this version.
+    if pc.missed > 0 {
+        return of(VERSION_TAG, why, unlocked);
+    }
+    let of_this_start = logs.iter().find(|l| l.from_current_boot && !l.menu_action_only).and_then(|l| l.version.as_deref());
+    let installed = Some(pc.version.as_str()).filter(|v| !v.is_empty());
+    of(of_this_start.or(installed).or(found).unwrap_or(VERSION_TAG), why, unlocked)
 }
 
 /// Everything about the start that did not work. The log is saved too, because logs are deleted after some time.
-fn problem(message: Option<&str>, number: Option<&str>, ctx: &Context) -> Report {
+fn problem(message: Option<&str>, number: Option<&str>, measured: Option<bool>, ctx: &Context) -> Report {
     let pc = pc::look(ctx.files.as_deref());
     let facts = pc::facts(&pc);
     if !pc.cards.is_empty() && pc.cards.iter().all(|c| !c.supported) && message.is_none() {
@@ -309,33 +314,26 @@ fn problem(message: Option<&str>, number: Option<&str>, ctx: &Context) -> Report
         return report::support_request(&facts, Some(&speed), VERSION_TAG);
     }
     let all_logs = logs::scan_run_logs(&win32::get_s3_capabilities()).logs;
-    let chosen = chosen_for_report(pc.older.as_ref(), pc.failed());
+    let replaced = pc.replaced(measured);
     // When E17 is active, filter to internal logs FIRST so a USB stick log never masks an internal run (#83).
     let candidate_logs: Vec<logs::RunLogCandidate> = if facts.menu.is_some() {
         all_logs.into_iter().filter(|l| l.internal).collect()
     } else {
         all_logs
     };
-    let found = report::find_log(&candidate_logs, chosen.map(|c| c.instead_of.as_str()));
-    let log = found.and_then(|l| Some((read_log(l, &facts.cards)?, l.version.clone())));
-    let (log, of_log) = log.map_or((None, None), |(log, version)| (Some(log), version));
+    let found = report::find_log(&candidate_logs, replaced.map(|c| c.instead_of.as_str()));
+    let log = found.and_then(|l| read_log(l, &facts.cards));
+    let about = about(&pc, message.is_some(), number, measured, &candidate_logs, found.and_then(|l| l.version.as_deref()));
     if let Some(place) = log_folder(ctx) {
         logs::export_boot_logs(&place, 10, win32::is_elevated(), false);
     }
-    let version = report_version(message.is_some(), chosen, of_log.as_deref(), facts.menu.is_some()).to_string();
-    // When reporting an earlier failure page (e.g. E14), keep its error number instead of today's boot number.
-    // When reporting a replaced version, omit today's boot number because it belongs to the version running now.
-    let number = report_error_number(number, chosen.is_some(), pc.boot_number);
-    if let Some(choice) = chosen {
+    // A report about the setup says nothing about how the newer version ran here.
+    if let Some(choice) = replaced.filter(|_| message.is_none()) {
         ThisPc.remember(Some(&Choice { reported: true, ..choice.clone() }));
     }
-    let now = chosen.filter(|_| pc.unlocked()).map(|c| Worked { version: c.version.clone(), date: sys::today() });
-    let worked = now.or(pc.worked.clone()).filter(|w| w.version != version);
-    report::problem(&facts, (&version, number), message, worked.as_ref(), log.as_ref())
-}
-
-fn report_error_number<'a>(page_number: Option<&'a str>, has_replaced: bool, boot_number: &'a str) -> &'a str {
-    page_number.unwrap_or(if has_replaced { "" } else { boot_number })
+    let now = replaced.map(|c| Worked { version: c.version.clone(), date: sys::today() });
+    let worked = now.or(pc.worked.clone()).filter(|w| w.version != about.version);
+    report::problem(&facts, &about, message, worked.as_ref(), log.as_ref())
 }
 
 fn share(speed: &gpu_speed::SpeedReport, before: Option<f64>) -> Report {
@@ -850,18 +848,55 @@ mod tests {
     }
 
     #[test]
-    fn report_error_number_and_version_handle_failed_rollback_and_setup_errors() {
-        assert_eq!(report_error_number(Some("E14"), false, "E12"), "E14");
-        assert_eq!(report_error_number(Some("E14"), true, "E12"), "E14");
-        assert_eq!(report_error_number(Some(""), false, "E12"), "");
-        assert_eq!(report_error_number(None, true, "E12"), "");
-        assert_eq!(report_error_number(None, false, "E12"), "E12");
-        let older = Choice { version: "v2.6.0".into(), instead_of: "v3.0.2".into(), reported: false };
-        assert!(chosen_for_report(Some(&older), false).is_some());
-        assert!(chosen_for_report(Some(&older), true).is_none());
-        assert_eq!(report_version(true, Some(&older), Some("v2.6.0"), false), VERSION_TAG);
-        assert_eq!(report_version(false, Some(&older), Some("v2.6.0"), false), "v3.0.2");
-        assert_eq!(report_version(false, None, Some("v2.6.0"), false), "v2.6.0");
+    fn a_report_is_about_the_version_that_did_not_work() {
+        // The version, the number and if it says "unlocked".
+        let of = |change: &dyn Fn(&mut Pc), page: Option<&str>, measured, logs: &[logs::RunLogCandidate], found: Option<&str>| {
+            let mut pc = sample_pc();
+            pc.version = "v3.0.1".into();
+            change(&mut pc);
+            let a = about(&pc, page.is_some(), page, measured, logs, found);
+            (a.version, a.why, a.unlocked)
+        };
+        let is = |version: &str, why: &str, unlocked| (version.to_string(), why.to_string(), unlocked);
+        let boot = |code: &'static str, number: &'static str| move |pc: &mut Pc| (pc.boot, pc.boot_number) = (code, number);
+        // The user went back from 3.0.2 to 2.6.
+        let back = |code: &'static str, number: &'static str| {
+            move |pc: &mut Pc| {
+                boot(code, number)(pc);
+                pc.version = "v2.6.0".into();
+                pc.older = Some(Choice { version: "v2.6.0".into(), instead_of: "v3.0.2".into(), reported: false });
+            }
+        };
+        let log = |version: &str, now| logs::RunLogCandidate { version: Some(version.into()), from_current_boot: now, ..Default::default() };
+
+        // 2.6 has unlocked the card, so it is about 3.0.2. That one never did, whatever this start says.
+        for state in [back("UNLOCKED", ""), back("UNLOCKED_BEFORE_SLEEP", "E13")] {
+            assert_eq!(of(&state, None, None, &[log("v2.6.0", true)], None), is("v3.0.2", "", false));
+        }
+        assert_eq!(of(&back("UNKNOWN", "E12"), None, Some(true), &[], None), is("v3.0.2", "", false));
+        // 2.6 itself did not work, so it is about that one.
+        for (code, number) in [("FAILED", "E02"), ("AUTO_DISABLED", "E08"), ("SKIPPED_ONCE", "E05"), ("FAST_BOOT", "E10"), ("UNKNOWN", "E12")] {
+            assert_eq!(of(&back(code, number), None, None, &[log("v3.0.2", false)], Some("v3.0.2")), is("v2.6.0", number, false));
+        }
+        assert_eq!(of(&back("UNLOCKED", ""), None, Some(false), &[], None), is("v2.6.0", "E11", false));
+        // 3.0.2 has worked here before, so there is nothing to say about it.
+        assert_eq!(of(&|pc| (back("UNLOCKED", "")(pc), pc.instead_ran = true).1, None, None, &[], None), is("v2.6.0", "", true));
+
+        // The speed test knows better than the log.
+        assert_eq!(of(&boot("UNLOCKED", ""), None, None, &[], None), is("v3.0.1", "", true));
+        assert_eq!(of(&boot("UNLOCKED", ""), None, Some(false), &[], None), is("v3.0.1", "E11", false));
+        assert_eq!(of(&boot("FAILED", "E02"), None, Some(false), &[], None), is("v3.0.1", "E02", false));
+        // A setup that failed in Windows is always one of this version.
+        assert_eq!(of(&back("UNLOCKED", ""), Some("E14"), None, &[], None), is(VERSION_TAG, "E14", false));
+        // The menu of this version did not open.
+        assert_eq!(of(&|pc| (boot("MENU_NOT_STARTED", "E17")(pc), pc.missed = 1).1, None, None, &[], Some("v2.6.0")), is(VERSION_TAG, "E17", false));
+        // The log of this start knows best, for example from a stick. An old log only counts if nothing else is known.
+        let logs = [log("v3.0.0", true), log("v2.5.0", false)];
+        assert_eq!(of(&boot("FAILED", "E02"), None, None, &logs, None).0, "v3.0.0");
+        assert_eq!(of(&boot("UNKNOWN", "E12"), None, None, &logs[1..], Some("v2.5.0")).0, "v3.0.1");
+        let nothing = |pc: &mut Pc| pc.version = String::new();
+        assert_eq!(of(&nothing, None, None, &logs[1..], Some("v2.5.0")).0, "v2.5.0");
+        assert_eq!(of(&nothing, None, None, &[], None).0, VERSION_TAG);
     }
 
     /// Looks for Python, for sticks and at the extra partition of this PC. Only reads.

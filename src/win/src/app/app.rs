@@ -177,7 +177,8 @@ pub enum Job {
     Setup { drive: Option<String>, release: Option<Release>, how: How },
     Older { tag: &'static str, report: bool },
     /// `message` and `number` are what the setup said, if it did not work in Windows already.
-    Report { message: Option<String>, number: Option<&'static str> },
+    /// `measured`: what the speed test says about the card, if there was one.
+    Report { message: Option<String>, number: Option<&'static str>, measured: Option<bool> },
     Share { speed: SpeedReport, before: Option<f64> },
     Measure,
     Dashboard,
@@ -478,7 +479,8 @@ impl App {
                     Page::Failed { message, number, .. } => (Some(message.clone()), Some(*number)),
                     _ => (None, None),
                 };
-                self.working(T::DoReport, None, Job::Report { message, number })
+                let measured = self.speed.as_ref().and_then(|s| s.unlocked());
+                self.working(T::DoReport, None, Job::Report { message, number, measured })
             }
             Cmd::ReportPage => match &self.page {
                 Page::Report { report, .. } => Action::CopyAndOpen(report.clone()),
@@ -1169,7 +1171,7 @@ pub mod tests {
         let v = a.view();
         assert_eq!(v.card.pair.iter().map(|(b, _)| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Report, Cmd::Setup]);
         assert_eq!(look_of(&a, &Cmd::Older), Some(Look::SmallLink));
-        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
+        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None, measured: None }));
         let a = app(true, |p| p.boot = "FAILED");
         assert!(has(&a, &Cmd::RestartToStick) && !has(&a, &Cmd::Setup) && a.view().remove.is_none());
     }
@@ -1410,14 +1412,14 @@ pub mod tests {
         assert!(v.card.lines[0].1.contains("2-mal") && v.card.under[0].contains("GPU Unlock Setup"));
         assert_eq!(v.card.pair.iter().map(|(b, _)| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Stick, Cmd::Report]);
         assert_eq!((look_of(&a, &Cmd::Again), has(&a, &Cmd::Measure)), (Some(Look::SmallLink), false));
-        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
+        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None, measured: None }));
         // The boot entries are only readable as administrator.
         assert_eq!(app(false, missed(2)).press(Cmd::Report), Action::Elevate("report".into()));
-        assert_eq!(app(false, failed).press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
+        assert_eq!(app(false, failed).press(Cmd::Report), Action::Run(Job::Report { message: None, number: None, measured: None }));
         // An RTX 20 card can be unlocked from the boot partition of Windows, where only an administrator finds the log.
         let hidden = |p: &mut Pc| p.out_of_sight = true;
         assert_eq!(app(false, hidden).press(Cmd::Report), Action::Elevate("report".into()));
-        assert_eq!(app(true, hidden).press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
+        assert_eq!(app(true, hidden).press(Cmd::Report), Action::Run(Job::Report { message: None, number: None, measured: None }));
         // There is no log, but the report still says why. Also from the pages that the log button leads to.
         for change in [missed(1), missed(2)] {
             for found in [Event::LogNone, Event::LogDone { path: "x.zip".into(), count: 1, latest: "RUN0001.TXT".into() }] {
@@ -1428,7 +1430,7 @@ pub mod tests {
                 assert_eq!(a.press(Cmd::Report), Action::Elevate("report".into()));
                 let mut a = app(true, change);
                 a.receive(found);
-                assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
+                assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None, measured: None }));
             }
         }
         let mut a = app(false, hidden);
@@ -1437,7 +1439,7 @@ pub mod tests {
         // The message of a failed job would be lost with the question of Windows.
         let mut a = app(false, missed(2));
         a.receive(Event::Failed { message: "x".into(), number: "E14", hint: None });
-        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: Some("x".into()), number: Some("E14") }));
+        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: Some("x".into()), number: Some("E14"), measured: None }));
         let mut a = app(true, |_| ());
         a.receive(Event::LogNone);
         assert!(!has(&a, &Cmd::Report));
@@ -1490,9 +1492,9 @@ pub mod tests {
         });
         let mut a = other(false);
         assert!(has(&a, &Cmd::Report));
-        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
+        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None, measured: None }));
         let mut uninstalled = app(false, |p| p.boot = "UNKNOWN");
-        assert_eq!(uninstalled.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
+        assert_eq!(uninstalled.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None, measured: None }));
         let a = other(true);
         assert!(!has(&a, &Cmd::Report) && has(&a, &Cmd::Stick) && a.view().card.lines[0].1.contains("Tensor"));
     }

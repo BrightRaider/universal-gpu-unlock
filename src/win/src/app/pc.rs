@@ -173,7 +173,6 @@ pub fn facts(pc: &Pc) -> Facts {
         fast_boot: pc.fast_boot,
         version: pc.version.clone(),
         on_pc: pc.installed,
-        unlocked: pc.unlocked(),
         menu,
         boot_entry: entry,
         partition_encrypted: encrypted,
