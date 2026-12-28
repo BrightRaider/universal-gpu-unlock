@@ -296,9 +296,11 @@ fn about(pc: &Pc, failed_setup: bool, page_number: Option<&str>, measured: Optio
     let unlocked = measured.unwrap_or(pc.unlocked());
     // The log says that the card is unlocked, but it runs at stock speed.
     let why = if measured == Some(false) && matches!(pc.boot, "UNLOCKED" | "UNKNOWN") { "E11" } else { pc.boot_number };
-    // After a setup whose menu did not open, it is about this version.
+    // After a setup whose menu did not open, it is about this version. The driver from before still runs then, and its
+    // result and number say nothing about this version. Only a log of its own driver from this start does.
     if pc.missed > 0 {
-        return of(VERSION_TAG, why, unlocked);
+        let own = |l: &logs::RunLogCandidate| l.from_current_boot && l.internal && l.dxe_run && l.version.as_deref() == Some(VERSION_TAG);
+        return if logs.iter().any(own) { of(VERSION_TAG, why, unlocked) } else { of(VERSION_TAG, "E17", false) };
     }
     let of_this_start = logs.iter().find(|l| l.from_current_boot && !l.menu_action_only).and_then(|l| l.version.as_deref());
     let installed = Some(pc.version.as_str()).filter(|v| !v.is_empty());
@@ -896,6 +898,19 @@ mod tests {
         assert_eq!(of(&back("UNLOCKED", ""), Some("E14"), None, &[], None), is(VERSION_TAG, "E14", false));
         // The menu of this version did not open.
         assert_eq!(of(&|pc| (boot("MENU_NOT_STARTED", "E17")(pc), pc.missed = 1).1, None, None, &[], Some("v2.6.0")), is(VERSION_TAG, "E17", false));
+        // The menu of the update did not open. What the older driver did at this start says nothing about this version.
+        let missed = |code: &'static str, number: &'static str| move |pc: &mut Pc| (boot(code, number)(pc), pc.missed = 1).1;
+        let driver = |version: &str, now| logs::RunLogCandidate { internal: true, dxe_run: true, ..log(version, now) };
+        for (code, number, measured) in [("UNLOCKED", "", None), ("UNLOCKED", "", Some(false)), ("UNLOCKED", "", Some(true)), ("FAILED", "E02", None), ("AUTO_DISABLED", "E08", None)] {
+            assert_eq!(of(&missed(code, number), None, measured, &[driver("v3.0.1", true)], Some("v3.0.1")), is(VERSION_TAG, "E17", false), "{code}");
+        }
+        // Its own driver has run at this start, although the file of the setup is still there.
+        assert_eq!(of(&missed("FAILED", "E02"), None, None, &[driver(VERSION_TAG, true)], None), is(VERSION_TAG, "E02", false));
+        assert_eq!(of(&missed("UNLOCKED", ""), None, None, &[driver(VERSION_TAG, true)], None), is(VERSION_TAG, "", true));
+        // Not at this start, or only on a stick.
+        for other in [driver(VERSION_TAG, false), log(VERSION_TAG, true)] {
+            assert_eq!(of(&missed("UNLOCKED", ""), None, None, &[other], None), is(VERSION_TAG, "E17", false));
+        }
         // The log of this start knows best, for example from a stick. An old log only counts if nothing else is known.
         let logs = [log("v3.0.0", true), log("v2.5.0", false)];
         assert_eq!(of(&boot("FAILED", "E02"), None, None, &logs, None).0, "v3.0.0");
