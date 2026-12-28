@@ -70,6 +70,19 @@ pub struct RunLogCandidate {
     pub internal: bool,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct S3UiLine {
+    pub label: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct S3UiTexts {
+    pub en: S3UiLine,
+    pub de: S3UiLine,
+    pub zh: S3UiLine,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct S3ArmedReport {
     pub code: String,
@@ -80,6 +93,59 @@ pub struct S3ArmedReport {
     pub firmware_ctrl: Option<u32>,
     pub shadow_facs: Option<u64>,
     pub log_name: Option<String>,
+    /// Pre-translated UI strings (EN/DE/ZH) so the Dashboard shares one source of truth with Rust.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui: Option<S3UiTexts>,
+}
+
+fn s3_ui_texts(code: &str, log_name: Option<&str>) -> S3UiTexts {
+    let mk = |l: &str, d: &str| S3UiLine { label: l.to_string(), detail: d.to_string() };
+    match code {
+        "SAFEGUARD" => S3UiTexts {
+            en: mk("NOT UNLOCKED at this start", "The last start was interrupted. Restart the PC"),
+            de: mk("Bei diesem Start NICHT ENTSPERRT", "Der letzte Start wurde unterbrochen. Starte den PC neu"),
+            zh: mk("本次启动未解锁", "上次启动被中断，请重启电脑"),
+        },
+        "ARMED" => match log_name {
+            Some(name) => S3UiTexts {
+                en: mk("Stays unlocked: Yes", &format!("Confirmed by the log {name}")),
+                de: mk("Bleibt entsperrt: Ja", &format!("Bestätigt durch das Log {name}")),
+                zh: mk("保持解锁: 是", &format!("已由日志 {name} 确认")),
+            },
+            None => S3UiTexts {
+                en: mk("Stays unlocked: Yes", "Confirmed by Windows"),
+                de: mk("Bleibt entsperrt: Ja", "Bestätigt durch Windows"),
+                zh: mk("保持解锁: 是", "已由 Windows 确认"),
+            },
+        },
+        "S0IX_WARN" => S3UiTexts {
+            en: mk("Stays unlocked: Not always", "Modern Standby (S0ix) instead of classic sleep (S3). Restart if slow after sleep"),
+            de: mk("Bleibt entsperrt: Nicht immer", "Modern Standby (S0ix) statt klassischem Standby (S3). Danach evtl. neu starten"),
+            zh: mk("保持解锁: 不一定", "现代待机 (S0ix)，非传统睡眠 (S3)。睡眠后变慢请重启"),
+        },
+        "S3_BLOCKED" => S3UiTexts {
+            en: mk("Stays unlocked: Blocked", "Windows blocked classic sleep (S3) for now; restart the PC"),
+            de: mk("Bleibt entsperrt: Blockiert", "Windows blockiert den klassischen Standby (S3); PC neu starten"),
+            zh: mk("保持解锁: 暂时受阻", "Windows 暂时阻止了传统睡眠 (S3)，请重启电脑"),
+        },
+        "NOT_ARMED" => S3UiTexts {
+            en: mk("Stays unlocked: No", "Press P or I in the boot menu to change this"),
+            de: mk("Bleibt entsperrt: Nein", "Ändern: im Boot-Menü P oder I drücken"),
+            zh: mk("保持解锁: 否", "在启动菜单中按 P 或 I 可更改"),
+        },
+        _ => S3UiTexts {
+            en: mk("Stays unlocked: Unknown", "No log from this start was found"),
+            de: mk("Bleibt entsperrt: Unbekannt", "Kein Log von diesem Start gefunden"),
+            zh: mk("保持解锁: 未知", "未找到本次启动的日志"),
+        },
+    }
+}
+
+impl S3ArmedReport {
+    fn with_ui(mut self) -> Self {
+        self.ui = Some(s3_ui_texts(&self.code, self.log_name.as_deref()));
+        self
+    }
 }
 
 /// Maximum pre-boot slack between closing `RUN*.TXT` in UEFI and Windows logging
@@ -660,6 +726,15 @@ pub fn classify_s3_status_pure(
     known_real_facs: Option<u64>,
     fw_ctrl: Option<u32>,
 ) -> S3ArmedReport {
+    classify_s3_status_inner(caps, log, known_real_facs, fw_ctrl).with_ui()
+}
+
+fn classify_s3_status_inner(
+    caps: &S3Capabilities,
+    log: Option<&RunLogCandidate>,
+    known_real_facs: Option<u64>,
+    fw_ctrl: Option<u32>,
+) -> S3ArmedReport {
     if let Some(l) = log.filter(|l| l.from_current_boot && l.safeguard_skipped) {
         return S3ArmedReport {
             code: "SAFEGUARD".to_string(),
@@ -673,6 +748,7 @@ pub fn classify_s3_status_pure(
             firmware_ctrl: fw_ctrl,
             shadow_facs: None,
             log_name: Some(l.name.clone()),
+            ui: None,
         };
     }
     if caps.s0ix_active {
@@ -686,6 +762,7 @@ pub fn classify_s3_status_pure(
             firmware_ctrl: fw_ctrl,
             shadow_facs: log.and_then(|l| l.shadow_facs),
             log_name: log.map(|l| l.name.clone()),
+            ui: None,
         };
     }
     if caps.s3_supported == Some(false) {
@@ -699,6 +776,7 @@ pub fn classify_s3_status_pure(
             firmware_ctrl: fw_ctrl,
             shadow_facs: log.and_then(|l| l.shadow_facs),
             log_name: log.map(|l| l.name.clone()),
+            ui: None,
         };
     }
 
@@ -718,6 +796,7 @@ pub fn classify_s3_status_pure(
                         firmware_ctrl: fw_ctrl,
                         shadow_facs: l.shadow_facs,
                         log_name: Some(l.name.clone()),
+                        ui: None,
                     };
                 }
             }
@@ -734,6 +813,7 @@ pub fn classify_s3_status_pure(
                         firmware_ctrl: fw_ctrl,
                         shadow_facs: l.shadow_facs,
                         log_name: Some(l.name.clone()),
+                        ui: None,
                     };
                 }
             }
@@ -753,6 +833,7 @@ pub fn classify_s3_status_pure(
                     firmware_ctrl: fw_ctrl,
                     shadow_facs: l.shadow_facs,
                     log_name: Some(l.name.clone()),
+                    ui: None,
                 };
             }
             return S3ArmedReport {
@@ -770,6 +851,7 @@ pub fn classify_s3_status_pure(
                 firmware_ctrl: fw_ctrl,
                 shadow_facs: l.shadow_facs,
                 log_name: Some(l.name.clone()),
+                ui: None,
             };
         }
         if l.s3_tier1 {
@@ -782,6 +864,7 @@ pub fn classify_s3_status_pure(
                 firmware_ctrl: fw_ctrl,
                 shadow_facs: None,
                 log_name: Some(l.name.clone()),
+                ui: None,
             };
         }
         if l.unlock_ok || l.stock_mode {
@@ -794,6 +877,7 @@ pub fn classify_s3_status_pure(
                 firmware_ctrl: fw_ctrl,
                 shadow_facs: None,
                 log_name: Some(l.name.clone()),
+                ui: None,
             };
         }
     }
@@ -823,6 +907,7 @@ pub fn classify_s3_status_pure(
                     firmware_ctrl: fw_ctrl,
                     shadow_facs: Some(fc as u64),
                     log_name: None,
+                    ui: None,
                 };
             }
         }
@@ -850,6 +935,7 @@ pub fn classify_s3_status_pure(
         firmware_ctrl: fw_ctrl,
         shadow_facs: None,
         log_name: None,
+        ui: None,
     }
 }
 
@@ -1683,6 +1769,8 @@ TRANSACTION OK PLM=0xffffffff\n";
         let blocked = classify_s3_status_pure(&caps_blocked, None, None, None);
         assert_eq!(blocked.code, "S3_BLOCKED");
         assert!(!blocked.s0ix_active);
+        let ui = blocked.ui.as_ref().expect("S3 UI texts should be populated by Rust");
+        assert!(ui.en.detail.contains("S3") && ui.de.detail.contains("S3") && ui.zh.detail.contains("S3"));
 
         let mut info = build_boot_log_info_text("ESP", "RUN0008.TXT", false, 1, &[]);
         append_boot_diagnostics(&mut info, &r_alive, Some(true), Some(1_766_880_000.0), "Boot0001 in BootOrder");

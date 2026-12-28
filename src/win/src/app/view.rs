@@ -1031,9 +1031,16 @@ impl App {
                 card.under.insert(0, text);
             }
         }
-        let ssd_bug = crate::plan::has_ssd_write_bug(&pc.driver);
-        let notes = [(ssd_bug, T::DriverSsdBug), (pc.bitlocker, T::LockPaused), (pc.modern_standby, T::ModernStandby), (pc.fast_boot, T::FastBootNote)];
-        card.under.extend(notes.iter().filter(|(on, _)| *on).map(|&(_, key)| self.t(key)));
+        // Show at most 2 pre-restart hints, highest priority first (BitLocker -> board quirk -> Fast Boot -> Laptop -> S0ix).
+        let board_fast_boot = pc.board.fast_boot_risk && !pc.unlocked();
+        let notes = [
+            (pc.bitlocker, T::LockPaused),
+            (board_fast_boot, T::BoardB760mTip),
+            (pc.fast_boot && !board_fast_boot, T::FastBootNote),
+            (pc.laptop, T::LaptopMuxTip),
+            (pc.modern_standby, T::ModernStandby),
+        ];
+        card.under.extend(notes.iter().filter(|(on, _)| *on).take(2).map(|&(_, key)| self.t(key)));
     }
 
     fn day(&self, worked: &Worked) -> String {

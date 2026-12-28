@@ -31,9 +31,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
   - **`v3.0.1` `[U]` baseline passed (`2026-12-28`):** `@Solismuchengxue` verified both 22 GB `RTX 2080 Ti` cards (`RUN0003.TXT`, `75.82` / `80.23` TFLOPS peaks, both NVLink links `25.781 GB/s`, classic S3 available; `RUN0001` hung only when BIOS VGA Boot Device and DisplayPort slot disagreed — good note for `#49`). First `[P]` test will run with **SLI off (bridge installed)** before testing SLI on.
 - **Distinguish `S0IX_WARN` from Windows-blocked S3 (`src/win/src/win32.rs:457-459`, `logs.rs:658-669`, `refs #58`):**
   - `get_s3_capabilities()` currently flips `s0ix_active = true` whenever `GetPwrCapabilities()` returns `SystemS3 == 0`, even if `fadt.s0ix_fadt` is `false`. Split **Modern Standby (ACPI S0ix)** from **S3 temporarily blocked by Windows/driver**.
-- **Warn on NVIDIA driver SSD-write bug (`7116722`) inside `Universal-GPU-Unlock.exe`:**
-  - Show a short, plain-language warning (with a note to update to `621.40` or newer) when the detected driver is **`621.14`**, **`621.24`**, or hotfix **`621.35`** (where `NVDisplay.Container.exe` can continuously write `nvlog.nvlgstg` to the SSD even while idle — seen in real reports like `#80`, which ran `621.24`). Keep it silent on pre-regression drivers (`<= 621.01`) and fixed drivers (`>= 621.40`).
-  - Also mention the separate NVIDIA App overlay/gallery indexing issue only in docs if relevant; never tell users to run random registry scripts blindly.
+- **NVIDIA driver SSD-write bug (`7116722`):** *Removed from `Universal-GPU-Unlock.exe` in `feat/v3.0.3` per scope cleanup (unrelated to the unlock).*
 - **Pending field-confirmed tips (add to UI/docs once logs confirm):**
   - **Multi-GPU display slot (`refs #49`, `refs #58`):** keep the monitor cable and BIOS primary VGA boot slot on the same GPU to avoid the `RUN0001` detach hang seen on `HP Z6 G4`.
   - **Gigabyte `F12` vs. `Boot Override` (`refs #82`):** recommend `DEL` -> `Boot Override` instead of `F12` once `v3.0.3-test.1` confirms descriptor pressure on `X570 AORUS XTREME`.
@@ -103,6 +101,20 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **S0ix / Modern Standby exploration:** Revisit only when real laptop testers without classic S3 are available to validate logs end-to-end.
 - **Opportunistic splits for `src/win/src/install.rs` (~2,700 lines) and `tools/gpu_dashboard.py` (~1,700 lines):** Refactor only alongside real feature work, not purely for style.
 - **Optional code signing / package manager distribution** for `Universal-GPU-Unlock.exe` to avoid the Windows SmartScreen warning at the first start (if justified for a free private project).
+
+## Intentionally Out of Scope ("Mache ich bewusst nicht")
+Goal: a safe, one-click Tensor-rate unlock on Windows for RTX 20 / 30 / 40 — nothing more.
+
+- **Linux support:** `docs/LINUX.md` stays on disk for reference, but I do not actively advertise or support Linux setups.
+- **TPC / SM unlocking:** I do not touch shader/TPC topology (external evidence links `tpc_unlock=all-off` to `0x133` wake crashes).
+- **ReBAR / VBIOS changes:** I only check and explain BIOS settings; I never flash VBIOS or modify BAR layout automatically.
+- **Extra expert knobs & Dashboard features:** The Dashboard stays a read-only/expert view with no new features; everything normal users need lives in `Universal-GPU-Unlock.exe`.
+- **Unrelated driver advisories:** Removed the NVIDIA `7116722` SSD-write warning from `Universal-GPU-Unlock.exe` so the app stays focused on unlocking.
+
+## Code Signing (Separate Step After `v3.0.3`)
+- Ask **SignPath** first (note: terms disallow non-open assets such as NVIDIA firmware blobs and bypass-style tooling, so check eligibility up front).
+- Fallback option: **Microsoft Artifact Signing** (pricing page lists US\$9.99/month; eligibility for individuals in Germany still needs verification).
+- Until signed: submit any false-positive Defender hits directly to Microsoft Security Intelligence as the developer.
 
 ## Trigger: Only with real tester hardware & logs
 - **Additional PCI IDs (`GTX 16` / `TU11x` or unlisted variants):** Never enable untested device IDs blindly; require a confirmed user hardware report and full `RUN*.TXT` capture first.

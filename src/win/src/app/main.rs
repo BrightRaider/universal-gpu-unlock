@@ -182,6 +182,16 @@ mod pictures {
             ("01d_hinweise", stopped),
             ("01e_rtx20_ohne_rechte", start(&out_of_sight)),
             ("01f_rtx20_gemessen", after(start(&out_of_sight), Event::Speed(speed(58.0, "UNLOCKED")))),
+            ("01g_laptop", start(&|p: &mut Pc| {
+                p.laptop = true;
+                p.modern_standby = true;
+            })),
+            ("01h_asrock_b760m", start(&|p: &mut Pc| {
+                p.board = Board::new("ASRock", "B760M PG Lightning/D4");
+                p.bitlocker = true;
+                p.fast_boot = true;
+                p.modern_standby = true;
+            })),
             ("02_entsperrt", start(&installed)),
             ("02b_gemessen", after(start(&installed), Event::Speed(speed(245.0, "UNLOCKED")))),
             ("02c_vom_stick", start(&|p: &mut Pc| p.boot = "UNLOCKED")),

@@ -58,6 +58,8 @@ pub struct Board {
     pub boot_key: &'static str,
     /// MSI has moved some settings with the newer chipsets.
     newer_msi: bool,
+    /// Field-confirmed board where Fast Boot / Ultra Fast Boot breaks startup timing (#78).
+    pub fast_boot_risk: bool,
 }
 
 impl Board {
@@ -65,7 +67,8 @@ impl Board {
         let newer = ["A620", "B650", "B840", "B850", "X670", "X870", "H610", "B660", "Z690", "B760", "Z790", "H810", "B860", "Z890"];
         let product = product.to_ascii_uppercase();
         let board = Board::from_maker(maker);
-        Board { newer_msi: board.slug == "msi" && newer.iter().any(|chipset| product.contains(chipset)), ..board }
+        let fast_boot_risk = board.slug == "asrock" && product.contains("B760M");
+        Board { newer_msi: board.slug == "msi" && newer.iter().any(|chipset| product.contains(chipset)), fast_boot_risk, ..board }
     }
 
     fn from_maker(maker: &str) -> Board {
@@ -86,7 +89,7 @@ impl Board {
         found
             .iter()
             .find(|(name, ..)| if name.len() <= 3 { words.contains(name) } else { m.contains(name) })
-            .map(|&(_, maker, slug, boot_key)| Board { maker, slug, boot_key, newer_msi: false })
+            .map(|&(_, maker, slug, boot_key)| Board { maker, slug, boot_key, newer_msi: false, fast_boot_risk: false })
             .unwrap_or_default()
     }
 
@@ -217,18 +220,10 @@ pub struct Pc {
     pub instead_ran: bool,
     pub switches: Vec<(Switch, bool)>,
     pub board: Board,
-    /// Installed NVIDIA driver version (e.g. "621.47") for bug advisories such as #7116722.
+    /// Installed NVIDIA driver version (e.g. "621.47") for problem reports.
     pub driver: String,
     /// A measured value of the locked card from an earlier test, in TFLOPS.
     pub before: Option<f64>,
-}
-
-/// NVIDIA bug 7116722: NVDisplay.Container.exe continuously writes nvlog.nvlgstg to the SSD
-/// on 621.14 / 621.24 (and hotfix 621.35 can relapse after long idle); fixed in 621.40 WHQL+.
-pub fn has_ssd_write_bug(driver: &str) -> bool {
-    let trimmed = driver.trim();
-    let base = trimmed.split('.').take(2).collect::<Vec<_>>().join(".");
-    matches!(base.as_str(), "621.14" | "621.24" | "621.35")
 }
 
 impl Pc {
@@ -627,16 +622,6 @@ mod tests {
     }
 
     #[test]
-    fn nvidia_ssd_write_bug_matches_only_affected_versions() {
-        for affected in ["621.14", "621.24", "621.35", " 621.24 ", "621.24.0"] {
-            assert!(has_ssd_write_bug(affected), "{affected}");
-        }
-        for safe in ["", "617.42", "621.01", "621.40", "621.47", "622.14"] {
-            assert!(!has_ssd_write_bug(safe), "{safe}");
-        }
-    }
-
-    #[test]
     fn fast_boot_race_counts_as_a_failed_start() {
         let mut p = sample_pc();
         p.status = "up_to_date".into();
@@ -648,5 +633,8 @@ mod tests {
         p.older = Some(Choice { version: "v2.6.0".into(), instead_of: "v3.0.2".into(), reported: false });
         assert!(p.failed());
         assert_eq!(make_plan(&p).offer, Offer::Failed);
+        assert!(Board::new("ASRock", "B760M PG Lightning/D4").fast_boot_risk);
+        assert!(!Board::new("ASRock", "B550M Pro4").fast_boot_risk);
+        assert!(!Board::new("ASUSTeK COMPUTER INC.", "TUF GAMING B760M-PLUS").fast_boot_risk);
     }
 }

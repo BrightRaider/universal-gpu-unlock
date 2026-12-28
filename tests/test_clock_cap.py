@@ -976,6 +976,18 @@ class ClockCapTests(unittest.TestCase):
         qc_py = (Path(__file__).resolve().parents[1] / "tools" / "quick_check.py").read_text(encoding="utf-8")
         self.assertIn('"S3_BLOCKED"', dash_py)
         self.assertIn('"S3_BLOCKED"', qc_py)
+        # Rust-provided `ui` texts take precedence over the Python fallback table.
+        rust_s3 = {
+            "code": "S3_BLOCKED",
+            "ui": {
+                "en": {"label": "EN L", "detail": "EN D"},
+                "de": {"label": "DE L", "detail": "DE D"},
+                "zh": {"label": "ZH L", "detail": "ZH D"},
+            },
+        }
+        self.assertEqual(di18n.translate_s3_status("en", rust_s3, True), ("EN L", "EN D"))
+        self.assertEqual(di18n.translate_s3_status("de", rust_s3, True), ("DE L", "DE D"))
+        self.assertEqual(di18n.translate_s3_status("zh", rust_s3, True), ("ZH L", "ZH D"))
 
     def test_result_sentence_is_always_clear(self):
         import quick_check

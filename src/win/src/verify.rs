@@ -1280,6 +1280,7 @@ mod tests {
                 firmware_ctrl: None,
                 shadow_facs: None,
                 log_name: None,
+                ui: None,
             },
             boot_result: logs::classify_boot_result(None, "NOT_ARMED", None, false),
             fast_startup_resume: false,

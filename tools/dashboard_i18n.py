@@ -687,6 +687,13 @@ def translate_s3_status(lang, s3_status, fw_is_uefi, gpu_arch=None):
         return t(lang, "fw_legacy_warn"), ""
     s3_status = s3_status or {}
     code = str(s3_status.get("code", "UNVERIFIED")).upper()
+    if code != "SAFEGUARD" and code != "ARMED" and is_turing_arch(gpu_arch):
+        return t(lang, "s3_label_turing_nos3"), t(lang, "s3_detail_turing_nos3")
+    ui = s3_status.get("ui")
+    if isinstance(ui, dict) and isinstance(ui.get(lang), dict):
+        entry = ui[lang]
+        if entry.get("label") and entry.get("detail"):
+            return entry["label"], entry["detail"]
     if code == "SAFEGUARD":
         return t(lang, "s3_label_safeguard"), t(lang, "s3_detail_safeguard")
     if code == "ARMED":

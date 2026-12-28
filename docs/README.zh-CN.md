@@ -28,7 +28,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 
 - **Windows 睡眠（S3）后仍保持解锁（RTX 30/40）：** 据我所知，这是 Windows 上唯一能做到这一点的解锁工具。电脑唤醒时会重新解锁显卡。在我的 RTX 4090 上：启动后 `224.5 TFLOPS`，睡眠唤醒后 `221.2 TFLOPS`。
 - **实际 AI 提速：** RTX 4090 上 **FLUX.1-dev +64%**（`25.0s -> 15.2s`）、**MiniMax-H3 视频 +36%**（`304s -> 223s`），RTX 3060 上 **ComfyUI 提速约 45%**（[#11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11)），RTX 2080 Ti 上 **SDXL `42s -> 33s`**（[#31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31)），RTX 3070 上 **LLM Prefill 高达 `1,376.5 tok/s`**（[#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37)）。
-- **为 Windows 打造，也兼容 Linux：** 解锁在任何操作系统启动之前完成。一个小程序就能完成全部设置并测速。**[项目主页](https://brightraider.github.io/universal-gpu-unlock/?lang=zh)** 可以检查你的显卡，并引导你完成安装。
+- **专为 Windows 打造：** 解锁在任何操作系统启动之前完成。一个小程序就能完成全部设置并测速。**[项目主页](https://brightraider.github.io/universal-gpu-unlock/?lang=zh)** 可以检查你的显卡，并引导你完成安装。
 
 ## 60 秒快速上手
 
