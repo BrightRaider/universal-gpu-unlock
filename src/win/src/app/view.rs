@@ -159,6 +159,8 @@ pub struct CardView {
     pub foot: Option<Foot>,
     /// Small text below a line.
     pub under: Vec<String>,
+    /// Tips that most people do not need, quieter than everything else.
+    pub hints: Vec<String>,
     pub switch: Option<SwitchView>,
 }
 
@@ -708,7 +710,7 @@ impl App {
             card.under.push(self.f(T::StickNoMenu, &[pc.board.keys()]));
         }
         if pc.bitlocker {
-            card.under.push(self.t(T::BitLocker));
+            card.lines.push((Line::Warn, self.t(T::BitLocker)));
         }
         if pc.switches.contains(&(Switch::Gsp, false)) {
             card.lines.push((Line::Warn, self.t(T::StickGsp)));
@@ -951,18 +953,17 @@ impl App {
         let way_back = pc.way_back().and_then(|w| Some((w, Older::find(&w.version)?)));
         if pc.boot == "FAST_BOOT_RACE" {
             card.pair = vec![
-                (self.button(Cmd::Bios(Topic::FastBoot), T::LastStep, Look::Main), self.t(T::FastBootRaceBiosWhy)),
+                (self.button(Cmd::Bios(Topic::FastBoot), T::FastBootOff, Look::Main), self.t(T::FastBootOffWhy)),
                 (self.button(Cmd::Report, T::Report, Look::Second), self.t(T::ReportWhy)),
             ];
-            let right = if let Some((worked, older)) = way_back {
-                let old = short(older.tag);
-                Some(Button::new(Cmd::OlderPc(older.tag, false), self.f(T::BackOnly, &[old]), Look::SmallLink))
-                    .map(|b| (b, worked))
-                    .map(|(b, _)| b)
-            } else {
-                Some(self.button(Cmd::Older, T::TryOlder, Look::SmallLink))
+            let right = match way_back {
+                Some((_, older)) => Button::new(Cmd::OlderPc(older.tag, false), self.f(T::BackTo, &[short(older.tag)]), Look::SmallLink),
+                None => self.button(Cmd::Older, T::TryOlder, Look::SmallLink),
             };
-            card.foot = Some(Foot { right, ..Foot::default() });
+            // It was an older version that did not work.
+            let update = plan.steps.contains(&Step::Install) && is_newer(&pc.version, VERSION_TAG);
+            let left = update.then(|| Button::new(Cmd::Setup, self.f(T::UpdateTo, &[short(VERSION_TAG)]), Look::SmallLink));
+            card.foot = Some(Foot { left, right: Some(right), ..Foot::default() });
         } else if let Some((worked, older)) = way_back {
             let old = short(older.tag);
             let now = if pc.version.is_empty() { VERSION_TAG } else { &pc.version };
@@ -1056,10 +1057,10 @@ impl App {
             (pc.bitlocker, T::LockPaused),
             (board_fast_boot, T::BoardB760mTip),
             (pc.fast_boot && !board_fast_boot && !is_fast_boot_race, T::FastBootNote),
-            (pc.laptop && !unlocked, T::LaptopMuxTip),
+            (pc.laptop && !unlocked && !is_fast_boot_race, T::LaptopMuxTip),
             (pc.modern_standby, T::ModernStandby),
         ];
-        card.under.extend(notes.iter().filter(|(on, _)| *on).take(2).map(|&(_, key)| self.t(key)));
+        card.hints = notes.iter().filter(|(on, _)| *on).take(2).map(|&(_, key)| self.t(key)).collect();
     }
 
     fn day(&self, worked: &Worked) -> String {

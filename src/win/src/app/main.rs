@@ -220,6 +220,11 @@ mod pictures {
                 failed(p);
                 (p.boot, p.boot_number) = ("FAST_BOOT_RACE", "E10");
             })),
+            ("03i_fast_boot_race_aeltere", start(&|p: &mut Pc| {
+                failed(p);
+                (p.status, p.version) = ("in_place_ok".into(), "v3.0.1".into());
+                (p.boot, p.boot_number) = ("FAST_BOOT_RACE", "E10");
+            })),
             ("04_26_nicht_gemeldet", after(start(&went_back), Event::Speed(speed(245.0, "UNLOCKED")))),
             ("04a_26_freiwillig", after(start(&|p: &mut Pc| {
                 went_back(p);
@@ -268,6 +273,7 @@ mod pictures {
             ("10c_pause_vorbei", at(&paused, Page::SwitchedOn)),
             ("11_bios_asus", at(&no_key, bios(Topic::SecureBoot, Lock::Paused))),
             ("11b_bios_msi", at(&msi, bios(Topic::Csm, Lock::None))),
+            ("11f_bios_asrock", at(&|p: &mut Pc| p.board = Board::new("ASRock", "B760M PG Lightning/D4"), bios(Topic::SecureBoot, Lock::None))),
             ("11c_bios_unbekannt", at(&unknown, bios(Topic::FastBoot, Lock::Failed))),
             ("11d_schluessel", at(&no_key, Page::Key { bitlocker: Lock::Paused, on_stick: false })),
             ("11e_bitlocker", at(&no_key, Page::PauseFailed)),

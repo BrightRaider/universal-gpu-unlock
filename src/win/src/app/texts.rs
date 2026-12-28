@@ -128,7 +128,7 @@ texts! {
     ModernStandby: "If the card is slow after sleep, restart the PC.", "Ist die Karte nach dem Standby langsam, starte den PC neu.", "如果睡眠后显卡变慢，请重启电脑。";
     FastBootNote: "If the unlock does not work, turn off Fast Boot in the BIOS.", "Klappt die Entsperrung nicht, schalte Fast Boot im BIOS aus.", "如果解锁没有成功，请在 BIOS 中关闭 Fast Boot。";
     BoardB760mTip: "ASRock B760M: turn off Fast Boot and Ultra Fast Boot in the BIOS first.", "ASRock B760M: Schalte vorher Fast Boot und Ultra Fast Boot im BIOS aus.", "ASRock B760M：请先在 BIOS 中关闭 Fast Boot 和 Ultra Fast Boot。";
-    LaptopMuxTip: "Laptop: if the unlock does not work, switch the BIOS to Hybrid.", "Laptop: Klappt die Entsperrung nicht, stelle im BIOS auf Hybrid.", "笔记本：如果解锁没有成功，请在 BIOS 中设为 Hybrid。";
+    LaptopMuxTip: "Laptop: if the unlock does not work, set the graphics to Hybrid in the BIOS.", "Laptop: Klappt die Entsperrung nicht, stelle im BIOS die Grafik auf Hybrid.", "笔记本：如果解锁没有成功，请在 BIOS 中把显卡模式设为 Hybrid。";
 
     // Why the card is not unlocked
     WhySkipped: "The last start was interrupted, so the unlock was skipped once to be safe. Restart the PC.", "Der letzte Start wurde unterbrochen, deshalb wurde die Entsperrung zur Sicherheit einmal übersprungen. Starte den PC neu.", "上次启动被中断，为了安全，这次跳过了解锁。请重启电脑。";
@@ -146,7 +146,8 @@ texts! {
     ColdBootTip: "If a restart does not help, hold Shift while clicking Shut down, then power the PC back on.", "Hilft ein Neustart nicht, halte beim Klick auf Herunterfahren die Umschalttaste (Shift) gedrückt und schalte den PC frisch ein.", "如果重启无效，请按住 Shift 键点击“关机”，再重新开机。";
     NoDisplayTip: "No monitor was detected during boot. Plug a monitor directly into this card, turn it on, then restart — or use a dummy plug if this PC runs without a monitor.", "Beim Start wurde kein Monitor erkannt. Schließe einen Monitor direkt an diese Karte an, schalte ihn ein und starte neu — oder nutze ohne Monitor einen Dummy-Plug.", "启动时未检测到显示器。请将显示器直接接到这张显卡上并开机后重启；如果主机不接显示器，请使用显卡欺骗器。";
     FastBootRaceTip: "The GPU was not ready yet at startup (Fast Boot / Ultra Fast Boot, e.g. ASRock B760M). Turn both off in the BIOS, then restart.", "Die GPU war beim Start noch nicht fertig (Fast Boot / Ultra Fast Boot, z. B. ASRock B760M). Schalte beides im BIOS aus und starte neu.", "启动时显卡尚未初始化完成（Fast Boot / Ultra Fast Boot，例如 ASRock B760M）。请在 BIOS 中关闭这两项，然后重启。";
-    FastBootRaceBiosWhy: "Opens the BIOS to turn Fast Boot off.", "Öffnet das BIOS für Fast Boot.", "打开 BIOS 以关闭 Fast Boot。";
+    FastBootOff: "Turn off Fast Boot", "Fast Boot ausschalten", "关闭 Fast Boot";
+    FastBootOffWhy: "Shows the steps, then opens the BIOS.", "Zeigt die Schritte, öffnet dann das BIOS.", "先显示步骤，然后打开 BIOS。";
     WhatIs: "Error {0}: What does that mean?", "Fehler {0}: Was heißt das?", "错误 {0}：这是什么意思？";
     BackAndReport: "Back to {0} and report", "Zurück zur {0} und melden", "换回 {0} 并反馈";
     WorkedOn: "{0} last worked here on {1}.", "Die {0} lief hier zuletzt am {1}", "{0} 上次在这里成功是 {1}。";
@@ -158,6 +159,7 @@ texts! {
     RetryWhy: "Check your internet connection first.", "Prüfe vorher deine Internetverbindung.", "请先检查网络连接。";
     LastStep: "To the last step", "Zum letzten Schritt", "前往最后一步";
     OpenGuide: "Open the guide", "Anleitung öffnen", "打开说明";
+    BackTo: "Back to {0}", "Zurück zur {0}", "换回 {0}";
     BackOnly: "Back to {0} without a report", "Ohne Melden zurück zur {0}", "只换回 {0}，不反馈";
     TryOlder: "Try an older version", "Ältere Version probieren", "试试旧版本";
 
@@ -320,7 +322,7 @@ texts! {
     // Log
     DoLog: "Looking for the newest log...", "Ich suche das neueste Log...", "正在查找最新日志...";
     LogDone: "The log is saved", "Das Log ist gespeichert", "日志已保存";
-    LogFound: "{0} log(s) found (latest: {1}).", "{0} Log(s) gefunden (neuestes: {1}).", "已找到 {0} 份日志（最新：{1}）。";
+    LogFound: "Newest log: {1} ({0} in total)", "Neuestes Log: {1} (insgesamt {0})", "最新日志：{1}（共 {0} 份）";
     LogEmpty: "No RUN*.TXT log was found inside.", "Kein RUN*.TXT-Log enthalten.", "未在其中找到 RUN*.TXT 日志。";
     LogNext: "\"Report the problem\" writes a finished report with the log for you.", "„Problem melden“ schreibt dir einen fertigen Bericht, in dem das Log schon drin ist.", "点击“反馈问题”，会自动生成包含日志的完整报告。";
     LogNone: "No log found. The unlock has not run on this PC yet, or its log is on a USB stick that is not plugged in.", "Kein Log gefunden. Die Entsperrung ist auf diesem PC noch nicht gelaufen, oder das Log liegt auf einem USB-Stick, der nicht steckt.", "未找到日志。解锁还没有在这台电脑上运行过，或者日志在未插入的 U 盘上。";

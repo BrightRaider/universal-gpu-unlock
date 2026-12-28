@@ -27,7 +27,7 @@ const TEXT: u32 = 0xf2f2f2;
 const SOFT: u32 = 0xc4c4c4;
 const DIM: u32 = 0xa0a0a0;
 /// Quieter secondary hints below the main action and speed bars (still readable on CARD 0x1e1e1e).
-const QUIET_DIM: u32 = 0x7e7e7e;
+const QUIET_DIM: u32 = 0x8a8a8a;
 const GOOD_TEXT: u32 = 0x00e676;
 const WARN_TEXT: u32 = 0xffc95c;
 const FAILED_TEXT: u32 = 0xffb74d;
@@ -51,6 +51,8 @@ const STRIP_LOGO: f32 = 36.0;
 pub const WIDTH: f32 = 760.0;
 pub const MIN_HEIGHT: f32 = 490.0;
 const PAD: f32 = 28.0;
+/// Between the frame of the card and its text.
+const INSET: f32 = 22.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Rect {
@@ -447,7 +449,7 @@ impl Builder<'_> {
     }
 
     fn card(&mut self, card: &CardView) {
-        let (pad, inset) = (self.px(PAD), self.px(22.0));
+        let (pad, inset) = (self.px(PAD), self.px(INSET));
         let (x, width) = (pad + inset, self.out.width - 2 * (pad + inset));
         let top = self.y;
         let frame = self.out.shapes.len();
@@ -538,9 +540,17 @@ impl Builder<'_> {
         }
         for (i, text) in card.under.iter().enumerate() {
             if i == 0 {
-                self.divider(x, width, if card.versions.is_empty() { 12.0 } else { 0.0 }, 8.0);
+                self.divider(x, width, if card.versions.is_empty() { 18.0 } else { 0.0 }, 14.0);
             } else {
-                self.y += self.px(3.0);
+                self.y += self.px(6.0);
+            }
+            self.y += self.text(x, width, text, SMALL, DIM);
+        }
+        for (i, text) in card.hints.iter().enumerate() {
+            if i == 0 && card.under.is_empty() {
+                self.divider(x, width, 12.0, 8.0);
+            } else {
+                self.y += self.px(if i == 0 { 8.0 } else { 3.0 });
             }
             self.y += self.text(x, width, text, QUIET, QUIET_DIM);
         }
@@ -791,7 +801,7 @@ impl Builder<'_> {
         if view.switches.is_empty() {
             return;
         }
-        let (pad, inset) = (self.px(PAD), self.px(22.0));
+        let (pad, inset) = (self.px(PAD), self.px(INSET));
         let top = self.y;
         let frame = self.out.shapes.len();
         self.y += self.px(7.0);
@@ -1040,6 +1050,24 @@ mod tests {
         }
         unsafe { DeleteDC(hdc) };
         assert!(failed.is_empty(), "{failed:#?}");
+    }
+
+    /// Two lines would make them louder than the button above them.
+    #[test]
+    fn every_hint_fits_in_one_line() {
+        let hdc = unsafe { CreateCompatibleDC(null_mut()) };
+        let hints = [T::LockPaused, T::BoardB760mTip, T::FastBootNote, T::LaptopMuxTip, T::ModernStandby, T::SpeedScopeTip];
+        for lang in Lang::ALL {
+            for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 3.0] {
+                let pen = Pen { hdc, scale, lang };
+                let room = pen.px(WIDTH) - 2 * (pen.px(PAD) + pen.px(INSET));
+                for hint in hints {
+                    let used = pen.width(text(hint, lang), QUIET);
+                    assert!(used <= room, "{hint:?} {} at {scale}: {used} of {room}", lang.code());
+                }
+            }
+        }
+        unsafe { DeleteDC(hdc) };
     }
 }
 

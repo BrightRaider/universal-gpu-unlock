@@ -1509,7 +1509,8 @@ pub mod tests {
                 }
                 (p.bitlocker, p.fast_boot, p.laptop, p.modern_standby, p.boot) = (on[0], on[2], on[3], on[4], boot);
             });
-            a.view().card.under
+            assert!(a.view().card.under.is_empty());
+            a.view().card.hints
         };
         let is = |keys: &[T]| keys.iter().map(|&k| text(k, Lang::De).to_string()).collect::<Vec<_>>();
         use T::*;
@@ -1534,7 +1535,22 @@ pub mod tests {
         let rv = race.view();
         assert_eq!(rv.card.pair[0].0.cmd, Cmd::Bios(Topic::FastBoot));
         assert_eq!(rv.card.pair[1].0.cmd, Cmd::Report);
-        assert!(!rv.card.under.iter().any(|l| l.contains("Fast Boot")), "{:?}", rv.card.under);
+        assert!(rv.card.under.is_empty() && rv.card.hints.is_empty() && rv.card.foot.unwrap().left.is_none());
+
+        // An older version did not work, so this one is offered too. The page already says what to do in the BIOS.
+        let mut older = app(true, |p| {
+            failed(p);
+            (p.status, p.version) = ("in_place_ok".into(), "v3.0.1".into());
+            (p.fast_boot, p.laptop, p.bitlocker) = (true, true, true);
+            (p.boot, p.boot_number) = ("FAST_BOOT_RACE", "E10");
+        });
+        let card = older.view().card;
+        assert_eq!(card.hints, [text(T::LockPaused, Lang::De)]);
+        let foot = card.foot.unwrap();
+        assert_eq!(foot.right.unwrap().text, "Zurück zur 2.6");
+        let update = foot.left.unwrap();
+        assert_eq!(update.text, format!("Auf {} aktualisieren", crate::plan::short(VERSION_TAG)));
+        assert!(matches!(older.press(update.cmd), Action::Run(Job::Setup { .. })));
     }
 
     #[test]

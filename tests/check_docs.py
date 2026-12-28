@@ -93,7 +93,7 @@ def check_error_numbers():
     # Action words that legitimately appear in index.html prose/BIOS menus rather than texts.rs buttons.
     ignored_quotes = {
         "Ultimate", "Discrete", "Custom", "Key Management", "db", "Authorized Signatures",
-        "Append", "Delete", "Clear", "GPU Unlock Setup", "To the last step",
+        "Append", "Delete", "Clear", "GPU Unlock Setup",
         "Windows 安全中心", "开始", "磁盘管理", "Nur dedizierte Grafik", "仅独立显卡",
     }
     for lang_idx, quote_re in enumerate((r'\\"([^\\"]+)\\"', r'„([^“]+)“', r'“([^”]+)”')):
@@ -105,20 +105,25 @@ def check_error_numbers():
                     continue
                 if quoted not in all_ui_strings:
                     problems.append(f"docs/index.html E{num:02d} (lang {lang_idx}) quotes {quoted!r} which is not in texts.rs")
+        # Both pages about Fast Boot have a button that opens the BIOS.
+        for key in ("FastBootOff", "LastStep"):
+            name = re.search(rf'^ +{key}: "([^"]+)", "([^"]+)", "([^"]+)";', texts_rs, flags=re.M)[lang_idx + 1]
+            if name not in re.findall(quote_re, rows[9]):
+                problems.append(f"docs/index.html E10 (lang {lang_idx}) does not name the button {name!r}")
     return problems
 
 
 def ways_of_the_program(plan_rs):
-    """{(number, board): [way, ...]} from Board::way(). The older MSI menu comes first."""
+    """{(number, board): [key, way, ...]} from Board::way(). The older MSI menu comes first."""
     body = re.search(r"pub fn way\(&self.*?\n    \}\n", plan_rs, flags=re.S)[0]
     windows = re.search(r'const WINDOWS: &str = "([^"]+)"', body)[1]
     number = {"Csm": 1, "FastBoot": 10, "SecureBoot": 19}
     ways = {}
-    for board, topic, newer, chips in re.findall(
-            r'\(("\w+"|_), Topic::(\w+)\)( if self\.newer_msi)? => \("\w*", &\[(.*?)\]\)', body):
+    for board, topic, newer, key, chips in re.findall(
+            r'\(("\w+"|_), Topic::(\w+)\)( if self\.newer_msi)? => \("(\w*)", &\[(.*?)\]\)', body):
         names = [windows if name == "WINDOWS" else name.strip('"') for name in chips.split(", ")]
-        place = ways.setdefault((number[topic], board.strip('"_')), [])
-        place.insert(len(place) if newer else 0, "|".join(names))
+        place = ways.setdefault((number[topic], board.strip('"_')), [key])
+        place.insert(len(place) if newer else 1, "|".join(names))
     return ways
 
 
@@ -128,7 +133,7 @@ def ways_of_the_page(html):
     ways = {}
     for number, boards in re.findall(r"^(\d+):\{(.*)\},?$", body, flags=re.M):
         for board, entry in re.findall(r'(\w+|""):\[([^\]]*)\]', boards):
-            ways[(int(number), board.strip('"'))] = re.findall(r'"([^"]*)"', entry)[1:]
+            ways[(int(number), board.strip('"'))] = re.findall(r'"([^"]*)"', entry)
     return ways
 
 

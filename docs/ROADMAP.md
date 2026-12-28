@@ -14,7 +14,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Already implemented locally on `feat/v3.0.3` (no C source changes; EFI and EXE files rebuilt with the new version number):**
   - Complete problem reports (`pc.boot_number`, `Boot entry` when readable, `GPU_UNLOCK` encryption state, local older-log dates, internal-first log filtering on `E17`, accurate `setup failed` / neutral `UNLOCKED` / `E12` / `E13` phrasing, and failed-rollback version attribution).
   - `BOOT_LOG_INFO.txt` diagnostics (`BootResult`, `SecureBoot`, `LastStartUnix`, `BootEntry`), accurate ESP log parsing, and export-scoped `RUN*.TXT` count/newest filename on **Save log**.
-  - Dedicated `FAST_BOOT_RACE` (`E10`) from `Alive() graph=0` only (no standalone `SS0=0x0`), with BIOS button + Ultra Fast Boot hint + way back.
+  - Dedicated `FAST_BOOT_RACE` (`E10`) from `Alive() graph=0` only (no standalone `SS0=0x0`), with BIOS button + Ultra Fast Boot hint + way back + update of an older version.
   - `S3_BLOCKED` split from `S0IX_WARN` (including BIOS-disabled S3 hint) and Rust-provided `S3ArmedReport.ui` (`en`/`de`/`zh`) as single source of truth for the Dashboard.
   - Quiet 12 pt pre-restart hints (max 2, prioritized: BitLocker → `ASRock B760M` → Fast Boot → Laptop Hybrid → Modern Standby), quiet `SpeedScopeTip` under the bars, Windows-only README framing, and consistent Hybrid / Restart-first doc wording.
 - **Still open before `v3.0.3` release:**
