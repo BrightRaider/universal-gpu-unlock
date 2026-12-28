@@ -39,7 +39,9 @@ pub fn look(files: Option<&Path>) -> Pc {
     // A newer program than the one that was replaced may offer itself again.
     let older = choice().filter(|c| c.version == version && !is_newer(&c.instead_of, VERSION_TAG));
     let csm = report.boot_result.code == "CSM_STOPPED";
-    let run_logs = if failed || csm || older.is_some() { logs::scan_run_logs(&report.acpi_s3).logs } else { Vec::new() };
+    let raw_missed = internal_boot::menu_missed(win32::last_start_unix());
+    let run_logs = if failed || csm || older.is_some() || raw_missed > 0 { logs::scan_run_logs(&report.acpi_s3).logs } else { Vec::new() };
+    let missed = internal_boot::menu_missed_unless_dxe_unlocked(raw_missed, internal_boot::auto_install_flag_mtime(), &run_logs);
     let driver_version = gpu_unlock::nvml::NvmlSession::open().ok().and_then(|s| s.driver_version()).unwrap_or_default();
     Pc {
         before: before(&cards),
@@ -58,7 +60,7 @@ pub fn look(files: Option<&Path>) -> Pc {
         boot: report.boot_result.code,
         boot_number: report.boot_result.number,
         from_stick: csm && run_logs.iter().find(|l| !l.menu_action_only).is_some_and(|l| !l.internal),
-        missed: internal_boot::menu_missed(win32::last_start_unix()),
+        missed,
         two_partitions: internal_boot::partition_count() > 1,
         encrypted: has_partition && internal_boot::partition_encrypted() == Some(true),
         no_display_at_boot: failed && no_display(&run_logs),

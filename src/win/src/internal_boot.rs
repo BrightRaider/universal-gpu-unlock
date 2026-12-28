@@ -363,6 +363,28 @@ pub fn menu_missed(windows_start_unix: Option<f64>) -> u32 {
     any_target().map_or(0, |t| missed_starts(&Path::new(&t.root).join(AUTO_INSTALL_FLAG), windows_start_unix))
 }
 
+/// Modification time of `GPU-UNLOCK\AUTOINST.FLG`, if present.
+pub fn auto_install_flag_mtime() -> Option<f64> {
+    written_at(&Path::new(&any_target()?.root).join(AUTO_INSTALL_FLAG))
+}
+
+/// Suppresses a stale E17 when `AdaUnlockDxe.efi` already unlocked after `AUTOINST.FLG` was written
+/// (only `GpuUnlock.efi` deletes `AUTOINST.FLG`, #83).
+pub fn menu_missed_unless_dxe_unlocked(
+    missed: u32,
+    flag_unix: Option<f64>,
+    logs: &[crate::logs::RunLogCandidate],
+) -> u32 {
+    if missed == 0 {
+        return 0;
+    }
+    let Some(flag_ts) = flag_unix else { return missed };
+    let dxe_unlocked = logs
+        .iter()
+        .any(|l| l.internal && l.dxe_run && l.unlock_ok && l.mtime_unix >= flag_ts - FAT32_STEP_SECS);
+    if dxe_unlocked { 0 } else { missed }
+}
+
 /// The driver of a setup that Windows has done since this start. The next start installs it.
 pub fn waiting_driver() -> Option<PathBuf> {
     let root = PathBuf::from(any_target()?.root);
@@ -874,6 +896,15 @@ mod tests {
             error: None,
         };
         assert_eq!(format_driver_order_state(&st_miss), "DriverOrder: missing (1 other)");
+        // Issue #83: stale AUTOINST.FLG must not trigger E17 once AdaUnlockDxe.efi unlocked after it.
+        let mk = |dxe_run, unlock_ok, internal, mtime_unix| crate::logs::RunLogCandidate {
+            dxe_run, unlock_ok, internal, mtime_unix, ..crate::logs::RunLogCandidate::default()
+        };
+        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, true, 998.5)]), 0);
+        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, true, 990.0)]), 2);
+        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, false, true, 1010.0)]), 2);
+        assert_eq!(menu_missed_unless_dxe_unlocked(2, Some(1000.0), &[mk(true, true, false, 1010.0)]), 2);
+        assert_eq!(menu_missed_unless_dxe_unlocked(0, Some(1000.0), &[]), 0);
         let menu = include_str!("../../boot_io.c");
         assert!(menu.contains("L\"\\\\GPU-UNLOCK\\\\AUTOINST.FLG\""));
         std::fs::remove_dir_all(&dir).unwrap();

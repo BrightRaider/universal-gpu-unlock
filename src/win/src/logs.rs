@@ -156,7 +156,12 @@ pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
         win32::get_last_wake_unix(),
         win32::bios_fast_boot_suspected(boot_ts),
     );
-    if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && internal_boot::menu_missed(win32::last_start(boot_ts, kernel_boot)) > 0 {
+    let missed = internal_boot::menu_missed_unless_dxe_unlocked(
+        internal_boot::menu_missed(win32::last_start(boot_ts, kernel_boot)),
+        internal_boot::auto_install_flag_mtime(),
+        &logs,
+    );
+    if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && missed > 0 {
         boot_result = BootResult::new("MENU_NOT_STARTED", "menu_not_started");
     }
     LogScanReport {
@@ -1198,7 +1203,12 @@ fn copy_candidates(
             win32::bios_fast_boot_suspected(boot_ts),
         );
         let last_start = win32::last_start(boot_ts, kernel_boot);
-        if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && internal_boot::menu_missed(last_start) > 0 {
+        let missed = internal_boot::menu_missed_unless_dxe_unlocked(
+            internal_boot::menu_missed(last_start),
+            internal_boot::auto_install_flag_mtime(),
+            &candidates,
+        );
+        if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && missed > 0 {
             boot_result = BootResult::new("MENU_NOT_STARTED", "menu_not_started");
         }
         append_boot_diagnostics(
