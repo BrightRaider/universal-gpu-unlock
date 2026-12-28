@@ -539,8 +539,13 @@ impl App {
                 card.note = self.t(T::SaveFirst);
                 card
             }
-            Page::Log(path) => {
-                let lines = vec![(Line::Normal, path.display().to_string()), (Line::Dim, self.t(T::LogNext))];
+            Page::Log { path, count, latest } => {
+                let summary = if *count > 0 {
+                    self.f(T::LogFound, &[&count.to_string(), latest])
+                } else {
+                    self.t(T::LogEmpty)
+                };
+                let lines = vec![(Line::Normal, path.display().to_string()), (Line::Normal, summary), (Line::Dim, self.t(T::LogNext))];
                 let mut card = self.page_card(T::LogDone, Tone::Good, lines);
                 card.buttons = vec![self.button(Cmd::ShowLog, T::ShowFile, Look::Blue), self.button(Cmd::Report, T::Report, Look::Plain)];
                 card

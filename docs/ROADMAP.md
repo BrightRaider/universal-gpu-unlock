@@ -34,6 +34,10 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **Warn on NVIDIA driver SSD-write bug (`7116722`) inside `Universal-GPU-Unlock.exe`:**
   - Show a short, plain-language warning (with a note to update to `621.40` or newer) when the detected driver is **`621.14`**, **`621.24`**, or hotfix **`621.35`** (where `NVDisplay.Container.exe` can continuously write `nvlog.nvlgstg` to the SSD even while idle — seen in real reports like `#80`, which ran `621.24`). Keep it silent on pre-regression drivers (`<= 621.01`) and fixed drivers (`>= 621.40`).
   - Also mention the separate NVIDIA App overlay/gallery indexing issue only in docs if relevant; never tell users to run random registry scripts blindly.
+- **Pending field-confirmed tips (add to UI/docs once logs confirm):**
+  - **Multi-GPU display slot (`refs #49`, `refs #58`):** keep the monitor cable and BIOS primary VGA boot slot on the same GPU to avoid the `RUN0001` detach hang seen on `HP Z6 G4`.
+  - **Gigabyte `F12` vs. `Boot Override` (`refs #82`):** recommend `DEL` -> `Boot Override` instead of `F12` once `v3.0.3-test.1` confirms descriptor pressure on `X570 AORUS XTREME`.
+  - **Cleanup on merge (`refs #82`):** fold the 3 minor `v3.0.3-test.1` review items (`Gu.retained` guard in `GuBootFreeAssets()`, `GuReleaseStagedVbiosEfiImage()` on DXE ESC bypass, `desc_size` retry check) when merging `test/issue-82-handoff-memmap`.
 - **Real-world BitLocker confirmation (`refs #51`, `refs #80`):**
   - `@NikosDi` manually decrypted the `GPU_UNLOCK` partition (`manage-bde -off`), updated to `v3.0.2` in a single restart, re-enabled Secure Boot, and reported `30 -> 48 TFLOPS` (`+60.0%`). New hardware report `#81` (`RTX 4090`, `ASUS ROG MAXIMUS Z690 EXTREME`, `v3.0.2` USB, `244 TFLOPS`) is also logged across all 7 doc tables.
 

@@ -236,7 +236,7 @@ pub enum Event {
     Sticks(Vec<Stick>),
     StickDone,
     StickJoined,
-    LogDone(PathBuf),
+    LogDone { path: PathBuf, count: usize, latest: String },
     LogNone,
     NeedsAdmin(Cmd),
     UndoPlan(UndoPlan),
@@ -280,7 +280,7 @@ pub enum Page {
     Key { bitlocker: Lock, on_stick: bool },
     /// BitLocker could not be paused, so the user has to write down its key.
     PauseFailed,
-    Log(PathBuf),
+    Log { path: PathBuf, count: usize, latest: String },
     LogNone,
     Undo(UndoPlan),
     UndoDone(Lock),
@@ -418,7 +418,7 @@ impl App {
         // Without a log only the boot entries and the partition can say why the menu did not open.
         // And without the version and the log a report about an RTX 20 card says nothing.
         // The page of a failed job is not among them: its message would be lost.
-        let can_ask = matches!(self.page, Page::Start | Page::LogNone | Page::Log(_));
+        let can_ask = matches!(self.page, Page::Start | Page::LogNone | Page::Log { .. });
         let protected = can_ask && self.pc.as_ref().is_some_and(|p| match cmd {
             Cmd::Report => p.missed > 0 || p.out_of_sight || matches!(p.boot, "FAST_BOOT" | "UNKNOWN" | "UNLOCKED_BEFORE_SLEEP"),
             Cmd::Share => p.out_of_sight,
@@ -522,7 +522,7 @@ impl App {
             },
             Cmd::SaveLog => self.working(T::DoLog, None, Job::SaveLog),
             Cmd::ShowLog => match &self.page {
-                Page::Log(path) => Action::ShowFile(path.clone()),
+                Page::Log { path, .. } => Action::ShowFile(path.clone()),
                 _ => Action::None,
             },
             Cmd::Bios(topic) => {
@@ -688,7 +688,7 @@ impl App {
             }
             Event::StickDone => self.page = Page::StickDone,
             Event::StickJoined => self.page = Page::StickJoined,
-            Event::LogDone(path) => self.page = Page::Log(path),
+            Event::LogDone { path, count, latest } => self.page = Page::Log { path, count, latest },
             Event::LogNone => self.page = Page::LogNone,
             Event::NeedsAdmin(cmd) => return Action::Elevate(cmd.word().unwrap_or_default()),
             Event::UndoPlan(plan) => self.page = Page::Undo(plan),
@@ -1415,7 +1415,7 @@ pub mod tests {
         assert_eq!(app(true, hidden).press(Cmd::Report), Action::Run(Job::Report { message: None }));
         // There is no log, but the report still says why. Also from the pages that the log button leads to.
         for change in [missed(1), missed(2)] {
-            for found in [Event::LogNone, Event::LogDone("x.zip".into())] {
+            for found in [Event::LogNone, Event::LogDone { path: "x.zip".into(), count: 1, latest: "RUN0001.TXT".into() }] {
                 let mut a = app(false, change);
                 a.press(Cmd::SaveLog);
                 a.receive(found.clone());
@@ -1454,7 +1454,7 @@ pub mod tests {
 
     #[test]
     fn a_click_that_windows_does_not_carry_out_is_never_silent() {
-        for page in [Page::Start, Page::LogNone, Page::Log("x.zip".into()), Page::Older, Page::PythonMissing, Page::StickDone] {
+        for page in [Page::Start, Page::LogNone, Page::Log { path: "x.zip".into(), count: 1, latest: "RUN0001.TXT".into() }, Page::Older, Page::PythonMissing, Page::StickDone] {
             let mut a = app(true, installed);
             a.page = page.clone();
             a.say(T::NotOpened);

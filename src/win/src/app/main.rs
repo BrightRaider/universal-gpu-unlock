@@ -280,7 +280,7 @@ mod pictures {
             ("17_entfernen", at(&installed, Page::Undo(undo))),
             ("17b_entfernt", at(&installed, Page::UndoDone(Lock::None))),
             ("18b_kein_log", at(&installed, Page::LogNone)),
-            ("18_log", at(&installed, Page::Log("C:/Users/Name/Desktop/Support_Bundle_20261222.zip".into()))),
+            ("18_log", at(&installed, Page::Log { path: "C:/Users/Name/Desktop/Support_Bundle_20261222.zip".into(), count: 2, latest: "RUN0008.TXT".into() })),
             ("19_kein_download", at(&new, no_download)),
             ("19b_kopieren_fehlt", at(&new, copy_failed)),
             ("20_laden", at(&new, Page::Working(T::DoLoad, None, Some(0.4)))),

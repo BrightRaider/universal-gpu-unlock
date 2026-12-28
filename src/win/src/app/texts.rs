@@ -317,6 +317,8 @@ texts! {
     // Log
     DoLog: "Looking for the newest log...", "Ich suche das neueste Log...", "正在查找最新日志...";
     LogDone: "The log is saved", "Das Log ist gespeichert", "日志已保存";
+    LogFound: "{0} log(s) found (latest: {1}) — attach this ZIP to your issue.", "{0} Log(s) gefunden (neuestes: {1}) — hänge dieses ZIP einfach an dein Issue an.", "已找到 {0} 份日志（最新：{1}）——将此 ZIP 附加到 Issue 即可。";
+    LogEmpty: "No RUN*.TXT log was found inside — only general diagnostic info was saved.", "Kein RUN*.TXT-Log enthalten — es wurden nur allgemeine Diagnoseinfos gespeichert.", "未在其中找到 RUN*.TXT 日志，仅保存了常规诊断信息。";
     LogNext: "\"Report the problem\" writes a finished report with the log for you.", "„Problem melden“ schreibt dir einen fertigen Bericht, in dem das Log schon drin ist.", "点击“反馈问题”，会自动生成包含日志的完整报告。";
     LogNone: "No log found. The unlock has not run on this PC yet, or its log is on a USB stick that is not plugged in.", "Kein Log gefunden. Die Entsperrung ist auf diesem PC noch nicht gelaufen, oder das Log liegt auf einem USB-Stick, der nicht steckt.", "未找到日志。解锁还没有在这台电脑上运行过，或者日志在未插入的 U 盘上。";
     ShowFile: "Show the file", "Datei zeigen", "显示文件";

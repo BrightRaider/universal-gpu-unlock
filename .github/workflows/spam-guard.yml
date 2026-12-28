@@ -1,0 +1,57 @@
+name: Malware Spam Guard
+
+on:
+  issue_comment:
+    types: [created, edited]
+  discussion_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+  issues: write
+  discussions: write
+
+jobs:
+  check-comment:
+    if: ${{ !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove obfuscated malware dropper comments
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = context.payload.comment?.body || '';
+            const patterns = [
+              /\biex\s*\(/i,
+              /\bInvoke-Expression\b/i,
+              /\birm\b.{0,40}(\-f\b|https?:\/\/)/i,
+              /\bInvoke-RestMethod\b.{0,80}\|\s*(iex|Invoke-Expression)\b/i,
+              /\bFromBase64String\b/i,
+              /\bpowershell(\.exe)?\b.{0,60}\-(enc|encodedcommand)\b/i,
+              /\bmshta\s+https?:\/\//i,
+              /\bcurl\b.{0,80}\|\s*(sh|bash)\b/i,
+            ];
+            const hit = patterns.find((re) => re.test(body));
+            if (!hit) {
+              core.info('Comment passed malware spam check.');
+              return;
+            }
+            const user = context.payload.comment?.user?.login || 'unknown';
+            const num = context.payload.issue?.number || context.payload.discussion?.number || '?';
+            core.warning(`Matched malware pattern ${hit} in #${num} by ${user}; removing comment.`);
+
+            if (context.eventName === 'issue_comment') {
+              await github.rest.issues.deleteComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: context.payload.comment.id,
+              });
+              core.info(`Deleted issue comment ${context.payload.comment.id}.`);
+            } else if (context.eventName === 'discussion_comment') {
+              const nodeId = context.payload.comment.node_id;
+              await github.graphql(
+                'mutation($id:ID!){deleteDiscussionComment(input:{id:$id}){comment{id}}}',
+                { id: nodeId }
+              );
+              core.info(`Deleted discussion comment ${nodeId}.`);
+            }

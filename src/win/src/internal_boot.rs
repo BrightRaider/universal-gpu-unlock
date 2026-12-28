@@ -271,9 +271,23 @@ fn describe_entries(vars: &dyn EfiVars) -> Result<String, String> {
     Ok(format!("{found}, {next}"))
 }
 
-/// The same for this PC.
+/// Short summary of UEFI `DriverOrder` status for problem reports and `BOOT_LOG_INFO.txt` (read-only).
+pub fn format_driver_order_state(st: &crate::install::DriverOrderStatus) -> String {
+    match st.status.as_str() {
+        "present_in_order" => format!("DriverOrder: {} ({} total)", st.adaunlock_slots_in_order.join(", "), st.driver_order_entries.len()),
+        "not_in_order" => format!("DriverOrder: missing ({} other)", st.driver_order_entries.len()),
+        "not_present" => "DriverOrder: empty/missing".into(),
+        _ => "DriverOrder: read error".into(),
+    }
+}
+
+/// The same for this PC (BootOrder/BootNext plus DriverOrder).
 pub fn entry_state() -> String {
-    let state = win32::SystemEnvPrivilege::acquire().and_then(|privilege| describe_entries(&FirmwareVars(&privilege)));
+    let state = win32::SystemEnvPrivilege::acquire().and_then(|privilege| {
+        let boot = describe_entries(&FirmwareVars(&privilege))?;
+        let driver = format_driver_order_state(&crate::install::read_driver_order_status_with_priv(&privilege));
+        Ok(format!("{boot}; {driver}"))
+    });
     state.unwrap_or_else(|e| format!("not readable ({e})"))
 }
 
@@ -844,6 +858,22 @@ mod tests {
         assert_eq!(missed_starts(&flag, after), 1);
         std::fs::remove_file(&flag).unwrap();
         assert_eq!(missed_starts(&flag, after), 0);
+        let st_ok = crate::install::DriverOrderStatus {
+            status: "present_in_order".into(),
+            adaunlock_in_driver_order: true,
+            adaunlock_slots_in_order: vec!["Driver0000".into()],
+            driver_order_entries: vec!["Driver0000".into(), "Driver0001".into()],
+            error: None,
+        };
+        assert_eq!(format_driver_order_state(&st_ok), "DriverOrder: Driver0000 (2 total)");
+        let st_miss = crate::install::DriverOrderStatus {
+            status: "not_in_order".into(),
+            adaunlock_in_driver_order: false,
+            adaunlock_slots_in_order: Vec::new(),
+            driver_order_entries: vec!["Driver0001".into()],
+            error: None,
+        };
+        assert_eq!(format_driver_order_state(&st_miss), "DriverOrder: missing (1 other)");
         let menu = include_str!("../../boot_io.c");
         assert!(menu.contains("L\"\\\\GPU-UNLOCK\\\\AUTOINST.FLG\""));
         std::fs::remove_dir_all(&dir).unwrap();

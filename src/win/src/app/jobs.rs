@@ -495,10 +495,14 @@ fn bundle_log(folder: &Path, stamp: &str) -> Result<Event, String> {
     paths.retain(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt")));
     paths.sort();
     let name = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let mut run_names: Vec<String> = paths.iter().map(|p| name(p)).filter(|n| n.to_ascii_uppercase().starts_with("RUN")).collect();
+    run_names.sort();
+    let run_count = run_names.len();
+    let latest_run = run_names.pop().unwrap_or_default();
     let files = paths.iter().map(|p| Ok((name(p), std::fs::read(p)?))).collect::<std::io::Result<Vec<_>>>().map_err(|e| e.to_string())?;
     let bundle = folder.join(format!("Support_Bundle_{stamp}.zip"));
     std::fs::write(&bundle, zip::pack(&files)).map_err(|e| format!("{}: {e}", bundle.display()))?;
-    Ok(Event::LogDone(bundle))
+    Ok(Event::LogDone { path: bundle, count: run_count, latest: latest_run })
 }
 
 fn open_dashboard(ctx: &Context) -> Event {
@@ -792,7 +796,8 @@ mod tests {
         for (name, content) in [("RUN0002.TXT", "two"), ("RUN0001.TXT", "one"), ("BOOT_LOG_INFO.txt", "info"), ("old.zip", "x")] {
             std::fs::write(folder.join(name), content).unwrap();
         }
-        let Ok(Event::LogDone(path)) = bundle_log(&folder, "20261222-120000") else { panic!() };
+        let Ok(Event::LogDone { path, count, latest }) = bundle_log(&folder, "20261222-120000") else { panic!() };
+        assert_eq!((count, latest.as_str()), (2, "RUN0002.TXT"));
         assert!(path.ends_with("Support_Bundle_20261222-120000.zip"));
         let target = folder.join("out");
         zip::unpack(&std::fs::read(&path).unwrap(), &target).unwrap();
