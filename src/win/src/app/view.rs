@@ -837,7 +837,13 @@ impl App {
                 card
             }
             Offer::Older | Offer::Replace if self.is_quiet_update(pc, plan) => {
-                self.page_card(T::Unlocked, Tone::Good, vec![(Line::Normal, self.t(T::UpdateOptional))])
+                // The older version still unlocks the card, so nothing else says that the update is missing (E17).
+                let line = match pc.missed {
+                    0 => self.t(T::UpdateOptional),
+                    1 => self.t(T::UpdateMissed),
+                    _ => self.f(T::UpdateStuck, &[pc.board.keys()]),
+                };
+                self.page_card(T::Unlocked, Tone::Good, vec![(Line::Normal, line)])
             }
             Offer::Older | Offer::Replace => {
                 let (head, tone) = if unlocked { (T::Unlocked, Tone::Good) } else { (T::IsOlder, Tone::Plain) };

@@ -91,6 +91,8 @@ texts! {
     ToThis: "One click changes it to {0}.", "Ein Klick wechselt auf die {0}.", "点击一下即可换成 {0}。";
     Refresh: "Update", "Aktualisieren", "更新";
     UpdateTo: "Update to {0}", "Auf {0} aktualisieren", "更新到 {0}";
+    UpdateMissed: "The update did not work at the restart. Just try it again.", "Das Update hat beim Neustart nicht geklappt. Versuche es einfach noch einmal.", "重启时更新没有完成，请再试一次。";
+    UpdateStuck: "The update is still missing. Restart, tap {0} and choose \"GPU Unlock Setup\".", "Das Update fehlt noch. Starte neu, drücke mehrmals {0} und wähle „GPU Unlock Setup“.", "更新仍未完成。请重启并反复按 {0}，然后选择“GPU Unlock Setup”。";
     UpdateOptional: "Your card is already unlocked — updating is optional.", "Deine Karte ist schon entsperrt — das Update ist freiwillig.", "你的显卡已经解锁——更新是可选的。";
     PrepareAgain: "Prepare again", "Erneut vorbereiten", "重新准备";
     IsOff: "The unlock is switched off", "Die Entsperrung ist ausgeschaltet", "解锁已关闭";

@@ -15,6 +15,7 @@
   - **Versions:** `internal_boot::driver_version()` reads `v3.0.3-test.1` as a whole, and `plan::version_order()` puts it before `v3.0.3`.
   - **Logs:** `logs_on()` reads the logs of every drive, also of the Windows boot partition, so the time decides everywhere if a log is from this start. `UNVERIFIED` with a log of this start says "not active on this start" in Rust and in the Dashboard.
   - **Window:** `CardView::hints` holds the quiet hints, `CardView::under` everything else in the normal small text. The page for `FAST_BOOT_RACE` has **Turn off Fast Boot** and, for an older version, the update.
+  - **Update that did not start:** `offer_card()` shows `T::UpdateMissed` or, from the second missed start on, `T::UpdateStuck` with the boot key instead of `T::UpdateOptional`, because with the log of the older driver the result stays `UNLOCKED` and never becomes `E17`.
   - **Checks:** `check_docs.py` compares `WAYS` on the project page with `Board::way()`. A layout test keeps every hint on one line in all languages.
 
 ### `v3.0.2` (2026-12-27, released)

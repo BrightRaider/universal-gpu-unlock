@@ -1396,6 +1396,24 @@ pub mod tests {
         assert_eq!(a.receive(setup_done(None, Lock::None)), Action::None);
     }
 
+    /// The page before the restart promises that the program shows how to go on, also if the old version still works.
+    #[test]
+    fn an_update_that_did_not_start_is_not_silent() {
+        let at = |missed: u32| {
+            app(true, move |p: &mut Pc| {
+                installed(p);
+                (p.status, p.version, p.missed) = ("in_place_ok".into(), "v3.0.1".into(), missed);
+            })
+        };
+        let line = |missed: u32| at(missed).view().card.lines.iter().map(|(_, l)| l.clone()).collect::<Vec<_>>();
+        assert_eq!(line(0), [text(T::UpdateOptional, Lang::De)]);
+        assert_eq!(line(1), [text(T::UpdateMissed, Lang::De)]);
+        assert!(line(2).len() == 1 && line(2)[0].contains("GPU Unlock Setup") && !line(2)[0].contains("{0}"));
+        for missed in 0..3 {
+            assert!(has(&at(missed), &Cmd::Setup) && has(&at(missed), &Cmd::Measure));
+        }
+    }
+
     #[test]
     fn a_menu_that_never_opens_is_no_dead_end() {
         let missed = |times: u32| {

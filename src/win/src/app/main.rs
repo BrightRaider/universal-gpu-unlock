@@ -232,6 +232,18 @@ mod pictures {
             }), Event::Speed(speed(245.0, "UNLOCKED")))),
             ("04b_26_neuere_da", after(start(&went_back), Event::Release(Some(release("v9.1.0"))))),
             ("05_update", start(&quiet_update)),
+            ("05e_update_nicht_geklappt", start(&|p: &mut Pc| {
+                quiet_update(p);
+                (p.version, p.missed) = ("v3.0.2".into(), 1);
+            })),
+            ("05f_update_wieder_nicht", start(&|p: &mut Pc| {
+                quiet_update(p);
+                (p.version, p.missed) = ("v3.0.2".into(), 2);
+            })),
+            ("05g_update_ohne_taste", start(&|p: &mut Pc| {
+                quiet_update(p);
+                (p.version, p.missed, p.board.boot_key) = ("v3.0.2".into(), 2, "");
+            })),
             ("05a_update_von_github", after(start(&installed), Event::Release(Some(release("v9.1.0"))))),
             ("05c_update_zwei_karten", start(&two_cards)),
             ("05b_update_laufwerk", start(&old_update)),
