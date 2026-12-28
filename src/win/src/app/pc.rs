@@ -40,6 +40,7 @@ pub fn look(files: Option<&Path>) -> Pc {
     let older = choice().filter(|c| c.version == version && !is_newer(&c.instead_of, VERSION_TAG));
     let csm = report.boot_result.code == "CSM_STOPPED";
     let run_logs = if failed || csm || older.is_some() { logs::scan_run_logs(&report.acpi_s3).logs } else { Vec::new() };
+    let driver_version = gpu_unlock::nvml::NvmlSession::open().ok().and_then(|s| s.driver_version()).unwrap_or_default();
     Pc {
         before: before(&cards),
         uefi: report.firmware.is_uefi,
@@ -75,6 +76,7 @@ pub fn look(files: Option<&Path>) -> Pc {
             .collect(),
         switches: switches(report.display_adapters.iter().any(turing)),
         board: board(),
+        driver: driver_version,
         cards,
     }
 }
@@ -150,10 +152,13 @@ pub fn facts(pc: &Pc) -> Facts {
             [subsystem.map(|s| format!("subsystem {s}")), power, Some(gsp)].into_iter().flatten().collect::<Vec<_>>().join(", ")
         })
         .collect();
+    let need_entry = pc.installed || pc.has_partition || pc.missed > 0;
+    let entry = need_entry.then(internal_boot::entry_state);
+    let encrypted = need_entry.then(internal_boot::partition_encrypted).flatten();
     let menu = (pc.missed > 0).then(|| MissedMenu {
         starts: pc.missed,
-        entry: internal_boot::entry_state(),
-        encrypted: internal_boot::partition_encrypted(),
+        entry: entry.clone().unwrap_or_default(),
+        encrypted,
     });
     Facts {
         cards: adapters.into_iter().map(|a| (a.driver_desc, a.pci_device_id)).collect(),
@@ -167,6 +172,8 @@ pub fn facts(pc: &Pc) -> Facts {
         version: pc.version.clone(),
         on_pc: pc.installed,
         menu,
+        boot_entry: entry,
+        partition_encrypted: encrypted,
     }
 }
 

@@ -52,6 +52,9 @@ pub struct RunLogCandidate {
     /// Stopped before any change because UEFI exposed zero active display/GOP handles (#63).
     #[serde(default)]
     pub gops_not_found: bool,
+    /// Fast Boot / Ultra Fast Boot DXE timing race (`Alive() graph=0` or early `SS0=0x0`, #78).
+    #[serde(default)]
+    pub fast_boot_race: bool,
     pub shadow_facs: Option<u64>,
     pub real_facs: Option<u64>,
     pub plm_hex: Option<String>,
@@ -296,6 +299,7 @@ pub fn classify_boot_result(
             }
         }
         Some(l) if l.csm_stopped => ("CSM_STOPPED", "csm"),
+        Some(l) if l.fast_boot_race => ("FAST_BOOT", "fast_boot_race"),
         Some(l) if l.stock_mode => ("NOT_UNLOCKED", "stock"),
         Some(_) => ("FAILED", "unfinished"),
     };
@@ -311,7 +315,7 @@ pub fn error_number(key: &str) -> &'static str {
         "skipped" => "E05",
         "auto_disabled" => "E08",
         "dxe_bypassed" => "E09",
-        "fast_boot" | "stock_fast_boot" => "E10",
+        "fast_boot" | "stock_fast_boot" | "fast_boot_race" => "E10",
         "csm" => "E01",
         "unfinished" => "E02",
         "stock" | "stock_speed" => "E11",
@@ -329,6 +333,9 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("no_log", "de") => "NOT SURE. Es gibt kein Log von diesem Start. Nutzt du den USB-Stick, lass ihn stecken und prüfe noch einmal.",
         ("no_log", "zh") => "NOT SURE. 没有这次启动的日志。如果你使用 U 盘，请保持插入并重新检查。",
         ("no_log", _) => "NOT SURE. There is no log from this start. If you use the USB stick, leave it plugged in and check again.",
+        ("fast_boot_race", "de") => "NOT UNLOCKED. Die GPU war beim Start noch nicht fertig (Fast Boot / Ultra Fast Boot, z. B. bei ASRock B760M). Schalte Fast Boot und Ultra Fast Boot im BIOS aus und starte neu.",
+        ("fast_boot_race", "zh") => "NOT UNLOCKED. 启动时显卡尚未初始化完成（Fast Boot / Ultra Fast Boot，例如 ASRock B760M）。请在 BIOS 中关闭 Fast Boot 和 Ultra Fast Boot，然后重启。",
+        ("fast_boot_race", _) => "NOT UNLOCKED. The GPU was not ready yet at startup (Fast Boot / Ultra Fast Boot race, e.g. on ASRock B760M). Turn Fast Boot and Ultra Fast Boot off in the BIOS and restart.",
         ("fast_boot", "de") => "NOT SURE. Es gibt kein Log von diesem Start. Nutzt du den automatischen Unlock, hat ihn vermutlich Fast Boot im BIOS übersprungen: Schalte Fast Boot im BIOS aus und starte den PC neu.",
         ("fast_boot", "zh") => "NOT SURE. 没有这次启动的日志。如果你使用自动解锁，可能是 BIOS 中的 Fast Boot 跳过了它：请在 BIOS 中关闭 Fast Boot，然后重启电脑。",
         ("fast_boot", _) => "NOT SURE. There is no log from this start. If you use auto-unlock, Fast Boot in the BIOS probably skipped it: turn Fast Boot off in the BIOS and restart the PC.",
@@ -435,6 +442,7 @@ pub fn collect_run_log_candidates_for_boot(
                     dxe_run: parsed.dxe_run,
                     menu_action_only: parsed.menu_action_only,
                     gops_not_found: parsed.gops_not_found,
+                    fast_boot_race: parsed.fast_boot_race,
                     shadow_facs: parsed.shadow_facs,
                     real_facs: parsed.real_facs,
                     plm_hex: parsed.plm_hex,
@@ -470,6 +478,7 @@ struct ParsedLogFields {
     dxe_run: bool,
     menu_action_only: bool,
     gops_not_found: bool,
+    fast_boot_race: bool,
     shadow_facs: Option<u64>,
     real_facs: Option<u64>,
     plm_hex: Option<String>,
@@ -512,6 +521,11 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
     let menu_action_only = txt.contains("Operator I: Requesting DXE Driver NVRAM installation")
         || txt.contains("Operator R: Requesting DXE Driver NVRAM removal");
     let gops_not_found = txt.contains("Preflight failed at Gops(): 0x800000000000000e");
+    let dxe_run = txt.contains("DXE-DRIVER:");
+    let alive_graph_zero = txt.contains("Preflight failed at Alive(): 0x8000000000000003")
+        && txt.contains("graph=0");
+    let dxe_cold_ss0_zero = dxe_run && !unlock_ok && txt.contains("Selectors: SS0=0x0");
+    let fast_boot_race = !unlock_ok && (alive_graph_zero || dxe_cold_ss0_zero);
 
     let shadow_facs = find_hex_field(txt, "ShadowFACS=");
     let real_facs = find_hex_field(txt, "RealFACS=");
@@ -532,9 +546,10 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         safeguard_skipped,
         dxe_bypassed,
         dxe_auto_disabled,
-        dxe_run: txt.contains("DXE-DRIVER:"),
+        dxe_run,
         menu_action_only,
         gops_not_found,
+        fast_boot_race,
         shadow_facs,
         real_facs,
         plm_hex,
@@ -655,7 +670,7 @@ pub fn classify_s3_status_pure(
             log_name: Some(l.name.clone()),
         };
     }
-    if caps.s0ix_active || caps.s3_supported == Some(false) {
+    if caps.s0ix_active {
         return S3ArmedReport {
             code: "S0IX_WARN".to_string(),
             label: "S3 WARN (Modern Standby S0ix)".to_string(),
@@ -663,6 +678,19 @@ pub fn classify_s3_status_pure(
                 .to_string(),
             s3_supported: caps.s3_supported,
             s0ix_active: true,
+            firmware_ctrl: fw_ctrl,
+            shadow_facs: log.and_then(|l| l.shadow_facs),
+            log_name: log.map(|l| l.name.clone()),
+        };
+    }
+    if caps.s3_supported == Some(false) {
+        return S3ArmedReport {
+            code: "S3_BLOCKED".to_string(),
+            label: "S3 BLOCKED BY WINDOWS".to_string(),
+            detail: "Firmware does not advertise Modern Standby (S0ix), but Windows currently reports S3 unavailable (often a temporary display/driver block cleared by a normal restart)."
+                .to_string(),
+            s3_supported: caps.s3_supported,
+            s0ix_active: false,
             firmware_ctrl: fw_ctrl,
             shadow_facs: log.and_then(|l| l.shadow_facs),
             log_name: log.map(|l| l.name.clone()),
@@ -897,6 +925,29 @@ pub fn build_boot_log_info_text(
     info
 }
 
+/// Appends privacy-safe boot diagnostics to `BOOT_LOG_INFO.txt` inside Support_Bundle_*.zip (#78, #51).
+pub fn append_boot_diagnostics(
+    info: &mut String,
+    boot_result: &BootResult,
+    secure_boot: Option<bool>,
+    last_start_unix: Option<f64>,
+    boot_entry: &str,
+) {
+    let sb = match secure_boot {
+        Some(true) => "on",
+        Some(false) => "off",
+        None => "unknown",
+    };
+    let last_start = last_start_unix
+        .map(|t| format!("{t:.0}"))
+        .unwrap_or_else(|| "none".to_string());
+    let num = if boot_result.number.is_empty() { "none" } else { boot_result.number };
+    info.push_str(&format!(
+        "BootResult: {} ({num})\nSecureBoot: {sb}\nLastStartUnix: {last_start}\nBootEntry: {boot_entry}\n",
+        boot_result.code
+    ));
+}
+
 pub fn default_export_dir_for(dry_run: bool) -> PathBuf {
     if let Ok(cwd) = env::current_dir() {
         let candidate = cwd.join("Boot-Logs");
@@ -1128,12 +1179,34 @@ fn copy_candidates(
             .unwrap_or("");
         let power_states =
             win32::enumerate_nvidia_power_states(&win32::enumerate_nvidia_display_adapters());
-        let info = build_boot_log_info_text(
+        let mut info = build_boot_log_info_text(
             &source_tag,
             latest_name,
             attempt_found,
             exported.len(),
             &power_states,
+        );
+        let s3_caps = win32::get_s3_capabilities();
+        let boot_ts = win32::windows_boot_timestamp_unix();
+        let kernel_boot = win32::latest_kernel_boot_event();
+        let active_log = candidates.iter().find(|l| !l.menu_action_only);
+        let s3_status = evaluate_s3_status(&s3_caps, active_log);
+        let mut boot_result = classify_boot_result(
+            active_log,
+            &s3_status.code,
+            win32::get_last_wake_unix(),
+            win32::bios_fast_boot_suspected(boot_ts),
+        );
+        let last_start = win32::last_start(boot_ts, kernel_boot);
+        if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && internal_boot::menu_missed(last_start) > 0 {
+            boot_result = BootResult::new("MENU_NOT_STARTED", "menu_not_started");
+        }
+        append_boot_diagnostics(
+            &mut info,
+            &boot_result,
+            win32::get_secure_boot_enabled(),
+            last_start,
+            &internal_boot::entry_state(),
         );
         let _ = fs::write(dest_dir.join("BOOT_LOG_INFO.txt"), info);
     }
@@ -1231,6 +1304,7 @@ mod tests {
             dxe_run: p.dxe_run,
             menu_action_only: p.menu_action_only,
             gops_not_found: p.gops_not_found,
+            fast_boot_race: p.fast_boot_race,
             shadow_facs: p.shadow_facs,
             real_facs: p.real_facs,
             plm_hex: p.plm_hex,
@@ -1248,6 +1322,7 @@ mod tests {
         for key in [
             "no_log",
             "fast_boot",
+            "fast_boot_race",
             "skipped",
             "auto_disabled",
             "dxe_bypassed",
@@ -1562,5 +1637,41 @@ TRANSACTION OK PLM=0xffffffff\n";
         // Fallbacks when Event 27 or both timestamps are unavailable.
         assert!(!log_matches_current_boot(1_000.0, Some(1_487.0), None));
         assert!(log_matches_current_boot(1_000.0, None, None));
+    }
+
+    #[test]
+    fn fast_boot_race_and_s3_blocked_split_and_boot_diagnostics() {
+        // Issue #78: Alive() graph=0 and early DXE SS0=0x0 map to FAST_BOOT / E10.
+        let alive = boot_log("DXE-DRIVER: Preflight failed at Alive(): 0x8000000000000003 (graph=0)", true);
+        assert!(alive.fast_boot_race);
+        let r_alive = classify_boot_result(Some(&alive), "NOT_ARMED", None, false);
+        assert_eq!((r_alive.code, r_alive.number), ("FAST_BOOT", "E10"));
+        assert!(r_alive.text.contains("ASRock B760M"));
+        let cold_ss0 = boot_log("DXE-DRIVER: starting\nSelectors: SS0=0x0 [0/8 fuse-def]", true);
+        assert!(cold_ss0.fast_boot_race);
+        assert_eq!(classify_boot_result(Some(&cold_ss0), "NOT_ARMED", None, false).number, "E10");
+        let healthy = boot_log("DXE-DRIVER: starting\nSelectors: SS0=0x0\n100% UNLOCKED", true);
+        assert!(!healthy.fast_boot_race);
+        for lang in ["en", "de", "zh"] {
+            assert!(result_text("fast_boot_race", lang).contains("ASRock B760M"));
+        }
+
+        // Discussion #58 T0: SystemS3 == 0 without ACPI FADT S0ix reports S3_BLOCKED, not S0IX_WARN.
+        let caps_blocked = S3Capabilities {
+            s3_supported: Some(false),
+            s4_supported: Some(true),
+            s0ix_active: false,
+            fadt: None,
+        };
+        let blocked = classify_s3_status_pure(&caps_blocked, None, None, None);
+        assert_eq!(blocked.code, "S3_BLOCKED");
+        assert!(!blocked.s0ix_active);
+
+        let mut info = build_boot_log_info_text("ESP", "RUN0008.TXT", false, 1, &[]);
+        append_boot_diagnostics(&mut info, &r_alive, Some(true), Some(1_766_880_000.0), "Boot0001 in BootOrder");
+        assert!(info.contains("BootResult: FAST_BOOT (E10)\n"));
+        assert!(info.contains("SecureBoot: on\n"));
+        assert!(info.contains("LastStartUnix: 1766880000\n"));
+        assert!(info.contains("BootEntry: Boot0001 in BootOrder\n"));
     }
 }

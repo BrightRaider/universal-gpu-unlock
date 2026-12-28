@@ -272,7 +272,13 @@ fn go_back(tag: &'static str, with_report: bool, ctx: &Context) -> Result<Event,
 
 fn read_log(log: &logs::RunLogCandidate, cards: &[(String, Option<u16>)]) -> Option<report::Log> {
     let text = String::from_utf8_lossy(&std::fs::read(&log.path).ok()?).into_owned();
-    Some(report::Log { name: log.name.clone(), text, is_from_here: report::is_from_here(log, cards) })
+    let older_boot_note = (!log.from_current_boot).then(|| report::older_log_label(log.mtime_unix));
+    Some(report::Log {
+        name: log.name.clone(),
+        text,
+        is_from_here: report::is_from_here(log, cards),
+        older_boot_note,
+    })
 }
 
 /// Everything about the start that did not work. The log is saved too, because logs are deleted after some time.
@@ -293,7 +299,7 @@ fn problem(message: Option<&str>, ctx: &Context) -> Report {
         logs::export_boot_logs(&place, 10, win32::is_elevated(), false);
     }
     let version = chosen.map(|c| c.instead_of.clone()).or(of_log).unwrap_or(VERSION_TAG.into());
-    let number = if pc.failed() || facts.menu.is_some() { pc.boot_number } else { "" };
+    let number = pc.boot_number;
     if let Some(choice) = chosen {
         ThisPc.remember(Some(&Choice { reported: true, ..choice.clone() }));
     }

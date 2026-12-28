@@ -420,7 +420,7 @@ impl App {
         // The page of a failed job is not among them: its message would be lost.
         let can_ask = matches!(self.page, Page::Start | Page::LogNone | Page::Log(_));
         let protected = can_ask && self.pc.as_ref().is_some_and(|p| match cmd {
-            Cmd::Report => p.missed > 0 || p.out_of_sight,
+            Cmd::Report => p.missed > 0 || p.out_of_sight || matches!(p.boot, "FAST_BOOT" | "UNKNOWN" | "UNLOCKED_BEFORE_SLEEP"),
             Cmd::Share => p.out_of_sight,
             _ => false,
         });

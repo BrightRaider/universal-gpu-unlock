@@ -445,7 +445,9 @@ pub fn read_live_acpi_fadt() -> Option<AcpiFadtInfo> {
 
 pub fn get_s3_capabilities() -> S3Capabilities {
     let fadt = read_live_acpi_fadt();
-    let mut s0ix_active = fadt.as_ref().is_some_and(|f| f.s0ix_fadt);
+    // Only ACPI FADT LOW_POWER_S0_IDLE_CAPABLE means true Modern Standby (S0ix).
+    // Windows SystemS3 == 0 can also happen temporarily due to a driver/display glitch (refs #58).
+    let s0ix_active = fadt.as_ref().is_some_and(|f| f.s0ix_fadt);
     let mut s3_supported = None;
     let mut s4_supported = None;
 
@@ -454,9 +456,6 @@ pub fn get_s3_capabilities() -> S3Capabilities {
         if GetPwrCapabilities(&mut caps) != 0 {
             s3_supported = Some(caps.SystemS3 != 0);
             s4_supported = Some(caps.SystemS4 != 0);
-            if caps.SystemS3 == 0 {
-                s0ix_active = true;
-            }
         }
     }
 

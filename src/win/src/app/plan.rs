@@ -217,8 +217,18 @@ pub struct Pc {
     pub instead_ran: bool,
     pub switches: Vec<(Switch, bool)>,
     pub board: Board,
+    /// Installed NVIDIA driver version (e.g. "621.47") for bug advisories such as #7116722.
+    pub driver: String,
     /// A measured value of the locked card from an earlier test, in TFLOPS.
     pub before: Option<f64>,
+}
+
+/// NVIDIA bug 7116722: NVDisplay.Container.exe continuously writes nvlog.nvlgstg to the SSD
+/// on 621.14 / 621.24 (and hotfix 621.35 can relapse after long idle); fixed in 621.40 WHQL+.
+pub fn has_ssd_write_bug(driver: &str) -> bool {
+    let trimmed = driver.trim();
+    let base = trimmed.split('.').take(2).collect::<Vec<_>>().join(".");
+    matches!(base.as_str(), "621.14" | "621.24" | "621.35")
 }
 
 impl Pc {
@@ -613,6 +623,16 @@ mod tests {
         assert!(!is_newer("v3.0.0", "v3.0.0") && !is_newer("v3.0.0", "v2.6.0"));
         for bad in ["3.0.0", "v3.0", "v3.0.0-rc1", "v3.0.0.1", "v3..0", "v../..", ""] {
             assert_eq!(parse_version(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn nvidia_ssd_write_bug_matches_only_affected_versions() {
+        for affected in ["621.14", "621.24", "621.35", " 621.24 ", "621.24.0"] {
+            assert!(has_ssd_write_bug(affected), "{affected}");
+        }
+        for safe in ["", "617.42", "621.01", "621.40", "621.47", "622.14"] {
+            assert!(!has_ssd_write_bug(safe), "{safe}");
         }
     }
 }

@@ -127,6 +127,7 @@ texts! {
     BitLocker: "Your drive is encrypted with BitLocker, and Windows may ask for the key. Write it down first: aka.ms/myrecoverykey", "Deine Festplatte ist mit BitLocker verschlüsselt, und Windows kann nach dem Schlüssel fragen. Schreib ihn dir vorher auf: aka.ms/myrecoverykey", "硬盘已用 BitLocker 加密，Windows 可能会要求输入密钥。请先记下它：aka.ms/myrecoverykey";
     ModernStandby: "This PC uses Modern Standby. If the card is slow after sleep mode, restart the PC.", "Dieser PC nutzt Modern Standby. Ist die Karte nach dem Standby langsam, starte den PC neu.", "此电脑使用现代待机。如果睡眠后显卡变慢，请重启电脑。";
     FastBootNote: "Fast Boot seems to be on in the BIOS. If the unlock is skipped later, switch it off there.", "Fast Boot ist im BIOS anscheinend an. Wird die Entsperrung später übersprungen, schalte es dort aus.", "BIOS 中的 Fast Boot 似乎已开启。如果以后解锁被跳过，请在 BIOS 中关闭它。";
+    DriverSsdBug: "Warning: NVIDIA drivers 621.14, 621.24, and 621.35 can continuously write to the SSD even while idle (bug 7116722). Update to 621.40 or newer.", "Warnung: Die NVIDIA-Treiber 621.14, 621.24 und 621.35 können selbst im Leerlauf dauerhaft auf die SSD schreiben (Bug 7116722). Aktualisiere auf 621.40 oder neuer.", "警告：NVIDIA 驱动 621.14、621.24 和 621.35 即使在空闲时也可能持续写入 SSD（Bug 7116722）。请更新至 621.40 或更高版本。";
 
     // Why the card is not unlocked
     WhySkipped: "The last start was interrupted, so the unlock was skipped once to be safe. Restart the PC.", "Der letzte Start wurde unterbrochen, deshalb wurde die Entsperrung zur Sicherheit einmal übersprungen. Starte den PC neu.", "上次启动被中断，为了安全，这次跳过了解锁。请重启电脑。";

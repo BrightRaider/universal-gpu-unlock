@@ -1024,7 +1024,8 @@ impl App {
                 card.under.insert(0, text);
             }
         }
-        let notes = [(pc.bitlocker, T::LockPaused), (pc.modern_standby, T::ModernStandby), (pc.fast_boot, T::FastBootNote)];
+        let ssd_bug = crate::plan::has_ssd_write_bug(&pc.driver);
+        let notes = [(ssd_bug, T::DriverSsdBug), (pc.bitlocker, T::LockPaused), (pc.modern_standby, T::ModernStandby), (pc.fast_boot, T::FastBootNote)];
         card.under.extend(notes.iter().filter(|(on, _)| *on).map(|&(_, key)| self.t(key)));
     }
 

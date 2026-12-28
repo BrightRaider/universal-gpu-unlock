@@ -30,6 +30,10 @@ pub struct Facts {
     pub on_pc: bool,
     /// Only if the unlock menu did not open after the setup (E17).
     pub menu: Option<MissedMenu>,
+    /// Boot entry state for any installed/partitioned problem report (not only E17, #78 / #51).
+    pub boot_entry: Option<String>,
+    /// BitLocker state of GPU_UNLOCK when present.
+    pub partition_encrypted: Option<bool>,
 }
 
 /// Without the menu there is no log, so this is all that says why.
@@ -85,6 +89,26 @@ pub struct Log {
     pub text: String,
     /// False if it may come from another PC, for example on a stick.
     pub is_from_here: bool,
+    /// Shown in `<summary>` when the log comes from an older start rather than the current boot.
+    pub older_boot_note: Option<String>,
+}
+
+/// Formats a UTC date label for an older log without pulling in a date crate.
+pub fn older_log_label(mtime_unix: f64) -> String {
+    if !mtime_unix.is_finite() || mtime_unix <= 0.0 {
+        return "older start, not current boot".into();
+    }
+    let z = (mtime_unix as i64).div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + i64::from(m <= 2);
+    format!("{year:04}-{m:02}-{d:02}, older start, not current boot")
 }
 
 pub fn short_card(name: &str) -> String {
@@ -186,7 +210,11 @@ fn shorten(text: &str) -> String {
 
 fn log_part(title: &str, log: Option<&Log>) -> String {
     let Some(log) = log else { return "No log was found.\n".into() };
-    format!("<details><summary>{title} ({})</summary>\n\n{}\n</details>\n", log.name, block(&shorten(&log.text)))
+    let label = match &log.older_boot_note {
+        Some(note) if !note.is_empty() => format!("{} — {note}", log.name),
+        _ => log.name.clone(),
+    };
+    format!("<details><summary>{title} ({label})</summary>\n\n{}\n</details>\n", block(&shorten(&log.text)))
 }
 
 /// `failed`: the version that did not work and why. `message`: what the setup in Windows said.
@@ -217,6 +245,16 @@ pub fn problem(facts: &Facts, failed: (&str, &str), message: Option<&str>, worke
             ("Menu", format!("did not open at {} start(s)", menu.starts)),
             ("Boot entry", menu.entry.clone()),
             ("GPU_UNLOCK", encrypted.into()),
+        ]);
+    } else if facts.boot_entry.is_some() || facts.partition_encrypted.is_some() {
+        let encrypted = match facts.partition_encrypted {
+            Some(true) => "encrypted with BitLocker, the BIOS cannot read it".into(),
+            Some(false) => "not encrypted".into(),
+            None => String::new(),
+        };
+        text += &table(&[
+            ("Boot entry", facts.boot_entry.clone().unwrap_or_default()),
+            ("GPU_UNLOCK", encrypted),
         ]);
     }
     if let Some(message) = message {
@@ -349,6 +387,8 @@ mod tests {
             version: "v3.0.0".into(),
             on_pc: true,
             menu: None,
+            boot_entry: None,
+            partition_encrypted: None,
         }
     }
 
@@ -370,7 +410,7 @@ mod tests {
     }
 
     fn log(text: &str) -> Log {
-        Log { name: "RUN0042.TXT".into(), text: text.into(), is_from_here: true }
+        Log { name: "RUN0042.TXT".into(), text: text.into(), is_from_here: true, older_boot_note: None }
     }
 
     #[test]
@@ -559,5 +599,24 @@ mod tests {
         let broken = SpeedReport { ok: false, gpus: Vec::new(), error: Some(r"Cannot start C:\Users\Kim\gpu-unlock.exe".into()) };
         let body = page(&support_request(&f, Some(&broken), "v3.0.2"));
         assert!(body.contains(r"Stock speed: not measured (Cannot start C:\Users\...\gpu-unlock.exe)"), "{body}");
+    }
+
+    #[test]
+    fn non_e17_reports_keep_error_number_boot_entry_and_older_log_date() {
+        let mut f = facts();
+        f.boot_entry = Some("Boot0001 is number 3 of 3 in BootOrder, BootNext is used up".into());
+        f.partition_encrypted = Some(false);
+        let old_log = Log {
+            name: "RUN0003.TXT".into(),
+            older_boot_note: Some(older_log_label(1_766_793_600.0)),
+            ..log("old ok")
+        };
+        let r = problem(&f, ("v3.0.2", "E10"), None, None, Some(&old_log));
+        let body = page(&r);
+        assert!(body.contains("v3.0.2:      not unlocked, error E10"), "{body}");
+        assert!(body.contains("Boot entry:  Boot0001 is number 3 of 3"), "{body}");
+        assert!(body.contains("GPU_UNLOCK:  not encrypted"), "{body}");
+        assert!(body.contains("RUN0003.TXT — 2025-12-27, older start, not current boot"), "{body}");
+        assert_eq!(older_log_label(0.0), "older start, not current boot");
     }
 }
