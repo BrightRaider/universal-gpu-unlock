@@ -844,6 +844,12 @@ mod tests {
         let target = folder.join("out");
         zip::unpack(&std::fs::read(&path).unwrap(), &target).unwrap();
         assert_eq!(std::fs::read_dir(&target).unwrap().count(), 3);
+        // The newest one by its time, not by its number: the numbers start again on a new stick.
+        let exported: Vec<_> = ["RUN0001.TXT", "RUN0002.TXT"].map(|n| folder.join(n).to_string_lossy().into_owned()).into();
+        let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        std::fs::File::options().write(true).open(&exported[1]).unwrap().set_modified(hour_ago).unwrap();
+        let Ok(Event::LogDone { count, latest, .. }) = bundle_log(&folder, "20261222-120001", &exported) else { panic!() };
+        assert_eq!((count, latest.as_str()), (2, "RUN0001.TXT"));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

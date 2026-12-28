@@ -1500,24 +1500,31 @@ pub mod tests {
     }
 
     #[test]
-    fn start_hints_stay_capped_at_two_and_fast_boot_race_opens_bios() {
-        let all_on = app(true, |p| {
-            p.board = crate::plan::Board::new("ASRock", "B760M PG Lightning/D4");
-            p.bitlocker = true;
-            p.fast_boot = true;
-            p.laptop = true;
-            p.modern_standby = true;
-        });
-        let under = all_on.view().card.under;
-        assert_eq!(under.len(), 2, "{under:?}");
-        assert!(under[0].contains("BitLocker") && under[1].contains("ASRock B760M"), "{under:?}");
+    fn at_most_two_hints_stand_below_the_setup() {
+        // BitLocker, the ASRock board, Fast Boot, laptop, Modern Standby: the first two that apply.
+        let hints = |on: [bool; 5], boot: &'static str| {
+            let a = app(true, |p| {
+                if on[1] {
+                    p.board = crate::plan::Board::new("ASRock", "B760M PG Lightning/D4");
+                }
+                (p.bitlocker, p.fast_boot, p.laptop, p.modern_standby, p.boot) = (on[0], on[2], on[3], on[4], boot);
+            });
+            a.view().card.under
+        };
+        let is = |keys: &[T]| keys.iter().map(|&k| text(k, Lang::De).to_string()).collect::<Vec<_>>();
+        use T::*;
+        assert_eq!(hints([true; 5], "UNKNOWN"), is(&[LockPaused, BoardB760mTip]));
+        // The board already has its own line about Fast Boot.
+        assert_eq!(hints([false, true, true, false, false], "UNKNOWN"), is(&[BoardB760mTip]));
+        assert_eq!(hints([false, false, true, true, true], "UNKNOWN"), is(&[FastBootNote, LaptopMuxTip]));
+        assert_eq!(hints([false, false, false, true, true], "UNKNOWN"), is(&[LaptopMuxTip, ModernStandby]));
+        // Unlocked with a stick, so the graphics mode is right and Fast Boot did no harm on this board.
+        assert_eq!(hints([false, true, false, true, true], "UNLOCKED"), is(&[ModernStandby]));
+        assert!(hints([false; 5], "UNKNOWN").is_empty());
+    }
 
-        let laptop_unlocked = app(true, |p| {
-            installed(p);
-            p.laptop = true;
-        });
-        assert!(!laptop_unlocked.view().card.under.iter().any(|l| l.contains("Hybrid")));
-
+    #[test]
+    fn after_the_fast_boot_race_the_bios_comes_first() {
         let race = app(true, |p| {
             installed(p);
             p.board = crate::plan::Board::new("ASRock", "B760M PG Lightning/D4");
