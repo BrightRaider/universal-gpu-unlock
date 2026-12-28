@@ -35,7 +35,7 @@ pub fn look(files: Option<&Path>) -> Pc {
     let found = &report.stickless_status;
     let driver = found.active_binary.as_ref().and_then(|p| std::fs::read(p).ok()).as_deref().and_then(version_in);
     let version = driver.map(|[a, b, c]| format!("v{a}.{b}.{c}")).unwrap_or_default();
-    let failed = matches!(report.boot_result.code, "FAILED" | "AUTO_DISABLED");
+    let failed = matches!(report.boot_result.code, "FAILED" | "AUTO_DISABLED" | "FAST_BOOT_RACE");
     // A newer program than the one that was replaced may offer itself again.
     let older = choice().filter(|c| c.version == version && !is_newer(&c.instead_of, VERSION_TAG));
     let csm = report.boot_result.code == "CSM_STOPPED";

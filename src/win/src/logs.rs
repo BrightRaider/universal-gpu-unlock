@@ -52,7 +52,7 @@ pub struct RunLogCandidate {
     /// Stopped before any change because UEFI exposed zero active display/GOP handles (#63).
     #[serde(default)]
     pub gops_not_found: bool,
-    /// Fast Boot / Ultra Fast Boot DXE timing race (`Alive() graph=0` or early `SS0=0x0`, #78).
+    /// Fast Boot / Ultra Fast Boot DXE timing race (`Alive() graph=0`, #78).
     #[serde(default)]
     pub fast_boot_race: bool,
     pub shadow_facs: Option<u64>,
@@ -304,7 +304,7 @@ pub fn classify_boot_result(
             }
         }
         Some(l) if l.csm_stopped => ("CSM_STOPPED", "csm"),
-        Some(l) if l.fast_boot_race => ("FAST_BOOT", "fast_boot_race"),
+        Some(l) if l.fast_boot_race => ("FAST_BOOT_RACE", "fast_boot_race"),
         Some(l) if l.stock_mode => ("NOT_UNLOCKED", "stock"),
         Some(_) => ("FAILED", "unfinished"),
     };
@@ -529,8 +529,8 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
     let dxe_run = txt.contains("DXE-DRIVER:");
     let alive_graph_zero = txt.contains("Preflight failed at Alive(): 0x8000000000000003")
         && txt.contains("graph=0");
-    let dxe_cold_ss0_zero = dxe_run && !unlock_ok && txt.contains("Selectors: SS0=0x0");
-    let fast_boot_race = !unlock_ok && (alive_graph_zero || dxe_cold_ss0_zero);
+    // SS0=0x0 is normal on cold Ada boots (even successful ones), so never treat it alone as Fast Boot.
+    let fast_boot_race = !unlock_ok && alive_graph_zero;
 
     let shadow_facs = find_hex_field(txt, "ShadowFACS=");
     let real_facs = find_hex_field(txt, "RealFACS=");
@@ -1651,15 +1651,22 @@ TRANSACTION OK PLM=0xffffffff\n";
 
     #[test]
     fn fast_boot_race_and_s3_blocked_split_and_boot_diagnostics() {
-        // Issue #78: Alive() graph=0 and early DXE SS0=0x0 map to FAST_BOOT / E10.
+        // Issue #78: Alive() graph=0 maps to FAST_BOOT_RACE / E10, while SS0=0x0 alone is normal
+        // (must not mislabel Gops() EFI_NOT_FOUND / #63 or other failures as Fast Boot).
         let alive = boot_log("DXE-DRIVER: Preflight failed at Alive(): 0x8000000000000003 (graph=0)", true);
         assert!(alive.fast_boot_race);
         let r_alive = classify_boot_result(Some(&alive), "NOT_ARMED", None, false);
-        assert_eq!((r_alive.code, r_alive.number), ("FAST_BOOT", "E10"));
+        assert_eq!((r_alive.code, r_alive.number), ("FAST_BOOT_RACE", "E10"));
         assert!(r_alive.text.contains("ASRock B760M"));
         let cold_ss0 = boot_log("DXE-DRIVER: starting\nSelectors: SS0=0x0 [0/8 fuse-def]", true);
-        assert!(cold_ss0.fast_boot_race);
-        assert_eq!(classify_boot_result(Some(&cold_ss0), "NOT_ARMED", None, false).number, "E10");
+        assert!(!cold_ss0.fast_boot_race);
+        assert_eq!(classify_boot_result(Some(&cold_ss0), "NOT_ARMED", None, false).code, "FAILED");
+        let gops_missing = boot_log(
+            "DXE-DRIVER: starting\nSelectors: SS0=0x0 [0/8 fuse-def]\nPreflight failed at Gops(): 0x800000000000000e",
+            true,
+        );
+        assert!(!gops_missing.fast_boot_race);
+        assert_eq!(classify_boot_result(Some(&gops_missing), "NOT_ARMED", None, false).code, "FAILED");
         let healthy = boot_log("DXE-DRIVER: starting\nSelectors: SS0=0x0\n100% UNLOCKED", true);
         assert!(!healthy.fast_boot_race);
         for lang in ["en", "de", "zh"] {
@@ -1679,7 +1686,7 @@ TRANSACTION OK PLM=0xffffffff\n";
 
         let mut info = build_boot_log_info_text("ESP", "RUN0008.TXT", false, 1, &[]);
         append_boot_diagnostics(&mut info, &r_alive, Some(true), Some(1_766_880_000.0), "Boot0001 in BootOrder");
-        assert!(info.contains("BootResult: FAST_BOOT (E10)\n"));
+        assert!(info.contains("BootResult: FAST_BOOT_RACE (E10)\n"));
         assert!(info.contains("SecureBoot: on\n"));
         assert!(info.contains("LastStartUnix: 1766880000\n"));
         assert!(info.contains("BootEntry: Boot0001 in BootOrder\n"));

@@ -5,6 +5,10 @@ on:
     types: [created, edited]
   discussion_comment:
     types: [created, edited]
+  issues:
+    types: [opened, edited]
+  discussion:
+    types: [created, edited]
 
 permissions:
   contents: read
@@ -12,46 +16,72 @@ permissions:
   discussions: write
 
 jobs:
-  check-comment:
-    if: ${{ !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
+  check-spam:
+    if: ${{ !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association || github.event.issue.author_association || github.event.discussion.author_association) }}
     runs-on: ubuntu-latest
     steps:
-      - name: Remove obfuscated malware dropper comments
-        uses: actions/github-script@v7
+      - name: Hide obfuscated malware dropper spam
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
-            const body = context.payload.comment?.body || '';
+            const isComment = context.eventName === 'issue_comment' || context.eventName === 'discussion_comment';
+            const rawBody = isComment
+              ? (context.payload.comment?.body || '')
+              : `${context.payload.issue?.title || context.payload.discussion?.title || ''}\n${context.payload.issue?.body || context.payload.discussion?.body || ''}`;
+
+            // Skip markdown quote lines so warnings that quote a bad command are not flagged.
+            const stripped = rawBody
+              .split(/\r?\n/)
+              .filter((line) => !/^\s*>/.test(line))
+              .join('\n');
+
+            // Ignore well-known benign package-installer one-liners (e.g. uv, Scoop, Chocolatey).
+            const cleaned = stripped.replace(
+              /https?:\/\/(?:astral\.sh\/uv\/|get\.scoop\.sh|community\.chocolatey\.org|bootstrap\.pypa\.io)[^\s"'`)]*/gi,
+              ''
+            );
+
             const patterns = [
-              /\biex\s*\(/i,
-              /\bInvoke-Expression\b/i,
-              /\birm\b.{0,40}(\-f\b|https?:\/\/)/i,
-              /\bInvoke-RestMethod\b.{0,80}\|\s*(iex|Invoke-Expression)\b/i,
+              // Obfuscated string-format or concatenation fed into PowerShell execution helpers.
+              /\b(?:iex|Invoke-Expression)\s*\([\s\S]{0,120}(?:-f\b|['"]\s*\+\s*['"])/i,
+              /\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\s*\([\s\S]{0,120}(?:-f\b|['"]\s*\+\s*['"])/i,
+              // Download-and-execute pipelines (including multi-line and iwr/irm variants).
+              /\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\b[\s\S]{0,160}https?:\/\/[\s\S]{0,160}\|\s*(?:iex|Invoke-Expression)\b/i,
+              /\b(?:iex|Invoke-Expression)\s*\([\s\S]{0,40}\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\b[\s\S]{0,120}https?:\/\//i,
+              // Encoded PowerShell payloads, mshta droppers, and curl/wget piped to shell.
               /\bFromBase64String\b/i,
-              /\bpowershell(\.exe)?\b.{0,60}\-(enc|encodedcommand)\b/i,
-              /\bmshta\s+https?:\/\//i,
-              /\bcurl\b.{0,80}\|\s*(sh|bash)\b/i,
+              /\bpowershell(?:\.exe)?\b[\s\S]{0,80}-(?:e|ec|en|enc|encodedcommand)\s+[A-Za-z0-9+/=]{16,}/i,
+              /\bmshta(?:\.exe)?\s+https?:\/\//i,
+              /\b(?:curl|wget)\b[\s\S]{0,160}https?:\/\/[\s\S]{0,160}\|\s*(?:sh|bash)\b/i,
             ];
-            const hit = patterns.find((re) => re.test(body));
+            const hit = patterns.find((re) => re.test(cleaned));
             if (!hit) {
-              core.info('Comment passed malware spam check.');
+              core.info('Content passed malware spam check.');
               return;
             }
-            const user = context.payload.comment?.user?.login || 'unknown';
+            const actor = context.payload.comment?.user?.login
+              || context.payload.issue?.user?.login
+              || context.payload.discussion?.user?.login
+              || 'unknown';
             const num = context.payload.issue?.number || context.payload.discussion?.number || '?';
-            core.warning(`Matched malware pattern ${hit} in #${num} by ${user}; removing comment.`);
+            core.warning(`Matched malware pattern ${hit} in ${context.eventName} #${num} by ${actor}.`);
 
-            if (context.eventName === 'issue_comment') {
-              await github.rest.issues.deleteComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: context.payload.comment.id,
-              });
-              core.info(`Deleted issue comment ${context.payload.comment.id}.`);
-            } else if (context.eventName === 'discussion_comment') {
+            if (isComment) {
               const nodeId = context.payload.comment.node_id;
               await github.graphql(
-                'mutation($id:ID!){deleteDiscussionComment(input:{id:$id}){comment{id}}}',
+                'mutation($id:ID!){minimizeComment(input:{subjectId:$id,classifier:SPAM}){minimizedComment{isMinimized}}}',
                 { id: nodeId }
               );
-              core.info(`Deleted discussion comment ${nodeId}.`);
+              core.info(`Minimized comment ${nodeId} as SPAM.`);
+            } else if (context.eventName === 'issues') {
+              // GitHub minimizeComment only accepts comment node IDs, never Issue/Discussion bodies.
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.payload.issue.number,
+                labels: ['invalid'],
+              });
+              core.warning(`Flagged issue #${context.payload.issue.number} with label 'invalid' for manual review.`);
+            } else {
+              core.warning(`Flagged discussion #${context.payload.discussion.number} for manual review (not deleted).`);
             }

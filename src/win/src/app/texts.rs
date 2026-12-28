@@ -144,6 +144,7 @@ texts! {
     RunsNormally: "Your card runs normally, just without the extra AI speed.", "Deine Karte läuft normal, nur ohne das zusätzliche KI-Tempo.", "你的显卡运行正常，只是没有额外的 AI 速度。";
     ColdBootTip: "If a restart does not help, hold Shift while clicking Shut down, then power the PC back on.", "Hilft ein Neustart nicht, halte beim Klick auf Herunterfahren die Umschalttaste (Shift) gedrückt und schalte den PC frisch ein.", "如果重启无效，请按住 Shift 键点击“关机”，再重新开机。";
     NoDisplayTip: "No monitor was detected during boot. Plug a monitor directly into this card, turn it on, then restart — or use a dummy plug if this PC runs without a monitor.", "Beim Start wurde kein Monitor erkannt. Schließe einen Monitor direkt an diese Karte an, schalte ihn ein und starte neu — oder nutze ohne Monitor einen Dummy-Plug.", "启动时未检测到显示器。请将显示器直接接到这张显卡上并开机后重启；如果主机不接显示器，请使用显卡欺骗器。";
+    FastBootRaceTip: "The GPU was not ready yet at startup (Fast Boot / Ultra Fast Boot, e.g. ASRock B760M). Turn both off in the BIOS, then restart.", "Die GPU war beim Start noch nicht fertig (Fast Boot / Ultra Fast Boot, z. B. ASRock B760M). Schalte beides im BIOS aus und starte neu.", "启动时显卡尚未初始化完成（Fast Boot / Ultra Fast Boot，例如 ASRock B760M）。请在 BIOS 中关闭这两项，然后重启。";
     WhatIs: "Error {0}: What does that mean?", "Fehler {0}: Was heißt das?", "错误 {0}：这是什么意思？";
     BackAndReport: "Back to {0} and report", "Zurück zur {0} und melden", "换回 {0} 并反馈";
     WorkedOn: "{0} last worked here on {1}.", "Die {0} lief hier zuletzt am {1}", "{0} 上次在这里成功是 {1}。";

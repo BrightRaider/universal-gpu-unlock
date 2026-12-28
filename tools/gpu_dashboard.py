@@ -270,7 +270,7 @@ class GpuUnlockApp(tk.Tk):
             return self.c_red
         if self._is_turing() and self.fw_is_uefi is not False:
             return "#40C4FF"
-        if code in ("S0IX_WARN",):
+        if code in ("S0IX_WARN", "S3_BLOCKED"):
             return self.c_yellow
         if code == "UNVERIFIED":
             return "#40C4FF" if self.fw_is_uefi else self.c_red

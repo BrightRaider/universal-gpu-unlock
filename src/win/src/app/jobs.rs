@@ -34,7 +34,7 @@ pub fn run(job: Job, ctx: &Context, send: &dyn Fn(Event)) {
             set_up(&ThisPc, drive.as_deref(), how, ctx, send, &mut || get_files(release.clone(), ctx, send))
         }
         Job::Older { tag, report } => go_back(tag, report, ctx),
-        Job::Report { message } => Ok(Event::Report(problem(message.as_deref(), ctx))),
+        Job::Report { message, number } => Ok(Event::Report(problem(message.as_deref(), number, ctx))),
         Job::Share { speed, before } => Ok(Event::Report(share(&speed, before))),
         Job::Measure => Ok(Event::Speed(gpu_speed::run_isolated())),
         Job::Dashboard => Ok(open_dashboard(ctx)),
@@ -263,7 +263,7 @@ fn go_back(tag: &'static str, with_report: bool, ctx: &Context) -> Result<Event,
     let (Some(older), Some(files)) = (Older::find(tag), &ctx.files) else { return Err(failed(format!("{tag} is missing."), "E15")) };
     let pc = pc::look(Some(files));
     // Before the change, because afterwards the state is a different one.
-    let report = with_report.then(|| problem(None, ctx));
+    let report = with_report.then(|| problem(None, None, ctx));
     older::install_on_pc(files, older, false).map_err(copy_failed)?;
     let bitlocker = pause(&ThisPc, &pc, 1);
     ThisPc.remember(Some(&Choice { version: tag.into(), instead_of: VERSION_TAG.into(), reported: with_report }));
@@ -282,7 +282,7 @@ fn read_log(log: &logs::RunLogCandidate, cards: &[(String, Option<u16>)]) -> Opt
 }
 
 /// Everything about the start that did not work. The log is saved too, because logs are deleted after some time.
-fn problem(message: Option<&str>, ctx: &Context) -> Report {
+fn problem(message: Option<&str>, number: Option<&str>, ctx: &Context) -> Report {
     let pc = pc::look(ctx.files.as_deref());
     let facts = pc::facts(&pc);
     if !pc.cards.is_empty() && pc.cards.iter().all(|c| !c.supported) && message.is_none() {
@@ -301,13 +301,19 @@ fn problem(message: Option<&str>, ctx: &Context) -> Report {
         logs::export_boot_logs(&place, 10, win32::is_elevated(), false);
     }
     let version = chosen.map(|c| c.instead_of.clone()).or(of_log.filter(|_| facts.menu.is_none())).unwrap_or(VERSION_TAG.into());
-    let number = pc.boot_number;
+    // When reporting an earlier failure page (e.g. E14), keep its error number instead of today's boot number.
+    // When reporting a replaced version, omit today's boot number because it belongs to the version running now.
+    let number = report_error_number(number, chosen.is_some(), pc.boot_number);
     if let Some(choice) = chosen {
         ThisPc.remember(Some(&Choice { reported: true, ..choice.clone() }));
     }
     let now = chosen.filter(|_| pc.unlocked()).map(|c| Worked { version: c.version.clone(), date: sys::today() });
     let worked = now.or(pc.worked.clone()).filter(|w| w.version != version);
     report::problem(&facts, (&version, number), message, worked.as_ref(), log.as_ref())
+}
+
+fn report_error_number<'a>(page_number: Option<&'a str>, has_replaced: bool, boot_number: &'a str) -> &'a str {
+    page_number.unwrap_or(if has_replaced { "" } else { boot_number })
 }
 
 fn share(speed: &gpu_speed::SpeedReport, before: Option<f64>) -> Report {
@@ -803,6 +809,15 @@ mod tests {
         zip::unpack(&std::fs::read(&path).unwrap(), &target).unwrap();
         assert_eq!(std::fs::read_dir(&target).unwrap().count(), 3);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn report_error_number_prefers_page_error_and_omits_boot_number_for_replaced_version() {
+        assert_eq!(report_error_number(Some("E14"), false, "E12"), "E14");
+        assert_eq!(report_error_number(Some("E14"), true, "E12"), "E14");
+        assert_eq!(report_error_number(Some(""), false, "E12"), "");
+        assert_eq!(report_error_number(None, true, "E12"), "");
+        assert_eq!(report_error_number(None, false, "E12"), "E12");
     }
 
     /// Looks for Python, for sticks and at the extra partition of this PC. Only reads.

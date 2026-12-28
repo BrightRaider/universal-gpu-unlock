@@ -238,7 +238,7 @@ impl Pc {
 
     /// The unlock ran at this start and did not work, or it has switched itself off after three such starts.
     pub fn failed(&self) -> bool {
-        matches!(self.boot, "FAILED" | "AUTO_DISABLED")
+        matches!(self.boot, "FAILED" | "AUTO_DISABLED" | "FAST_BOOT_RACE")
     }
 
     /// The files fit somewhere without taking space from a drive.
@@ -341,14 +341,14 @@ pub fn make_plan(pc: &Pc) -> Plan {
     let has_room = pc.has_room();
     // For a second try nothing is set up again if it came from the stick, if it is the chosen older
     // version, or if a drive would have to give up space for it.
-    if pc.failed() && (!pc.installed || current && !has_room || pc.boot == "FAILED" && pc.older.is_some()) {
+    if pc.failed() && (!pc.installed || current && !has_room || matches!(pc.boot, "FAILED" | "FAST_BOOT_RACE") && pc.older.is_some()) {
         return Plan::only(Offer::Failed);
     }
     // Nobody asked for a setup on this PC. Only the setting in the BIOS is missing.
     if pc.boot == "CSM_STOPPED" && pc.from_stick && !pc.installed {
         return Plan::only(Offer::Csm);
     }
-    let started_later = ["FAILED", "AUTO_DISABLED", "MENU_NOT_STARTED", "CSM_STOPPED"].contains(&pc.boot);
+    let started_later = ["FAILED", "AUTO_DISABLED", "FAST_BOOT_RACE", "MENU_NOT_STARTED", "CSM_STOPPED"].contains(&pc.boot);
     if current && !started_later {
         return if pc.paused {
             Plan { offer: Offer::Paused, steps: vec![Step::Unpause] }
@@ -634,5 +634,19 @@ mod tests {
         for safe in ["", "617.42", "621.01", "621.40", "621.47", "622.14"] {
             assert!(!has_ssd_write_bug(safe), "{safe}");
         }
+    }
+
+    #[test]
+    fn fast_boot_race_counts_as_a_failed_start() {
+        let mut p = sample_pc();
+        p.status = "up_to_date".into();
+        p.installed = true;
+        p.has_partition = true;
+        p.boot = "FAST_BOOT_RACE";
+        p.boot_number = "E10";
+        p.has_log = true;
+        p.older = Some(Choice { version: "v2.6.0".into(), instead_of: "v3.0.2".into(), reported: false });
+        assert!(p.failed());
+        assert_eq!(make_plan(&p).offer, Offer::Failed);
     }
 }

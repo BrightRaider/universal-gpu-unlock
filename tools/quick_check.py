@@ -436,7 +436,7 @@ def _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time):
     print(f"  * Firmware Mode      : {fw_str}")
 
     code = s3_status["code"]
-    col = C_GREEN if code == "ARMED" else (C_YELLOW if code in ("S0IX_WARN", "UNVERIFIED") else C_RED_BOLD)
+    col = C_GREEN if code == "ARMED" else (C_YELLOW if code in ("S0IX_WARN", "S3_BLOCKED", "UNVERIFIED") else C_RED_BOLD)
     print(f"  * S3 Persistence     : {col}{s3_status['label']}{C_RESET} ({s3_status['detail']})")
 
     if pl_info.get("current_w") is not None:
@@ -461,7 +461,7 @@ def _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time):
         print(f"  * Last Wake (S3/S4)  : {wake_time}")
 
 
-BOOT_NOT_UNLOCKED_CODES = ("SKIPPED_ONCE", "NOT_UNLOCKED", "FAILED", "CSM_STOPPED", "AUTO_DISABLED", "DXE_BYPASSED", "MENU_NOT_STARTED")
+BOOT_NOT_UNLOCKED_CODES = ("SKIPPED_ONCE", "NOT_UNLOCKED", "FAILED", "FAST_BOOT_RACE", "CSM_STOPPED", "AUTO_DISABLED", "DXE_BYPASSED", "MENU_NOT_STARTED")
 
 
 def build_result_sentence(status_codes, boot, lang="en"):

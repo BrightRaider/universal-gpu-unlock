@@ -945,7 +945,7 @@ class ClockCapTests(unittest.TestCase):
 
     def test_dashboard_shows_the_boot_result(self):
         for code, color in (("UNLOCKED", "green"), ("UNLOCKED_BEFORE_SLEEP", "yellow"), ("SKIPPED_ONCE", "red"),
-                            ("NOT_UNLOCKED", "red"), ("FAILED", "red"), ("CSM_STOPPED", "red"), ("AUTO_DISABLED", "red"), ("DXE_BYPASSED", "red"), ("MENU_NOT_STARTED", "red"),
+                            ("NOT_UNLOCKED", "red"), ("FAILED", "red"), ("FAST_BOOT_RACE", "red"), ("CSM_STOPPED", "red"), ("AUTO_DISABLED", "red"), ("DXE_BYPASSED", "red"), ("MENU_NOT_STARTED", "red"),
                             ("FAST_BOOT", "yellow"), ("UNKNOWN", "dim"), (None, "dim")):
             for lang in di18n.SUPPORTED_LANGUAGES:
                 text, got = di18n.translate_boot_result(lang, {"boot_result": {"code": code}} if code else None)
@@ -954,6 +954,28 @@ class ClockCapTests(unittest.TestCase):
         armed = {"code": "ARMED", "label": "x", "detail": "y"}
         with mock.patch.object(gu_boot_logs, "_scan_logs", return_value={"s3_status": armed, "boot_result": {"code": "UNLOCKED"}}):
             self.assertEqual(gu_boot_logs.get_s3_armed_status(), dict(armed, boot_result={"code": "UNLOCKED"}))
+
+    def test_every_rust_s3_code_is_handled_by_dashboard(self):
+        import re
+        from pathlib import Path
+        import quick_check
+
+        logs_rs = Path(__file__).resolve().parents[1] / "src" / "win" / "src" / "logs.rs"
+        codes = set(re.findall(r'S3ArmedReport\s*\{\s*code:\s*"([A-Z0-9_]+)"', logs_rs.read_text(encoding="utf-8")))
+        self.assertIn("S3_BLOCKED", codes)
+        self.assertIn("S0IX_WARN", codes)
+        self.assertIn("FAST_BOOT_RACE", quick_check.BOOT_NOT_UNLOCKED_CODES)
+        for lang in di18n.SUPPORTED_LANGUAGES:
+            unknown_head, unknown_detail = di18n.translate_s3_status(lang, {"code": "UNVERIFIED"}, True)
+            for code in sorted(codes):
+                head, detail = di18n.translate_s3_status(lang, {"code": code}, True)
+                self.assertTrue(head and detail, f"{lang}/{code}")
+                if code != "UNVERIFIED":
+                    self.assertNotEqual((head, detail), (unknown_head, unknown_detail), f"{lang}/{code} fell back to UNVERIFIED")
+        dash_py = (Path(__file__).resolve().parents[1] / "tools" / "gpu_dashboard.py").read_text(encoding="utf-8")
+        qc_py = (Path(__file__).resolve().parents[1] / "tools" / "quick_check.py").read_text(encoding="utf-8")
+        self.assertIn('"S3_BLOCKED"', dash_py)
+        self.assertIn('"S3_BLOCKED"', qc_py)
 
     def test_result_sentence_is_always_clear(self):
         import quick_check
@@ -972,6 +994,7 @@ class ClockCapTests(unittest.TestCase):
             (["STOCK"], auto_dis, "NOT UNLOCKED. Auto-unlock disabled itself."),
             (["STOCK"], bypassed, "NOT UNLOCKED. Auto-unlock was bypassed."),
             (["STOCK"], fast_boot, "NOT UNLOCKED. The speed test shows normal factory speed. If you use auto-unlock, Fast Boot"),
+            (["STOCK"], {"code": "FAST_BOOT_RACE", "text": "NOT UNLOCKED. The GPU was not ready yet at startup.", "number": "E10"}, "NOT UNLOCKED. The GPU was not ready yet at startup. (E10)"),
             (["UNLOCKED"], fast_boot, "UNLOCKED. The speed test"),
             ([], fast_boot, "NOT SURE. Fast Boot"),
             (["EXTERNAL_LOAD"], boot, "UNLOCKED. Your card was unlocked at this start. (Another program"),

@@ -934,6 +934,8 @@ impl App {
         let mut card = self.page_card(T::DidNotWork, Tone::Failed, vec![(Line::Normal, self.t(line))]);
         if pc.no_display_at_boot {
             card.lines.push((Line::Normal, self.t(T::NoDisplayTip)));
+        } else if pc.boot == "FAST_BOOT_RACE" {
+            card.lines.push((Line::Normal, self.t(T::FastBootRaceTip)));
         } else if pc.boot_number == "E02" {
             card.lines.push((Line::Normal, self.t(T::ColdBootTip)));
         }

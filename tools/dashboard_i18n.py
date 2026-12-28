@@ -129,12 +129,14 @@ STRINGS = {
         "wake_label": "Last woken up: {wake}",
         "s3_label_armed": "Stays unlocked: Yes",
         "s3_label_s0ix": "Stays unlocked: Not always",
+        "s3_label_s3_blocked": "Stays unlocked: Blocked",
         "s3_label_unverified": "Stays unlocked: Unknown",
         "s3_label_not_armed": "Stays unlocked: No",
         "s3_label_turing_nos3": "Stays unlocked: No (RTX 20)",
         "s3_detail_armed_log": "Confirmed by the log {log_name}",
         "s3_detail_armed_mem": "Confirmed by Windows",
         "s3_detail_s0ix": "Modern Standby (S0ix) instead of classic sleep (S3). Restart if slow after sleep",
+        "s3_detail_s3_blocked": "Windows blocked classic sleep (S3) for now; restart the PC",
         "s3_detail_unverified": "No log from this start was found",
         "s3_detail_not_armed": "Press P or I in the boot menu to change this",
         "s3_detail_turing_nos3": "Restart after sleep (Turing S3 wake work is in progress)",
@@ -314,12 +316,14 @@ STRINGS = {
         "wake_label": "上次唤醒: {wake}",
         "s3_label_armed": "保持解锁: 是",
         "s3_label_s0ix": "保持解锁: 不一定",
+        "s3_label_s3_blocked": "保持解锁: 暂时受阻",
         "s3_label_unverified": "保持解锁: 未知",
         "s3_label_not_armed": "保持解锁: 否",
         "s3_label_turing_nos3": "保持解锁: 否 (RTX 20)",
         "s3_detail_armed_log": "已由日志 {log_name} 确认",
         "s3_detail_armed_mem": "已由 Windows 确认",
         "s3_detail_s0ix": "现代待机 (S0ix)，非传统睡眠 (S3)。睡眠后变慢请重启",
+        "s3_detail_s3_blocked": "Windows 暂时阻止了传统睡眠 (S3)，请重启电脑",
         "s3_detail_unverified": "未找到本次启动的日志",
         "s3_detail_not_armed": "在启动菜单中按 P 或 I 可更改",
         "s3_detail_turing_nos3": "睡眠后请重启（Turing S3 唤醒支持正在测试中）",
@@ -499,12 +503,14 @@ STRINGS = {
         "wake_label": "Zuletzt aufgewacht: {wake}",
         "s3_label_armed": "Bleibt entsperrt: Ja",
         "s3_label_s0ix": "Bleibt entsperrt: Nicht immer",
+        "s3_label_s3_blocked": "Bleibt entsperrt: Blockiert",
         "s3_label_unverified": "Bleibt entsperrt: Unbekannt",
         "s3_label_not_armed": "Bleibt entsperrt: Nein",
         "s3_label_turing_nos3": "Bleibt entsperrt: Nein (RTX 20)",
         "s3_detail_armed_log": "Bestätigt durch das Log {log_name}",
         "s3_detail_armed_mem": "Bestätigt durch Windows",
         "s3_detail_s0ix": "Modern Standby (S0ix) statt klassischem Standby (S3). Danach evtl. neu starten",
+        "s3_detail_s3_blocked": "Windows blockiert den klassischen Standby (S3); PC neu starten",
         "s3_detail_unverified": "Kein Log von diesem Start gefunden",
         "s3_detail_not_armed": "Ändern: im Boot-Menü P oder I drücken",
         "s3_detail_turing_nos3": "Nach dem Standby neu starten (Turing-S3-Test läuft)",
@@ -695,6 +701,8 @@ def translate_s3_status(lang, s3_status, fw_is_uefi, gpu_arch=None):
         return t(lang, "s3_label_turing_nos3"), t(lang, "s3_detail_turing_nos3")
     if code == "S0IX_WARN":
         return t(lang, "s3_label_s0ix"), t(lang, "s3_detail_s0ix")
+    if code == "S3_BLOCKED":
+        return t(lang, "s3_label_s3_blocked"), t(lang, "s3_detail_s3_blocked")
     if code == "NOT_ARMED":
         return t(lang, "s3_label_not_armed"), t(lang, "s3_detail_not_armed")
     return t(lang, "s3_label_unverified"), t(lang, "s3_detail_unverified")
@@ -709,6 +717,7 @@ def translate_boot_result(lang, s3_status):
         "SKIPPED_ONCE": ("boot_no", "red"),
         "NOT_UNLOCKED": ("boot_no", "red"),
         "FAILED": ("boot_no", "red"),
+        "FAST_BOOT_RACE": ("boot_no", "red"),
         "CSM_STOPPED": ("boot_no", "red"),
         "AUTO_DISABLED": ("boot_no", "red"),
         "DXE_BYPASSED": ("boot_no", "red"),

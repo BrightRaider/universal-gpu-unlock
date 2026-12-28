@@ -196,6 +196,10 @@ mod pictures {
                 (p.boot, p.boot_number) = ("FAILED", "E02");
                 p.no_display_at_boot = true;
             })),
+            ("03f_fast_boot_race", start(&|p: &mut Pc| {
+                installed(p);
+                (p.boot, p.boot_number) = ("FAST_BOOT_RACE", "E10");
+            })),
             ("04_26_nicht_gemeldet", after(start(&went_back), Event::Speed(speed(245.0, "UNLOCKED")))),
             ("04a_26_freiwillig", after(start(&|p: &mut Pc| {
                 went_back(p);

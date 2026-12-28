@@ -176,8 +176,8 @@ pub enum Job {
     LookForRelease,
     Setup { drive: Option<String>, release: Option<Release>, how: How },
     Older { tag: &'static str, report: bool },
-    /// `message` is what the setup said, if it did not work in Windows already.
-    Report { message: Option<String> },
+    /// `message` and `number` are what the setup said, if it did not work in Windows already.
+    Report { message: Option<String>, number: Option<&'static str> },
     Share { speed: SpeedReport, before: Option<f64> },
     Measure,
     Dashboard,
@@ -420,7 +420,12 @@ impl App {
         // The page of a failed job is not among them: its message would be lost.
         let can_ask = matches!(self.page, Page::Start | Page::LogNone | Page::Log { .. });
         let protected = can_ask && self.pc.as_ref().is_some_and(|p| match cmd {
-            Cmd::Report => p.missed > 0 || p.out_of_sight || matches!(p.boot, "FAST_BOOT" | "UNKNOWN" | "UNLOCKED_BEFORE_SLEEP"),
+            Cmd::Report => {
+                p.cards.iter().any(|c| c.supported)
+                    && (p.out_of_sight
+                        || ((p.installed || p.has_partition)
+                            && (p.missed > 0 || matches!(p.boot, "FAST_BOOT" | "UNKNOWN" | "UNLOCKED_BEFORE_SLEEP"))))
+            }
             Cmd::Share => p.out_of_sight,
             _ => false,
         });
@@ -469,11 +474,11 @@ impl App {
             },
             Cmd::Report => {
                 self.sharing = false;
-                let message = match &self.page {
-                    Page::Failed { message, .. } => Some(message.clone()),
-                    _ => None,
+                let (message, number) = match &self.page {
+                    Page::Failed { message, number, .. } => (Some(message.clone()), Some(*number)),
+                    _ => (None, None),
                 };
-                self.working(T::DoReport, None, Job::Report { message })
+                self.working(T::DoReport, None, Job::Report { message, number })
             }
             Cmd::ReportPage => match &self.page {
                 Page::Report { report, .. } => Action::CopyAndOpen(report.clone()),
@@ -1164,7 +1169,7 @@ pub mod tests {
         let v = a.view();
         assert_eq!(v.card.pair.iter().map(|(b, _)| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Report, Cmd::Setup]);
         assert_eq!(look_of(&a, &Cmd::Older), Some(Look::SmallLink));
-        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None }));
+        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
         let a = app(true, |p| p.boot = "FAILED");
         assert!(has(&a, &Cmd::RestartToStick) && !has(&a, &Cmd::Setup) && a.view().remove.is_none());
     }
@@ -1405,14 +1410,14 @@ pub mod tests {
         assert!(v.card.lines[0].1.contains("2-mal") && v.card.under[0].contains("GPU Unlock Setup"));
         assert_eq!(v.card.pair.iter().map(|(b, _)| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Stick, Cmd::Report]);
         assert_eq!((look_of(&a, &Cmd::Again), has(&a, &Cmd::Measure)), (Some(Look::SmallLink), false));
-        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None }));
+        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
         // The boot entries are only readable as administrator.
         assert_eq!(app(false, missed(2)).press(Cmd::Report), Action::Elevate("report".into()));
-        assert_eq!(app(false, failed).press(Cmd::Report), Action::Run(Job::Report { message: None }));
+        assert_eq!(app(false, failed).press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
         // An RTX 20 card can be unlocked from the boot partition of Windows, where only an administrator finds the log.
         let hidden = |p: &mut Pc| p.out_of_sight = true;
         assert_eq!(app(false, hidden).press(Cmd::Report), Action::Elevate("report".into()));
-        assert_eq!(app(true, hidden).press(Cmd::Report), Action::Run(Job::Report { message: None }));
+        assert_eq!(app(true, hidden).press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
         // There is no log, but the report still says why. Also from the pages that the log button leads to.
         for change in [missed(1), missed(2)] {
             for found in [Event::LogNone, Event::LogDone { path: "x.zip".into(), count: 1, latest: "RUN0001.TXT".into() }] {
@@ -1423,7 +1428,7 @@ pub mod tests {
                 assert_eq!(a.press(Cmd::Report), Action::Elevate("report".into()));
                 let mut a = app(true, change);
                 a.receive(found);
-                assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None }));
+                assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
             }
         }
         let mut a = app(false, hidden);
@@ -1432,7 +1437,7 @@ pub mod tests {
         // The message of a failed job would be lost with the question of Windows.
         let mut a = app(false, missed(2));
         a.receive(Event::Failed { message: "x".into(), number: "E14", hint: None });
-        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: Some("x".into()) }));
+        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: Some("x".into()), number: Some("E14") }));
         let mut a = app(true, |_| ());
         a.receive(Event::LogNone);
         assert!(!has(&a, &Cmd::Report));
@@ -1479,8 +1484,15 @@ pub mod tests {
 
     #[test]
     fn support_is_only_offered_for_cards_that_can_work() {
-        let other = |no_tensor: bool| app(false, move |p| (p.cards[0].supported, p.cards[0].no_tensor) = (false, no_tensor));
-        assert!(has(&other(false), &Cmd::Report));
+        let other = |no_tensor: bool| app(false, move |p| {
+            (p.cards[0].supported, p.cards[0].no_tensor) = (false, no_tensor);
+            p.boot = "UNKNOWN";
+        });
+        let mut a = other(false);
+        assert!(has(&a, &Cmd::Report));
+        assert_eq!(a.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
+        let mut uninstalled = app(false, |p| p.boot = "UNKNOWN");
+        assert_eq!(uninstalled.press(Cmd::Report), Action::Run(Job::Report { message: None, number: None }));
         let a = other(true);
         assert!(!has(&a, &Cmd::Report) && has(&a, &Cmd::Stick) && a.view().card.lines[0].1.contains("Tensor"));
     }
