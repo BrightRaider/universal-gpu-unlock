@@ -103,12 +103,18 @@ VOID GuS3SetMultiGpuChainMode(BOOLEAN enable) {
 EFI_STATUS GuS3PrepareAndRegister(EFI_SYSTEM_TABLE *t) {
   if (!t || !t->BootServices) return EFI_INVALID_PARAMETER;
   if (!GuBarWindowReady(TRUE)) return EFI_NOT_READY;
+#ifdef GU_TURING_S3_PROBE
+  if (Gu.is_turing) {
+    GuLog("[TURING-S3-PROBE] Read-only S3 wake telemetry mode enabled (SS-rate scope only; no wake GPU writes, no TPC topology changes)\n");
+  }
+#else
   if (Gu.is_turing) {
     GuLog("GuS3PrepareAndRegister: Turing (TU10x) S3 ACPI wake persistence is unsupported; use [U] cold-boot or [I] stickless DXE unlock\n");
     Gu.s3_registered = FALSE;
     Gu.s3_status = EFI_UNSUPPORTED;
     return EFI_UNSUPPORTED;
   }
+#endif
   if (Gu.bar_base > 0xffffffffULL) {
     GuLog("GuS3PrepareAndRegister: 64-bit BAR0 above 4 GiB (%#llx) is unsupported for S3 real-mode wake; use [U] cold-boot or [I] stickless DXE unlock\n",
           (unsigned long long)Gu.bar_base);
@@ -237,8 +243,8 @@ EFI_STATUS GuS3PrepareAndRegister(EFI_SYSTEM_TABLE *t) {
       GuLog("GuS3PrepareAndRegister: Persistent FWSEC: dma=%#llx sz=%#x (EfiReservedMemoryType)\n",
             (unsigned long long)Gu.s3_fwsec_dma, (unsigned)Gu.s3_fwsec_size);
     }
-  } else {
-    /* Legacy NVS staging fallback (for non-arena / Turing / test environments) */
+  } else if (!Gu.is_turing) {
+    /* Legacy NVS staging fallback (for non-arena / test environments; Turing probe reads only) */
     ctx->booter_dma = nvs_phys + 0x01000;
     ctx->v67_dma = nvs_phys + 0x11000;
     ctx->boot_dma = nvs_phys + 0x21000;
@@ -360,34 +366,47 @@ EFI_STATUS GuS3PrepareAndRegister(EFI_SYSTEM_TABLE *t) {
 
   BOOLEAN boot_script_ok = FALSE;
   if (!EFI_ERROR(s3_status) && s3 && s3->Write) {
-    EFI_PHYSICAL_ADDRESS dispatch_entry = nvs_phys + 0x00800;
-    EFI_STATUS s_dispatch = s3->Write(s3, EFI_BOOT_SCRIPT_DISPATCH_2_OPCODE, dispatch_entry, nvs_phys);
-    if (EFI_ERROR(s_dispatch)) {
-      s_dispatch = s3->Write(s3, EFI_BOOT_SCRIPT_DISPATCH_OPCODE, dispatch_entry);
-    }
-
-    UINT32 val_ss0 = ctx->val_ss0;
-    UINT32 val_ss1 = ctx->val_ss1;
-    UINT64 addr_ss0 = (UINT64)ctx->bar_base + 0x0082381cULL;
-    UINT64 addr_ss1 = (UINT64)ctx->bar_base + 0x00823820ULL;
-    EFI_STATUS s_mmio0 = s3->Write(s3, EFI_BOOT_SCRIPT_MEM_WRITE_OPCODE, EfiBootScriptWidthUint32, addr_ss0, (UINTN)1, &val_ss0);
-    EFI_STATUS s_mmio1 = s3->Write(s3, EFI_BOOT_SCRIPT_MEM_WRITE_OPCODE, EfiBootScriptWidthUint32, addr_ss1, (UINTN)1, &val_ss1);
-
-    if (!EFI_ERROR(s_dispatch) || (!EFI_ERROR(s_mmio0) && !EFI_ERROR(s_mmio1))) {
-      boot_script_ok = TRUE;
-      if (t->BootServices->FreePages) {
-        (VOID)t->BootServices->FreePages(low_tramp_phys, 1);
+#ifdef GU_TURING_S3_PROBE
+    if (Gu.is_turing) {
+      GuLog("[TURING-S3-PROBE] Tier-1 S3SaveState/BootScriptSave protocol present; skipping all Boot Script writes to keep Round 1 strictly read-only\n");
+    } else
+#endif
+    {
+      EFI_PHYSICAL_ADDRESS dispatch_entry = nvs_phys + 0x00800;
+      EFI_STATUS s_dispatch = s3->Write(s3, EFI_BOOT_SCRIPT_DISPATCH_2_OPCODE, dispatch_entry, nvs_phys);
+      if (EFI_ERROR(s_dispatch)) {
+        s_dispatch = s3->Write(s3, EFI_BOOT_SCRIPT_DISPATCH_OPCODE, dispatch_entry);
       }
-      GuLog("S3 Persistence: Registered via UEFI Boot Script Protocol (NVS=%#llx Dispatch=%#llx)\n",
-            (unsigned long long)nvs_phys, (unsigned long long)s_dispatch);
-      Gu.s3_registered = TRUE;
-      Gu.s3_status = EFI_SUCCESS;
-      return EFI_SUCCESS;
-    } else {
-      GuLog("S3 Persistence: UEFI Boot Script Write locked/rejected (%#llx). SMM LockBox active.\n",
-            (unsigned long long)s_dispatch);
+
+      UINT32 val_ss0 = ctx->val_ss0;
+      UINT32 val_ss1 = ctx->val_ss1;
+      UINT64 addr_ss0 = (UINT64)ctx->bar_base + 0x0082381cULL;
+      UINT64 addr_ss1 = (UINT64)ctx->bar_base + 0x00823820ULL;
+      EFI_STATUS s_mmio0 = s3->Write(s3, EFI_BOOT_SCRIPT_MEM_WRITE_OPCODE, EfiBootScriptWidthUint32, addr_ss0, (UINTN)1, &val_ss0);
+      EFI_STATUS s_mmio1 = s3->Write(s3, EFI_BOOT_SCRIPT_MEM_WRITE_OPCODE, EfiBootScriptWidthUint32, addr_ss1, (UINTN)1, &val_ss1);
+
+      if (!EFI_ERROR(s_dispatch) || (!EFI_ERROR(s_mmio0) && !EFI_ERROR(s_mmio1))) {
+        boot_script_ok = TRUE;
+        if (t->BootServices->FreePages) {
+          (VOID)t->BootServices->FreePages(low_tramp_phys, 1);
+        }
+        GuLog("S3 Persistence: Registered via UEFI Boot Script Protocol (NVS=%#llx Dispatch=%#llx)\n",
+              (unsigned long long)nvs_phys, (unsigned long long)s_dispatch);
+        Gu.s3_registered = TRUE;
+        Gu.s3_status = EFI_SUCCESS;
+        return EFI_SUCCESS;
+      } else {
+        GuLog("S3 Persistence: UEFI Boot Script Write locked/rejected (%#llx). SMM LockBox active.\n",
+              (unsigned long long)s_dispatch);
+      }
     }
   }
+#ifdef GU_TURING_S3_PROBE
+  else if (Gu.is_turing) {
+    GuLog("[TURING-S3-PROBE] Tier-1 S3SaveState/BootScriptSave protocol unavailable (status=%#llx); using Tier-2 ShadowFACS probe\n",
+          (unsigned long long)s3_status);
+  }
+#endif
 
   /* 3. Tier 2: Universal ACPI FACS Shadow Trampoline Intercept
    * Engages when SMM LockBox is sealed before BDS (e.g. AMI Aptio V on AMD AM4/AM5).

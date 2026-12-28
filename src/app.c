@@ -9,6 +9,7 @@
 #include "compat/compat.h"
 #include "driver_nvram.h"
 #include "multi_gpu.h"
+#include "s3_resume.h"
 
 /* The setup was confirmed in Windows: install the driver and unlock in the same start. */
 static BOOLEAN Automatic;
@@ -151,11 +152,13 @@ static EFI_STATUS RunStock(VOID) {
   return s;
 }
 
+static BOOLEAN AllGpusTuring(const GU_DISCOVERED_DEVICE *devices, UINTN count);
+
 /* [U] or [P]: run the unlock on every supported GPU and hand over to Windows. */
 static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
                             const GU_DISCOVERED_DEVICE *gpu, UINTN device_count,
                             BOOLEAN enable_s3) {
-  if (enable_s3) {
+  if (enable_s3 && !AllGpusTuring(gpu, device_count)) {
     Gu.s3_persist_armed = TRUE;
   }
   const char *stage = "assets";
@@ -253,6 +256,10 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   GuInit(t->BootServices, NULL);
 
   GuLog("=== Universal Multi-Gen GPU Unlock %s (BOOTX64.EFI) ===\n", GU_VERSION_TAG);
+#ifdef GU_TURING_S3_PROBE
+  GuLog("[TURING-S3-PROBE] USB-only read-only Turing S3 wake probe (SS-rate scope only; no wake GPU writes, no TPC topology changes)\n");
+  GuAcpiLogPriorTelemPages(t);
+#endif
 
   /* MindAllik v1.3.3 / v1.3.4 Safeguard check: If previous attempt did not complete,
    * bypass unlock immediately to prevent system boot loops. */
@@ -277,10 +284,13 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   s = GuBootLoadWindows();
   GuBootSetCsmStatus(GuProbePreMenuCsmStatus(t));
   GuBootSetRebarStatus(GuProbePreMenuRebarStatus(t));
-  /* ACPI S3 persistence is not supported on Turing: [P] would always end in
-   * "S3 Reg [FAILED]", so it is hidden when every GPU is Turing. Mixed systems keep [P]
-   * and register S3 only for their Ada/Ampere GPUs (see GuUnlockAllGpus). */
+  /* ACPI S3 persistence is not supported on Turing in regular builds.
+   * On branch test/turing-s3 (GU_TURING_S3_PROBE), [P] is exposed for read-only S3 wake telemetry. */
+#ifdef GU_TURING_S3_PROBE
+  GuBootSetS3Available(TRUE);
+#else
   GuBootSetS3Available(!(inventory == EFI_SUCCESS && AllGpusTuring(devices, device_count)));
+#endif
   CHAR16 choice = L'S';
   EFI_STATUS menu_status = GuBootChoose(&choice);
   if (menu_status != EFI_SUCCESS) return RunStock();

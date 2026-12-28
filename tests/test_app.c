@@ -58,6 +58,7 @@ VOID GuBootSay(const CHAR16 *text) { (void)text; }
 VOID GuBootSetCsmStatus(UINT32 s) { (void)s; }
 VOID GuBootSetRebarStatus(UINT32 s) { (void)s; }
 VOID GuBootSetS3Available(BOOLEAN a) { (void)a; }
+VOID GuAcpiLogPriorTelemPages(EFI_SYSTEM_TABLE *t) { (void)t; }
 UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) { (void)t; return 0; }
 UINT32 GuProbePreMenuRebarStatus(EFI_SYSTEM_TABLE *t) { (void)t; return 0; }
 EFI_STATUS GuBootChoose(CHAR16 *choice) { *choice = m.choice; return EFI_SUCCESS; }

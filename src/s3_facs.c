@@ -1090,6 +1090,43 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   UINT8 *fault_jmp2 = e;
   *e++ = 0x0F; *e++ = 0x84; *e++ = 0x00; *e++ = 0x00; *e++ = 0x00; *e++ = 0x00; /* jz near .fault */
 
+  UINT8 *skip_fault_jmp = NULL;
+  if (Context && Context->is_turing) {
+    /* ==================== TURING READ-ONLY S3 WAKE PROBE (test/turing-s3, refs #58) ====================
+     * Zero GPU writes, zero Falcon resets, zero BCR_CTRL writes, zero FLR, zero TPC topology changes.
+     * Captures Turing FEAT registers + WPR2/GFW/LMR/SEC2/GSP status into +0x80..+0xEF (mirrored to low RAM). */
+    static const struct { UINT32 reg; UINT32 dst; } tu_reads[] = {
+      { 0x00409664U, GU_TELEM_SS0_BEFORE_OFF },        /* +0x90: TU_FEAT_SS0 */
+      { 0x0040966CU, GU_TELEM_SS1_BEFORE_OFF },        /* +0x94: TU_FEAT_SS1 */
+      { 0x00409660U, GU_TELEM_PLM_BEFORE_OFF },        /* +0x98: TU_FEAT_PLM */
+      { 0x00409668U, GU_TELEM_READOUT_BEFORE_OFF },    /* +0x9C: TU_FEAT_READOUT */
+      { 0x001FA824U, GU_TELEM_SS0_AFTER_OFF },         /* +0xA0: WPR2_LO */
+      { 0x001FA828U, GU_TELEM_SS1_AFTER_OFF },         /* +0xA4: WPR2_HI */
+      { 0x00118234U, GU_TELEM_READOUT_AFTER_OFF },     /* +0xA8: GFW_BOOT */
+      { 0x00100CE0U, GU_TELEM_PLM_AFTER_OFF },         /* +0xAC: MMU_LMR */
+      { 0x00000200U, GU_TELEM_PMC_ENABLE_OFF },        /* +0xC0: PMC_ENABLE */
+      { 0x008403C0U, GU_TELEM_SEC2_RESET_OFF },        /* +0xC4: SEC2_RESET */
+      { 0x008400F4U, GU_TELEM_SEC2_HWCFG2_OFF },       /* +0xC8: SEC2_HWCFG2 */
+      { 0x00840100U, GU_TELEM_FALCON2_BCR_OFF },       /* +0xCC: SEC2_CPUCTL */
+      { 0x001100F4U, GU_TELEM_SEC2_CPUCTL_POST_OFF },  /* +0xD0: GSP_HWCFG2 */
+      { 0x00110100U, GU_TELEM_FALCON2_BCR_POST_OFF },  /* +0xD4: GSP_CPUCTL */
+      { 0x00110040U, GU_TELEM_BOOTER_CPUCTL_POST_OFF },/* +0xD8: GSP_MAILBOX0 */
+      { 0x00840040U, GU_TELEM_BOOTER_MARKER_POST_OFF },/* +0xDC: SEC2_MAILBOX0 */
+      { 0x00000600U, GU_TELEM_POST_FLR_WPR2_OFF },     /* +0xE0: PMC_DEVICE_ENABLE */
+      { 0x00110094U, GU_TELEM_POST_FLR_SS0_OFF },      /* +0xE4: GSP_DEBUGINFO */
+      { 0x00840094U, GU_TELEM_POST_FLR_SS1_OFF },      /* +0xE8: SEC2_DEBUGINFO */
+      { 0x00840008U, GU_TELEM_POST_FLR_PLM_OFF },      /* +0xEC: SEC2_IRQSTAT */
+    };
+    *e++ = 0xC7; *e++ = 0x05; *(UINT32 *)e = (UINT32)(high_telem_dest + GU_TELEM_UNLOCK_STATUS_OFF); e += 4;
+    *(UINT32 *)e = GU_TELEM_STATUS_TURING_PROBE; e += 4; /* mov dword [dest+0x84], 4 */
+    for (UINTN ri = 0; ri < sizeof(tu_reads) / sizeof(tu_reads[0]); ri++) {
+      *e++ = 0x8B; *e++ = 0x83; *(UINT32 *)e = tu_reads[ri].reg; e += 4; /* mov eax, [ebx + reg] */
+      *e++ = 0xA3; *(UINT32 *)e = (UINT32)(high_telem_dest + tu_reads[ri].dst); e += 4; /* mov [dest+dst], eax */
+    }
+    skip_fault_jmp = e;
+    *e++ = 0xEB; *e++ = 0x00;                       /* jmp short .common_teardown */
+  } else {
+
   /* ==================== PRE-FWSEC GFW-BOOT / VRAM GATE (v1.9.0) ==================== */
   /* Bounded Port-0x80-paced wait (~2 s max) until (BAR0+0x118234 & 0xFF) == 0xFF && (BAR0+0x100CE0) != 0 */
   *e++ = 0xB9; *(UINT32 *)e = 2000000U; e += 4;                /* mov ecx, 2000000 */
@@ -1897,8 +1934,9 @@ static UINT32 GuAcpiBuildTrampolineCodeChainEx(
   *e++ = 0xA3; *(UINT32 *)e = (UINT32)(high_telem_dest + GU_TELEM_POST_FLR_PLM_OFF); e += 4;
 
   /* Jump over fault handler to common teardown */
-  UINT8 *skip_fault_jmp = e;
+  skip_fault_jmp = e;
   *e++ = 0xEB; *e++ = 0x00;                         /* jmp short .common_teardown */
+  } /* end !is_turing */
 
   /* .fault: */
   INT32 fdisp1 = (INT32)(e - (fault_jmp1 + 6));
@@ -2580,6 +2618,111 @@ EFI_STATUS GuAcpiRefreshShadowChain(
   return EFI_SUCCESS;
 }
 
+static const EFI_GUID mGuTelemVarGuid = {
+  0x454a4dea, 0xdf8b, 0x4766, { 0x8a, 0x38, 0x2e, 0x12, 0xab, 0x24, 0xa2, 0xd0 }
+};
+
+static const CHAR16 *const mGuTelemVarNames[4] = {
+  L"GuS3TelemetryPage",
+  L"GuS3TelemetryPage1",
+  L"GuS3TelemetryPage2",
+  L"GuS3TelemetryPage3",
+};
+
+static EFI_PHYSICAL_ADDRESS GuAcpiReadTelemVar(
+    IN EFI_SYSTEM_TABLE *SystemTable,
+    IN const CHAR16 *VarName
+) {
+  if (!SystemTable || !SystemTable->RuntimeServices || !SystemTable->RuntimeServices->GetVariable ||
+      !SystemTable->BootServices) return 0;
+  UINTN vlen = sizeof(EFI_PHYSICAL_ADDRESS);
+  UINT32 vattrs = 0;
+  EFI_PHYSICAL_ADDRESS vval = 0;
+  EFI_STATUS vs = SystemTable->RuntimeServices->GetVariable(
+      (CHAR16 *)VarName, (EFI_GUID *)&mGuTelemVarGuid, &vattrs, &vlen, &vval);
+  if (!EFI_ERROR(vs) &&
+      vattrs == (EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS) &&
+      vlen == sizeof(vval) &&
+      vval >= 0x00100000ULL && vval < 0x100000000ULL && (vval & 0xFFFULL) == 0ULL &&
+      (vval < 0xDADDA000ULL || vval >= 0xDC8DA000ULL) &&
+      GuAcpiIsTelemetryPageMappedSafe(SystemTable->BootServices, vval)) {
+    return vval;
+  }
+  return 0;
+}
+
+static VOID GuAcpiLogTuringProbeBlock(
+    IN UINTN SlotIdx,
+    IN EFI_PHYSICAL_ADDRESS PagePhys,
+    IN const UINT8 *p
+) {
+  UINT16 entry_status = *(const UINT16 *)(p + 0x10U);
+  UINT16 exit_status  = *(const UINT16 *)(p + 0x12U);
+  UINT32 full_vec     = *(const UINT32 *)(p + 0x14U);
+  UINT32 chip         = *(const UINT32 *)(p + GU_TELEM_CHIP_ID_OFF);
+  UINT32 bar0_target  = *(const UINT32 *)(p + GU_TELEM_BAR0_ASSIGNED_OFF);
+  UINT32 ss0          = *(const UINT32 *)(p + GU_TELEM_SS0_BEFORE_OFF);
+  UINT32 ss1          = *(const UINT32 *)(p + GU_TELEM_SS1_BEFORE_OFF);
+  UINT32 plm          = *(const UINT32 *)(p + GU_TELEM_PLM_BEFORE_OFF);
+  UINT32 readout      = *(const UINT32 *)(p + GU_TELEM_READOUT_BEFORE_OFF);
+  UINT32 wpr2_lo      = *(const UINT32 *)(p + GU_TELEM_SS0_AFTER_OFF);
+  UINT32 wpr2_hi      = *(const UINT32 *)(p + GU_TELEM_SS1_AFTER_OFF);
+  UINT32 gfw_boot     = *(const UINT32 *)(p + GU_TELEM_READOUT_AFTER_OFF);
+  UINT32 mmu_lmr      = *(const UINT32 *)(p + GU_TELEM_PLM_AFTER_OFF);
+  UINT32 rp_cmd       = *(const UINT32 *)(p + GU_TELEM_RP_CMD_BEFORE_OFF);
+  UINT32 rp_mem       = *(const UINT32 *)(p + GU_TELEM_RP_MEM_BEFORE_OFF);
+  UINT32 gpu_cmd      = *(const UINT32 *)(p + GU_TELEM_GPU_CMD_BEFORE_OFF);
+  UINT32 gpu_bar0     = *(const UINT32 *)(p + GU_TELEM_GPU_BAR0_BEFORE_OFF);
+  UINT32 pmc_en       = *(const UINT32 *)(p + GU_TELEM_PMC_ENABLE_OFF);
+  UINT32 sec2_rst     = *(const UINT32 *)(p + GU_TELEM_SEC2_RESET_OFF);
+  UINT32 sec2_hwcfg2  = *(const UINT32 *)(p + GU_TELEM_SEC2_HWCFG2_OFF);
+  UINT32 sec2_cpuctl  = *(const UINT32 *)(p + GU_TELEM_FALCON2_BCR_OFF);
+  UINT32 gsp_hwcfg2   = *(const UINT32 *)(p + GU_TELEM_SEC2_CPUCTL_POST_OFF);
+  UINT32 gsp_cpuctl   = *(const UINT32 *)(p + GU_TELEM_FALCON2_BCR_POST_OFF);
+  UINT32 gsp_mb0      = *(const UINT32 *)(p + GU_TELEM_BOOTER_CPUCTL_POST_OFF);
+  UINT32 sec2_mb0     = *(const UINT32 *)(p + GU_TELEM_BOOTER_MARKER_POST_OFF);
+  UINT32 pmc_dev_en   = *(const UINT32 *)(p + GU_TELEM_POST_FLR_WPR2_OFF);
+  UINT32 gsp_dbg      = *(const UINT32 *)(p + GU_TELEM_POST_FLR_SS0_OFF);
+  UINT32 sec2_dbg     = *(const UINT32 *)(p + GU_TELEM_POST_FLR_SS1_OFF);
+  UINT32 sec2_irq     = *(const UINT32 *)(p + GU_TELEM_POST_FLR_PLM_OFF);
+  CHAR8 ss0_d[64], ss1_d[24], plm_d[48];
+  GuLog("[TURING-S3-PROBE] GPU#%u Wake Telemetry (Page %#llx): Entry=%#04x Exit=%#04x Vec=%#08x Chip=%#08x BAR0=%#08x\n",
+        (unsigned)SlotIdx, (unsigned long long)PagePhys,
+        (unsigned)entry_status, (unsigned)exit_status, (unsigned)full_vec,
+        (unsigned)chip, (unsigned)bar0_target);
+  GuLog("  PCI Raw: RP_CMD=%#08x RP_MEM=%#08x GPU_CMD=%#08x GPU_BAR0=%#08x\n",
+        (unsigned)rp_cmd, (unsigned)rp_mem, (unsigned)gpu_cmd, (unsigned)gpu_bar0);
+  GuLog("  TU_FEAT: SS0=%#08x [%s] SS1=%#08x [%s] PLM=%#08x [%s] READOUT=%#08x\n",
+        (unsigned)ss0, GuRateSelectorDecode(ss0, 1, ss0_d, sizeof(ss0_d)),
+        (unsigned)ss1, GuRateSelectorDecode(ss1, 0, ss1_d, sizeof(ss1_d)),
+        (unsigned)plm, GuPlmDecode(plm, plm_d, sizeof(plm_d)),
+        (unsigned)readout);
+  GuLog("  Boot/WPR2: WPR2_LO=%#08x WPR2_HI=%#08x (HI.VAL=%u) GFW_BOOT=%#08x MMU_LMR=%#08x\n",
+        (unsigned)wpr2_lo, (unsigned)wpr2_hi, (unsigned)(wpr2_hi >> 4),
+        (unsigned)gfw_boot, (unsigned)mmu_lmr);
+  GuLog("  PMC/SEC2/GSP: PMC_EN=%#08x PMC_DEV=%#08x SEC2_RST=%#08x SEC2_HW2=%#08x SEC2_CTL=%#08x SEC2_MB0=%#08x\n",
+        (unsigned)pmc_en, (unsigned)pmc_dev_en, (unsigned)sec2_rst,
+        (unsigned)sec2_hwcfg2, (unsigned)sec2_cpuctl, (unsigned)sec2_mb0);
+  GuLog("  GSP/Dbg: GSP_HW2=%#08x GSP_CTL=%#08x GSP_MB0=%#08x GSP_DBG=%#08x SEC2_DBG=%#08x SEC2_IRQ=%#08x\n",
+        (unsigned)gsp_hwcfg2, (unsigned)gsp_cpuctl, (unsigned)gsp_mb0,
+        (unsigned)gsp_dbg, (unsigned)sec2_dbg, (unsigned)sec2_irq);
+}
+
+VOID GuAcpiLogPriorTelemPages(IN EFI_SYSTEM_TABLE *SystemTable) {
+  for (UINTN i = 0; i < sizeof(mGuTelemVarNames) / sizeof(mGuTelemVarNames[0]); i++) {
+    EFI_PHYSICAL_ADDRESS phys = GuAcpiReadTelemVar(SystemTable, mGuTelemVarNames[i]);
+    if (!phys) continue;
+    UINT8 *p = (UINT8 *)(UINTN)phys;
+    if (*(const UINT32 *)(p + GU_TELEM_UNLOCK_MAGIC_OFF) != GU_TELEM_UNLOCK_MAGIC) continue;
+    UINT32 status = *(const UINT32 *)(p + GU_TELEM_UNLOCK_STATUS_OFF);
+    if (status == GU_TELEM_STATUS_TURING_PROBE) {
+      GuAcpiLogTuringProbeBlock(i, phys, p);
+      *(UINT32 *)(p + GU_TELEM_UNLOCK_MAGIC_OFF) = 0U;
+      *(UINT32 *)(p + GU_TRAMP_MAGIC_OFF) = 0U;
+    }
+  }
+}
+
 EFI_STATUS GuAcpiInstallShadowFacs(
     IN EFI_SYSTEM_TABLE *SystemTable,
     IN GU_S3_RESUME_CONTEXT *Context,
@@ -2601,25 +2744,9 @@ EFI_STATUS GuAcpiInstallShadowFacs(
   }
 
   /* Read optional persisted telemetry page address (avoids blind physical RAM scanning). */
-  static const EFI_GUID mGuTelemVarGuid = {
-    0x454a4dea, 0xdf8b, 0x4766, { 0x8a, 0x38, 0x2e, 0x12, 0xab, 0x24, 0xa2, 0xd0 }
-  };
-  EFI_PHYSICAL_ADDRESS saved_telem_phys = 0;
-  if (SystemTable->RuntimeServices && SystemTable->RuntimeServices->GetVariable) {
-    UINTN vlen = sizeof(saved_telem_phys);
-    UINT32 vattrs = 0;
-    EFI_PHYSICAL_ADDRESS vval = 0;
-    EFI_STATUS vs = SystemTable->RuntimeServices->GetVariable(
-        L"GuS3TelemetryPage", (EFI_GUID *)&mGuTelemVarGuid, &vattrs, &vlen, &vval);
-    if (!EFI_ERROR(vs) &&
-        vattrs == (EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS) &&
-        vlen == sizeof(vval) &&
-        vval >= 0x00100000ULL && vval < 0x100000000ULL && (vval & 0xFFFULL) == 0ULL &&
-        (vval < 0xDADDA000ULL || vval >= 0xDC8DA000ULL) &&
-        GuAcpiIsTelemetryPageMappedSafe(SystemTable->BootServices, vval)) {
-      saved_telem_phys = vval;
-    }
-  }
+  EFI_PHYSICAL_ADDRESS saved_telem_phys = GuAcpiReadTelemVar(SystemTable, mGuTelemVarNames[0]);
+  /* Log and consume any prior-wake Turing probe telemetry pages (GPU#0..#3). */
+  GuAcpiLogPriorTelemPages(SystemTable);
 
   /* Check for prior wake telemetry in our own low trampoline buffer. */
   UINT8 *low_base = (UINT8 *)LowTrampBuffer;
@@ -2694,6 +2821,12 @@ EFI_STATUS GuAcpiInstallShadowFacs(
 
     if (*(UINT32 *)(unlk_page + GU_TELEM_UNLOCK_MAGIC_OFF) == GU_TELEM_UNLOCK_MAGIC) {
       UINT32 unlk_status = *(UINT32 *)(unlk_page + GU_TELEM_UNLOCK_STATUS_OFF);
+      if (unlk_status == GU_TELEM_STATUS_TURING_PROBE) {
+        GuAcpiLogTuringProbeBlock(0, telemetry_phys, unlk_page);
+        if (unlk_page != telemetry_page) {
+          *(UINT32 *)(unlk_page + GU_TELEM_UNLOCK_MAGIC_OFF) = 0;
+        }
+      } else {
       UINT32 unlk_chip   = *(UINT32 *)(unlk_page + GU_TELEM_CHIP_ID_OFF);
       UINT32 unlk_bar0   = *(UINT32 *)(unlk_page + GU_TELEM_BAR0_ASSIGNED_OFF);
       UINT32 bcr_post      = *(UINT32 *)(unlk_page + GU_TELEM_FALCON2_BCR_POST_OFF);
@@ -2739,6 +2872,7 @@ EFI_STATUS GuAcpiInstallShadowFacs(
             (unsigned)post_plm, GuPlmDecode(post_plm, plm_dec, sizeof(plm_dec)));
       if (unlk_page != telemetry_page) {
         *(UINT32 *)(unlk_page + GU_TELEM_UNLOCK_MAGIC_OFF) = 0;
+      }
       }
     }
 
@@ -2811,6 +2945,13 @@ EFI_STATUS GuAcpiInstallShadowFacs(
     EFI_PHYSICAL_ADDRESS telem_page_phys = GuAcpiAllocateTelemetryPage(SystemTable->BootServices);
     if (telem_page_phys == 0) {
       telem_page_phys = NvsPhys + 0x2F000ULL;
+    } else if (mShadowState.chained_count < (sizeof(mGuTelemVarNames) / sizeof(mGuTelemVarNames[0])) &&
+               SystemTable->RuntimeServices && SystemTable->RuntimeServices->SetVariable) {
+      (VOID)SystemTable->RuntimeServices->SetVariable(
+          (CHAR16 *)mGuTelemVarNames[mShadowState.chained_count],
+          (EFI_GUID *)&mGuTelemVarGuid,
+          EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS,
+          sizeof(telem_page_phys), &telem_page_phys);
     }
     EFI_PHYSICAL_ADDRESS gpu_bar0_phys = (Context && Context->bar_base) ? Context->bar_base : 0xFB000000ULL;
     UINT32 wake_disp_off = 0;

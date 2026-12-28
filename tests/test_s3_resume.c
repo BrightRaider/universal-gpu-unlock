@@ -2763,6 +2763,46 @@ int main(void) {
   TestMultiGpuShadowFacsChain();
   TestGuConfigTableGuidLabel();
 
+  /* [14] Turing read-only S3 wake probe trampoline (test/turing-s3, refs #58). */
+  {
+    printf("[14] Testing Turing read-only S3 wake probe trampoline...\n");
+    UINT8 buf[4096];
+    memset(buf, 0, sizeof(buf));
+    GU_S3_RESUME_CONTEXT ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.magic = GU_S3_CONTEXT_MAGIC;
+    ctx.is_turing = 1;
+    ctx.bar_base = 0xE0000000ULL;
+    ctx.pci_id = 0x1E0710DEU;
+    ctx.chip_id = 0x162000A1U;
+    ctx.bus = 0x21U;
+    ctx.pci_cmd_port_addr = 0x80210004U;
+    ctx.bridge_count = 1U;
+    ctx.bridges[0].bdf_base = 0x80200000U;
+    ctx.bridges[0].bus_val = 0x00212120U;
+    ctx.bridges[0].link_reg = 0x80200050U;
+    UINT32 bytes = GuAcpiBuildTrampolineCodeEx(
+        buf, sizeof(buf), 0x9E000ULL, 0xD8000000ULL, 0xD9000400ULL,
+        0xDADD9000ULL, 0xE0000000ULL, 0x80200050U, 0x80210064U, 0ULL, &ctx);
+    CHECK(bytes > 0 && bytes < GU_TRAMP_ENVELOPE_SIZE, "Turing probe trampoline fits envelope");
+    BOOLEAN found_ss0 = FALSE, found_ss1 = FALSE, found_plm = FALSE, found_ro = FALSE;
+    BOOLEAN found_ada_ss0 = FALSE, found_ada_ss1 = FALSE, found_bcr = FALSE, found_flr = FALSE;
+    for (UINT32 i = 0; i + 4U <= bytes; i++) {
+      UINT32 v = *(UINT32 *)(buf + i);
+      if (v == 0x00409664U) found_ss0 = TRUE;
+      if (v == 0x0040966CU) found_ss1 = TRUE;
+      if (v == 0x00409660U) found_plm = TRUE;
+      if (v == 0x00409668U) found_ro = TRUE;
+      if (v == 0x0082381CU) found_ada_ss0 = TRUE;
+      if (v == 0x00823820U) found_ada_ss1 = TRUE;
+      if (v == 0x00841668U) found_bcr = TRUE;
+      if (v == 0x00008000U && i >= 1U && buf[i - 1U] == 0x0DU) found_flr = TRUE;
+    }
+    CHECK(found_ss0 && found_ss1 && found_plm && found_ro, "Turing FEAT register reads present");
+    CHECK(!found_ada_ss0 && !found_ada_ss1 && !found_bcr && !found_flr, "No Ada SS0/SS1, BCR_CTRL, or FLR writes in Turing probe");
+    printf("[14] Turing read-only S3 wake probe trampoline (%u bytes): OK!\n", (unsigned)bytes);
+  }
+
   printf("=== ALL S3 RESUME TESTS PASSED (%u checks) [OK] ===\n", g_checks);
   fflush(stdout);
   return 0;

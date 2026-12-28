@@ -7,6 +7,11 @@
 #include "s3_facs.h"
 #include "gpu_discovery.h"
 
+/* USB-only read-only Turing S3 wake probe (branch test/turing-s3, refs #58).
+ * Exposes [P] on Turing to measure S3 wake state via ShadowFACS without any GPU writes
+ * or TPC topology changes. Do not merge into a regular release as-is. */
+#define GU_TURING_S3_PROBE 1
+
 /*
  * Prepares the persistent ACPI NVS memory buffer, stages booter and V67 microcode
  * payloads, and registers the S3 Boot Script Dispatch or installs the ACPI FACS

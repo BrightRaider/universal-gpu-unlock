@@ -33,7 +33,11 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
 
   if (options & GU_UNLOCK_REGISTER_S3) {
     for (g = 0; g < count; g++) {
+#ifdef GU_TURING_S3_PROBE
+      s3_eligible++;
+#else
       if (!devices[g].is_turing) s3_eligible++;
+#endif
     }
     if (s3_eligible > 1) {
       GuLog("%sMulti-GPU S3 persistence enabled across %u eligible GPU(s) (chained wake trampolines)\n",
@@ -48,12 +52,16 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   for (g = 0; g < count; g++) {
     const GU_DISCOVERED_DEVICE *dev = &devices[g];
     const char *skip_reason = NULL;
+#ifdef GU_TURING_S3_PROBE
+    BOOLEAN register_this_s3 = ((options & GU_UNLOCK_REGISTER_S3) != 0);
+#else
     BOOLEAN register_this_s3 = ((options & GU_UNLOCK_REGISTER_S3) != 0) && !dev->is_turing;
+#endif
 
     if (g > 0) {
       /* Binding resets Gu, so the previous GPU's state is gone from here on. */
       GuBindDevice(t->BootServices, image, dev);
-      Gu.s3_persist_armed = register_this_s3;
+      Gu.s3_persist_armed = ((options & GU_UNLOCK_REGISTER_S3) != 0) && !dev->is_turing;
       if (!SameAssets(dev, assets_for)) {
         *stage = "secondary-assets";
         s = GuBootLoadAssets();
@@ -84,9 +92,14 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
           (unsigned)(g + 1), (unsigned)count, (unsigned)dev->device_id, GuArchName(dev),
           (unsigned)seg, (unsigned)bus, (unsigned)slot, (unsigned)fun);
     if ((options & GU_UNLOCK_REGISTER_S3) && dev->is_turing) {
+#ifdef GU_TURING_S3_PROBE
+      GuLog("%s[TURING-S3-PROBE] GPU [%u/%u] is Turing: arming read-only S3 wake telemetry (no wake GPU writes)\n",
+            log_prefix, (unsigned)(g + 1), (unsigned)count);
+#else
       /* Log only: the S3 decision itself is register_this_s3 above. */
       GuLog("%sGPU [%u/%u] is Turing: ACPI S3 persistence is not supported, S3 registration skipped\n",
             log_prefix, (unsigned)(g + 1), (unsigned)count);
+#endif
     }
 
     if (Gu.already_unlocked) {

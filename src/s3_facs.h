@@ -64,8 +64,9 @@
 
 /* S3 Wake Hardware Unlock Telemetry Offsets within Non-NVS Telemetry Page (v1.8.47 / v1.8.59) */
 #define GU_TELEM_UNLOCK_MAGIC          0x554E4C4BU /* "UNLK" */
+#define GU_TELEM_STATUS_TURING_PROBE   4U          /* Read-only Turing S3 wake probe (test/turing-s3) */
 #define GU_TELEM_UNLOCK_MAGIC_OFF      0x0080U /* "UNLK" (0x554E4C4B) */
-#define GU_TELEM_UNLOCK_STATUS_OFF     0x0084U /* 1=OK, 2=Mismatch, 3=Fault */
+#define GU_TELEM_UNLOCK_STATUS_OFF     0x0084U /* 1=OK, 2=Mismatch, 3=Fault, 4=Turing read-only probe */
 #define GU_TELEM_CHIP_ID_OFF           0x0088U /* e.g. 0x192000a1 (AD102) */
 #define GU_TELEM_BAR0_ASSIGNED_OFF     0x008CU /* e.g. 0xFB000000 */
 #define GU_TELEM_SS0_BEFORE_OFF        0x0090U /* SS0 before unlock */
@@ -259,5 +260,8 @@ VOID GuAcpiSetChainMode(IN BOOLEAN Enable);
  * standard UEFI ConfigurationTable GUIDs, or NULL if unknown.
  */
 const char *GuConfigTableGuidLabel(IN CONST EFI_GUID *Guid OPTIONAL);
+
+/* Logs and clears any prior-wake Turing probe telemetry pages (GuS3TelemetryPage / 1..3). */
+VOID GuAcpiLogPriorTelemPages(IN EFI_SYSTEM_TABLE *SystemTable);
 
 #endif /* GU_S3_FACS_H */
