@@ -227,7 +227,9 @@ static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   t->BootServices->Stall(3000000);
 
 #ifdef GU_TURING_S3_PROBE
-  if (extra_options & (GU_UNLOCK_TURING_POST_FLR | GU_UNLOCK_TURING_RELOCK_PLM | GU_UNLOCK_TURING_REVERT_SELECTORS)) {
+  if (extra_options & (GU_UNLOCK_TURING_POST_FLR | GU_UNLOCK_TURING_RELOCK_PLM |
+                       GU_UNLOCK_TURING_REVERT_SELECTORS | GU_UNLOCK_TURING_FWSEC_ONLY |
+                       GU_UNLOCK_TURING_REG_DIFF)) {
     GuLog("[TURING-DIAG] Bisect finished on %u of %u GPU(s) — see per-GPU TU_FEAT readbacks above (opts=%#x)\n",
           (unsigned)unlocked_count, (unsigned)device_count, (unsigned)extra_options);
   } else
@@ -264,7 +266,7 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
 
   GuLog("=== Universal Multi-Gen GPU Unlock %s (BOOTX64.EFI) ===\n", GU_VERSION_TAG);
 #ifdef GU_TURING_S3_PROBE
-  GuLog("[TURING-S3-PROBE] v3.0.3-test.4 USB-only Turing S3 bisect ([1]=SEC2, [2]=FLR, [3]=relock PLM+WPR2_LO, [4]=revert SS0/SS1+PLM; [U]/[P] unchanged)\n");
+  GuLog("[TURING-S3-PROBE] v3.0.3-test.5 USB-only Turing S3 bisect ([1]=SEC2, [2]=FLR, [3]=PLM, [4]=revert, [5]=FWSEC only, [6]=BAR0 diff+FLR)\n");
   GuAcpiLogPriorTelemPages(t);
 #endif
 
@@ -309,8 +311,10 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   else if (choice == L'2') extra_options = GU_UNLOCK_TURING_POST_FLR;
   else if (choice == L'3') extra_options = GU_UNLOCK_TURING_RELOCK_PLM;
   else if (choice == L'4') extra_options = GU_UNLOCK_TURING_REVERT_SELECTORS;
+  else if (choice == L'5') extra_options = GU_UNLOCK_TURING_FWSEC_ONLY;
+  else if (choice == L'6') extra_options = GU_UNLOCK_TURING_REG_DIFF;
   if (choice != L'I' && choice != L'U' && choice != L'P' && choice != L'1' && choice != L'2' &&
-      choice != L'3' && choice != L'4' && !Automatic)
+      choice != L'3' && choice != L'4' && choice != L'5' && choice != L'6' && !Automatic)
     return RunStock();
 #else
   if (choice != L'I' && choice != L'U' && choice != L'P' && !Automatic) return RunStock();

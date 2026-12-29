@@ -174,7 +174,9 @@ typedef struct {
   /* 0 = unchanged Turing unlock, 1 = post-unlock SEC2 reset only (no FLR),
    * 2 = post-unlock PCIe FLR + SEC2 reset with TU_FEAT before/after logging,
    * 3 = relock TU_FEAT_PLM (+ WPR2_LO reset if L0-writable), keep SS0/SS1,
-   * 4 = revert SS0/SS1 to 0 + relock TU_FEAT_PLM (+ WPR2_LO if L0-writable), no FLR. */
+   * 4 = revert SS0/SS1 to 0 + relock TU_FEAT_PLM (+ WPR2_LO if L0-writable), no FLR,
+   * 5 = FWSEC-FRTS only (skip v67, SS0/SS1, FLR),
+   * 6 = read-only BAR0 diff cold/fwsec/v67/FLR + FLR + SEC2 reset. */
   UINT8 turing_diag_mode;
 #endif
 } GU_PLATFORM;

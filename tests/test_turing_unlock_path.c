@@ -586,10 +586,11 @@ int main(void) {
 	CHECK(!GuIsUnlocked(), "Ada GuIsUnlocked must reject Turing 0x4096xx card cleanly");
 
 #ifdef GU_TURING_S3_PROBE
-	/* 5. Test v3.0.3-test.4 Turing bisect modes (1..4). */
-	for (int tc = 0; tc < 6; tc++) {
-		UINT8 mode = (tc == 0) ? 1U : ((tc == 1 || tc == 2) ? 2U : ((tc == 3 || tc == 4) ? 3U : 4U));
-		BOOLEAN flr_resets = (tc == 2);
+	/* 5. Test v3.0.3-test.5 Turing bisect modes (1..6). */
+	for (int tc = 0; tc < 8; tc++) {
+		UINT8 mode = (tc == 0) ? 1U : ((tc == 1 || tc == 2) ? 2U :
+			     ((tc == 3 || tc == 4) ? 3U : ((tc == 5) ? 4U : ((tc == 6) ? 5U : 6U))));
+		BOOLEAN flr_resets = (tc == 2 || tc == 7);
 		g_mmu_plm = (tc == 4) ? 0x11U : 0x1U;
 		g_tu_plm = 0xffffff8fU; g_tu_ss0 = 0x0U; g_tu_ss1 = 0x2U; g_tu_readout = 0x1U;
 		g_wpr_lo = 0U; g_wpr_hi = 0U;
@@ -623,8 +624,8 @@ int main(void) {
 		gpu_unlock_610_release_shared(&shared);
 		CHECK(uret == 0, "diag gpu_unlock_610_unlock must return 0");
 		CHECK(g_bad_ampere_feat == 0U, "diag Turing must never touch 0x8238xx");
-		if (mode == 1U || mode == 2U)
-			CHECK(g_sec_eng_resets >= 2U, "diag mode 1/2 must run post-unlock hold_sec2_reset");
+		if (mode == 1U || mode == 2U || mode == 6U)
+			CHECK(g_sec_eng_resets >= 2U, "diag mode 1/2/6 must run post-unlock hold_sec2_reset");
 		CHECK(Gu.quiesced && !Gu.retained && Gu.dma_count == 0U && !Gu.allocations && GuSafeToReturn(),
 		      "diag mode must unwind cleanly");
 		if (mode == 1U) {
@@ -642,10 +643,20 @@ int main(void) {
 			      "mode=3 must relock PLM while keeping SS0/SS1 unlocked and flrs=0");
 			if (tc == 4) CHECK(g_wpr_lo == 0x1ffffe00U, "mode=3 with L0-writable MMU_PLM must reset WPR2_LO");
 			else CHECK(g_wpr_lo != 0x1ffffe00U, "mode=3 without L0-writable MMU_PLM must skip WPR2_LO write");
-		} else {
+		} else if (mode == 4U) {
 			CHECK(g_flr_writes == 0U && Gu.flrs == 0U && g_tu_plm == 0xffffff8fU &&
 			      g_tu_ss0 == 0U && g_tu_ss1 == 0U && g_tu_readout == 0x400080U,
 			      "mode=4 must revert SS0/SS1 to 0 and relock PLM without FLR");
+		} else if (mode == 5U) {
+			CHECK(g_flr_writes == 0U && Gu.flrs == 0U && g_sec_imem_writes == 0U &&
+			      g_gsp_imem_writes == 128U && g_wpr_hi != 0U &&
+			      g_tu_plm == 0xffffff8fU && g_tu_ss0 == 0U && g_tu_ss1 == 2U,
+			      "mode=5 must run FWSEC-FRTS only and skip v67, SS0/SS1, and FLR");
+		} else {
+			CHECK(g_flr_writes == 1U && Gu.flrs == 1U &&
+			      gu_tu_snap_ok[0] && gu_tu_snap_ok[1] && gu_tu_snap_ok[2] && gu_tu_snap_ok[3] &&
+			      gu_tu_snap_count > 500U && gu_tu_snap_count <= GU_TU_DIFF_MAX_SLOTS,
+			      "mode=6 must capture all 4 BAR0 snapshots and finish with 1 FLR");
 		}
 	}
 #endif

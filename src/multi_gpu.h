@@ -11,6 +11,8 @@
 #define GU_UNLOCK_TURING_POST_FLR         0x8U  /* post-unlock PCIe FLR + SEC2 reset, log TU_FEAT */
 #define GU_UNLOCK_TURING_RELOCK_PLM       0x10U /* relock TU_FEAT_PLM (+ WPR2_LO if writable), keep SS0/SS1 */
 #define GU_UNLOCK_TURING_REVERT_SELECTORS 0x20U /* revert SS0/SS1 to 0 + relock PLM (+ WPR2_LO if writable), no FLR */
+#define GU_UNLOCK_TURING_FWSEC_ONLY       0x40U /* FWSEC-FRTS only: skip v67, SS0/SS1, and FLR */
+#define GU_UNLOCK_TURING_REG_DIFF         0x80U /* read-only BAR0 diff cold/fwsec/v67/FLR + FLR */
 #endif
 
 /* Runs the unlock on every GPU in devices, one after the other.

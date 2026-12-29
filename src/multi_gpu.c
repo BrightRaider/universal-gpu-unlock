@@ -51,7 +51,9 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
 #ifdef GU_TURING_S3_PROBE
   {
     UINT8 mode = 0U;
-    if (options & GU_UNLOCK_TURING_REVERT_SELECTORS) mode = 4U;
+    if (options & GU_UNLOCK_TURING_REG_DIFF) mode = 6U;
+    else if (options & GU_UNLOCK_TURING_FWSEC_ONLY) mode = 5U;
+    else if (options & GU_UNLOCK_TURING_REVERT_SELECTORS) mode = 4U;
     else if (options & GU_UNLOCK_TURING_RELOCK_PLM) mode = 3U;
     else if (options & GU_UNLOCK_TURING_POST_FLR) mode = 2U;
     else if (options & GU_UNLOCK_TURING_SEC2_RESET) mode = 1U;
@@ -75,7 +77,9 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
 #ifdef GU_TURING_S3_PROBE
       {
         UINT8 mode = 0U;
-        if (options & GU_UNLOCK_TURING_REVERT_SELECTORS) mode = 4U;
+        if (options & GU_UNLOCK_TURING_REG_DIFF) mode = 6U;
+        else if (options & GU_UNLOCK_TURING_FWSEC_ONLY) mode = 5U;
+        else if (options & GU_UNLOCK_TURING_REVERT_SELECTORS) mode = 4U;
         else if (options & GU_UNLOCK_TURING_RELOCK_PLM) mode = 3U;
         else if (options & GU_UNLOCK_TURING_POST_FLR) mode = 2U;
         else if (options & GU_UNLOCK_TURING_SEC2_RESET) mode = 1U;
@@ -117,6 +121,8 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
       if (Gu.turing_diag_mode == 2U) desc = "post-unlock PCIe FLR + SEC2 reset";
       else if (Gu.turing_diag_mode == 3U) desc = "relock TU_FEAT_PLM (+ WPR2_LO if L0-writable), keep SS0/SS1";
       else if (Gu.turing_diag_mode == 4U) desc = "revert SS0/SS1 to 0 + relock PLM (+ WPR2_LO if L0-writable), no FLR";
+      else if (Gu.turing_diag_mode == 5U) desc = "FWSEC-FRTS only (skip v67, SS0/SS1, FLR)";
+      else if (Gu.turing_diag_mode == 6U) desc = "read-only BAR0 diff cold/fwsec/v67/FLR + FLR";
       GuLog("%s[TURING-DIAG] GPU [%u/%u] mode=%u (%s)\n", log_prefix,
             (unsigned)(g + 1), (unsigned)count, (unsigned)Gu.turing_diag_mode, desc);
     }
