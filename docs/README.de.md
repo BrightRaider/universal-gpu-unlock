@@ -64,7 +64,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | Generation | Architektur | Unterstützte Modelle | Windows-Standby (S3) |
 | :--- | :--- | :--- | :--- |
 | **RTX 40 Serie** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti / 4060, RTX 4090–4050 Laptop | Ja, Single- & Multi-GPU |
-| **RTX 30 Serie** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080, RTX 3070 Ti / 3070, RTX 3060 Ti / 3060, RTX 3050, RTX 3080 Ti–2050 Laptop, CMP 90HX | Ja, Single- & Multi-GPU |
+| **RTX 30 Serie** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080, RTX 3070 Ti / 3070, RTX 3060 Ti / 3060, RTX 3050, RTX 3080 Ti–2050 Laptop | Ja, Single- & Multi-GPU |
 | **RTX 20 Serie** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Neustart (Ruhezustand opt.) |
 
 - **Plattformen & Multi-GPU:** Founders Edition und Custom-Karten, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), mehrere GPUs in einem PC und Headless-Systeme mit Bild über die iGPU.
@@ -147,7 +147,7 @@ So viel schneller rechnet KI nach dem Entsperren:
 | **RTX 30** | **fast doppelt so schnell** | RTX 3070: 37 -> **72 TFLOPS** |
 | **RTX 20** | **etwa +50 bis +65 %** | RTX 2060: 26 -> **40 TFLOPS** |
 
-In fertigen Programmen ist es meist etwas weniger. Spiele laufen gleich schnell wie vorher. **[Werte für 22 Karten](DETAILS.de.md#so-viel-bringt-es-auf-deiner-karte)**, auch alle Messungen meiner RTX 4090.
+In fertigen Programmen ist es meist etwas weniger. Spiele laufen gleich schnell wie vorher. **[Werte für 24 Karten](DETAILS.de.md#so-viel-bringt-es-auf-deiner-karte)**, auch alle Messungen meiner RTX 4090.
 
 - **Strom sparen:** Klicke für KI im Dashboard auf **Ausgewogen**. Das braucht auf meiner RTX 4090 etwa 7 % weniger Energie und nur 3 % mehr Zeit ([Takt- & Power-Tabelle](DETAILS.de.md#performance-benchmarks-rtx-4090)). Vor dem Spielen auf **Für Spiele / Normal** klicken.
 

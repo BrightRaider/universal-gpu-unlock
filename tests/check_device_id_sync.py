@@ -94,6 +94,8 @@ def main():
     else:
         index_ids = {}
         for card, entry in re.findall(r'\["([^"]+)"\s*,\s*"[^"]+"\s*,\s*\d+\s*,\s*"([^"]*)"', m_cards.group(1)):
+            if not entry.split():
+                errors.append(f"docs\\index.html CARDS says {card} works, but it has no device ID")
             for tok in entry.split():
                 if re.fullmatch(r"[0-9a-fA-F]{4}", tok):
                     index_ids.setdefault(f"0x{tok.lower()}", []).append(card)

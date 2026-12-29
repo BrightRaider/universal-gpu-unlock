@@ -55,7 +55,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 | Generation | Architecture | Supported Models | Stickless `[I]` ESP / Notes |
 | :--- | :--- | :--- | :--- |
 | **RTX 40 Series** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti (8GB/16GB) / 4060, RTX 4090–4050 Laptop | ~85 MB ESP *(the setup makes room if your ESP has only 100 MB; ACPI S3 sleep supported — single & multi-GPU)* |
-| **RTX 30 Series** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / Laptop, RTX 3080 / Laptop, RTX 3070 Ti / 3070 / Laptop, RTX 3060 Ti / 3060, RTX 3050 Ti / 3050 / Laptop, RTX 2050 Mobile, CMP 90HX | ~85 MB ESP *(the setup makes room if your ESP has only 100 MB; ACPI S3 sleep supported — single & multi-GPU)* |
+| **RTX 30 Series** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / Laptop, RTX 3080 / Laptop, RTX 3070 Ti / 3070 / Laptop, RTX 3060 Ti / 3060, RTX 3050 Ti / 3050 / Laptop, RTX 2050 Mobile | ~85 MB ESP *(the setup makes room if your ESP has only 100 MB; ACPI S3 sleep supported — single & multi-GPU)* |
 | **RTX 20 Series** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile & Max-Q, CMP 50HX / 40HX, Quadro RTX | ~28 MB ESP *(fits `100 MB` ESP; requires GSP; no ACPI S3 sleep — restart after sleep, Hibernate optional)* |
 
 - **Platforms & Multi-GPU:** Works across Founders Edition / custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive / VeraCrypt systems, and **Multi-GPU / Headless Compute** (display on iGPU, discrete GPU for AI, with both Single- and Multi-GPU ACPI S3 Sleep across all supported RTX 30/40 cards).
@@ -169,6 +169,7 @@ Roughly: RTX 30 runs AI almost twice as fast, RTX 40 mostly 55 to 85% faster and
 | **RTX 4070 SUPER** | 69.0 | **122.8** | **+78%** | gpu-unlock-ada #146 |
 | **RTX 4070** | 64.9 | **88.6** | **+37%** | [#47](https://github.com/BrightRaider/universal-gpu-unlock/issues/47) |
 | **RTX 4060 Ti** | 45.6 | **77.4** | **+70%** | nv-uefi-unlocker #87 |
+| **RTX 4060** | 30 | **48** | **+60%** | [#80](https://github.com/BrightRaider/universal-gpu-unlock/discussions/80) |
 | **RTX 4060 Laptop** | 32.3 | **53.8** | **+67%** | [#39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
 | **RTX 3090 Ti** | 65.6 | **132.4** | **+102%** | [#495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
 | **RTX 3090** | 73.0 | **122.8** | **+68%** | KohakUnlock |
@@ -178,6 +179,7 @@ Roughly: RTX 30 runs AI almost twice as fast, RTX 40 mostly 55 to 85% faster and
 | **RTX 3070** | 36.9 | **71.9** | **+95%** | [#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
 | **RTX 3060 Ti** | 30.0 | **61.2** | **+104%** | [#22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
 | **RTX 3060** | 24.2 | **47.0** | **+94%** | [#24](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
+| **RTX 3050** | 18 | **29** | **+61%** | [#84](https://github.com/BrightRaider/universal-gpu-unlock/discussions/84) |
 | **RTX 3050 Laptop** | 16.0 | **29.1** | **+82%** | nv-uefi-unlocker #188 |
 | **RTX 2080 Ti** | 58.7 | **95.0** | **+62%** | nv-uefi-unlocker #125 |
 | **RTX 2080 SUPER** | 46.0 | **68.0** | **+48%** | nv-uefi-unlocker #14 |

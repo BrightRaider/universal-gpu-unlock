@@ -64,7 +64,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 | 世代 | 架构 | 支持显卡型号 | Windows 睡眠（S3） |
 | :--- | :--- | :--- | :--- |
 | **RTX 40 系列** | **Ada Lovelace** | RTX 4090 / 4090D、RTX 4080 / SUPER、RTX 4070 Ti SUPER / Ti / SUPER / 4070、RTX 4060 Ti / 4060、RTX 4090–4050 笔记本 | 支持，单卡与多卡 |
-| **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / 3080、RTX 3070 Ti / 3070、RTX 3060 Ti / 3060、RTX 3050、RTX 3080 Ti–2050 笔记本、CMP 90HX | 支持，单卡与多卡 |
+| **RTX 30 系列** | **Ampere** | RTX 3090 Ti / 3090、RTX 3080 Ti / 3080、RTX 3070 Ti / 3070、RTX 3060 Ti / 3060、RTX 3050、RTX 3080 Ti–2050 笔记本 | 支持，单卡与多卡 |
 | **RTX 20 系列** | **Turing** | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile、Quadro RTX、CMP 50HX / 40HX | 重启（可选休眠） |
 
 - **平台与多卡支持：** Founders Edition 与非公卡，Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)，一台电脑多张显卡，以及由核显输出画面的无头计算系统。
@@ -147,7 +147,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 | **RTX 30** | **接近两倍** | RTX 3070：37 -> **72 TFLOPS** |
 | **RTX 20** | **约 +50% 到 +65%** | RTX 2060：26 -> **40 TFLOPS** |
 
-在实际软件中通常会略低一些。游戏速度与之前相同。**[22 款显卡的数值](DETAILS.zh-CN.md#你的显卡能提升多少)**，包括我的 RTX 4090 的全部测试结果。
+在实际软件中通常会略低一些。游戏速度与之前相同。**[24 款显卡的数值](DETAILS.zh-CN.md#你的显卡能提升多少)**，包括我的 RTX 4090 的全部测试结果。
 
 - **省电：** 跑 AI 时在控制面板中点击 **平衡**。在我的 RTX 4090 上能耗约降低 7%，时间只多 3%（[功耗与频率对比表](DETAILS.zh-CN.md#性能实测参考rtx-4090)）。玩游戏前请点击 **游戏 / 默认**。
 

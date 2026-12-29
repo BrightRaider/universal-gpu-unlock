@@ -64,7 +64,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 | Generation | Architecture | Supported Models | Windows Sleep (S3) |
 | :--- | :--- | :--- | :--- |
 | **RTX 40 Series** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti / 4060, RTX 4090–4050 Laptop | Yes, single & multi-GPU |
-| **RTX 30 Series** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080, RTX 3070 Ti / 3070, RTX 3060 Ti / 3060, RTX 3050, RTX 3080 Ti–2050 Laptop, CMP 90HX | Yes, single & multi-GPU |
+| **RTX 30 Series** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080, RTX 3070 Ti / 3070, RTX 3060 Ti / 3060, RTX 3050, RTX 3080 Ti–2050 Laptop | Yes, single & multi-GPU |
 | **RTX 20 Series** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Restart (Hibernate optional) |
 
 - **Platforms & Multi-GPU:** Founders Edition and custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), several GPUs in one PC, and headless setups with the display on the iGPU.
@@ -147,7 +147,7 @@ How much faster AI runs after the unlock:
 | **RTX 30** | **almost twice as fast** | RTX 3070: 37 -> **72 TFLOPS** |
 | **RTX 20** | **about +50 to +65%** | RTX 2060: 26 -> **40 TFLOPS** |
 
-In real programs it is usually a bit less. Games run as fast as before. **[Values for 22 cards](docs/DETAILS.md#what-it-brings-on-your-card)**, including all results of my RTX 4090.
+In real programs it is usually a bit less. Games run as fast as before. **[Values for 24 cards](docs/DETAILS.md#what-it-brings-on-your-card)**, including all results of my RTX 4090.
 
 - **Save power:** For AI, click **Balanced** in the Dashboard. On my RTX 4090 it uses about 7% less energy and takes only 3% more time ([power & clock table](docs/DETAILS.md#performance-benchmarks-rtx-4090)). Before gaming, click **For Games / Normal**.
 
