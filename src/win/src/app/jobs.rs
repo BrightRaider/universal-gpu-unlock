@@ -34,7 +34,7 @@ pub fn run(job: Job, ctx: &Context, send: &dyn Fn(Event)) {
             set_up(&ThisPc, drive.as_deref(), how, ctx, send, &mut || get_files(release.clone(), ctx, send))
         }
         Job::Older { tag, report } => go_back(tag, report, ctx),
-        Job::Report { message, number, measured } => Ok(Event::Report(problem(message.as_deref(), number, measured, ctx))),
+        Job::Report { message, number, measured, speed } => Ok(Event::Report(problem(message.as_deref(), number, measured, speed.as_deref(), ctx))),
         Job::Share { speed, before } => Ok(Event::Report(share(&speed, before))),
         Job::Measure => Ok(Event::Speed(gpu_speed::run_isolated())),
         Job::Dashboard => Ok(open_dashboard(ctx)),
@@ -263,7 +263,7 @@ fn go_back(tag: &'static str, with_report: bool, ctx: &Context) -> Result<Event,
     let (Some(older), Some(files)) = (Older::find(tag), &ctx.files) else { return Err(failed(format!("{tag} is missing."), "E15")) };
     let pc = pc::look(Some(files));
     // Before the change, because afterwards the state is a different one.
-    let report = with_report.then(|| problem(None, None, None, ctx));
+    let report = with_report.then(|| problem(None, None, None, None, ctx));
     older::install_on_pc(files, older, false).map_err(copy_failed)?;
     let bitlocker = pause(&ThisPc, &pc, 1);
     ThisPc.remember(Some(&Choice { version: tag.into(), instead_of: VERSION_TAG.into(), reported: with_report }));
@@ -284,8 +284,8 @@ fn read_log(log: &logs::RunLogCandidate, cards: &[(String, Option<u16>)]) -> Opt
 /// Which version a report is about, its error number and if it has unlocked the card.
 /// `page_number`: from the page of a setup that failed in Windows, today's start has nothing to do with it.
 /// `found`: the version of the log for the report, only if nothing else is known.
-fn about(pc: &Pc, failed_setup: bool, page_number: Option<&str>, measured: Option<bool>, logs: &[logs::RunLogCandidate], found: Option<&str>) -> About {
-    let of = |version: &str, why: &str, unlocked| About { version: version.into(), why: why.into(), unlocked, measured: false };
+fn about(pc: &Pc, failed_setup: bool, page_number: Option<&str>, measured: Option<bool>, speed: Option<&str>, logs: &[logs::RunLogCandidate], found: Option<&str>) -> About {
+    let of = |version: &str, why: &str, unlocked| About { version: version.into(), why: why.into(), unlocked, ..About::default() };
     if failed_setup {
         return of(VERSION_TAG, page_number.unwrap_or(pc.boot_number), false);
     }
@@ -300,22 +300,33 @@ fn about(pc: &Pc, failed_setup: bool, page_number: Option<&str>, measured: Optio
     // result and number say nothing about this version. Only a log of its own driver from this start does.
     if pc.missed > 0 {
         let own = |l: &logs::RunLogCandidate| l.from_current_boot && l.internal && l.dxe_run && l.version.as_deref() == Some(VERSION_TAG);
-        return if logs.iter().any(own) { of(VERSION_TAG, why, unlocked) } else { of(VERSION_TAG, "E17", false) };
+        return if logs.iter().any(own) {
+            About { boot: pc.boot.into(), speed: speed.unwrap_or_default().into(), ..of(VERSION_TAG, why, unlocked) }
+        } else {
+            of(VERSION_TAG, "E17", false)
+        };
     }
     let of_this_start = logs.iter().find(|l| l.from_current_boot && !l.menu_action_only).and_then(|l| l.version.as_deref());
     let installed = Some(pc.version.as_str()).filter(|v| !v.is_empty());
-    About { measured: measured.is_some(), ..of(of_this_start.or(installed).or(found).unwrap_or(VERSION_TAG), why, unlocked) }
+    About {
+        measured: measured.is_some(),
+        boot: pc.boot.into(),
+        speed: speed.unwrap_or_default().into(),
+        ..of(of_this_start.or(installed).or(found).unwrap_or(VERSION_TAG), why, unlocked)
+    }
 }
 
 /// Everything about the start that did not work. The log is saved too, because logs are deleted after some time.
-fn problem(message: Option<&str>, number: Option<&str>, measured: Option<bool>, ctx: &Context) -> Report {
+fn problem(message: Option<&str>, number: Option<&str>, measured: Option<bool>, speed: Option<&str>, ctx: &Context) -> Report {
     let pc = pc::look(ctx.files.as_deref());
-    let facts = pc::facts(&pc);
+    let mut facts = pc::facts(&pc);
     if !pc.cards.is_empty() && pc.cards.iter().all(|c| !c.supported) && message.is_none() {
         let speed = gpu_speed::run_isolated();
         return report::support_request(&facts, Some(&speed), VERSION_TAG);
     }
-    let all_logs = logs::scan_run_logs(&win32::get_s3_capabilities()).logs;
+    let scan = logs::scan_run_logs(&win32::get_s3_capabilities());
+    facts.fast_startup = scan.fast_startup_resume;
+    let all_logs = scan.logs;
     let replaced = pc.replaced(measured);
     // When E17 is active, filter to internal logs FIRST so a USB stick log never masks an internal run (#83).
     let candidate_logs: Vec<logs::RunLogCandidate> = if facts.menu.is_some() {
@@ -325,7 +336,7 @@ fn problem(message: Option<&str>, number: Option<&str>, measured: Option<bool>, 
     };
     let found = report::find_log(&candidate_logs, replaced.map(|c| c.instead_of.as_str()));
     let log = found.and_then(|l| read_log(l, &facts.cards));
-    let about = about(&pc, message.is_some(), number, measured, &candidate_logs, found.and_then(|l| l.version.as_deref()));
+    let about = about(&pc, message.is_some(), number, measured, speed, &candidate_logs, found.and_then(|l| l.version.as_deref()));
     if let Some(place) = log_folder(ctx) {
         logs::export_boot_logs(&place, 10, win32::is_elevated(), false);
     }
@@ -862,7 +873,7 @@ mod tests {
             let mut pc = sample_pc();
             pc.version = "v3.0.1".into();
             change(&mut pc);
-            let a = about(&pc, page.is_some(), page, measured, logs, found);
+            let a = about(&pc, page.is_some(), page, measured, None, logs, found);
             (a.version, a.why, a.unlocked)
         };
         let is = |version: &str, why: &str, unlocked| (version.to_string(), why.to_string(), unlocked);
@@ -898,7 +909,18 @@ mod tests {
         assert_eq!(of(&boot("UNLOCKED_BEFORE_SLEEP", "E13"), None, Some(false), &[], None), is("v3.0.1", "E13", false));
         let mut slept = sample_pc();
         boot("UNLOCKED_BEFORE_SLEEP", "E13")(&mut slept);
-        assert!(about(&slept, false, None, Some(false), &[], None).measured && !about(&slept, false, None, None, &[], None).measured);
+        assert!(about(&slept, false, None, Some(false), None, &[], None).measured && !about(&slept, false, None, None, None, &[], None).measured);
+        // Boot state and speed stay attached to the version they describe, never to a setup failure, rollback or stale E17.
+        let mut slow = sample_pc();
+        boot("UNLOCKED", "")(&mut slow);
+        let e11 = about(&slow, false, None, Some(false), Some("31.4 TFLOPS, 50%, stock"), &[], None);
+        assert_eq!((e11.why.as_str(), e11.boot.as_str(), e11.speed.as_str()), ("E11", "UNLOCKED", "31.4 TFLOPS, 50%, stock"));
+        let setup_fail = about(&slow, true, Some("E14"), Some(false), Some("31.4 TFLOPS"), &[], None);
+        assert!(setup_fail.boot.is_empty() && setup_fail.speed.is_empty());
+        let mut rolled_back = sample_pc();
+        back("UNLOCKED", "")(&mut rolled_back);
+        let rb = about(&rolled_back, false, None, None, Some("31.4 TFLOPS"), &[], None);
+        assert!(rb.boot.is_empty() && rb.speed.is_empty());
         // A setup that failed in Windows is always one of this version.
         assert_eq!(of(&back("UNLOCKED", ""), Some("E14"), None, &[], None), is(VERSION_TAG, "E14", false));
         // The menu of this version did not open.
@@ -906,6 +928,10 @@ mod tests {
         // The menu of the update did not open. What the older driver did at this start says nothing about this version.
         let missed = |code: &'static str, number: &'static str| move |pc: &mut Pc| (boot(code, number)(pc), pc.missed = 1).1;
         let driver = |version: &str, now| logs::RunLogCandidate { internal: true, dxe_run: true, ..log(version, now) };
+        let mut stale_e17 = sample_pc();
+        missed("UNLOCKED", "")(&mut stale_e17);
+        let e17 = about(&stale_e17, false, None, Some(false), Some("31.4 TFLOPS"), &[driver("v3.0.1", true)], Some("v3.0.1"));
+        assert!(e17.boot.is_empty() && e17.speed.is_empty());
         for (code, number, measured) in [("UNLOCKED", "", None), ("UNLOCKED", "", Some(false)), ("UNLOCKED", "", Some(true)), ("FAILED", "E02", None), ("AUTO_DISABLED", "E08", None)] {
             assert_eq!(of(&missed(code, number), None, measured, &[driver("v3.0.1", true)], Some("v3.0.1")), is(VERSION_TAG, "E17", false), "{code}");
         }

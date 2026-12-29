@@ -175,6 +175,8 @@ pub fn facts(pc: &Pc) -> Facts {
         menu,
         boot_entry: entry,
         partition_encrypted: encrypted,
+        laptop: pc.laptop,
+        fast_startup: false,
     }
 }
 

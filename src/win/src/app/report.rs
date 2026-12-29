@@ -34,6 +34,10 @@ pub struct Facts {
     pub boot_entry: Option<String>,
     /// BitLocker state of GPU_UNLOCK when present.
     pub partition_encrypted: Option<bool>,
+    /// Portable chassis or mobile GPU (`pc.laptop`).
+    pub laptop: bool,
+    /// True when Windows resumed via Fast Startup (Kernel-Boot `BootType == 1`).
+    pub fast_startup: bool,
 }
 
 /// Without the menu there is no log, so this is all that says why.
@@ -58,14 +62,21 @@ pub struct Report {
 }
 
 /// `text` is on the page as soon as it opens, only `log` has to be pasted. If the text is too long for an
-/// address, the user pastes both.
-fn issue(title: &str, text: &str, log: &str) -> Report {
+/// address, the user pastes both. `log_note` is only placed inside the URL when the log itself waits in the
+/// clipboard, so a forgotten `Ctrl+V` still shows that a log existed.
+fn issue(title: &str, text: &str, log_note: &str, log: &str) -> Report {
     let url = address("issues/new?title=", title);
     // These may stand in an address as they are, and it stays shorter.
     let short = [("%20", "+"), ("%3A", ":"), ("%2C", ","), ("%2F", "/"), ("%28", "("), ("%29", ")"), ("%2A", "*")];
-    let filled = format!("{url}&body={}", short.iter().fold(encode(text), |t, (long, short)| t.replace(long, short)));
+    let body_url = |t: &str| format!("{url}&body={}", short.iter().fold(encode(t), |acc, (long, s)| acc.replace(long, s)));
     let whole = format!("{text}{log}");
-    if filled.len() <= ADDRESS_LIMIT {
+    let with_note = (!log_note.is_empty()).then(|| format!("{text}{log_note}\n\n"));
+    let filled = with_note
+        .as_deref()
+        .map(body_url)
+        .filter(|u| u.len() <= ADDRESS_LIMIT)
+        .or_else(|| Some(body_url(text)).filter(|u| u.len() <= ADDRESS_LIMIT));
+    if let Some(filled) = filled {
         // It must not stick to the answer that the user may have written there.
         let body = if log.is_empty() { String::new() } else { format!("\n\n{log}") };
         Report { url: filled, body, filled_in: true, whole }
@@ -159,12 +170,19 @@ fn about_pc(facts: &Facts, from_here: bool) -> String {
     let on = |on: bool| if on { "on" } else { "off" };
     let secure = facts.secure_boot.map_or("Secure Boot unknown".into(), |s| format!("Secure Boot {}", on(s)));
     let fast = if facts.fast_boot { "Fast Boot probably on" } else { "no sign of Fast Boot" };
+    let mut settings = format!("{secure}, {fast}");
+    if facts.laptop {
+        settings += ", laptop";
+    }
+    if facts.fast_startup {
+        settings += ", Fast Startup";
+    }
     out + &table(&[
         ("Mainboard", facts.board.clone()),
         ("BIOS", facts.bios.clone()),
         ("Windows", facts.windows.clone()),
         ("Driver", facts.driver.clone()),
-        ("Settings", format!("{secure}, {fast}")),
+        ("Settings", settings),
     ])
 }
 
@@ -223,6 +241,33 @@ pub struct About {
     pub unlocked: bool,
     /// The speed test has shown that, so it is certain even after sleep mode.
     pub measured: bool,
+    /// Boot result code of this start (e.g. `UNLOCKED`, `UNKNOWN`, `NOT_UNLOCKED`).
+    pub boot: String,
+    /// Compact speed-test readout (e.g. `31.4 TFLOPS, 49%, stock`).
+    pub speed: String,
+}
+
+/// Compact speed-test summary for problem reports (`refs #102`).
+pub fn speed_summary(speed: &SpeedReport) -> Option<String> {
+    if !speed.ok || speed.gpus.is_empty() {
+        return None;
+    }
+    let parts: Vec<String> = speed
+        .gpus
+        .iter()
+        .map(|g| {
+            let v = g.matmul_tflops.unwrap_or(g.tensor_tflops);
+            let pct = g.percent_of_peak.map(|p| format!(", {p:.0}%")).unwrap_or_default();
+            let verdict = g.verdict.to_ascii_lowercase();
+            let tail = if verdict.is_empty() { String::new() } else { format!(", {verdict}") };
+            if speed.gpus.len() > 1 {
+                format!("{v:.1} TFLOPS{pct}{tail} ({})", short_card(&g.name))
+            } else {
+                format!("{v:.1} TFLOPS{pct}{tail}")
+            }
+        })
+        .collect();
+    Some(parts.join(" + "))
 }
 
 /// `message`: what the setup in Windows said.
@@ -272,6 +317,14 @@ pub fn problem(facts: &Facts, about: &About, message: Option<&str>, worked: Opti
         text += "\n";
     }
     text += &table(&results);
+    if from_here && !is_setup_failure && facts.menu.is_none() {
+        let boot = (why == "E11" && !about.boot.is_empty()).then(|| format!("boot {}", about.boot));
+        let speed = (!about.speed.is_empty()).then(|| about.speed.clone());
+        let parts: Vec<String> = [boot, speed].into_iter().flatten().collect();
+        if !parts.is_empty() {
+            text += &table(&[("Check", parts.join(", "))]);
+        }
+    }
     if let Some(menu) = &facts.menu {
         let encrypted = match menu.encrypted {
             Some(true) => "encrypted with BitLocker, the BIOS cannot read it",
@@ -309,6 +362,12 @@ pub fn problem(facts: &Facts, about: &About, message: Option<&str>, worked: Opti
         body += "**Which card and which mainboard does that PC have?** (please write it here)\n\n\n";
     }
     body += "**What did you see on the screen?** (please write one sentence here)\n\n";
+    let log_note = log
+        .map(|l| {
+            let when = if l.older_boot_note.is_some() { "older start" } else { "current boot" };
+            format!("Log: {} ({when}) - press Ctrl+V below.", l.name)
+        })
+        .unwrap_or_default();
     let log = log.map(|l| {
         let heading = if !from_here {
             "Log, maybe from another PC"
@@ -321,7 +380,7 @@ pub fn problem(facts: &Facts, about: &About, message: Option<&str>, worked: Opti
         };
         log_part(heading, Some(l))
     });
-    issue(&title, &body, &log.unwrap_or_default())
+    issue(&title, &body, &log_note, &log.unwrap_or_default())
 }
 
 /// One-click card-info report for an unsupported GPU (#54, #65), requiring no terminal commands.
@@ -364,7 +423,7 @@ pub fn support_request(facts: &Facts, speed: Option<&SpeedReport>, version: &str
         "{}\n**Would you like to test an experimental build for this card?** (yes/no)\n\n",
         block(&text)
     );
-    issue(&title, &body, "")
+    issue(&title, &body, "", "")
 }
 
 /// Extracts `XXXXXXXX` from a Plug and Play ID like `PCI\VEN_10DE&DEV_1F14&SUBSYS_09E21028&REV_A1`.
@@ -439,6 +498,8 @@ mod tests {
             menu: None,
             boot_entry: None,
             partition_encrypted: None,
+            laptop: false,
+            fast_startup: false,
         }
     }
 
@@ -476,7 +537,7 @@ mod tests {
         // Only the log has to be pasted, everything else is on the page already (#55, #60, #75).
         assert!(r.body.starts_with("\n\n<details><summary>Log of the failed start (RUN0042.TXT)"), "{}", r.body);
         let whole = page(&r);
-        for part in ["Card:        NVIDIA GeForce RTX 4090 (10DE:2684)", "Mainboard:   MSI MEG X570 ACE (MS-7C35)", "Secure Boot on", "v3.0.0:      not unlocked, error E02", "v2.6.0:      worked here on 2026-12-21", "RUN0042.TXT", "=== log ==="] {
+        for part in ["Card:        NVIDIA GeForce RTX 4090 (10DE:2684)", "Mainboard:   MSI MEG X570 ACE (MS-7C35)", "Secure Boot on", "v3.0.0:      not unlocked, error E02", "v2.6.0:      worked here on 2026-12-21", "Log: RUN0042.TXT (current boot) - press Ctrl+V below.", "RUN0042.TXT", "=== log ==="] {
             assert!(whole.contains(part), "{part}\n{whole}");
         }
         // After the way back: the older version runs and has unlocked the card, but the report is about the newer one.
@@ -713,5 +774,62 @@ mod tests {
         for (why, heading) in [("E13", "Log of this start"), ("E11", "Log of this start"), ("E02", "Log of the failed start")] {
             assert!(page(&problem(&facts(), &about("v3.0.2", why), None, None, Some(&log("x")))).contains(heading), "{why}");
         }
+    }
+
+    #[test]
+    fn e11_and_log_reminder_preserve_diagnostics_without_breaking_url_limits() {
+        let mut f = facts();
+        f.laptop = true;
+        f.fast_startup = true;
+        let mut measured = speed(31.4, "STOCK");
+        measured.gpus[0].percent_of_peak = Some(50.0);
+        let a = About {
+            version: "v3.0.3".into(),
+            why: "E11".into(),
+            boot: "UNLOCKED".into(),
+            speed: speed_summary(&measured).unwrap(),
+            ..About::default()
+        };
+        let old = Log { older_boot_note: Some(older_log_label((2026, 12, 28))), ..log("ok") };
+        let r = problem(&f, &a, None, None, Some(&old));
+        assert!(r.filled_in && r.url.len() <= ADDRESS_LIMIT, "{}", r.url.len());
+        let body = page(&r);
+        for part in [
+            "laptop, Fast Startup",
+            "Check:       boot UNLOCKED, 31.4 TFLOPS, 50%, stock",
+            "Log: RUN0042.TXT (older start) - press Ctrl+V below.",
+        ] {
+            assert!(body.contains(part), "{part}\n{body}");
+        }
+
+        // Another PC's log must never inherit this PC's laptop/Fast Startup/boot/speed details.
+        let other = Log { is_from_here: false, ..log("x") };
+        let other_body = page(&problem(&f, &a, None, None, Some(&other)));
+        for forbidden in ["laptop", "Fast Startup", "UNLOCKED", "31.4 TFLOPS"] {
+            assert!(!other_body.contains(forbidden), "{forbidden}\n{other_body}");
+        }
+        assert!(other_body.contains("Log: RUN0042.TXT (current boot) - press Ctrl+V below."), "{other_body}");
+
+        // When the report must be pasted as a whole, the log is already attached so no Ctrl+V reminder appears.
+        let long = problem(&f, &about("v3.0.3", "E14"), Some(&"ü".repeat(400)), None, Some(&log("end")));
+        assert!(!long.filled_in && !long.body.contains("press Ctrl+V below"), "{}", long.body);
+
+        // When only the reminder line would exceed ADDRESS_LIMIT, keep the URL filled without dropping the header.
+        let base_note = "Log: RUN0042.TXT (current boot) - press Ctrl+V below.";
+        let base_len = issue("t", "body", "", "").url.len();
+        let pad = "a".repeat(ADDRESS_LIMIT.saturating_sub(base_len + 10));
+        let tight = issue("t", &pad, base_note, "log");
+        assert!(tight.filled_in && tight.url.len() <= ADDRESS_LIMIT && !tight.url.contains("Ctrl"), "{}", tight.url);
+
+        // speed_summary formats multi-GPU results and skips failed or empty reports.
+        let mut two = speed(75.0, "UNLOCKED");
+        two.gpus[0].percent_of_peak = None;
+        two.gpus.push(two.gpus[0].clone());
+        assert_eq!(
+            speed_summary(&two).as_deref(),
+            Some("75.0 TFLOPS, unlocked (RTX 4090) + 75.0 TFLOPS, unlocked (RTX 4090)")
+        );
+        assert_eq!(speed_summary(&SpeedReport { ok: false, gpus: Vec::new(), error: Some("err".into()) }), None);
+        assert_eq!(speed_summary(&SpeedReport::default()), None);
     }
 }
