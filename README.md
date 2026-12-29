@@ -130,6 +130,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 | **RTX 2050 Laptop 4GB (`10DE:25AD`)** | ASUS FA506NF (`v3.0.2`, stickless, `ReBAR 4096 MiB`, `S0ix` / Hibernate) | **25.46 TFLOPS BF16** (`19` built-in) | `12.4 -> 13.8` FP16 (`+11.1%`) | [@SayaAEP in #77](https://github.com/BrightRaider/universal-gpu-unlock/discussions/77) |
 | **RTX 2080 Ti 11GB** | GSP | **96.0 TFLOPS** | SDXL `42s -> 33s` | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |
 | **2x RTX 2080 Ti 22GB (modded)** | HP Z6 G4 (no iGPU, `250 W`, NVLink ON `25.781 GB/s`, `p2p: true`) | **73.67–80.45 TFLOPS** per card |  | [@Solismuchengxue in #49](https://github.com/BrightRaider/universal-gpu-unlock/issues/49) |
+| **RTX 2080** | Gigabyte X470 AORUS ULTRA GAMING-CF (details/version/S3 not reported) | **51 TFLOPS** |  | [@domainateurope-ux in #103](https://github.com/BrightRaider/universal-gpu-unlock/discussions/103) |
 | **RTX 2070 SUPER (`10DE:1E84`)** | BIOSTAR Group H310MHP 3.0 (`Win 11 26H2`, `621.47`, SB off, no USB, no log) | **47 TFLOPS** |  | [@daoudeddy in #62](https://github.com/BrightRaider/universal-gpu-unlock/discussions/62) |
 | **RTX 2060 (`10DE:1F08`)** | ASUS TUF GAMING X570-PLUS (`5950X`, GSP, `172 W`) | 26.4 -> **40.01 TFLOPS** | **+51.6%** | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 
