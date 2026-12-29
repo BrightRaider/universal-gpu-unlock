@@ -64,6 +64,7 @@ static UINT32 g_tu_plm = 0xffffff8fU;
 static UINT32 g_tu_ss0 = 0x0U;
 static UINT32 g_tu_ss1 = 0x2U;
 static UINT32 g_tu_readout = 0x1U;
+static UINT32 g_mmu_plm = 0x1U;
 static UINT32 g_wpr_lo = 0x0U;
 static UINT32 g_wpr_hi = 0x0U;
 static UINT32 g_gsp_eng = 0x0U, g_gsp_cpuctl = 0x10U, g_gsp_bootvec = 0x0U, g_gsp_dmactl = 0x0U;
@@ -303,6 +304,7 @@ static EFI_STATUS EFIAPI MockMemRead(EFI_PCI_IO_PROTOCOL *T, EFI_PCI_IO_PROTOCOL
 	case 0x00118128U: v = 0xffffff8fU; break; /* GFW PLM: level0 readable */
 	case 0x00118234U: v = 0x000003ffU; break; /* GFW boot complete (0xff) */
 	case 0x001180f8U: v = 0x00000000U; break; /* clean boot state */
+	case 0x001fa7c8U: v = g_mmu_plm; break;
 	case 0x001fa824U: v = g_wpr_lo; break;
 	case 0x001fa828U: v = g_wpr_hi; break;
 	case 0x00625f04U: v = 0x00000001U; break;
@@ -415,13 +417,21 @@ static EFI_STATUS EFIAPI MockMemWrite(EFI_PCI_IO_PROTOCOL *T, EFI_PCI_IO_PROTOCO
 		}
 		break;
 
+	case 0x001fa824U:
+		if (g_mmu_plm & (1U << 4)) g_wpr_lo = val;
+		break;
+	case GU_TU_FEAT_PLM_OFFSET:
+		if (g_tu_plm == 0xffffffffU) g_tu_plm = val;
+		break;
 	case GU_TU_FEAT_SS0_OFFSET:
-		g_tu_ss0 = val;
+		if (g_tu_plm == 0xffffffffU) g_tu_ss0 = val;
 		if (g_tu_ss0 == 0x88888888U && g_tu_ss1 == 0x8U) g_tu_readout = 0U;
+		else g_tu_readout = 0x400080U;
 		break;
 	case GU_TU_FEAT_SS1_OFFSET:
-		g_tu_ss1 = val;
+		if (g_tu_plm == 0xffffffffU) g_tu_ss1 = val;
 		if (g_tu_ss0 == 0x88888888U && g_tu_ss1 == 0x8U) g_tu_readout = 0U;
+		else g_tu_readout = 0x400080U;
 		break;
 	default:
 		break;
@@ -576,10 +586,11 @@ int main(void) {
 	CHECK(!GuIsUnlocked(), "Ada GuIsUnlocked must reject Turing 0x4096xx card cleanly");
 
 #ifdef GU_TURING_S3_PROBE
-	/* 5. Test v3.0.3-test.3 Turing bisect modes (1 = SEC2 reset only, 2 = post-unlock FLR + SEC2 reset). */
-	for (int tc = 0; tc < 3; tc++) {
-		UINT8 mode = (tc == 0) ? 1U : 2U;
+	/* 5. Test v3.0.3-test.4 Turing bisect modes (1..4). */
+	for (int tc = 0; tc < 6; tc++) {
+		UINT8 mode = (tc == 0) ? 1U : ((tc == 1 || tc == 2) ? 2U : ((tc == 3 || tc == 4) ? 3U : 4U));
 		BOOLEAN flr_resets = (tc == 2);
+		g_mmu_plm = (tc == 4) ? 0x11U : 0x1U;
 		g_tu_plm = 0xffffff8fU; g_tu_ss0 = 0x0U; g_tu_ss1 = 0x2U; g_tu_readout = 0x1U;
 		g_wpr_lo = 0U; g_wpr_hi = 0U;
 		g_gsp_eng = 0U; g_gsp_cpuctl = 0x10U; g_gsp_bootvec = 0U; g_gsp_dmactl = 0U;
@@ -612,18 +623,29 @@ int main(void) {
 		gpu_unlock_610_release_shared(&shared);
 		CHECK(uret == 0, "diag gpu_unlock_610_unlock must return 0");
 		CHECK(g_bad_ampere_feat == 0U, "diag Turing must never touch 0x8238xx");
-		CHECK(g_sec_eng_resets >= 2U, "diag mode must run post-unlock hold_sec2_reset");
+		if (mode == 1U || mode == 2U)
+			CHECK(g_sec_eng_resets >= 2U, "diag mode 1/2 must run post-unlock hold_sec2_reset");
 		CHECK(Gu.quiesced && !Gu.retained && Gu.dma_count == 0U && !Gu.allocations && GuSafeToReturn(),
 		      "diag mode must unwind cleanly");
 		if (mode == 1U) {
 			CHECK(g_flr_writes == 0U && Gu.flrs == 0U && GuIsUnlocked(),
 			      "mode=1 must skip FLR and keep unlock");
-		} else if (!flr_resets) {
+		} else if (mode == 2U && !flr_resets) {
 			CHECK(g_flr_writes == 1U && Gu.flrs == 1U && GuIsUnlocked(),
 			      "mode=2 preserved must run 1 FLR and keep unlock");
-		} else {
+		} else if (mode == 2U) {
 			CHECK(g_flr_writes == 1U && Gu.flrs == 1U && !GuIsUnlocked(),
 			      "mode=2 reset-by-FLR must run 1 FLR and report locked");
+		} else if (mode == 3U) {
+			CHECK(g_flr_writes == 0U && Gu.flrs == 0U && g_tu_plm == 0xffffff8fU &&
+			      g_tu_ss0 == 0x88888888U && g_tu_ss1 == 0x8U && g_tu_readout == 0U,
+			      "mode=3 must relock PLM while keeping SS0/SS1 unlocked and flrs=0");
+			if (tc == 4) CHECK(g_wpr_lo == 0x1ffffe00U, "mode=3 with L0-writable MMU_PLM must reset WPR2_LO");
+			else CHECK(g_wpr_lo != 0x1ffffe00U, "mode=3 without L0-writable MMU_PLM must skip WPR2_LO write");
+		} else {
+			CHECK(g_flr_writes == 0U && Gu.flrs == 0U && g_tu_plm == 0xffffff8fU &&
+			      g_tu_ss0 == 0U && g_tu_ss1 == 0U && g_tu_readout == 0x400080U,
+			      "mode=4 must revert SS0/SS1 to 0 and relock PLM without FLR");
 		}
 	}
 #endif

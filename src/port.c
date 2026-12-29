@@ -305,15 +305,25 @@ VOID GuWrite32(UINT32 O, UINT32 V) {
     return;
   }
 #ifdef GU_ENTRY_LATCHED_SS1_FULL
-  if (O == GuFeatSs1Offset() &&
-      (V != 0x8U || SelectorPhase != GU_SELECTOR_PHASE_SS1_WRITE ||
-       Ss1WriteConsumed)) {
-    Gu.fault = TRUE;
-    return;
+  {
+#ifdef GU_TURING_S3_PROBE
+    BOOLEAN allow_turing_revert =
+        (Gu.is_turing && Gu.turing_diag_mode == 4U &&
+         O == GuFeatSs1Offset() && V == 0U &&
+         SelectorPhase == GU_SELECTOR_PHASE_TARGET && Ss1WriteConsumed);
+#else
+    BOOLEAN allow_turing_revert = FALSE;
+#endif
+    if (O == GuFeatSs1Offset() && !allow_turing_revert &&
+        (V != 0x8U || SelectorPhase != GU_SELECTOR_PHASE_SS1_WRITE ||
+         Ss1WriteConsumed)) {
+      Gu.fault = TRUE;
+      return;
+    }
+    /* Spend before the external callback: reentry and errors cannot retry. */
+    if (O == GuFeatSs1Offset())
+      Ss1WriteConsumed = TRUE;
   }
-  /* Spend before the external callback: reentry and errors cannot retry. */
-  if (O == GuFeatSs1Offset())
-    Ss1WriteConsumed = TRUE;
 #endif
   Gu.mmio_writes++;
   if (EFI_ERROR(Gu.pci->Mem.Write(Gu.pci, EfiPciIoWidthUint32, 0, O, 1, &V)))

@@ -226,6 +226,12 @@ static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   GuBootSay(GuBootUiStr(GU_STR_HANDOFF_WIN));
   t->BootServices->Stall(3000000);
 
+#ifdef GU_TURING_S3_PROBE
+  if (extra_options & (GU_UNLOCK_TURING_POST_FLR | GU_UNLOCK_TURING_RELOCK_PLM | GU_UNLOCK_TURING_REVERT_SELECTORS)) {
+    GuLog("[TURING-DIAG] Bisect finished on %u of %u GPU(s) — see per-GPU TU_FEAT readbacks above (opts=%#x)\n",
+          (unsigned)unlocked_count, (unsigned)device_count, (unsigned)extra_options);
+  } else
+#endif
   GuLog("TRANSACTION OK: %u of %u GPU(s) unlocked, hardware readbacks passed!\n",
         (unsigned)unlocked_count, (unsigned)device_count);
 
@@ -258,7 +264,7 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
 
   GuLog("=== Universal Multi-Gen GPU Unlock %s (BOOTX64.EFI) ===\n", GU_VERSION_TAG);
 #ifdef GU_TURING_S3_PROBE
-  GuLog("[TURING-S3-PROBE] v3.0.3-test.3 USB-only Turing S3 bisect ([1]=SEC2 reset, [2]=post-unlock FLR+SEC2 reset; [U]/[P] unchanged; no TPC changes)\n");
+  GuLog("[TURING-S3-PROBE] v3.0.3-test.4 USB-only Turing S3 bisect ([1]=SEC2, [2]=FLR, [3]=relock PLM+WPR2_LO, [4]=revert SS0/SS1+PLM; [U]/[P] unchanged)\n");
   GuAcpiLogPriorTelemPages(t);
 #endif
 
@@ -301,7 +307,10 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
 #ifdef GU_TURING_S3_PROBE
   if (choice == L'1') extra_options = GU_UNLOCK_TURING_SEC2_RESET;
   else if (choice == L'2') extra_options = GU_UNLOCK_TURING_POST_FLR;
-  if (choice != L'I' && choice != L'U' && choice != L'P' && choice != L'1' && choice != L'2' && !Automatic)
+  else if (choice == L'3') extra_options = GU_UNLOCK_TURING_RELOCK_PLM;
+  else if (choice == L'4') extra_options = GU_UNLOCK_TURING_REVERT_SELECTORS;
+  if (choice != L'I' && choice != L'U' && choice != L'P' && choice != L'1' && choice != L'2' &&
+      choice != L'3' && choice != L'4' && !Automatic)
     return RunStock();
 #else
   if (choice != L'I' && choice != L'U' && choice != L'P' && !Automatic) return RunStock();

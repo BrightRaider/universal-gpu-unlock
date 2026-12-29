@@ -147,6 +147,8 @@ int main(void) {
   Fresh(L'P'); m.s3_works = FALSE; Run(); CHECK(m.said_s3_failed == 1 && m.said_unlock_ok == 0);
   Fresh(L'1'); Run(); CHECK(Steps("FOUCKfWH") && !(m.options & GU_UNLOCK_REGISTER_S3) && (m.options & GU_UNLOCK_TURING_SEC2_RESET) && !(m.options & GU_UNLOCK_TURING_POST_FLR));
   Fresh(L'2'); Run(); CHECK(Steps("FOUCKfWH") && !(m.options & GU_UNLOCK_REGISTER_S3) && (m.options & GU_UNLOCK_TURING_POST_FLR) && !(m.options & GU_UNLOCK_TURING_SEC2_RESET));
+  Fresh(L'3'); Run(); CHECK(Steps("FOUCKfWH") && !(m.options & GU_UNLOCK_REGISTER_S3) && (m.options & GU_UNLOCK_TURING_RELOCK_PLM));
+  Fresh(L'4'); Run(); CHECK(Steps("FOUCKfWH") && !(m.options & GU_UNLOCK_REGISTER_S3) && (m.options & GU_UNLOCK_TURING_REVERT_SELECTORS));
   Fresh(L'I'); Run(); CHECK(Steps("IR") && m.said_restart_text == 1);
   CHECK(m.install_mask == GU_ARCH_BIT_ADA && m.last_mask == 0);
 

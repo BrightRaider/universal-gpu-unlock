@@ -49,8 +49,14 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   }
   Gu.s3_persist_armed = ((options & GU_UNLOCK_REGISTER_S3) != 0) && !devices[0].is_turing;
 #ifdef GU_TURING_S3_PROBE
-  Gu.turing_diag_mode = (options & GU_UNLOCK_TURING_POST_FLR) ? 2U :
-                        ((options & GU_UNLOCK_TURING_SEC2_RESET) ? 1U : 0U);
+  {
+    UINT8 mode = 0U;
+    if (options & GU_UNLOCK_TURING_REVERT_SELECTORS) mode = 4U;
+    else if (options & GU_UNLOCK_TURING_RELOCK_PLM) mode = 3U;
+    else if (options & GU_UNLOCK_TURING_POST_FLR) mode = 2U;
+    else if (options & GU_UNLOCK_TURING_SEC2_RESET) mode = 1U;
+    Gu.turing_diag_mode = mode;
+  }
 #endif
 
   for (g = 0; g < count; g++) {
@@ -67,8 +73,14 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
       GuBindDevice(t->BootServices, image, dev);
       Gu.s3_persist_armed = ((options & GU_UNLOCK_REGISTER_S3) != 0) && !dev->is_turing;
 #ifdef GU_TURING_S3_PROBE
-      Gu.turing_diag_mode = (options & GU_UNLOCK_TURING_POST_FLR) ? 2U :
-                            ((options & GU_UNLOCK_TURING_SEC2_RESET) ? 1U : 0U);
+      {
+        UINT8 mode = 0U;
+        if (options & GU_UNLOCK_TURING_REVERT_SELECTORS) mode = 4U;
+        else if (options & GU_UNLOCK_TURING_RELOCK_PLM) mode = 3U;
+        else if (options & GU_UNLOCK_TURING_POST_FLR) mode = 2U;
+        else if (options & GU_UNLOCK_TURING_SEC2_RESET) mode = 1U;
+        Gu.turing_diag_mode = mode;
+      }
 #endif
       if (!SameAssets(dev, assets_for)) {
         *stage = "secondary-assets";
@@ -101,9 +113,12 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
           (unsigned)seg, (unsigned)bus, (unsigned)slot, (unsigned)fun);
 #ifdef GU_TURING_S3_PROBE
     if (dev->is_turing && Gu.turing_diag_mode != 0U) {
+      const char *desc = "SEC2 reset only, no FLR";
+      if (Gu.turing_diag_mode == 2U) desc = "post-unlock PCIe FLR + SEC2 reset";
+      else if (Gu.turing_diag_mode == 3U) desc = "relock TU_FEAT_PLM (+ WPR2_LO if L0-writable), keep SS0/SS1";
+      else if (Gu.turing_diag_mode == 4U) desc = "revert SS0/SS1 to 0 + relock PLM (+ WPR2_LO if L0-writable), no FLR";
       GuLog("%s[TURING-DIAG] GPU [%u/%u] mode=%u (%s)\n", log_prefix,
-            (unsigned)(g + 1), (unsigned)count, (unsigned)Gu.turing_diag_mode,
-            Gu.turing_diag_mode == 2U ? "post-unlock PCIe FLR + SEC2 reset" : "SEC2 reset only, no FLR");
+            (unsigned)(g + 1), (unsigned)count, (unsigned)Gu.turing_diag_mode, desc);
     }
 #endif
     if ((options & GU_UNLOCK_REGISTER_S3) && dev->is_turing) {

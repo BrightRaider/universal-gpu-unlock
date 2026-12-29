@@ -2328,6 +2328,52 @@ static int unlock_transaction_reset(struct unlock_transaction_work *work)
 			GuQuiesced();
 			return 0;
 		}
+		if (Gu.turing_diag_mode == 3U || Gu.turing_diag_mode == 4U) {
+			u32 mmu_plm = 0, wpr2_lo_before = lo, wpr2_hi_before = hi;
+			bool wpr2_l0_writable = false, wpr2_reset_ok = false;
+
+			(void)read_bar(work, 0x001fa7c8u, &mmu_plm);
+			dev_info(&work->pdev->dev,
+				 "[TURING-DIAG] mode=%u pre: GSP=%#x SEC2=%#x BME=0 WPR2=%08x:%08x MMU_PLM=%#x SS0=%08x SS1=%08x READOUT=%#x PLM=%08x\n",
+				 (unsigned)Gu.turing_diag_mode, cpuctl, sec2_cpuctl, lo, hi, mmu_plm, ss0, ss1, readout, plm);
+			if ((hi >> 4) || ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK ||
+			    readout != 0 || plm != ~0u || Gu.fault)
+				return GU_RESULT(-EIO);
+			/* Only touch WPR2_LO if MMU WPR PLM grants Level-0 write (bit 4) and WPR2 is disabled (HI.VAL == 0). */
+			if (!inaccessible(mmu_plm) && (mmu_plm & (1u << 4)) && !(wpr2_hi_before >> 4)) {
+				wpr2_l0_writable = true;
+				write_bar(work, 0x001fa824u, 0x1ffffe00u);
+				(void)read_bar(work, 0x001fa824u, &lo);
+				(void)read_bar(work, 0x001fa828u, &hi);
+				wpr2_reset_ok = (lo == 0x1ffffe00u && !(hi >> 4));
+			}
+			if (Gu.turing_diag_mode == 4U) {
+				write_bar(work, GU_TU_FEAT_SS0_OFFSET, 0u);
+				write_bar(work, GU_TU_FEAT_SS1_OFFSET, 0u);
+			}
+			write_bar(work, GU_TU_FEAT_PLM_OFFSET, 0xffffff8fu);
+			(void)read_bar(work, GU_GFW_CPUCTL_OFFSET, &cpuctl);
+			(void)read_bar(work, SEC2_BASE + 0x100u, &sec2_cpuctl);
+			(void)read_bar(work, 0x001fa824u, &lo);
+			(void)read_bar(work, 0x001fa828u, &hi);
+			(void)read_bar(work, GU_TU_FEAT_SS0_OFFSET, &ss0);
+			(void)read_bar(work, GU_TU_FEAT_SS1_OFFSET, &ss1);
+			(void)read_bar(work, GU_TU_FEAT_READOUT_OFFSET, &readout);
+			(void)read_bar(work, GU_TU_FEAT_PLM_OFFSET, &plm);
+			dev_info(&work->pdev->dev,
+				 "[TURING-DIAG] mode=%u post: GSP=%#x SEC2=%#x BME=0 WPR2=%08x:%08x (was %08x) wpr2_l0_w=%u wpr2_rst=%u SS0=%08x SS1=%08x READOUT=%#x PLM=%08x plm_relocked=%u unlocked=%u\n",
+				 (unsigned)Gu.turing_diag_mode, cpuctl, sec2_cpuctl, lo, hi, wpr2_lo_before,
+				 wpr2_l0_writable ? 1u : 0u, wpr2_reset_ok ? 1u : 0u,
+				 ss0, ss1, readout, plm,
+				 (plm == 0xffffff8fu) ? 1u : 0u,
+				 (ss0 == GU_SS0_UNLOCK && ss1 == GU_SS1_UNLOCK && readout == 0) ? 1u : 0u);
+			if (inaccessible(cpuctl) || !(cpuctl & GU_GFW_CPUCTL_HALTED) ||
+			    inaccessible(hi) || (hi >> 4) || Gu.fault)
+				return GU_RESULT(-EIO);
+			work->quiesced = true;
+			GuQuiesced();
+			return 0;
+		}
 		if (Gu.turing_diag_mode == 2U) {
 			dev_info(&work->pdev->dev,
 				 "[TURING-DIAG] mode=2 pre-FLR: GSP=%#x SEC2=%#x BME=0 WPR2=%08x:%08x SS0=%08x SS1=%08x READOUT=%#x PLM=%08x\n",
@@ -2395,18 +2441,6 @@ static int unlock_transaction_reset(struct unlock_transaction_work *work)
 	      read_bar(work, GU_FEAT_PLM_OFFSET, &plm) ||
 	      (plm & 0xffff0000u) == 0xbadf0000u)))
 		return GU_RESULT(-ENODEV);
-	dev_info(&work->pdev->dev,
-		 "post-FLR SEC2 reset released, GSP halted, BME=0 pending=0 WPR2=%08x:%08x SS0=%08x SS1=%08x\n",
-		 lo, hi, ss0, ss1);
-	/* The stock driver rejects preexisting WPR2 on this cold dGPU path.
-	 * kgspIsWpr2Up_TU102 uses HI.VAL != 0, not a LO/HI range comparison. */
-	if (hi >> 4) {
-		dev_err(&work->pdev->dev, "post-FLR WPR2 remains enabled: lo=%#x hi=%#x; stock driver requires HI.VAL=0\n", lo, hi);
-		return GU_RESULT(-EBUSY);
-	}
-	if (!gpu_is_turing_device(work->pdev->device) &&
-	    (ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK))
-		return GU_RESULT(-EIO);
 #ifdef GU_TURING_S3_PROBE
 	if (gpu_is_turing_device(work->pdev->device) && Gu.turing_diag_mode == 2U) {
 		u32 sec2_cpuctl = 0, readout = 0;
@@ -2420,11 +2454,26 @@ static int unlock_transaction_reset(struct unlock_transaction_work *work)
 		preserved = (ss0 == GU_SS0_UNLOCK && ss1 == GU_SS1_UNLOCK &&
 			     readout == 0 && plm == ~0u);
 		dev_info(&work->pdev->dev,
+			 "post-FLR SEC2 reset released, GSP halted, BME=0 pending=0 WPR2=%08x:%08x SS0=%08x SS1=%08x\n",
+			 lo, hi, ss0, ss1);
+		dev_info(&work->pdev->dev,
 			 "[TURING-DIAG] mode=2 post-FLR: GSP=%#x SEC2=%#x WPR2=%08x:%08x SS0=%08x SS1=%08x READOUT=%#x PLM=%08x flr_preserved=%u\n",
 			 cpuctl, sec2_cpuctl, lo, hi, ss0, ss1, readout, plm,
 			 preserved ? 1u : 0u);
-	}
+	} else
 #endif
+	dev_info(&work->pdev->dev,
+		 "post-FLR SEC2 reset released, GSP halted, BME=0 pending=0 WPR2=%08x:%08x SS0=%08x SS1=%08x\n",
+		 lo, hi, ss0, ss1);
+	/* The stock driver rejects preexisting WPR2 on this cold dGPU path.
+	 * kgspIsWpr2Up_TU102 uses HI.VAL != 0, not a LO/HI range comparison. */
+	if (hi >> 4) {
+		dev_err(&work->pdev->dev, "post-FLR WPR2 remains enabled: lo=%#x hi=%#x; stock driver requires HI.VAL=0\n", lo, hi);
+		return GU_RESULT(-EBUSY);
+	}
+	if (!gpu_is_turing_device(work->pdev->device) &&
+	    (ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK))
+		return GU_RESULT(-EIO);
 	if (is_ad102(work)) {
 		ret = ad102_sample_permissions(work, "post-FLR", work->permission_after, false);
 		if (ret)
