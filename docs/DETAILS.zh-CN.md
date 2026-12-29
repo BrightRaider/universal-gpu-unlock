@@ -142,6 +142,8 @@
 | **RTX 4090 24GB (`10DE:2684`)** | Ada (AD102) | ASUS ROG MAXIMUS Z690 EXTREME（BIOS `4601`，`v3.0.2` U 盘，Windows 11 Pro `26H2`，驱动 `621.47`，纯 UEFI，`ReBAR 32768 MiB`，Secure Boot 关闭） | **244 TFLOPS**（未提供默认基准；`RUN0002.TXT` 已验证） | [@BassBoost1981 in #81](https://github.com/BrightRaider/universal-gpu-unlock/discussions/81) |
 | **RTX 4090 24GB** | Ada (AD102) | MSI MPG X570 GAMING PLUS（未提供版本、S3 与默认基准细节） | **238 TFLOPS**（未提供默认基准） | [@arirajs in #52](https://github.com/BrightRaider/universal-gpu-unlock/discussions/52) |
 | **RTX 4090 24GB** | Ada (AD102) | ASUS ROG STRIX B650E-F GAMING WIFI（未提供版本、S3 与默认基准细节） | **256 TFLOPS**（未提供默认基准） | [@mikezips in #61](https://github.com/BrightRaider/universal-gpu-unlock/discussions/61) |
+| **RTX 4090 24GB** | Ada (AD102) | ASUS ROG MAXIMUS Z790 DARK HERO（未提供版本、S3 与默认基准细节） | **259 TFLOPS**（未提供默认基准） | [@gtaosama in #98](https://github.com/BrightRaider/universal-gpu-unlock/discussions/98) |
+| **RTX 4090 24GB (`10DE:2684`)** | Ada (AD102) | ASUS ProArt Z790-CREATOR WIFI（BIOS `3301`，`v3.0.3` U 盘 `[U]`，Windows 11 IoT LTSC `24H2` `26100`，驱动 `621.47`，纯 UEFI，`ReBAR 32768 MiB`，关闭 Secure Boot，`RUN0002.TXT`，未启用 S3） | **252 TFLOPS**（未提供默认基准） | [@kmoc in #100](https://github.com/BrightRaider/universal-gpu-unlock/discussions/100) |
 | **RTX 4090 24GB** | Ada (AD102) | 混合核显与多屏 UEFI | 多屏交接与 LoRA 训练提速验证 | [@gabrielfougeron in #5](https://github.com/BrightRaider/universal-gpu-unlock/issues/5) |
 | **ASUS WS C621E SAGE 工作站** | 多路 Xeon | ASPEED AST2500 BMC / IPMI | 多控制台隔离验证 | [@andvalb in #2](https://github.com/BrightRaider/universal-gpu-unlock/issues/2) |
 
