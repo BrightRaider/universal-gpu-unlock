@@ -1154,8 +1154,22 @@ static BOOLEAN GuVerifyHardwareRegisters(VOID) {
   }
 
   if (Gu.fault || !chip_ok || !(cpu & 0x10) || cpu == 0xffffffff ||
-      (cpu & 0xffff0000) == 0xbadf0000 || (hi >> 4) != 0 ||
-      ss0 != 0x88888888U || ss1 != 8U) {
+      (cpu & 0xffff0000) == 0xbadf0000 || (hi >> 4) != 0) {
+    GuLog("Hardware register check failed: register values out of specification\n");
+    return FALSE;
+  }
+#ifdef GU_TURING_S3_PROBE
+  if (Gu.is_turing && Gu.turing_diag_mode == 2U) {
+    if (ss0 == 0x88888888U && ss1 == 8U && readout == 0U && plm == 0xffffffffU) {
+      GuLog("[TURING-DIAG] post-FLR verify: UNLOCK PRESERVED after PCIe FLR\n");
+    } else {
+      GuLog("[TURING-DIAG] post-FLR verify: RESET BY FLR (ss0=%#x ss1=%#x readout=%#x plm=%#x); continuing to Windows for S3 resume bisect\n",
+            ss0, ss1, readout, plm);
+    }
+    return TRUE;
+  }
+#endif
+  if (ss0 != 0x88888888U || ss1 != 8U) {
     GuLog("Hardware register check failed: register values out of specification\n");
     return FALSE;
   }

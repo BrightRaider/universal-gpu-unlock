@@ -80,6 +80,8 @@ static UINT32 g_gsp_dmem_writes = 0, g_gsp_imem_writes = 0;
 static UINT32 g_sec_dmem_writes = 0, g_sec_imem_writes = 0;
 static UINT32 g_bad_ampere_feat = 0;
 static UINT32 g_flr_writes = 0;
+static UINT32 g_sec_eng_resets = 0;
+static BOOLEAN g_flr_resets_feat = FALSE;
 static UINT64 g_next_dma_iova = 0x40000000ULL;
 
 static void write_le16(UINT8 *p, UINT16 v) {
@@ -215,6 +217,13 @@ static EFI_STATUS EFIAPI MockPciWrite(EFI_PCI_IO_PROTOCOL *T, EFI_PCI_IO_PROTOCO
 	memcpy(dst, Buf, Cnt * (1ULL << W));
 	if (Off == 0x80 && ((*(const UINT16 *)Buf) & 0x8000U)) {
 		g_flr_writes++;
+		*(UINT16 *)dst &= (UINT16)~0x8000U;
+		if (g_flr_resets_feat) {
+			g_tu_plm = 0xffffff8fU;
+			g_tu_ss0 = 0x0U;
+			g_tu_ss1 = 0x2U;
+			g_tu_readout = 0x1U;
+		}
 	}
 	return EFI_SUCCESS;
 }
@@ -370,7 +379,10 @@ static EFI_STATUS EFIAPI MockMemWrite(EFI_PCI_IO_PROTOCOL *T, EFI_PCI_IO_PROTOCO
 		}
 		break;
 
-	case SEC2_BASE + 0x3c0U: g_sec_eng = val; break;
+	case SEC2_BASE + 0x3c0U:
+		if (!(g_sec_eng & 1U) && (val & 1U)) g_sec_eng_resets++;
+		g_sec_eng = val;
+		break;
 	case SEC2_BASE + 0x10cU: g_sec_dmactl = val; break;
 	case SEC2_FBIF + 0x00U: g_sec_trans0 = val; break;
 	case SEC2_FBIF + 0x24U: g_sec_fbif_ctl = val; break;
@@ -562,6 +574,59 @@ int main(void) {
 	/* 4. Check Ada vs Turing register isolation cleanly */
 	Gu.is_turing = FALSE;
 	CHECK(!GuIsUnlocked(), "Ada GuIsUnlocked must reject Turing 0x4096xx card cleanly");
+
+#ifdef GU_TURING_S3_PROBE
+	/* 5. Test v3.0.3-test.3 Turing bisect modes (1 = SEC2 reset only, 2 = post-unlock FLR + SEC2 reset). */
+	for (int tc = 0; tc < 3; tc++) {
+		UINT8 mode = (tc == 0) ? 1U : 2U;
+		BOOLEAN flr_resets = (tc == 2);
+		g_tu_plm = 0xffffff8fU; g_tu_ss0 = 0x0U; g_tu_ss1 = 0x2U; g_tu_readout = 0x1U;
+		g_wpr_lo = 0U; g_wpr_hi = 0U;
+		g_gsp_eng = 0U; g_gsp_cpuctl = 0x10U; g_gsp_bootvec = 0U; g_gsp_dmactl = 0U;
+		g_gsp_fbif_ctl = 0U; g_gsp_trans4 = 0U; g_gsp_mb0 = 0U; g_gsp_mb1 = 0U;
+		g_gsp_imemc = 0U; g_gsp_dmemc = 0U; g_gsp_dmem_writes = 0U; g_gsp_imem_writes = 0U;
+		g_sec_eng = 0U; g_sec_cpuctl = 0x10U; g_sec_bootvec = 0U; g_sec_dmactl = 0U;
+		g_sec_fbif_ctl = 0U; g_sec_trans0 = 0U; g_sec_mb0 = 0U; g_sec_mb1 = 0U;
+		g_sec_imemc = 0U; g_sec_dmemc = 0U; g_sec_dmem_writes = 0U; g_sec_imem_writes = 0U;
+		g_bad_ampere_feat = 0U; g_flr_writes = 0U; g_sec_eng_resets = 0U;
+		g_flr_resets_feat = flr_resets;
+
+		GuInit(&g_bs, &g_pci);
+		Gu.bar_base = 0xfb000000ULL;
+		Gu.bar_size = 0x01000000ULL;
+		Gu.device_id = 0x1e04U;
+		Gu.is_turing = TRUE;
+		Gu.turing_diag_mode = mode;
+		Gu.pm_cap = 0x60U;
+		Gu.pcie_cap = 0x78U;
+		Gu.pcie_version = 2U;
+		Gu.display_check = GuTestDisplayTrue;
+		g_cfg[1] = 0x00100002U;
+		g_cfg[0x80 / 4] = 0U;
+
+		CHECK(GuPrepare() == EFI_SUCCESS, "diag GuPrepare must succeed");
+		Gu.owned = TRUE; Gu.armed = TRUE; Gu.display_ok = TRUE;
+		memset(&shared, 0, sizeof(shared));
+		CHECK(gpu_unlock_610_load_shared(&pdev, &shared) == 0, "diag load_shared must succeed");
+		uret = gpu_unlock_610_unlock(&pdev, &shared);
+		gpu_unlock_610_release_shared(&shared);
+		CHECK(uret == 0, "diag gpu_unlock_610_unlock must return 0");
+		CHECK(g_bad_ampere_feat == 0U, "diag Turing must never touch 0x8238xx");
+		CHECK(g_sec_eng_resets >= 2U, "diag mode must run post-unlock hold_sec2_reset");
+		CHECK(Gu.quiesced && !Gu.retained && Gu.dma_count == 0U && !Gu.allocations && GuSafeToReturn(),
+		      "diag mode must unwind cleanly");
+		if (mode == 1U) {
+			CHECK(g_flr_writes == 0U && Gu.flrs == 0U && GuIsUnlocked(),
+			      "mode=1 must skip FLR and keep unlock");
+		} else if (!flr_resets) {
+			CHECK(g_flr_writes == 1U && Gu.flrs == 1U && GuIsUnlocked(),
+			      "mode=2 preserved must run 1 FLR and keep unlock");
+		} else {
+			CHECK(g_flr_writes == 1U && Gu.flrs == 1U && !GuIsUnlocked(),
+			      "mode=2 reset-by-FLR must run 1 FLR and report locked");
+		}
+	}
+#endif
 
 	for (int i = 0; i < GU_ASSET_COUNT; i++) {
 		free((void *)GuAssets[i].firmware.data);

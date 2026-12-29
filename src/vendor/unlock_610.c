@@ -2300,15 +2300,55 @@ static int unlock_transaction_reset(struct unlock_transaction_work *work)
 		    read_bar(work, GU_TU_FEAT_READOUT_OFFSET, &readout) || inaccessible(readout) ||
 		    read_bar(work, GU_TU_FEAT_PLM_OFFSET, &plm))
 			return GU_RESULT(-ENODEV);
-		dev_info(&work->pdev->dev,
-			 "Turing quiesced (no post-unlock FLR): GSP=%#x SEC2=%#x BME=0 WPR2=%08x:%08x SS0=%08x SS1=%08x READOUT=%#x PLM=%08x\n",
-			 cpuctl, sec2_cpuctl, lo, hi, ss0, ss1, readout, plm);
-		if ((hi >> 4) || ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK ||
-		    readout != 0 || plm != ~0u || Gu.fault)
-			return GU_RESULT(-EIO);
-		work->quiesced = true;
-		GuQuiesced();
-		return 0;
+#ifdef GU_TURING_S3_PROBE
+		if (Gu.turing_diag_mode == 1U) {
+			dev_info(&work->pdev->dev,
+				 "[TURING-DIAG] mode=1 pre: GSP=%#x SEC2=%#x BME=0 WPR2=%08x:%08x SS0=%08x SS1=%08x READOUT=%#x PLM=%08x\n",
+				 cpuctl, sec2_cpuctl, lo, hi, ss0, ss1, readout, plm);
+			ret = hold_sec2_reset(work, "post-turing");
+			if (ret)
+				return GU_RESULT(ret);
+			if (read_bar(work, GU_GFW_CPUCTL_OFFSET, &cpuctl) || inaccessible(cpuctl) ||
+			    !(cpuctl & GU_GFW_CPUCTL_HALTED) ||
+			    read_bar(work, SEC2_BASE + 0x100u, &sec2_cpuctl) || inaccessible(sec2_cpuctl) ||
+			    read_bar(work, 0x001fa824u, &lo) || inaccessible(lo) ||
+			    read_bar(work, 0x001fa828u, &hi) || inaccessible(hi) ||
+			    read_bar(work, GU_TU_FEAT_SS0_OFFSET, &ss0) || inaccessible(ss0) ||
+			    read_bar(work, GU_TU_FEAT_SS1_OFFSET, &ss1) || inaccessible(ss1) ||
+			    read_bar(work, GU_TU_FEAT_READOUT_OFFSET, &readout) || inaccessible(readout) ||
+			    read_bar(work, GU_TU_FEAT_PLM_OFFSET, &plm))
+				return GU_RESULT(-ENODEV);
+			dev_info(&work->pdev->dev,
+				 "[TURING-DIAG] mode=1 post: GSP=%#x SEC2=%#x BME=0 WPR2=%08x:%08x SS0=%08x SS1=%08x READOUT=%#x PLM=%08x\n",
+				 cpuctl, sec2_cpuctl, lo, hi, ss0, ss1, readout, plm);
+			if ((hi >> 4) || ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK ||
+			    readout != 0 || plm != ~0u || Gu.fault)
+				return GU_RESULT(-EIO);
+			work->quiesced = true;
+			GuQuiesced();
+			return 0;
+		}
+		if (Gu.turing_diag_mode == 2U) {
+			dev_info(&work->pdev->dev,
+				 "[TURING-DIAG] mode=2 pre-FLR: GSP=%#x SEC2=%#x BME=0 WPR2=%08x:%08x SS0=%08x SS1=%08x READOUT=%#x PLM=%08x\n",
+				 cpuctl, sec2_cpuctl, lo, hi, ss0, ss1, readout, plm);
+			if ((hi >> 4) || ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK ||
+			    readout != 0 || plm != ~0u || Gu.fault)
+				return GU_RESULT(-EIO);
+			/* Fall through to shared pcie_flr() + wait_post_flr_* + hold_sec2_reset("post-FLR"). */
+		} else
+#endif
+		{
+			dev_info(&work->pdev->dev,
+				 "Turing quiesced (no post-unlock FLR): GSP=%#x SEC2=%#x BME=0 WPR2=%08x:%08x SS0=%08x SS1=%08x READOUT=%#x PLM=%08x\n",
+				 cpuctl, sec2_cpuctl, lo, hi, ss0, ss1, readout, plm);
+			if ((hi >> 4) || ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK ||
+			    readout != 0 || plm != ~0u || Gu.fault)
+				return GU_RESULT(-EIO);
+			work->quiesced = true;
+			GuQuiesced();
+			return 0;
+		}
 	}
 	dev_info(&work->pdev->dev, "PCIe FLR begin: BME=0 DMA retained, chip=%#x\n", chip);
 	ret = pcie_flr(work->pdev);
@@ -2367,6 +2407,24 @@ static int unlock_transaction_reset(struct unlock_transaction_work *work)
 	if (!gpu_is_turing_device(work->pdev->device) &&
 	    (ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK))
 		return GU_RESULT(-EIO);
+#ifdef GU_TURING_S3_PROBE
+	if (gpu_is_turing_device(work->pdev->device) && Gu.turing_diag_mode == 2U) {
+		u32 sec2_cpuctl = 0, readout = 0;
+		bool preserved;
+
+		(void)read_bar(work, SEC2_BASE + 0x100u, &sec2_cpuctl);
+		(void)read_bar(work, GU_TU_FEAT_SS0_OFFSET, &ss0);
+		(void)read_bar(work, GU_TU_FEAT_SS1_OFFSET, &ss1);
+		(void)read_bar(work, GU_TU_FEAT_READOUT_OFFSET, &readout);
+		(void)read_bar(work, GU_TU_FEAT_PLM_OFFSET, &plm);
+		preserved = (ss0 == GU_SS0_UNLOCK && ss1 == GU_SS1_UNLOCK &&
+			     readout == 0 && plm == ~0u);
+		dev_info(&work->pdev->dev,
+			 "[TURING-DIAG] mode=2 post-FLR: GSP=%#x SEC2=%#x WPR2=%08x:%08x SS0=%08x SS1=%08x READOUT=%#x PLM=%08x flr_preserved=%u\n",
+			 cpuctl, sec2_cpuctl, lo, hi, ss0, ss1, readout, plm,
+			 preserved ? 1u : 0u);
+	}
+#endif
 	if (is_ad102(work)) {
 		ret = ad102_sample_permissions(work, "post-FLR", work->permission_after, false);
 		if (ret)

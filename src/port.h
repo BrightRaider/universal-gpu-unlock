@@ -8,6 +8,11 @@
 
 #include "gpu_device_ids.h"
 
+/* USB-only Turing S3 diagnostic build (branch test/turing-s3, refs #58). */
+#ifndef GU_TURING_S3_PROBE
+#define GU_TURING_S3_PROBE 1
+#endif
+
 #define GU_ASSET_COUNT 6
 
 #define GU_DEV_MATCH(id) (dev == (id)) ||
@@ -165,6 +170,11 @@ typedef struct {
   BOOLEAN s3_s0ix_warning;
   UINT32 s3_fadt_flags;
   UINT64 s3_xfirmware_waking_vector;
+#ifdef GU_TURING_S3_PROBE
+  /* 0 = unchanged Turing unlock, 1 = post-unlock SEC2 reset only (no FLR),
+   * 2 = post-unlock PCIe FLR + SEC2 reset with TU_FEAT before/after logging. */
+  UINT8 turing_diag_mode;
+#endif
 } GU_PLATFORM;
 extern GU_PLATFORM Gu;
 

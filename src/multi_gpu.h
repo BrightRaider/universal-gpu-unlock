@@ -6,6 +6,10 @@
 /* Options for GuUnlockAllGpus. */
 #define GU_UNLOCK_REGISTER_S3    0x1U /* register the S3 boot script after each unlock */
 #define GU_UNLOCK_VERIFY_WINDOWS 0x2U /* run GuUnlockReadyForWindows after each unlock */
+#ifdef GU_TURING_S3_PROBE
+#define GU_UNLOCK_TURING_SEC2_RESET 0x4U /* run hold_sec2_reset() after Turing unlock (no FLR) */
+#define GU_UNLOCK_TURING_POST_FLR   0x8U /* run post-unlock PCIe FLR + SEC2 reset on Turing, log TU_FEAT */
+#endif
 
 /* Runs the unlock on every GPU in devices, one after the other.
  *

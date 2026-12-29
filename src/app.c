@@ -154,10 +154,10 @@ static EFI_STATUS RunStock(VOID) {
 
 static BOOLEAN AllGpusTuring(const GU_DISCOVERED_DEVICE *devices, UINTN count);
 
-/* [U] or [P]: run the unlock on every supported GPU and hand over to Windows. */
+/* [U], [P], or (on test/turing-s3) [1]/[2]: run the unlock on every supported GPU and hand over to Windows. */
 static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
                             const GU_DISCOVERED_DEVICE *gpu, UINTN device_count,
-                            BOOLEAN enable_s3) {
+                            BOOLEAN enable_s3, UINT32 extra_options) {
   if (enable_s3 && !AllGpusTuring(gpu, device_count)) {
     Gu.s3_persist_armed = TRUE;
   }
@@ -184,7 +184,8 @@ static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
 
   UINTN unlocked_count = 0, failed = 0;
   UINT32 options = ((device_count > 1 || !Gu.already_unlocked) ? GU_UNLOCK_VERIFY_WINDOWS : 0U) |
-                   (enable_s3 ? GU_UNLOCK_REGISTER_S3 : 0U);
+                   (enable_s3 ? GU_UNLOCK_REGISTER_S3 : 0U) |
+                   extra_options;
   s = GuUnlockAllGpus(t, image, gpu, device_count, options, "", &stage,
                       &unlocked_count, &failed);
   if (s != EFI_SUCCESS) {
@@ -257,7 +258,7 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
 
   GuLog("=== Universal Multi-Gen GPU Unlock %s (BOOTX64.EFI) ===\n", GU_VERSION_TAG);
 #ifdef GU_TURING_S3_PROBE
-  GuLog("[TURING-S3-PROBE] USB-only read-only Turing S3 wake probe (SS-rate scope only; no wake GPU writes, no TPC topology changes)\n");
+  GuLog("[TURING-S3-PROBE] v3.0.3-test.3 USB-only Turing S3 bisect ([1]=SEC2 reset, [2]=post-unlock FLR+SEC2 reset; [U]/[P] unchanged; no TPC changes)\n");
   GuAcpiLogPriorTelemPages(t);
 #endif
 
@@ -296,7 +297,15 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   if (menu_status != EFI_SUCCESS) return RunStock();
   if (choice == L'R') return RunRemove(t);
   Automatic = choice == GU_CHOICE_AUTOMATIC;
+  UINT32 extra_options = 0U;
+#ifdef GU_TURING_S3_PROBE
+  if (choice == L'1') extra_options = GU_UNLOCK_TURING_SEC2_RESET;
+  else if (choice == L'2') extra_options = GU_UNLOCK_TURING_POST_FLR;
+  if (choice != L'I' && choice != L'U' && choice != L'P' && choice != L'1' && choice != L'2' && !Automatic)
+    return RunStock();
+#else
   if (choice != L'I' && choice != L'U' && choice != L'P' && !Automatic) return RunStock();
+#endif
 
   if (choice == L'I' || Automatic) {
     if (inventory != EFI_SUCCESS || device_count == 0) {
@@ -336,5 +345,6 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
 
   /* The driver keeps the unlock through sleep mode from the next start on, so do the same now. */
   return RunUnlock(t, image, devices, device_count,
-                   choice == L'P' || (Automatic && !AllGpusTuring(devices, device_count)));
+                   choice == L'P' || (Automatic && !AllGpusTuring(devices, device_count)),
+                   extra_options);
 }

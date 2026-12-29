@@ -1326,6 +1326,10 @@ static VOID GuRenderChooseMenu(BOOLEAN hide_s3) {
   }
   GuBootSay(GuBootUiStr(GU_STR_OPT_R));
   GuBootSay(GuBootUiStr(GU_STR_OPT_S));
+#ifdef GU_TURING_S3_PROBE
+  GuBootSay(L"  [1] Turing diag: SEC2 reset only (no FLR, keep unlock, no S3 probe)\r\n");
+  GuBootSay(L"  [2] Turing diag: post-unlock PCIe FLR + SEC2 reset (log TU_FEAT, no S3 probe)\r\n");
+#endif
   GuBootSay(GuBootUiStr(GU_STR_NVRAM_CONFIRM_NOTE));
   GuBootSay(GuBootUiStr(GU_STR_SEP_LINE));
   GuBootSay(L"\r\n");
@@ -1608,7 +1612,11 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
           continue;
         }
       }
-      if (c == L'U' || c == L'I' || c == L'R' || c == L'S' || (c == L'P' && !hide_s3)) {
+      if (c == L'U' || c == L'I' || c == L'R' || c == L'S' || (c == L'P' && !hide_s3)
+#ifdef GU_TURING_S3_PROBE
+          || c == L'1' || c == L'2'
+#endif
+      ) {
         GuBootSay(L"\r\n");
         *choice = c;
         if (GopCon.enabled && GopCon.gop)

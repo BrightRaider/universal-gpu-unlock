@@ -48,6 +48,10 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
     GuS3SetMultiGpuChainMode(FALSE);
   }
   Gu.s3_persist_armed = ((options & GU_UNLOCK_REGISTER_S3) != 0) && !devices[0].is_turing;
+#ifdef GU_TURING_S3_PROBE
+  Gu.turing_diag_mode = (options & GU_UNLOCK_TURING_POST_FLR) ? 2U :
+                        ((options & GU_UNLOCK_TURING_SEC2_RESET) ? 1U : 0U);
+#endif
 
   for (g = 0; g < count; g++) {
     const GU_DISCOVERED_DEVICE *dev = &devices[g];
@@ -62,6 +66,10 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
       /* Binding resets Gu, so the previous GPU's state is gone from here on. */
       GuBindDevice(t->BootServices, image, dev);
       Gu.s3_persist_armed = ((options & GU_UNLOCK_REGISTER_S3) != 0) && !dev->is_turing;
+#ifdef GU_TURING_S3_PROBE
+      Gu.turing_diag_mode = (options & GU_UNLOCK_TURING_POST_FLR) ? 2U :
+                            ((options & GU_UNLOCK_TURING_SEC2_RESET) ? 1U : 0U);
+#endif
       if (!SameAssets(dev, assets_for)) {
         *stage = "secondary-assets";
         s = GuBootLoadAssets();
@@ -91,6 +99,13 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
     GuLog("%s--- Processing GPU [%u/%u]: DevID 0x%04x (%s) loc=%u:%u:%u:%u ---\n", log_prefix,
           (unsigned)(g + 1), (unsigned)count, (unsigned)dev->device_id, GuArchName(dev),
           (unsigned)seg, (unsigned)bus, (unsigned)slot, (unsigned)fun);
+#ifdef GU_TURING_S3_PROBE
+    if (dev->is_turing && Gu.turing_diag_mode != 0U) {
+      GuLog("%s[TURING-DIAG] GPU [%u/%u] mode=%u (%s)\n", log_prefix,
+            (unsigned)(g + 1), (unsigned)count, (unsigned)Gu.turing_diag_mode,
+            Gu.turing_diag_mode == 2U ? "post-unlock PCIe FLR + SEC2 reset" : "SEC2 reset only, no FLR");
+    }
+#endif
     if ((options & GU_UNLOCK_REGISTER_S3) && dev->is_turing) {
 #ifdef GU_TURING_S3_PROBE
       GuLog("%s[TURING-S3-PROBE] GPU [%u/%u] is Turing: arming read-only S3 wake telemetry (no wake GPU writes)\n",
