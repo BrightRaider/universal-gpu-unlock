@@ -176,7 +176,8 @@ typedef struct {
    * 3 = relock TU_FEAT_PLM (+ WPR2_LO reset if L0-writable), keep SS0/SS1,
    * 4 = revert SS0/SS1 to 0 + relock TU_FEAT_PLM (+ WPR2_LO if L0-writable), no FLR,
    * 5 = FWSEC-FRTS only (skip v67, SS0/SS1, FLR),
-   * 6 = read-only BAR0 diff cold/fwsec/v67/FLR + FLR + SEC2 reset. */
+   * 6 = read-only BAR0 diff cold/fwsec/v67/FLR + FLR + SEC2 reset,
+   * 7 = SEC2 reset + restore saved cold SW_SCRATCH[6]/GSP_FBIF/SEC2_FBIF (keep unlock, no FLR). */
   UINT8 turing_diag_mode;
 #endif
 } GU_PLATFORM;

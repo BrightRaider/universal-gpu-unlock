@@ -2318,6 +2318,69 @@ static void turing_diag_snap_dump(struct unlock_transaction_work *work)
 	dev_info(&work->pdev->dev, "[TURING-DIFF] sampled=%u changed=%u printed=%u\n",
 		 idx, changed, printed);
 }
+static const u32 gu_tu_restore_offs[] = {
+	0x001418u, /* PBUS SW_SCRATCH[6] */
+	0x110608u, /* GSP_FBIF TRANSCFG[2] */
+	0x110624u, /* GSP_FBIF CTL */
+	0x840600u, /* SEC2_FBIF TRANSCFG[0] */
+	0x840604u, /* SEC2_FBIF TRANSCFG[1] */
+	0x840608u, /* SEC2_FBIF TRANSCFG[2] */
+	0x840624u, /* SEC2_FBIF CTL */
+};
+static u32 gu_tu_restore_cold[ARRAY_SIZE(gu_tu_restore_offs)];
+static bool gu_tu_restore_valid[ARRAY_SIZE(gu_tu_restore_offs)];
+
+static void turing_diag_save_cold_regs(struct unlock_transaction_work *work)
+{
+	unsigned int i;
+
+	for (i = 0u; i < ARRAY_SIZE(gu_tu_restore_offs); i++) {
+		u32 v = 0u;
+		gu_tu_restore_valid[i] = false;
+		if (!read_bar(work, gu_tu_restore_offs[i], &v) && !inaccessible(v)) {
+			gu_tu_restore_cold[i] = v;
+			gu_tu_restore_valid[i] = true;
+		}
+	}
+}
+
+static void turing_diag_restore_cold_regs(struct unlock_transaction_work *work)
+{
+	unsigned int i;
+
+	for (i = 0u; i < ARRAY_SIZE(gu_tu_restore_offs); i++) {
+		u32 before = 0u, after = 0u;
+		if (!gu_tu_restore_valid[i]) {
+			dev_info(&work->pdev->dev, "[TURING-RESTORE] off=0x%06x skipped (cold inaccessible)\n",
+				 gu_tu_restore_offs[i]);
+			continue;
+		}
+		(void)read_bar(work, gu_tu_restore_offs[i], &before);
+		write_bar(work, gu_tu_restore_offs[i], gu_tu_restore_cold[i]);
+		(void)read_bar(work, gu_tu_restore_offs[i], &after);
+		dev_info(&work->pdev->dev,
+			 "[TURING-RESTORE] off=0x%06x cold=%08x before=%08x after=%08x match=%u\n",
+			 gu_tu_restore_offs[i], gu_tu_restore_cold[i], before, after,
+			 (after == gu_tu_restore_cold[i]) ? 1u : 0u);
+	}
+}
+
+static void turing_diag_log_residual_regs(struct unlock_transaction_work *work)
+{
+	static const u32 offs[] = {
+		0x110098u, 0x11010cu, 0x110138u, 0x110148u, 0x110240u,
+		0x118218u, 0x11821cu,
+		0x1fa814u, 0x1fa818u, 0x1fa824u, 0x1fa828u,
+		0x840094u, 0x840340u, 0x840370u,
+	};
+	unsigned int i;
+
+	for (i = 0u; i < ARRAY_SIZE(offs); i++) {
+		u32 v = 0u;
+		(void)read_bar(work, offs[i], &v);
+		dev_info(&work->pdev->dev, "[TURING-RESIDUAL] off=0x%06x val=%08x\n", offs[i], v);
+	}
+}
 #endif
 
 static int unlock_transaction_reset(struct unlock_transaction_work *work)
@@ -2420,6 +2483,35 @@ static int unlock_transaction_reset(struct unlock_transaction_work *work)
 		    read_bar(work, GU_TU_FEAT_PLM_OFFSET, &plm))
 			return GU_RESULT(-ENODEV);
 #ifdef GU_TURING_S3_PROBE
+		if (Gu.turing_diag_mode == 7U) {
+			dev_info(&work->pdev->dev,
+				 "[TURING-DIAG] mode=7 pre: GSP=%#x SEC2=%#x BME=0 WPR2=%08x:%08x SS0=%08x SS1=%08x READOUT=%#x PLM=%08x\n",
+				 cpuctl, sec2_cpuctl, lo, hi, ss0, ss1, readout, plm);
+			ret = hold_sec2_reset(work, "post-turing");
+			if (ret)
+				return GU_RESULT(ret);
+			turing_diag_restore_cold_regs(work);
+			turing_diag_log_residual_regs(work);
+			if (read_bar(work, GU_GFW_CPUCTL_OFFSET, &cpuctl) || inaccessible(cpuctl) ||
+			    !(cpuctl & GU_GFW_CPUCTL_HALTED) ||
+			    read_bar(work, SEC2_BASE + 0x100u, &sec2_cpuctl) || inaccessible(sec2_cpuctl) ||
+			    read_bar(work, 0x001fa824u, &lo) || inaccessible(lo) ||
+			    read_bar(work, 0x001fa828u, &hi) || inaccessible(hi) ||
+			    read_bar(work, GU_TU_FEAT_SS0_OFFSET, &ss0) || inaccessible(ss0) ||
+			    read_bar(work, GU_TU_FEAT_SS1_OFFSET, &ss1) || inaccessible(ss1) ||
+			    read_bar(work, GU_TU_FEAT_READOUT_OFFSET, &readout) || inaccessible(readout) ||
+			    read_bar(work, GU_TU_FEAT_PLM_OFFSET, &plm))
+				return GU_RESULT(-ENODEV);
+			dev_info(&work->pdev->dev,
+				 "[TURING-DIAG] mode=7 post: GSP=%#x SEC2=%#x BME=0 WPR2=%08x:%08x SS0=%08x SS1=%08x READOUT=%#x PLM=%08x\n",
+				 cpuctl, sec2_cpuctl, lo, hi, ss0, ss1, readout, plm);
+			if ((hi >> 4) || ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK ||
+			    readout != 0 || plm != ~0u || Gu.fault)
+				return GU_RESULT(-EIO);
+			work->quiesced = true;
+			GuQuiesced();
+			return 0;
+		}
 		if (Gu.turing_diag_mode == 1U) {
 			dev_info(&work->pdev->dev,
 				 "[TURING-DIAG] mode=1 pre: GSP=%#x SEC2=%#x BME=0 WPR2=%08x:%08x SS0=%08x SS1=%08x READOUT=%#x PLM=%08x\n",
@@ -2721,6 +2813,8 @@ int gpu_unlock_610_unlock(struct pci_dev *pdev, const struct gpu_unlock_610_shar
 		memset(gu_tu_snap_ok, 0, sizeof(gu_tu_snap_ok));
 		turing_diag_snap_capture(work, 0u);
 	}
+	if (!ret && gpu_is_turing_device(work->pdev->device) && Gu.turing_diag_mode == 7U)
+		turing_diag_save_cold_regs(work);
 #endif
 	if (!ret)
 		ret = unlock_transaction_fwsec(work);

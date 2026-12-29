@@ -1333,6 +1333,7 @@ static VOID GuRenderChooseMenu(BOOLEAN hide_s3) {
   GuBootSay(L"  [4] Turing diag: revert SS0/SS1=0 + relock PLM (+ WPR2_LO if writable), no FLR\r\n");
   GuBootSay(L"  [5] Turing diag: FWSEC-FRTS only (skip v67, SS0/SS1, and FLR)\r\n");
   GuBootSay(L"  [6] Turing diag: read-only BAR0 diff cold/fwsec/v67/FLR (+ FLR, safe S3)\r\n");
+  GuBootSay(L"  [7] Turing diag: SEC2 reset + restore cold SW_SCRATCH[6]/FBIF (keep unlock)\r\n");
 #endif
   GuBootSay(GuBootUiStr(GU_STR_NVRAM_CONFIRM_NOTE));
   GuBootSay(GuBootUiStr(GU_STR_SEP_LINE));
@@ -1618,7 +1619,7 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
       }
       if (c == L'U' || c == L'I' || c == L'R' || c == L'S' || (c == L'P' && !hide_s3)
 #ifdef GU_TURING_S3_PROBE
-          || c == L'1' || c == L'2' || c == L'3' || c == L'4' || c == L'5' || c == L'6'
+          || c == L'1' || c == L'2' || c == L'3' || c == L'4' || c == L'5' || c == L'6' || c == L'7'
 #endif
       ) {
         GuBootSay(L"\r\n");

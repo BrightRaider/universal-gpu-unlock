@@ -73,6 +73,9 @@ static UINT32 g_gsp_imemc = 0x0U, g_gsp_dmemc = 0x0U;
 static UINT32 g_sec_eng = 0x0U, g_sec_cpuctl = 0x10U, g_sec_bootvec = 0x0U, g_sec_dmactl = 0x0U;
 static UINT32 g_sec_fbif_ctl = 0x0U, g_sec_trans0 = 0x0U, g_sec_mb0 = 0x0U, g_sec_mb1 = 0x0U;
 static UINT32 g_sec_imemc = 0x0U, g_sec_dmemc = 0x0U;
+static UINT32 g_sw_scratch6 = 0x12081000U;
+static UINT32 g_gsp_trans2 = 0x4U;
+static UINT32 g_sec_trans1 = 0x110U, g_sec_trans2 = 0x110U;
 static UINT8 g_gsp_imem[16384];
 static UINT8 g_gsp_dmem[16384];
 static UINT8 g_sec_imem[65536];
@@ -317,6 +320,8 @@ static EFI_STATUS EFIAPI MockMemRead(EFI_PCI_IO_PROTOCOL *T, EFI_PCI_IO_PROTOCOL
 	case GSP_BASE + 0x108U: v = 0x00000040U; break; /* 64 IMEM blocks */
 	case GSP_BASE + 0x10cU: v = g_gsp_dmactl; break;
 	case GSP_BASE + 0x3c0U: v = g_gsp_eng; break;
+	case 0x001418U: v = g_sw_scratch6; break;
+	case GSP_FBIF + 0x08U: v = g_gsp_trans2; break;
 	case GSP_FBIF + 0x10U: v = g_gsp_trans4; break;
 	case GSP_FBIF + 0x24U: v = g_gsp_fbif_ctl; break;
 	case SEC2_BASE + 0x040U: v = g_sec_mb0; break;
@@ -326,6 +331,8 @@ static EFI_STATUS EFIAPI MockMemRead(EFI_PCI_IO_PROTOCOL *T, EFI_PCI_IO_PROTOCOL
 	case SEC2_BASE + 0x10cU: v = g_sec_dmactl; break;
 	case SEC2_BASE + 0x3c0U: v = g_sec_eng; break;
 	case SEC2_FBIF + 0x00U: v = g_sec_trans0; break;
+	case SEC2_FBIF + 0x04U: v = g_sec_trans1; break;
+	case SEC2_FBIF + 0x08U: v = g_sec_trans2; break;
 	case SEC2_FBIF + 0x24U: v = g_sec_fbif_ctl; break;
 	default: v = 0U; break;
 	}
@@ -346,6 +353,8 @@ static EFI_STATUS EFIAPI MockMemWrite(EFI_PCI_IO_PROTOCOL *T, EFI_PCI_IO_PROTOCO
 	switch (off) {
 	case GSP_BASE + 0x3c0U: g_gsp_eng = val; break;
 	case GSP_BASE + 0x10cU: g_gsp_dmactl = val; break;
+	case 0x001418U: g_sw_scratch6 = val; break;
+	case GSP_FBIF + 0x08U: g_gsp_trans2 = val; break;
 	case GSP_FBIF + 0x10U: g_gsp_trans4 = val; break;
 	case GSP_FBIF + 0x24U: g_gsp_fbif_ctl = val; break;
 	case GSP_BASE + 0x1c0U: g_gsp_dmemc = val; break;
@@ -387,6 +396,8 @@ static EFI_STATUS EFIAPI MockMemWrite(EFI_PCI_IO_PROTOCOL *T, EFI_PCI_IO_PROTOCO
 		break;
 	case SEC2_BASE + 0x10cU: g_sec_dmactl = val; break;
 	case SEC2_FBIF + 0x00U: g_sec_trans0 = val; break;
+	case SEC2_FBIF + 0x04U: g_sec_trans1 = val; break;
+	case SEC2_FBIF + 0x08U: g_sec_trans2 = val; break;
 	case SEC2_FBIF + 0x24U: g_sec_fbif_ctl = val; break;
 	case SEC2_BASE + 0x1c0U: g_sec_dmemc = val; break;
 	case SEC2_BASE + 0x1c4U:
@@ -586,19 +597,23 @@ int main(void) {
 	CHECK(!GuIsUnlocked(), "Ada GuIsUnlocked must reject Turing 0x4096xx card cleanly");
 
 #ifdef GU_TURING_S3_PROBE
-	/* 5. Test v3.0.3-test.5 Turing bisect modes (1..6). */
-	for (int tc = 0; tc < 8; tc++) {
+	/* 5. Test v3.0.3-test.6 Turing bisect modes (1..7). */
+	for (int tc = 0; tc < 9; tc++) {
 		UINT8 mode = (tc == 0) ? 1U : ((tc == 1 || tc == 2) ? 2U :
-			     ((tc == 3 || tc == 4) ? 3U : ((tc == 5) ? 4U : ((tc == 6) ? 5U : 6U))));
+			     ((tc == 3 || tc == 4) ? 3U : ((tc == 5) ? 4U :
+			     ((tc == 6) ? 5U : ((tc == 7) ? 6U : 7U)))));
 		BOOLEAN flr_resets = (tc == 2 || tc == 7);
 		g_mmu_plm = (tc == 4) ? 0x11U : 0x1U;
+		g_sw_scratch6 = 0x12081000U;
+		g_gsp_trans2 = 0x4U;
+		g_sec_trans1 = 0x110U; g_sec_trans2 = 0x110U;
 		g_tu_plm = 0xffffff8fU; g_tu_ss0 = 0x0U; g_tu_ss1 = 0x2U; g_tu_readout = 0x1U;
 		g_wpr_lo = 0U; g_wpr_hi = 0U;
 		g_gsp_eng = 0U; g_gsp_cpuctl = 0x10U; g_gsp_bootvec = 0U; g_gsp_dmactl = 0U;
-		g_gsp_fbif_ctl = 0U; g_gsp_trans4 = 0U; g_gsp_mb0 = 0U; g_gsp_mb1 = 0U;
+		g_gsp_fbif_ctl = 0x190U; g_gsp_trans4 = 0U; g_gsp_mb0 = 0U; g_gsp_mb1 = 0U;
 		g_gsp_imemc = 0U; g_gsp_dmemc = 0U; g_gsp_dmem_writes = 0U; g_gsp_imem_writes = 0U;
 		g_sec_eng = 0U; g_sec_cpuctl = 0x10U; g_sec_bootvec = 0U; g_sec_dmactl = 0U;
-		g_sec_fbif_ctl = 0U; g_sec_trans0 = 0U; g_sec_mb0 = 0U; g_sec_mb1 = 0U;
+		g_sec_fbif_ctl = 0x110U; g_sec_trans0 = 0x110U; g_sec_mb0 = 0U; g_sec_mb1 = 0U;
 		g_sec_imemc = 0U; g_sec_dmemc = 0U; g_sec_dmem_writes = 0U; g_sec_imem_writes = 0U;
 		g_bad_ampere_feat = 0U; g_flr_writes = 0U; g_sec_eng_resets = 0U;
 		g_flr_resets_feat = flr_resets;
@@ -624,8 +639,8 @@ int main(void) {
 		gpu_unlock_610_release_shared(&shared);
 		CHECK(uret == 0, "diag gpu_unlock_610_unlock must return 0");
 		CHECK(g_bad_ampere_feat == 0U, "diag Turing must never touch 0x8238xx");
-		if (mode == 1U || mode == 2U || mode == 6U)
-			CHECK(g_sec_eng_resets >= 2U, "diag mode 1/2/6 must run post-unlock hold_sec2_reset");
+		if (mode == 1U || mode == 2U || mode == 6U || mode == 7U)
+			CHECK(g_sec_eng_resets >= 2U, "diag mode 1/2/6/7 must run post-unlock hold_sec2_reset");
 		CHECK(Gu.quiesced && !Gu.retained && Gu.dma_count == 0U && !Gu.allocations && GuSafeToReturn(),
 		      "diag mode must unwind cleanly");
 		if (mode == 1U) {
@@ -652,11 +667,17 @@ int main(void) {
 			      g_gsp_imem_writes == 128U && g_wpr_hi != 0U &&
 			      g_tu_plm == 0xffffff8fU && g_tu_ss0 == 0U && g_tu_ss1 == 2U,
 			      "mode=5 must run FWSEC-FRTS only and skip v67, SS0/SS1, and FLR");
-		} else {
+		} else if (mode == 6U) {
 			CHECK(g_flr_writes == 1U && Gu.flrs == 1U &&
 			      gu_tu_snap_ok[0] && gu_tu_snap_ok[1] && gu_tu_snap_ok[2] && gu_tu_snap_ok[3] &&
 			      gu_tu_snap_count > 500U && gu_tu_snap_count <= GU_TU_DIFF_MAX_SLOTS,
 			      "mode=6 must capture all 4 BAR0 snapshots and finish with 1 FLR");
+		} else {
+			CHECK(g_flr_writes == 0U && Gu.flrs == 0U && GuIsUnlocked() &&
+			      g_sw_scratch6 == 0x12081000U && g_gsp_trans2 == 0x4U && g_gsp_fbif_ctl == 0x190U &&
+			      g_sec_trans0 == 0x110U && g_sec_trans1 == 0x110U && g_sec_trans2 == 0x110U &&
+			      g_sec_fbif_ctl == 0x110U,
+			      "mode=7 must restore all 7 cold regs, keep unlock, and skip FLR");
 		}
 	}
 #endif

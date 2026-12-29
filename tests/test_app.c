@@ -151,6 +151,7 @@ int main(void) {
   Fresh(L'4'); Run(); CHECK(Steps("FOUCKfWH") && !(m.options & GU_UNLOCK_REGISTER_S3) && (m.options & GU_UNLOCK_TURING_REVERT_SELECTORS));
   Fresh(L'5'); Run(); CHECK(Steps("FOUCKfWH") && !(m.options & GU_UNLOCK_REGISTER_S3) && (m.options & GU_UNLOCK_TURING_FWSEC_ONLY));
   Fresh(L'6'); Run(); CHECK(Steps("FOUCKfWH") && !(m.options & GU_UNLOCK_REGISTER_S3) && (m.options & GU_UNLOCK_TURING_REG_DIFF));
+  Fresh(L'7'); Run(); CHECK(Steps("FOUCKfWH") && !(m.options & GU_UNLOCK_REGISTER_S3) && (m.options & GU_UNLOCK_TURING_RESTORE_REGS));
   Fresh(L'I'); Run(); CHECK(Steps("IR") && m.said_restart_text == 1);
   CHECK(m.install_mask == GU_ARCH_BIT_ADA && m.last_mask == 0);
 
