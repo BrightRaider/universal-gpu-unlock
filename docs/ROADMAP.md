@@ -4,23 +4,27 @@
 
 Tracked notes for changes I deliberately held back until active issues settle or real hardware reports arrive.
 
-## Status: `v3.0.2` released (`2026-12-27`)
-- **`v3.0.2`** is live on GitHub Releases as a regular release (`latest`), with `Universal-GPU-Unlock.exe` and `Universal_GPU_Unlock_v3.0.2.zip`, replacing the superseded `v3.0.2-test.1` / `v3.0.2-test.2` test builds (C/EFI binaries unchanged since `v3.0.2-test.2`).
-- **Closed issues:** `#45`, `#47` / PR `#48`, `#49` (verified passing in both slot orders and with NVLink ON `25.781 GB/s`, `p2p: true` on dual 22 GB RTX 2080 Ti `10DE:1E07`), `#53` (BitLocker Secure Boot order + cold-boot `E02`), `#55` (empty `v3.0.0` report, fixed by pre-filled reports in `v3.0.2`), `#56` (`[I]`/`[R]` `E02` misclassification, fixed since `v3.0.1`), `#60` (no log attached; `v3.0.2` adds optional-update note + pre-filled reports), `#63` (`MSI PRO B650M-P` + `RTX 4060`, unlocked in `#64`, `46 TFLOPS`), `#76` (`RTX 3090`, `104 TFLOPS` / `96%`, ReBAR enabled via Zotac VBIOS update), and `#78` (`RTX 4060`, `ASRock B760M PG Lightning/D4`, `~28 -> ~46 TFLOPS` on `v3.0.2` with Secure Boot ON after disabling BIOS `Fast Boot` / `Ultra Fast Boot`).
-- **Active open issues:** **`#65`** (`RTX 2070 Max-Q` `10DE:1F14`, awaiting real-hardware confirmation on `v3.0.2`), **`#67`** (`RTX 3070 Ti Laptop` `10DE:24E0`, awaiting real-hardware confirmation on `v3.0.2`), **`#70`** (`RTX 2070 SUPER`, `Gigabyte Z97-D3H-CF`, awaiting `v3.0.2` `mbr2gpt /validate` / `msinfo32` result), **`#82`** (`RTX 3090`, `X570 AORUS XTREME`, awaiting the `v3.0.3-test.1` result), and **`#85`** (`RTX 3060`, `ASUS TUF GAMING B660M-PLUS WIFI D4`, `v3.0.2` did not unlock).
+## Status: `v3.0.3` released (`2026-12-29`)
+- **`v3.0.3`** is a regular release (`latest`), with `Universal-GPU-Unlock.exe` and `Universal_GPU_Unlock_v3.0.3.zip`. The unlock itself is the same as in `v3.0.2`: the two EFI files differ only in version number, build time and signature.
+- **Closed issues:** `#45`, `#47` / PR `#48`, `#49` (verified passing in both slot orders and with NVLink ON `25.781 GB/s`, `p2p: true` on dual 22 GB RTX 2080 Ti `10DE:1E07`), `#53` (BitLocker Secure Boot order + cold-boot `E02`), `#55` (empty `v3.0.0` report, fixed by pre-filled reports in `v3.0.2`), `#56` (`[I]`/`[R]` `E02` misclassification, fixed since `v3.0.1`), `#60` (no log attached; `v3.0.2` adds optional-update note + pre-filled reports), `#63` (`MSI PRO B650M-P` + `RTX 4060`, unlocked in `#64`, `46 TFLOPS`), `#76` (`RTX 3090`, `104 TFLOPS` / `96%`, ReBAR enabled via Zotac VBIOS update), `#78` (`RTX 4060`, `ASRock B760M PG Lightning/D4`, `~28 -> ~46 TFLOPS` on `v3.0.2` with Secure Boot ON after disabling BIOS `Fast Boot` / `Ultra Fast Boot`), `#83` (`RTX 4070 Laptop`, stale `E17`, fixed in `v3.0.3`), and `#94` (`RTX 4050 Laptop`, `GPU_UNLOCK` was encrypted by BitLocker, `41 TFLOPS`).
+- **Active open issues:** **`#65`** (`RTX 2070 Max-Q` `10DE:1F14`, awaiting real-hardware confirmation on `v3.0.2`), **`#67`** (`RTX 3070 Ti Laptop` `10DE:24E0`, awaiting real-hardware confirmation on `v3.0.2`), **`#70`** (`RTX 2070 SUPER`, `Gigabyte Z97-D3H-CF`, awaiting `v3.0.2` `mbr2gpt /validate` / `msinfo32` result), **`#82`** (`RTX 3090`, `X570 AORUS XTREME`, awaiting the `v3.0.3-test.1` result, not part of `v3.0.3`), **`#85`** (`RTX 3060`, `ASUS TUF GAMING B660M-PLUS WIFI D4`, `v3.0.2` did not unlock, log missing), **`#89`** (`RTX 3080 Ti`, `ASUS PRIME B550M-A AC`, Windows Defender blocked `gpu-unlock.exe`), and **`#93`** (`RTX 4060`, `MSI B760M GAMING PLUS WIFI DDR4`, `E17`, the BIOS dropped the boot entry).
 - **Closed without a new log (`2026-12-28`), to be reopened when one arrives:** `#41` (MSI Z390 + RTX 3070), `#50` (RTX 4070 Laptop `0x2860` `GA605WI`), and `#54` (RTX A5000 Mobile `10DE:24B6`, awaiting its details from **Request support**). `#51` is solved (`GPU_UNLOCK` was encrypted by BitLocker).
 
-## In progress on `feat/v3.0.3` (zero-terminal diagnostics & scope cleanup)
-- **Already implemented locally on `feat/v3.0.3` (no C source changes; EFI and EXE files rebuilt with the new version number):**
+## Shipped in `v3.0.3` (`2026-12-29`, released)
+- **Clearer answers, complete reports and scope cleanup (no C source changes):**
   - Complete problem reports (`pc.boot_number`, `Boot entry` when readable, `GPU_UNLOCK` encryption state, local older-log dates, internal-first log filtering on `E17`, accurate `setup failed` / neutral `UNLOCKED` / `E12` / `E13` phrasing, and failed-rollback version attribution).
   - `BOOT_LOG_INFO.txt` diagnostics (`BootResult`, `SecureBoot`, `LastStartUnix`, `BootEntry`), accurate ESP log parsing, and export-scoped `RUN*.TXT` count/newest filename on **Save log**.
   - Dedicated `FAST_BOOT_RACE` (`E10`) from `Alive() graph=0` only (no standalone `SS0=0x0`), with BIOS button + Ultra Fast Boot hint + way back + update of an older version.
   - `S3_BLOCKED` split from `S0IX_WARN` (including BIOS-disabled S3 hint) and Rust-provided `S3ArmedReport.ui` (`en`/`de`/`zh`) as single source of truth for the Dashboard.
   - Quiet 12 pt pre-restart hints (max 2, prioritized: BitLocker → `ASRock B760M` → Fast Boot → Laptop Hybrid → Modern Standby), quiet `SpeedScopeTip` under the bars, Windows-only README framing, and consistent Hybrid / Restart-first doc wording.
-- **Still open before `v3.0.3` release:**
-  - Decide whether to merge `test/issue-82-handoff-memmap` (`v3.0.3-test.1`, `#82`) into `v3.0.3`. If so, the EFI files have to be built and signed again.
+  - A line on the start page if an update did not start at the restart, and `E17` that stays until a log proves the new version (`refs #83`).
+  - Right card names on the project page (NVIDIA's own list), before and after for four more cards, and no CMP 90HX in the lists, because its ID `10DE:220D` is not supported.
+
+## Next After `v3.0.3`
+- **Open points:**
+  - Merge `test/issue-82-handoff-memmap` (`v3.0.3-test.1`, `#82`) once somebody has confirmed it. It changes the boot part for everyone, so the EFI files have to be built and signed again.
   - Flip `10DE:1F14` (`#65`) and `10DE:24E0` (`#67`) from "unconfirmed" to verified in docs/`index.html` once real-hardware logs arrive.
-  - Check replies from `#58` (`v3.0.3-test.2`), `#70`, `#82`, and `#85` (`#83` and `#84` are already verified and documented).
+  - Check replies from `#58` (`v3.0.3-test.2`), `#70`, `#82`, `#85`, `#89`, and `#93`.
   - Clean up superseded remote test tags `v3.0.2-test.1` / `v3.0.2-test.2` only if desired.
 - **Turing S3 testing scope (`refs #58`):**
   - Testing in Discussion `#58` covers **SS-rate-only wake stability** (stock Windows driver with `EnableGpuFirmware=1`).
@@ -32,7 +36,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
   - **Gigabyte `F12` vs. `Boot Override` (`refs #82`):** recommend `DEL` -> `Boot Override` instead of `F12` once `v3.0.3-test.1` confirms descriptor pressure on `X570 AORUS XTREME`.
   - **Cleanup on merge (`refs #82`):** fold the 3 minor `v3.0.3-test.1` review items (`Gu.retained` guard in `GuBootFreeAssets()`, `GuReleaseStagedVbiosEfiImage()` on DXE ESC bypass, `desc_size` retry check) when merging `test/issue-82-handoff-memmap`.
 - **Real-world BitLocker confirmation (`refs #51`, `refs #80`):**
-  - `@NikosDi` manually decrypted the `GPU_UNLOCK` partition (`manage-bde -off`), updated to `v3.0.2` in a single restart, re-enabled Secure Boot, and reported `30 -> 48 TFLOPS` (`+60.0%`). New verified hardware reports `#81` (`RTX 4090`), `#83` (`RTX 4070 Laptop`), and `#84` (`RTX 3050`) are logged across all 7 doc tables.
+  - `@NikosDi` manually decrypted the `GPU_UNLOCK` partition (`manage-bde -off`), updated to `v3.0.2` in a single restart, re-enabled Secure Boot, and reported `30 -> 48 TFLOPS` (`+60.0%`). The verified hardware reports up to `#95` are logged across all 7 doc tables.
 
 ## Shipped in `v3.0.2` (`2026-12-27`, released)
 - **Prefill-vs.-decode one-liner (`refs #63`, `refs #71`, `refs #76`):** Added on green unlocked cards (`Universal-GPU-Unlock.exe`) and inside the Dashboard benchmark box in EN/DE/ZH.
