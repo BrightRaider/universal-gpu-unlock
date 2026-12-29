@@ -34,6 +34,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
   - **Also check:** the unlock keeps reserved memory for sleep. If it lies somewhere else at the next start, Windows can refuse to come back from Hibernate (`0xC0000411`).
 - **Windows Defender (`refs #89`):** explain `os error 225` in plain words in the program and on the project page, and send the file to Microsoft as a false positive.
 - **Boot entry dropped by the BIOS (`refs #93`):** the program already names the missing entry in the report and offers the USB stick after the second start. Ask whether the PC was restarted or shut down, because a wrong `E17` after Fast Startup looks similar.
+- **Duplicate/stale NVIDIA display-adapter registry entries (`refs #96`, implemented locally on `feat/v3.0.4`):** `enumerate_nvidia_display_adapters()` now filters registry subkeys under `Control\Class\{4d36e968-...}` against currently present `VEN_10DE` PCI nodes via `CM_Locate_DevNodeW(..., 0)` (with unfiltered fallback if `cfgmgr32.dll` is unavailable or yields no match), preventing leftover entries from appearing twice in reports or skewing `turing_only()`.
 - **Turing S3 testing scope (`refs #58`):**
   - Testing in Discussion `#58` covers **SS-rate-only wake stability** (stock Windows driver with `EnableGpuFirmware=1`).
   - **I do not touch TPC topology** (no `tpc_unlock` or disabled-TPC overrides).

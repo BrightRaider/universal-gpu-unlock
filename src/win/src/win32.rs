@@ -813,6 +813,66 @@ unsafe fn query_bitlocker_code_shell(mount: &str) -> Option<u32> {
     None
 }
 
+fn present_nvidia_display_subkeys() -> Option<HashSet<String>> {
+    let cfgmgr_path = trusted_windows_exe("cfgmgr32.dll")?;
+    let lib = unsafe { libloading::Library::new(&cfgmgr_path) }.ok()?;
+    type CmLocateDevNodeWFn = unsafe extern "system" fn(*mut u32, *const u16, u32) -> u32;
+    let locate_devnode =
+        unsafe { *lib.get::<CmLocateDevNodeWFn>(b"CM_Locate_DevNodeW\0").ok()? };
+
+    let mut present = HashSet::new();
+    for hw_id in reg_enum_subkeys(HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Enum\PCI") {
+        if !hw_id.to_ascii_uppercase().starts_with("VEN_10DE&") {
+            continue;
+        }
+        let hw_key = format!(r"SYSTEM\CurrentControlSet\Enum\PCI\{hw_id}");
+        for inst in reg_enum_subkeys(HKEY_LOCAL_MACHINE, &hw_key) {
+            let gpu_enum_key = format!(r"{hw_key}\{inst}");
+            let Some(drv) = reg_read_sz(HKEY_LOCAL_MACHINE, &gpu_enum_key, "Driver") else {
+                continue;
+            };
+            let Some((_, drv_sub)) = drv.rsplit_once('\\') else {
+                continue;
+            };
+            if !drv
+                .get(.."{4d36e968-e325-11ce-bfc1-08002be10318}".len())
+                .is_some_and(|p| p.eq_ignore_ascii_case("{4d36e968-e325-11ce-bfc1-08002be10318}"))
+            {
+                continue;
+            }
+            let gpu_instance_id = format!(r"PCI\{hw_id}\{inst}");
+            let gpu_id_w = to_wide_null(&gpu_instance_id);
+            let mut gpu_devinst = 0u32;
+            if unsafe { locate_devnode(&mut gpu_devinst, gpu_id_w.as_ptr(), 0) } == 0 {
+                present.insert(drv_sub.to_ascii_lowercase());
+            }
+        }
+    }
+    Some(present)
+}
+
+fn filter_present_display_adapters(
+    adapters: Vec<DisplayAdapterInfo>,
+    present_subkeys: Option<&HashSet<String>>,
+) -> Vec<DisplayAdapterInfo> {
+    let Some(present) = present_subkeys else {
+        return adapters;
+    };
+    if present.is_empty() {
+        return adapters;
+    }
+    let filtered: Vec<DisplayAdapterInfo> = adapters
+        .iter()
+        .filter(|a| present.contains(&a.subkey.to_ascii_lowercase()))
+        .cloned()
+        .collect();
+    if filtered.is_empty() {
+        adapters
+    } else {
+        filtered
+    }
+}
+
 pub fn enumerate_nvidia_display_adapters() -> Vec<DisplayAdapterInfo> {
     let base = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
     let mut adapters = Vec::new();
@@ -844,7 +904,8 @@ pub fn enumerate_nvidia_display_adapters() -> Vec<DisplayAdapterInfo> {
             rm_disable_rtd3,
         });
     }
-    adapters
+    let present = present_nvidia_display_subkeys();
+    filter_present_display_adapters(adapters, present.as_ref())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -3191,5 +3252,40 @@ mod tests {
         assert_eq!(missing_summary.root_port_display_name(), "PCI Express Root Port");
         assert_eq!(missing_summary.gpu_power_text(), "Unavailable");
         assert_eq!(missing_summary.root_port_power_text(), "Unavailable");
+    }
+
+    #[test]
+    fn filter_present_display_adapters_drops_stale_registry_entries() {
+        let mk = |subkey: &str, name: &str, id: u16| DisplayAdapterInfo {
+            subkey: subkey.to_string(),
+            driver_desc: name.to_string(),
+            matching_device_id: Some(format!("pci\\ven_10de&dev_{id:04x}")),
+            pci_device_id: Some(id),
+            arch_family: Some("Ampere".to_string()),
+            known_label: Some(name.to_string()),
+            enable_gpu_firmware: None,
+            rm_disable_rtd3: None,
+        };
+        let dup = vec![
+            mk("0000", "NVIDIA GeForce RTX 3060", 0x2504),
+            mk("0001", "NVIDIA GeForce RTX 3060", 0x2504),
+        ];
+
+        // Issue #96: only subkey 0001 is physically present; stale 0000 is filtered out.
+        let one: HashSet<String> = ["0001".to_string()].into_iter().collect();
+        let filtered = filter_present_display_adapters(dup.clone(), Some(&one));
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].subkey, "0001");
+
+        // Real dual-GPU rig: both subkeys are present and kept.
+        let both: HashSet<String> = ["0000".to_string(), "0001".to_string()].into_iter().collect();
+        assert_eq!(filter_present_display_adapters(dup.clone(), Some(&both)).len(), 2);
+
+        // Unavailable cfgmgr32, empty present set, or disjoint set keep the unfiltered list as fallback.
+        assert_eq!(filter_present_display_adapters(dup.clone(), None).len(), 2);
+        let empty = HashSet::new();
+        assert_eq!(filter_present_display_adapters(dup.clone(), Some(&empty)).len(), 2);
+        let other: HashSet<String> = ["0009".to_string()].into_iter().collect();
+        assert_eq!(filter_present_display_adapters(dup, Some(&other)).len(), 2);
     }
 }
