@@ -7,6 +7,18 @@ import os
 import re
 import sys
 
+# Names from NVIDIA's list (open-gpu-kernel-modules, g_nv_name_released.h) for IDs that a comment in
+# src/gpu_device_ids.h puts under another card. The project page chooses the card of the visitor by them.
+NVIDIA_NAMES = {
+    "0x1f47": "RTX 2060 SUPER",
+    "0x2207": "RTX 3070 Ti",
+    "0x2414": "RTX 3060 Ti",
+    "0x2487": "RTX 3060",
+    "0x2488": "RTX 3070",
+    "0x2507": "RTX 3050",
+    "0x2508": "RTX 3050",
+}
+
 
 def parse_header_ids(header_path):
     with open(header_path, "r", encoding="utf-8") as f:
@@ -64,6 +76,15 @@ def main():
     if wrong or not written:
         errors.append(f"docs\\technical.html names {', '.join(wrong) or 'no number of'} PCI IDs instead of {len(all_ids)}")
 
+    # So are the numbers per family, in the text and on the buttons.
+    with open(targets[-1], "r", encoding="utf-8") as f:
+        text = f.read()
+    for name, count in [("All", len(all_ids))] + [(m.split("_")[1].capitalize(), len(v)) for m, v in families.items()]:
+        found = re.findall(rf"\b(\d+) {name}\b(?= |,|\))|>{name}(?: Lovelace)? \((\d+)\)<", text)
+        numbers = [int(a or b) for a, b in found]
+        if not numbers or set(numbers) != {count}:
+            errors.append(f"docs\\technical.html names {numbers} IDs for {name} instead of {count}")
+
     index_path = os.path.join(repo_root, "docs", "index.html")
     with open(index_path, "r", encoding="utf-8") as f:
         index_text = f.read()
@@ -71,12 +92,16 @@ def main():
     if not m_cards:
         errors.append("docs\\index.html is missing `var CARDS = [...]`")
     else:
-        index_ids = set()
-        for entry in re.findall(r'\["[^"]+"\s*,\s*"[^"]+"\s*,\s*\d+\s*,\s*"([^"]*)"', m_cards.group(1)):
+        index_ids = {}
+        for card, entry in re.findall(r'\["([^"]+)"\s*,\s*"[^"]+"\s*,\s*\d+\s*,\s*"([^"]*)"', m_cards.group(1)):
             for tok in entry.split():
                 if re.fullmatch(r"[0-9a-fA-F]{4}", tok):
-                    index_ids.add(f"0x{tok.lower()}")
-        missing_idx = sorted(all_ids - index_ids)
+                    index_ids.setdefault(f"0x{tok.lower()}", []).append(card)
+        for dev_id, cards in sorted(index_ids.items()):
+            wanted = NVIDIA_NAMES.get(dev_id, cards[0])
+            if cards != [wanted]:
+                errors.append(f"docs\\index.html CARDS has {dev_id} under {', '.join(cards)} instead of {wanted}")
+        missing_idx = sorted(all_ids - set(index_ids))
         if missing_idx:
             errors.append(f"docs\\index.html CARDS is missing {len(missing_idx)} device ID(s): {', '.join(missing_idx)}")
 

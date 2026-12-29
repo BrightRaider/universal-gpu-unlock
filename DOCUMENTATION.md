@@ -18,6 +18,7 @@
   - **Update that did not start:** `offer_card()` shows `T::UpdateMissed` or, from the second missed start on, `T::UpdateStuck` with the boot key instead of `T::UpdateOptional`, because with the log of the older driver the result stays `UNLOCKED` and never becomes `E17`.
   - **Windows PIN (`refs #86`):** A change to Secure Boot or to `db` changes `PCR 7` of the TPM, so Windows Hello asks for the password and a new PIN. The `E19` help on the project page warns about it, the program itself does not.
   - **Checks:** `check_docs.py` compares `WAYS` on the project page with `Board::way()`. A layout test keeps every hint on one line in all languages.
+  - **Card names (`refs #84`):** `CARDS` on the project page uses the names from NVIDIA's `g_nv_name_released.h`, not the comments in `src/gpu_device_ids.h`, which put `1F47`, `2207`, `2414`, `2487`, `2488`, `2507` and `2508` under another card. `check_device_id_sync.py` holds these seven names, allows every ID only once and compares the numbers per family in `docs/technical.html` with the header.
 
 ### `v3.0.2` (2026-12-27, released)
 - **Prefill-vs.-decode one-liner (`src/win/src/app/texts.rs`, `view.rs`, `tools/dashboard_i18n.py`, `tools/gpu_dashboard.py`, `refs #63`, `refs #71`, `refs #76`):** Added `T::SpeedScopeTip` (`Line::Dim` on `Tone::Good` cards in `start_card()`) and `speed_scope_tip` (`lbl_speed_scope_tip` under the Dashboard baseline line) in EN/DE/ZH clarifying that image/video AI, training, and LLM prefill get faster while single-chat token output stays VRAM-bandwidth-limited.
