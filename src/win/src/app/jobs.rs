@@ -334,6 +334,7 @@ fn problem(message: Option<&str>, number: Option<&str>, measured: Option<bool>, 
         all_logs
     };
     let found = report::find_log(&candidate_logs, replaced.map(|c| c.instead_of.as_str()));
+    facts.hybrid = found.is_some_and(|l| l.from_current_boot && l.hybrid_igpu);
     let log = found.and_then(|l| read_log(l, &facts.cards));
     let about = about(&pc, message.is_some(), number, measured, speed, &candidate_logs, found.and_then(|l| l.version.as_deref()));
     if let Some(place) = log_folder(ctx) {

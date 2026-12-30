@@ -30,10 +30,12 @@ Tracked notes for changes I deliberately held back until active issues settle or
   - Right card names on the project page (NVIDIA's own list), before and after for four more cards, and no CMP 90HX in the lists, because its ID `10DE:220D` is not supported.
 
 ## Next After `v3.0.4`
+- **Prepared locally on `feat/v3.0.5` (unreleased):**
+  - **Problem reports show `awake on/off` and `hybrid` (`refs #111`):** `Settings:` adds `awake on` / `awake off` (on laptops, or `awake on` if enabled on a desktop) and `hybrid` when the current-boot `RUN*.TXT` reports `active console on secondary/iGPU GOP`. Wait until enough real changes accumulate before cutting `v3.0.5`.
 - **Open points:**
   - Merge `test/issue-82-handoff-memmap` (`v3.0.3-test.1`, `#82`) once somebody has confirmed it. It changes the boot part for everyone, so the EFI files have to be built and signed again.
   - Flip `10DE:1F14` (`#65`), `10DE:24E0` (`#67`), and the seven `v3.0.4` laptop IDs (`10DE:24A0`, `24DD`, `1E90`, `1ED0`, `1F10`, `1F50`, `1F51`) from "unconfirmed" to verified in docs/`index.html` once real-hardware logs arrive.
-  - Check replies from `#58` (waiting on `[7]` repeat on `v3.0.3-test.7`; full log in [TURING_S3_INVESTIGATION.md](TURING_S3_INVESTIGATION.md)), `#82`, `#85`, `#89`, `#93`, `#96`, `#99`, `#102`, `#104`, `#105`, and `#109`. (`#65`, `#67`, `#70` closed `NOT_PLANNED` after 48 h without reply.)
+  - Check replies from `#58` (waiting on `[7]` repeat on `v3.0.3-test.7`; full log in [TURING_S3_INVESTIGATION.md](TURING_S3_INVESTIGATION.md)), `#82`, `#85`, `#89`, `#93`, `#96`, `#99`, `#102`, `#104`, `#105`, `#109`, `#110`, and `#111`. (`#65`, `#67`, `#70` closed `NOT_PLANNED` after 48 h without reply.)
   - Send `Universal-GPU-Unlock.exe` / `bin\gpu-unlock.exe` to Microsoft as a false positive when releasing (`refs #89`).
   - Clean up superseded remote test tags `v3.0.2-test.1` / `v3.0.2-test.2` only if desired.
 - **Log files and Hibernate / Fast Startup (deferred past `v3.0.4`, planned for a later release):**

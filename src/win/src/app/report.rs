@@ -36,6 +36,10 @@ pub struct Facts {
     pub partition_encrypted: Option<bool>,
     /// Portable chassis or mobile GPU (`pc.laptop`).
     pub laptop: bool,
+    /// State of **Keep the card awake** (Idle Guard) when shown on a laptop or active on a desktop (`refs #111`).
+    pub awake: Option<bool>,
+    /// True when the current boot log shows the active console on a secondary/iGPU GOP (`Hybrid/Optimus`, `refs #111`).
+    pub hybrid: bool,
     /// True when Windows resumed via Fast Startup (Kernel-Boot `BootType == 1`).
     pub fast_startup: bool,
 }
@@ -173,6 +177,12 @@ fn about_pc(facts: &Facts, from_here: bool) -> String {
     let mut settings = format!("{secure}, {fast}");
     if facts.laptop {
         settings += ", laptop";
+    }
+    if let Some(awake) = facts.awake {
+        settings += if awake { ", awake on" } else { ", awake off" };
+    }
+    if facts.hybrid {
+        settings += ", hybrid";
     }
     if facts.fast_startup {
         settings += ", Fast Startup";
@@ -499,6 +509,8 @@ mod tests {
             boot_entry: None,
             partition_encrypted: None,
             laptop: false,
+            awake: None,
+            hybrid: false,
             fast_startup: false,
         }
     }
@@ -780,6 +792,8 @@ mod tests {
     fn e11_and_log_reminder_preserve_diagnostics_without_breaking_url_limits() {
         let mut f = facts();
         f.laptop = true;
+        f.awake = Some(false);
+        f.hybrid = true;
         f.fast_startup = true;
         let mut measured = speed(31.4, "STOCK");
         measured.gpus[0].percent_of_peak = Some(50.0);
@@ -795,17 +809,22 @@ mod tests {
         assert!(r.filled_in && r.url.len() <= ADDRESS_LIMIT, "{}", r.url.len());
         let body = page(&r);
         for part in [
-            "laptop, Fast Startup",
+            "laptop, awake off, hybrid, Fast Startup",
             "Check:       boot UNLOCKED, 31.4 TFLOPS, 50%, stock",
             "Log: RUN0042.TXT (older start) - press Ctrl+V below.",
         ] {
             assert!(body.contains(part), "{part}\n{body}");
         }
 
-        // Another PC's log must never inherit this PC's laptop/Fast Startup/boot/speed details.
+        // awake=Some(true) prints "awake on".
+        let mut f_on = f.clone();
+        f_on.awake = Some(true);
+        assert!(page(&problem(&f_on, &a, None, None, Some(&old))).contains("laptop, awake on, hybrid, Fast Startup"));
+
+        // Another PC's log must never inherit this PC's laptop/awake/hybrid/Fast Startup/boot/speed details.
         let other = Log { is_from_here: false, ..log("x") };
         let other_body = page(&problem(&f, &a, None, None, Some(&other)));
-        for forbidden in ["laptop", "Fast Startup", "UNLOCKED", "31.4 TFLOPS"] {
+        for forbidden in ["laptop", "awake", "hybrid", "Fast Startup", "UNLOCKED", "31.4 TFLOPS"] {
             assert!(!other_body.contains(forbidden), "{forbidden}\n{other_body}");
         }
         assert!(other_body.contains("Log: RUN0042.TXT (current boot) - press Ctrl+V below."), "{other_body}");

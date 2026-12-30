@@ -55,6 +55,9 @@ pub struct RunLogCandidate {
     /// Fast Boot / Ultra Fast Boot DXE timing race (`Alive() graph=0`, #78).
     #[serde(default)]
     pub fast_boot_race: bool,
+    /// Boot ran on a headless dGPU while the active console stayed on a secondary/iGPU GOP (Hybrid/Optimus, #111).
+    #[serde(default)]
+    pub hybrid_igpu: bool,
     pub shadow_facs: Option<u64>,
     pub real_facs: Option<u64>,
     pub plm_hex: Option<String>,
@@ -555,6 +558,7 @@ fn logs_on(
                 menu_action_only: parsed.menu_action_only,
                 gops_not_found: parsed.gops_not_found,
                 fast_boot_race: parsed.fast_boot_race,
+                hybrid_igpu: parsed.hybrid_igpu,
                 shadow_facs: parsed.shadow_facs,
                 real_facs: parsed.real_facs,
                 plm_hex: parsed.plm_hex,
@@ -583,6 +587,7 @@ struct ParsedLogFields {
     menu_action_only: bool,
     gops_not_found: bool,
     fast_boot_race: bool,
+    hybrid_igpu: bool,
     shadow_facs: Option<u64>,
     real_facs: Option<u64>,
     plm_hex: Option<String>,
@@ -629,6 +634,8 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         && txt.contains("graph=0");
     // SS0=0x0 is normal on cold Ada boots (even successful ones), so never treat it alone as Fast Boot.
     let fast_boot_race = dxe_run && !unlock_ok && alive_graph_zero;
+    // Match only the secondary/iGPU GOP line so dual-GPU desktops ("display GPU already released") stay unmarked.
+    let hybrid_igpu = txt.contains("Gops: target GPU is headless/compute-only (active console on secondary/iGPU GOP)");
 
     let shadow_facs = find_hex_field(txt, "ShadowFACS=");
     let real_facs = find_hex_field(txt, "RealFACS=");
@@ -653,6 +660,7 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         menu_action_only,
         gops_not_found,
         fast_boot_race,
+        hybrid_igpu,
         shadow_facs,
         real_facs,
         plm_hex,
@@ -1411,6 +1419,7 @@ mod tests {
             menu_action_only: p.menu_action_only,
             gops_not_found: p.gops_not_found,
             fast_boot_race: p.fast_boot_race,
+            hybrid_igpu: p.hybrid_igpu,
             shadow_facs: p.shadow_facs,
             real_facs: p.real_facs,
             plm_hex: p.plm_hex,
@@ -1731,6 +1740,10 @@ TRANSACTION OK PLM=0xffffffff\n";
         let gops = boot_log("Preflight failed at Gops(): 0x800000000000000e", true);
         assert!(gops.gops_not_found);
         assert!(!auto_setup.gops_not_found);
+        let hybrid = boot_log("Gops: target GPU is headless/compute-only (active console on secondary/iGPU GOP)\nTRANSACTION OK\n", true);
+        let multi_gpu = boot_log("Gops: target GPU is headless/compute-only (display GPU already released, no GOP left)\nTRANSACTION OK\n", true);
+        assert!(hybrid.hybrid_igpu);
+        assert!(!multi_gpu.hybrid_igpu);
         // Issue #70: legacy CSM video active with stage-windows-image failure classifies as E01, not E02.
         let probe = |legacy_bios: u8, stage: &str| {
             boot_log(&format!("Pre-menu CSM probe: LEGACY CSM VIDEO ACTIVE (legacy_bios={legacy_bios} attrs=0x718 nv_agent=1 ver=0x10000 size=65536)\nSTOP: stage={stage} status=0x800000000000000e"), true)

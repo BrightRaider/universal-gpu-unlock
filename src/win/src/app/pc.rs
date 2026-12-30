@@ -176,6 +176,8 @@ pub fn facts(pc: &Pc) -> Facts {
         boot_entry: entry,
         partition_encrypted: encrypted,
         laptop: pc.laptop,
+        awake: pc.switches.iter().find(|&&(s, _)| s == Switch::Awake).filter(|&&(_, on)| pc.laptop || on).map(|&(_, on)| on),
+        hybrid: false,
         fast_startup: false,
     }
 }

@@ -7,6 +7,11 @@
 
 ---
 
+### `v3.0.5` (local on `feat/v3.0.5`, unreleased)
+- **`awake on/off` & `hybrid` in problem reports (`src/win/src/logs.rs`, `src/win/src/app/report.rs`, `pc.rs`, `jobs.rs`, `refs #111`):**
+  - `parse_run_log_text()` now sets `hybrid_igpu` (serialized additively with `#[serde(default)]`) only when the log prints `Gops: target GPU is headless/compute-only (active console on secondary/iGPU GOP)`, leaving multi-GPU desktops (`display GPU already released`) unmarked.
+  - `report::Facts` adds `awake: Option<bool>` (printed in `Settings:` as `awake on` / `awake off` on laptops or when Idle Guard is active on a desktop) and `hybrid: bool` (printed as `hybrid` when the selected current-boot log sets `hybrid_igpu`). Foreign-PC logs still omit `Settings:` completely.
+
 ### `v3.0.4` (2026-12-30, released; only `src/gpu_device_ids.h` changed in C source, without `#82`)
 - **Stale NVIDIA display-adapter registry filter (`src/win/src/win32.rs`, `refs #96`):** `enumerate_nvidia_display_adapters()` filters registry subkeys under `Control\Class\{4d36e968-...}` against currently present `VEN_10DE` PCI nodes via `CM_Locate_DevNodeW(..., 0)` (with unfiltered fallback if `cfgmgr32.dll` is unavailable or returns no match), preventing leftover entries from appearing twice in reports or skewing `turing_only()`.
 - **Verified user results (`README*.md`, `docs/DETAILS*.md`, `docs/technical.html`):** `#97` (`RTX 3070`), `#98`, `#100`, `#101` (`RTX 4090`), `#103` (`RTX 2080`), `#106` (`RTX 4050 Laptop`), `#107` (`RTX 3070 Laptop`), and `#108` (`RTX 3050`).
