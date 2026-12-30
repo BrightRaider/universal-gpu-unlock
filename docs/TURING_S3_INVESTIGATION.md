@@ -34,7 +34,7 @@ This document tracks the full investigation into keeping the **Tensor-rate unloc
 
 ## Complete S3 Test Matrix
 
-All **seven** `0x10E` crashes share the exact same bugcheck signature and all 10 symbolized stack frames:
+All **nine** `0x10E` crashes share the exact same bugcheck signature and all 10 symbolized stack frames:
 - **Bugcheck:** `VIDEO_MEMORY_MANAGEMENT_INTERNAL (0x10E)`, `Arg1 = 0x17`, `Arg2 = 0xffffffffc00002b6`
 - **Bucket / Hash:** `0x10e_17_dxgmms2!VIDMM_GLOBAL::RestoreFromPurge` / `{080c4a7e-6c7f-a390-e7c9-ccc78d5fe562}`
 - **Checkpoint:** `Sleep Checkpoint 16` (`Kernel-Power 41`, `SleepInProgress = 4`)
@@ -55,6 +55,8 @@ All **seven** `0x10E` crashes share the exact same bugcheck signature and all 10
 | `test.7` `[8]` | `RUN0014.TXT` | Yes (`SS0=8/8, SS1=8`) | **Yes** (`mode=7`) | **On** (read-only probe) | `0` | **Hung (`0x10E`)** | Exact same 10-frame `0x10E` crash; pre-sleep bench at `250 W` (restored to `220 W` before sleep): `21:00.0` `65.51 FP16` (`11%`), `2D:00.0` `79.12 FP16` (`0%`) |
 | `test.7` `[S]` | `RUN0015.TXT` | Stock | — | Off | — | Stock | Windows booted once before `[S]`; no `Prior Wake Telemetry` printed |
 | `test.7` `[7]` repeat | `RUN0016.TXT` | Yes (`SS0=8/8, SS1=8`) | **Yes** (`mode=7`) | **Off** | `0` | **Hung (`0x10E`)** | Identical 10-frame `0x10E` crash **without `ShadowFACS`** (`NOT_ARMED`, `shadow_facs=null`, `220 W`, no benchmarks, no `KP 42/107`, no `nvlddmkm 14/153`, no `0x117`). Byte-identical `[TURING-RESTORE]` + `[TURING-RESIDUAL]` lines vs. `RUN0012` and `RUN0014` (`42/42` lines) |
+| `test.8` `[9]` | `RUN0017.TXT` | Yes (`SS0=8/8, SS1=8`) | **Yes** (`mode=8`, +5 GSP) | **Off** | `0` | **Hung (`0x10E`)** | 8th identical `0x10E` crash (`KP 41 SleepInProgress=4 Checkpoint=16`, no `42/107`, no `14/153`, no `0x117`). GSP restored **`2/5`** (`0x110098`, `0x110138`); `0x11010c` cleared `0x1->0x0` (`0x80` not writable); `0x110148`, `0x110240` locked |
+| `test.8` `[0]` | `RUN0018.TXT` | Yes (`SS0=8/8, SS1=8`) | **Yes** (`mode=9`, +5 GSP + 5 FRTS/WPR2) | **Off** | `0` | **Hung (`0x10E`)** | 9th identical `0x10E` crash (`KP 42`, `nvlddmkm 14` `\Device\Video8` `Variable String too Large` matching `RUN0006`, no `107/153/117`). FRTS/WPR2/MMU matched **`0/5`** (`MMU_PLM=0xbadf5040`, all 5 hardware-locked against CPU writes) |
 
 ## Key Technical Discoveries
 
@@ -69,17 +71,21 @@ All **seven** `0x10E` crashes share the exact same bugcheck signature and all 10
    - Repeating `[7]` on `v3.0.3-test.7` (`RUN0016.TXT`, `ShadowFACS` OFF, `shadow_facs=null`, `220 W`, no benchmarks) still produced the **exact same 7th matching 10-frame `0x10E` crash** (`Sleep Checkpoint 16`, zero `nvlddmkm 14/153` or `0x117` TDR). All 42 `[TURING-RESTORE]` and `[TURING-RESIDUAL]` lines match `RUN0012.TXT` and `RUN0014.TXT` identically.
    - Therefore `ShadowFACS` / the wake trampoline is **not** the sole cause of `0x10E` (though note `src/s3_facs.c` lines `1004–1073` still write upstream bridge `Cmd`/`Mem`, GPU `BAR0`, and GPU `Cmd` even in read-only probe mode, which should still be cleaned up when wake probing returns).
    - `RUN0012.TXT` (`test.6` `[7]`) remains the only unlocked run that reached desktop — and it had a `0x117` TDR with automatic `PF FLR` on `2D:00.0` (which cannot yet be proven to have rescued it, though it is consistent with the passing `[2]` FLR control).
-5. **Narrowed delta vs. cold / passing `[2]` (`RUN0010` vs. `RUN0016`):** Out of the 14 `[TURING-RESIDUAL]` offsets logged in `mode=7`, 4 already match `cold`/`flr` (`0x1fa828=0x0`, `0x840094=0x0`, `0x840340=0x001c0004`, `0x840370=0x001c0004`). Only **10 offsets** still differ from `cold`/`flr` (identical on both GPUs):
-   - **GSP Falcon / GFW (`5`):** `0x110098` (`0x80008eed -> 0x0`), `0x11010c` (`0x80 -> 0x1`), `0x110138` (`0x8000198e -> 0x0`), `0x110148` (`0x201f0000 -> 0x001f0000`), `0x110240` (`0x3002 -> 0x3000`)
-   - **FRTS / WPR2 / MMU (`5`):** `0x118218` (`0x0 -> 0x0057fe00`), `0x11821c` (`0x201 -> 0x00020201`), `0x1fa814` (`0x08000000 -> 0x08000800`), `0x1fa818` (`0x08000000 -> 0x08000800`), `0x1fa824` (`WPR2_LO`: `0x1ffffe00 -> 0x05789000`)
+5. **Hardware-lock boundary proven (`RUN0017` `[9]` & `RUN0018` `[0]`, `2026-12-30`):** Out of the 14 `[TURING-RESIDUAL]` offsets logged in `mode=7`, 4 already match `cold`/`flr` (`0x1fa828=0x0`, `0x840094=0x0`, `0x840340=0x001c0004`, `0x840370=0x001c0004`). Testing the remaining **10 offsets** on both cards (`MMU_PLM=0xbadf5040`, `WPR2_HI=0x0`) cleanly separated L0-writable vs. hardware-locked registers:
+   - **Restored cleanly from L0 (`2/5` GSP — still crashed `0x10E`):** `0x110098` (`0x0 -> 0x80008eed`), `0x110138` (`0x0 -> 0x8000198e`)
+   - **Partial / W1C (`1/5` GSP — still crashed `0x10E`):** `0x11010c` (`0x1 -> 0x0`, `0x80` could not be written back)
+   - **Hardware-locked against CPU writes (`2/5` GSP):** `0x110148` (`0x001f0000`, cold `0x201f0000`), `0x110240` (`0x00003000`, cold `0x00003002`)
+   - **Hardware-locked (`0/5` FRTS / WPR2 / MMU, `L3`):** `0x118218` (`0x0057fe00`), `0x11821c` (`0x00020201`), `0x1fa814` (`0x08000800`), `0x1fa818` (`0x08000800`), `0x1fa824` (`WPR2_LO`: `0x05789000`, cold `0x1ffffe00`)
+   - All **9** `0x10E` dumps (`[P]`, `[U]`, `[1]`, `[3]`, `[4]`, `[8]`, `[7]` repeat, `[9]`, `[0]`) share the exact same 10 stack frames and failure bucket `{080c4a7e-6c7f-a390-e7c9-ccc78d5fe562}`.
+   - With every L0-writable BAR0 diff restored, CPU writes alone cannot clear the remaining 7 locked registers (`FRTS`/`WPR2_LO`/`0x110148`/`0x110240`) without a full PCIe FLR (which wipes `SS0`/`SS1`).
 6. **Silent telemetry drop in `GuAcpiLogPriorTelemPages()` (`src/s3_facs.c:2711`):** It iterates `GuS3TelemetryPage`..`GuS3TelemetryPage3` (`EfiRuntimeServicesData`) and silently executes `continue;` both when the NVRAM variable is missing and when `GU_TELEM_UNLOCK_MAGIC` was cleared (for example by a forced hard reset). `RUN0015.TXT` therefore cannot distinguish whether the trampoline never fired or whether the page was wiped.
 7. **Side observation (fixed in `v3.0.4`):** `src/win/src/logs.rs:618` previously contained `|| txt.contains("post-FLR SEC2 reset released")`, causing diagnostic logs without `TRANSACTION OK` (such as `RUN0010.TXT`, `mode=6`) to be misclassified as `UNLOCKED`. Removed in `v3.0.4`.
 
 ## Next Steps (Decision Tree)
 
 - **Resolved bisect (`RUN0016`, `2026-12-30`):** `[7]` crashed with the exact same `0x10E` without `ShadowFACS`, so skip `ShadowFACS` debugging for now and focus strictly on the **10 remaining non-cold residual registers** (plus any state outside the 820 sampled BAR0 offsets that only PCIe FLR clears).
-- **Current test build (`v3.0.3-test.8`, `4fe53895`, live USB-only pre-release; [`discussioncomment-20907747`](https://github.com/BrightRaider/universal-gpu-unlock/discussions/58#discussioncomment-20907747)):**
-  - Keeps `ShadowFACS` OFF on both new modes (`[1]`–`[8]` unchanged).
-  - **`[9]` (`mode=8`):** `[7]` + restores the **5 GSP Falcon / GFW registers** (`0x110098`, `0x11010c`, `0x110138`, `0x110148`, `0x110240`) to cold values, and logs `MMU_PLM` (`0x1fa7c8`) + `WPR2_HI`.
-  - **`[0]` (`mode=9`, run only if `[9]` still hits `0x10E`):** `[9]` + attempts cold restore on the **5 FRTS/WPR2/MMU registers** (`0x118218`, `0x11821c`, `0x1fa814`, `0x1fa818`, `0x1fa824`) when `WPR2_HI` is inactive, logging `before`/`after`/`match` to distinguish L0-writable vs. L3-locked registers in one boot.
-- **After reliable pre-wake survival is confirmed:** Add explicit status logging in `GuAcpiLogPriorTelemPages()`, switch wake telemetry probing to zero config writes, implement and verify the Turing S3 wake re-unlock path (so post-wake TFLOPS stay unlocked instead of returning to stock), and confirm on at least a **second Turing rig** before enabling Turing S3 in a regular release.
+- **Bisect boundary reached on `HP Z6 G4` (`RUN0017`–`RUN0018`, `2026-12-30`):** Every L0-writable register across the 820 sampled BAR0 offsets has now been restored and still hits the exact same 9th matching `0x10E` crash; the remaining 7 differing registers (`0x110148`, `0x110240`, `0x118218`, `0x11821c`, `0x1fa814`, `0x1fa818`, `0x1fa824` / `WPR2_LO`) are hardware-locked (`L3` / `MMU_PLM=0xbadf5040`) against CPU writes.
+- **Recommended next step (pause forced restarts on `HP Z6 G4`):**
+  1. Do **not** push `@Solismuchengxue` through more forced-restart bisect menus (`[A]`, `[B]`, ...).
+  2. Seek a **second, single-GPU stock Turing desktop** (no 22 GB mod, no NVLink) to test whether `0x10E` happens universally on Turing + `EnableGpuFirmware=1` or is specific to the dual-22-GB / NVLink `HP Z6 G4` setup.
+  3. Only if a single-GPU Turing rig passes (or if someone identifies a safe non-FLR way to clear `FRTS`/`WPR2_LO` or isolate `GSP-RM` vs. legacy `CPU-RM`), resume wake-trampoline testing (adding explicit status logging in `GuAcpiLogPriorTelemPages()` and zero-config-write probing).
