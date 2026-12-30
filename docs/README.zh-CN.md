@@ -197,6 +197,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 * **[Ahsan Umair (@ahsanumair)](https://github.com/ahsanumair)：** 早期 Windows WPF 界面原型（现已由 Python 控制面板与 `gpu-unlock.exe` 接替）。
 * **TOTORONG & JustAResearcher：** 早期 Windows UEFI 概念验证实现。
 * **Igor Wallossek (Igor'sLAB)：** 技术分析、功耗验证与社区交流。
+* 我特别感谢 **[@Solismuchengxue](https://github.com/Solismuchengxue)** 为 [#58 中的 Turing S3 调查](https://github.com/BrightRaider/universal-gpu-unlock/discussions/58) 投入的大量时间、耐心和精力。他在配有两张 22 GB RTX 2080 Ti 和 NVLink 的 HP Z6 G4 上经历了多次强制重启，依然认真记录了从 `RUN0004` 到 `RUN0018` 的测试过程。他整理的 WinDbg 分析报告格外清晰，让我能逐帧对比九次崩溃的调用栈。
 
 ---
 

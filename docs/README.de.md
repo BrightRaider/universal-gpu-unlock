@@ -197,6 +197,7 @@ In fertigen Programmen ist es meist etwas weniger. Spiele laufen gleich schnell 
 * **[Ahsan Umair (@ahsanumair)](https://github.com/ahsanumair):** Frühes Windows-WPF-Layout (inzwischen durch Python-Cockpit und `gpu-unlock.exe` ersetzt).
 * **TOTORONG & JustAResearcher:** Frühe Windows-UEFI-Proof-of-Concepts.
 * **Igor Wallossek (Igor'sLAB):** Technische Analysen, Leistungsverifikation und Community-Austausch.
+* Ich danke **[@Solismuchengxue](https://github.com/Solismuchengxue)** besonders für seine Zeit, seine Geduld und seinen Einsatz bei der [Turing-S3-Untersuchung in #58](https://github.com/BrightRaider/universal-gpu-unlock/discussions/58). Trotz vieler erzwungener Neustarts auf seiner HP Z6 G4 mit zwei RTX 2080 Ti à 22 GB und NVLink hat er `RUN0004` bis `RUN0018` sorgfältig dokumentiert. Dank seiner außergewöhnlich klaren WinDbg-Analysen konnte ich alle neun Abstürze Frame für Frame vergleichen.
 
 ---
 
