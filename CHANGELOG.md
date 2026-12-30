@@ -6,6 +6,28 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v3.0.4] - 2026-12-30
+
+Helps when a laptop loses the unlock in Windows, makes problem reports more useful, explains Windows Defender blocks in plain words, adds seven unconfirmed GeForce laptop device IDs, and stops stale registry entries from listing a card twice. The only C source change since `v3.0.3` is the device ID list (`src/gpu_device_ids.h`, now `100` IDs); the change for `#82` is still waiting on real-hardware confirmation and is not included.
+
+### Key Changes
+- **Laptops That Fall Back in Windows (`src/win/src/app/view.rs`, `plan.rs`, `texts.rs`, `app.rs`, `main.rs`, `docs/index.html`, `refs #99`, `refs #102`, `refs #104`, `refs #105`):**
+  - When the unlock worked at startup (`UNLOCKED`) but the speed test shows stock speed (`E11`) on a laptop, the card replaces the generic restart note with `T::LaptopResetTip` (plug in the charger, turn on **Keep the card awake**, restart once and test again). Once the switch is on, `T::LaptopAwakeOn` reminds to restart once and test again.
+  - `Pc::more_switches()` now shows **Keep the card awake** (Idle Guard, never turned on automatically) only on laptops or when it is already active so desktop users can still turn it off.
+  - `App::arguments()` passes the measured speed to the elevated restart (`--speed <JSON>`, parsed in `Options::parse()`, ignoring invalid values) so clicking **Keep the card awake** never forgets the stock result and turns the card falsely green, and RTX 20 reports without a stick keep their measured TFLOPS.
+  - Updated the `E11` help on the project page (`docs/index.html`, EN/DE/ZH) to also explain laptops falling back to stock speed in Windows.
+- **Better Problem Reports (`src/win/src/app/report.rs`, `jobs.rs`, `pc.rs`, `app.rs`, `plan.rs`, `refs #99`, `refs #102`):**
+  - When a `RUN*.TXT` log waits in the clipboard behind a pre-filled GitHub URL, `issue()` appends `Log: <name> (current boot|older start) - press Ctrl+V below.` when it fits `ADDRESS_LIMIT` (omitted when the full report is pasted as a whole).
+  - `report::Facts` adds `laptop` and `fast_startup` (`Settings:` only when true), and `report::About` adds a compact `Check:` line (`boot <CODE>`, measured TFLOPS, `%`, verdict) on current-start, non-setup, non-`E17` reports.
+  - `Pc::number(measured)` is now the single source for the error number in both the window and the report (stock speed without a log is `E11` in both).
+- **Windows Defender Blocks (`src/win/src/app/view.rs`, `texts.rs`, `refs #89`):** `is_blocked()` matches `"(os error 225)"` (with parentheses, avoiding `os error 2250`) in both `Page::Failed` (checked before the `E21` download hint, without asking to check the internet connection on **Try again**) and `add_speed()`, showing `T::DefenderBlocked` (EN/DE/ZH plain-language restore steps noting it is probably a false alarm) above the dimmed raw error.
+- **No Card Listed Twice (`src/win/src/win32.rs`, `refs #96`):** `enumerate_nvidia_display_adapters()` filters `Control\Class\{4d36e968-...}` subkeys against currently present `VEN_10DE` PCI nodes via `CM_Locate_DevNodeW(..., 0)` (with unfiltered fallback if `cfgmgr32.dll` is unavailable or returns no match), so leftover Windows entries no longer appear as a second card in reports or affect `turing_only()`.
+- **Seven More Laptop Device IDs (`src/gpu_device_ids.h`, `src/win/src/win32.rs`, `model.rs`, `logs.rs`, `build.rs`, `docs/DETAILS*.md`, `docs/index.html`, `docs/technical.html`, `refs #58`, `refs #109`):** Added `10DE:24A0` (`RTX 3070 Ti Laptop`, `#109` pre-release `v3.0.4-test.1`), `10DE:24DD` (`RTX 3070 Laptop`), `10DE:1E90` / `10DE:1ED0` (`RTX 2080 Laptop`), `10DE:1F10` / `10DE:1F50` (`RTX 2070 Laptop`), and `10DE:1F51` (`RTX 2060 Laptop`) — now **`100` supported IDs** (`27` Ada, `42` Ampere, `31` Turing). All seven are unconfirmed on real hardware yet. Fixed the `RTX 2080 Laptop` link to point to `#109`, removed the `post-FLR SEC2 reset released` false-positive `UNLOCKED` match in `logs.rs:618`, and stripped `-test` suffixes in `src/win/build.rs` so `rc.exe` builds pre-release tags cleanly.
+- **Turing S3 Investigation Log (`docs/TURING_S3_INVESTIGATION.md`, `docs/ROADMAP.md`, `refs #58`):** Recorded the full `v3.0.3-test.2`..`test.7` (`RUN0004`..`RUN0015`) bisect history, `0x10E` crash signature, 53-register BAR0 diff, 3 restored cold registers, `s3_facs.c` PCI-config write / silent-telemetry notes, and the `[7]`-repeat decision tree.
+- **New Results From Users (`README*.md`, `docs/DETAILS*.md`, `docs/technical.html`):** RTX 4090 (`#98`, `#100`, `#101`), RTX 4050 Laptop (`#106`), RTX 3070 (`#97`), RTX 3070 Laptop (`#107`), RTX 3050 (`#108`), and RTX 2080 (`#103`).
+
+---
+
 ## [v3.0.3] - 2026-12-29
 
 Clearer answers and complete problem reports in the Windows program. The unlock itself is the same as in `v3.0.2`: no C source changes, and the two EFI files differ only in version number, build time and signature. The change for `#82` (Windows Recovery after **Unlock once** from a stick) is not included, because nobody has confirmed it on real hardware yet:

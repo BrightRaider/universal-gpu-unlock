@@ -1,13 +1,15 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Version:** v3.0.3<br>
+> **Version:** v3.0.4<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
 
-### `v3.0.4` (local, unreleased)
+### `v3.0.4` (2026-12-30, released; only `src/gpu_device_ids.h` changed in C source, without `#82`)
+- **Stale NVIDIA display-adapter registry filter (`src/win/src/win32.rs`, `refs #96`):** `enumerate_nvidia_display_adapters()` filters registry subkeys under `Control\Class\{4d36e968-...}` against currently present `VEN_10DE` PCI nodes via `CM_Locate_DevNodeW(..., 0)` (with unfiltered fallback if `cfgmgr32.dll` is unavailable or returns no match), preventing leftover entries from appearing twice in reports or skewing `turing_only()`.
+- **Verified user results (`README*.md`, `docs/DETAILS*.md`, `docs/technical.html`):** `#97` (`RTX 3070`), `#98`, `#100`, `#101` (`RTX 4090`), `#103` (`RTX 2080`), `#106` (`RTX 4050 Laptop`), `#107` (`RTX 3070 Laptop`), and `#108` (`RTX 3050`).
 - **Richer problem reports & log-paste reminder (`src/win/src/app/report.rs`, `jobs.rs`, `pc.rs`, `app.rs`, `refs #99`, `refs #102`):**
   - When a `RUN*.TXT` log waits in the clipboard behind a pre-filled URL (`filled_in: true`), `issue()` appends `Log: <name> (current boot|older start) - press Ctrl+V below.` inside the URL body when it fits within `ADDRESS_LIMIT` (falling back gracefully without the reminder rather than dropping the URL body). Overlong reports pasted as a whole omit the reminder because the log is already attached.
   - `report::Facts` now carries `laptop` (`pc.laptop`) and `fast_startup` (`scan.fast_startup_resume` from Kernel-Boot `BootType == 1`), appended to `Settings:` only when true.
