@@ -614,8 +614,7 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         || txt.contains("ShadowFACS=");
     let unlock_ok = txt.contains("100% UNLOCKED")
         || txt.contains("Fully Unlocked")
-        || txt.contains("TRANSACTION OK")
-        || txt.contains("post-FLR SEC2 reset released");
+        || txt.contains("TRANSACTION OK");
     let low = txt.to_ascii_lowercase();
     let stock_mode = txt.contains("Stock Windows") || low.contains("skipping unlock");
     let safeguard_skipped = txt.contains("[SAFEGUARD ACTIVE]");
@@ -1655,6 +1654,9 @@ TRANSACTION OK PLM=0xffffffff\n";
             empty_info,
             "Source: USB\nLatestFile: RUN0001.TXT\nAttemptFlagPresent: false\nExportedCount: 1\n"
         );
+        // Diagnostic FLR logs that release SEC2 without TRANSACTION OK must not read as UNLOCKED (#58).
+        let diag_flr = parse_run_log_text("[TURING-DIAG] mode=6\npost-FLR SEC2 reset released, GSP halted\n");
+        assert!(!diag_flr.unlock_ok);
 
         let sample_power = win32::parse_cm_power_data(&{
             let mut b = Vec::new();

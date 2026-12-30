@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Universal GPU Unlock v3.0: Windows UEFI GPU unlock benchmarks &amp; technical details</title>
-  <meta name="description" content="RAM-only Windows 11/10 UEFI GPU unlock for RTX 40, 30 &amp; 20 (93 PCI IDs incl. RTX 2050 0x25AD, RTX 4070 AD103 0x2709, RTX 2060 0x1F08/0x1F11, RTX 4060 Laptop InsydeH2O, mixed Ada + Turing). Single setup window, prebuilt self-signed boot files, no compiling, RTX 30/40 S3 sleep auto-boot." />
+  <meta name="description" content="RAM-only Windows 11/10 UEFI GPU unlock for RTX 40, 30 &amp; 20 (100 PCI IDs incl. RTX 2050 0x25AD, RTX 4070 AD103 0x2709, RTX 2060 0x1F08/0x1F11, RTX 4060 Laptop InsydeH2O, mixed Ada + Turing). Single setup window, prebuilt self-signed boot files, no compiling, RTX 30/40 S3 sleep auto-boot." />
   <link rel="icon" type="image/png" href="images/brightraider-logo.png" />
   <meta property="og:title" content="Universal GPU Unlock v3.0 — Benchmarks &amp; Technical Details" />
   <meta property="og:description" content="Windows UEFI GPU unlock with one setup window, prebuilt self-signed EFI files, zero VBIOS writes, laptop Idle Guard/D3cold, and RTX 30/40 S3 sleep auto-boot." />
@@ -13,7 +13,7 @@
   <meta property="og:image" content="https://brightraider.github.io/universal-gpu-unlock/images/og-preview.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Universal GPU Unlock v3.0 — Benchmarks &amp; Technical Details" />
-  <meta name="twitter:description" content="93 supported NVIDIA PCI IDs, real-world FLUX/ComfyUI/SDXL/Strata gains, single setup window, RAM-only, RTX 30/40 S3 sleep persistence." />
+  <meta name="twitter:description" content="100 supported NVIDIA PCI IDs, real-world FLUX/ComfyUI/SDXL/Strata gains, single setup window, RAM-only, RTX 30/40 S3 sleep persistence." />
   <meta name="twitter:image" content="https://brightraider.github.io/universal-gpu-unlock/images/og-preview.png" />
   <style>
     :root {
@@ -227,7 +227,7 @@
       <a href="#benchmarks">GPU Benchmarks</a>
       <a href="#setup-compass">Setup Compass</a>
       <a href="#positioning">Why This Release</a>
-      <a href="#pci-ids">Supported IDs (93)</a>
+      <a href="#pci-ids">Supported IDs (100)</a>
       <a href="#demo-preview">Demo</a>
       <a href="https://github.com/BrightRaider/universal-gpu-unlock" target="_blank" rel="noopener">GitHub</a>
     </nav>
@@ -265,8 +265,8 @@
 
     <div class="stat-strip">
       <div class="stat">
-        <strong>93 PCI IDs</strong>
-        <span>27 Ada · 40 Ampere · 26 Turing (<code>src/gpu_device_ids.h</code>)</span>
+        <strong>100 PCI IDs</strong>
+        <span>27 Ada · 42 Ampere · 31 Turing (<code>src/gpu_device_ids.h</code>)</span>
       </div>
       <div class="stat">
         <strong>+64.2% FLUX.1</strong>
@@ -411,16 +411,16 @@
   <section id="pci-ids">
     <h2>Supported PCI Device IDs (<code>10DE</code>)</h2>
     <p class="sec-sub">
-      Verified directly against <code>src/gpu_device_ids.h</code>: <strong>93 supported NVIDIA PCI IDs</strong> total (27 Ada, 40 Ampere, 26 Turing).
+      Verified directly against <code>src/gpu_device_ids.h</code>: <strong>100 supported NVIDIA PCI IDs</strong> total (27 Ada, 42 Ampere, 31 Turing).
       <br>Excluded by design: <strong>RTX 50 (Blackwell)</strong> (no known SEC2 access path at <code>0xbadf5720</code>), <strong>GTX 16xx (<code>TU116/TU117</code>)</strong> (no Tensor Cores + Windows <code>RmInitAdapter</code> Code 43), and <strong>USB4 / Thunderbolt eGPUs</strong>.
     </p>
 
     <div class="id-panel">
       <div class="toolbar" id="id-filters">
-        <button class="chip active" data-arch="all">All (93)</button>
+        <button class="chip active" data-arch="all">All (100)</button>
         <button class="chip" data-arch="ada">Ada Lovelace (27)</button>
-        <button class="chip" data-arch="ampere">Ampere (40)</button>
-        <button class="chip" data-arch="turing">Turing (26)</button>
+        <button class="chip" data-arch="ampere">Ampere (42)</button>
+        <button class="chip" data-arch="turing">Turing (31)</button>
         <input class="search-input" id="id-search" type="search" placeholder="Search hex ID e.g. 2684, 25AD, 1E04..." aria-label="Search PCI Device ID" />
       </div>
       <div class="id-tags" id="id-tags"></div>
@@ -471,7 +471,7 @@
           </tr>
           <tr>
             <td><strong>RTX 4070 AD103 (<code>10DE:2709</code>) &amp; RTX 2060 (<code>0x1F08</code> / <code>0x1F11</code>)</strong></td>
-            <td>Included in the 93 supported PCI Device IDs (<code>src/gpu_device_ids.h</code>). <code>RTX 2060 0x1F08</code> is benchmark-verified (<code>26.4 &rarr; 40.01 TFLOPS</code>, <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/38">#38</a>); <code>0x2709</code> (AD103) and <code>0x1F11</code> (Mobile) are ID-matched against NVIDIA open-gpu-kernel-modules.</td>
+            <td>Included in the 100 supported PCI Device IDs (<code>src/gpu_device_ids.h</code>). <code>RTX 2060 0x1F08</code> is benchmark-verified (<code>26.4 &rarr; 40.01 TFLOPS</code>, <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/38">#38</a>); <code>0x2709</code> (AD103) and <code>0x1F11</code> (Mobile) are ID-matched against NVIDIA open-gpu-kernel-modules.</td>
           </tr>
           <tr>
             <td><strong>RTX 2070 Laptop (<code>10DE:1F14</code>) &amp; RTX 3070 Ti Laptop (<code>10DE:24E0</code>)</strong></td>
@@ -569,8 +569,8 @@
 
     var PCI_IDS = {
       ada: ["0x2684","0x2685","0x2689","0x2702","0x2703","0x2704","0x2705","0x2709","0x2717","0x2757","0x2782","0x2783","0x2786","0x2788","0x27a0","0x27e0","0x2803","0x2805","0x2807","0x2808","0x2820","0x2860","0x2882","0x28a0","0x28a1","0x28e0","0x28e1"],
-      ampere: ["0x2203","0x2204","0x2205","0x2206","0x2207","0x2208","0x220a","0x220b","0x2216","0x2414","0x2420","0x2460","0x2482","0x2484","0x2486","0x2487","0x2488","0x2489","0x249c","0x249d","0x24dc","0x24e0","0x2501","0x2503","0x2504","0x2507","0x2508","0x2520","0x2544","0x2560","0x2582","0x2584","0x25a0","0x25a2","0x25a5","0x25ad","0x25e0","0x25e2","0x25ec","0x25ed"],
-      turing: ["0x1e02","0x1e04","0x1e07","0x1e09","0x1e30","0x1e35","0x1e81","0x1e82","0x1e84","0x1e87","0x1e89","0x1e91","0x1eb0","0x1eb1","0x1f02","0x1f03","0x1f06","0x1f07","0x1f08","0x1f0b","0x1f11","0x1f12","0x1f14","0x1f15","0x1f36","0x1f47"]
+      ampere: ["0x2203","0x2204","0x2205","0x2206","0x2207","0x2208","0x220a","0x220b","0x2216","0x2414","0x2420","0x2460","0x2482","0x2484","0x2486","0x2487","0x2488","0x2489","0x249c","0x249d","0x24a0","0x24dc","0x24dd","0x24e0","0x2501","0x2503","0x2504","0x2507","0x2508","0x2520","0x2544","0x2560","0x2582","0x2584","0x25a0","0x25a2","0x25a5","0x25ad","0x25e0","0x25e2","0x25ec","0x25ed"],
+      turing: ["0x1e02","0x1e04","0x1e07","0x1e09","0x1e30","0x1e35","0x1e81","0x1e82","0x1e84","0x1e87","0x1e89","0x1e90","0x1e91","0x1ed0","0x1eb0","0x1eb1","0x1f02","0x1f03","0x1f06","0x1f07","0x1f08","0x1f0b","0x1f10","0x1f11","0x1f12","0x1f14","0x1f15","0x1f36","0x1f47","0x1f50","0x1f51"]
     };
 
     var maxTflops = 274.8;

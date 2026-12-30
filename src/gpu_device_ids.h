@@ -47,8 +47,10 @@
   X(0x2487U) X(0x2488U) X(0x2489U) /* RTX 3060 Ti (GA104) */ \
   X(0x2420U) X(0x2460U) /* RTX 3080 Ti Laptop (GA103M) */ \
   X(0x249cU) X(0x24dcU) /* RTX 3080 Laptop (GA104) */ \
+  X(0x24a0U) /* RTX 3070 Ti Laptop (GA104M) */ \
   X(0x24e0U) /* RTX 3070 Ti Laptop (GA104M) */ \
   X(0x249dU) /* RTX 3070 Laptop (GA104) */ \
+  X(0x24ddU) /* RTX 3070 Laptop / Max-Q (GA104M) */ \
   X(0x2501U) /* RTX 3050 OEM (GA106) */ \
   X(0x2503U) X(0x2504U) X(0x2507U) X(0x2508U) X(0x2544U) /* RTX 3060 (GA106) */ \
   X(0x2582U) /* RTX 3050 8GB (GA106) */ \
@@ -66,8 +68,9 @@
   X(0x1e30U) X(0x1e35U)             /* Quadro RTX 6000, 8000 */ \
   X(0x1e81U) X(0x1e82U) X(0x1e87U) /* RTX 2080 SUPER, RTX 2080 (TU104) */ \
   X(0x1e84U) X(0x1e89U) X(0x1eb0U) X(0x1eb1U) /* RTX 2070 SUPER, RTX 2060 (TU104), Quadro RTX 5000/4000 */ \
+  X(0x1e90U) X(0x1ed0U)             /* RTX 2080 Mobile / Max-Q (TU104M) */ \
   X(0x1e91U)                       /* RTX 2070 SUPER Mobile / Max-Q (TU104M) */ \
-  X(0x1f14U)                       /* RTX 2070 Mobile / Max-Q Refresh (TU106M) */ \
+  X(0x1f10U) X(0x1f14U) X(0x1f50U) /* RTX 2070 Mobile / Max-Q (TU106M) */ \
   X(0x1f02U) X(0x1f07U) X(0x1f06U) /* RTX 2070, 2060 SUPER (TU106) */ \
   X(0x1f0bU)                       /* CMP 40HX (TU106) */ \
-  X(0x1f47U) X(0x1f03U) X(0x1f08U) X(0x1f11U) X(0x1f12U) X(0x1f15U) X(0x1f36U) /* RTX 2060 / Mobile / Max-Q (TU106) */
+  X(0x1f47U) X(0x1f03U) X(0x1f08U) X(0x1f11U) X(0x1f12U) X(0x1f15U) X(0x1f36U) X(0x1f51U) /* RTX 2060 / Mobile / Max-Q (TU106) */

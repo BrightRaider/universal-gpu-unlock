@@ -409,6 +409,17 @@ mod tests {
         let rtx2070_maxq = lookup_gpu_device(0x1f14).expect("RTX 2070 Mobile / Max-Q Refresh 1f14");
         assert_eq!(rtx2070_maxq.arch, GpuArch::Turing);
         assert!(rtx2070_maxq.label.contains("2070"));
+        for (id, arch) in [
+            (0x1e90, GpuArch::Turing),
+            (0x1ed0, GpuArch::Turing),
+            (0x1f10, GpuArch::Turing),
+            (0x1f50, GpuArch::Turing),
+            (0x1f51, GpuArch::Turing),
+            (0x24a0, GpuArch::Ampere),
+            (0x24dd, GpuArch::Ampere),
+        ] {
+            assert_eq!(lookup_gpu_device(id).expect("missing laptop ID").arch, arch, "0x{id:04x}");
+        }
         let rtx3070ti_mob = lookup_gpu_device(0x24e0).expect("RTX 3070 Ti Laptop 24e0");
         assert_eq!(rtx3070ti_mob.arch, GpuArch::Ampere);
         assert!(rtx3070ti_mob.label.contains("3070 Ti Laptop"));
