@@ -1134,6 +1134,7 @@ pub fn is_mobile_gpu_device_id(pci_id: u16) -> bool {
             | 0x249c
             | 0x249d
             | 0x24dc
+            | 0x24a0
             | 0x24e0
             | 0x2520
             | 0x25a0
@@ -3062,6 +3063,7 @@ mod tests {
         assert!(is_mobile_gpu_device_id(0x1e91));
         assert!(is_mobile_gpu_device_id(0x1f11));
         assert!(is_mobile_gpu_device_id(0x1f14));
+        assert!(is_mobile_gpu_device_id(0x24a0));
         assert!(is_mobile_gpu_device_id(0x24e0));
         assert!(is_mobile_gpu_device_id(0x2420));
         assert!(is_mobile_gpu_device_id(0x2460));

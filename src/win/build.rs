@@ -55,7 +55,7 @@ fn embed_resources(program: &str, icon: &Path, manifest: Option<&Path>, version:
         println!("cargo:warning=rc.exe not found: {program}.exe gets no icon.");
         return;
     };
-    let numbers = version.replace('.', ",");
+    let numbers = version.split('-').next().unwrap_or(version).replace('.', ",");
     let slashes = |path: &Path| path.display().to_string().replace('\\', "/");
     let icon_path = slashes(icon);
     // 1 24 is the manifest of a program.

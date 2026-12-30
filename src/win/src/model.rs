@@ -409,6 +409,8 @@ mod tests {
         let rtx2070_maxq = lookup_gpu_device(0x1f14).expect("RTX 2070 Mobile / Max-Q Refresh 1f14");
         assert_eq!(rtx2070_maxq.arch, GpuArch::Turing);
         assert!(rtx2070_maxq.label.contains("2070"));
+        let rtx3070ti_mob_24a0 = lookup_gpu_device(0x24a0).expect("RTX 3070 Ti Laptop 24a0");
+        assert_eq!(rtx3070ti_mob_24a0.arch, GpuArch::Ampere);
         let rtx3070ti_mob = lookup_gpu_device(0x24e0).expect("RTX 3070 Ti Laptop 24e0");
         assert_eq!(rtx3070ti_mob.arch, GpuArch::Ampere);
         assert!(rtx3070ti_mob.label.contains("3070 Ti Laptop"));
