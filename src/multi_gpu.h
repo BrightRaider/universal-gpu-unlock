@@ -14,6 +14,8 @@
 #define GU_UNLOCK_TURING_FWSEC_ONLY       0x40U  /* FWSEC-FRTS only: skip v67, SS0/SS1, and FLR */
 #define GU_UNLOCK_TURING_REG_DIFF         0x80U  /* read-only BAR0 diff cold/fwsec/v67/FLR + FLR */
 #define GU_UNLOCK_TURING_RESTORE_REGS     0x100U /* SEC2 reset + restore cold SW_SCRATCH[6]/FBIF, keep unlock, no FLR */
+#define GU_UNLOCK_TURING_RESTORE_GSP      0x200U /* mode=7 + restore 5 cold GSP Falcon/GFW regs, keep unlock, no FLR */
+#define GU_UNLOCK_TURING_RESTORE_ALL      0x400U /* mode=8 + try restoring 5 cold FRTS/WPR2/MMU regs, keep unlock, no FLR */
 #endif
 
 /* Runs the unlock on every GPU in devices, one after the other.

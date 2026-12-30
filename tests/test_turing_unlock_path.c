@@ -597,11 +597,11 @@ int main(void) {
 	CHECK(!GuIsUnlocked(), "Ada GuIsUnlocked must reject Turing 0x4096xx card cleanly");
 
 #ifdef GU_TURING_S3_PROBE
-	/* 5. Test v3.0.3-test.6 Turing bisect modes (1..7). */
-	for (int tc = 0; tc < 9; tc++) {
+	/* 5. Test v3.0.3-test.8 Turing bisect modes (1..9). */
+	for (int tc = 0; tc < 11; tc++) {
 		UINT8 mode = (tc == 0) ? 1U : ((tc == 1 || tc == 2) ? 2U :
 			     ((tc == 3 || tc == 4) ? 3U : ((tc == 5) ? 4U :
-			     ((tc == 6) ? 5U : ((tc == 7) ? 6U : 7U)))));
+			     ((tc == 6) ? 5U : ((tc == 7) ? 6U : ((tc == 8) ? 7U : ((tc == 9) ? 8U : 9U)))))));
 		BOOLEAN flr_resets = (tc == 2 || tc == 7);
 		g_mmu_plm = (tc == 4) ? 0x11U : 0x1U;
 		g_sw_scratch6 = 0x12081000U;
@@ -639,8 +639,8 @@ int main(void) {
 		gpu_unlock_610_release_shared(&shared);
 		CHECK(uret == 0, "diag gpu_unlock_610_unlock must return 0");
 		CHECK(g_bad_ampere_feat == 0U, "diag Turing must never touch 0x8238xx");
-		if (mode == 1U || mode == 2U || mode == 6U || mode == 7U)
-			CHECK(g_sec_eng_resets >= 2U, "diag mode 1/2/6/7 must run post-unlock hold_sec2_reset");
+		if (mode == 1U || mode == 2U || mode == 6U || mode == 7U || mode == 8U || mode == 9U)
+			CHECK(g_sec_eng_resets >= 2U, "diag mode 1/2/6/7/8/9 must run post-unlock hold_sec2_reset");
 		CHECK(Gu.quiesced && !Gu.retained && Gu.dma_count == 0U && !Gu.allocations && GuSafeToReturn(),
 		      "diag mode must unwind cleanly");
 		if (mode == 1U) {
@@ -677,7 +677,11 @@ int main(void) {
 			      g_sw_scratch6 == 0x12081000U && g_gsp_trans2 == 0x4U && g_gsp_fbif_ctl == 0x190U &&
 			      g_sec_trans0 == 0x110U && g_sec_trans1 == 0x110U && g_sec_trans2 == 0x110U &&
 			      g_sec_fbif_ctl == 0x110U,
-			      "mode=7 must restore all 7 cold regs, keep unlock, and skip FLR");
+			      "mode=7/8/9 must restore all 7 cold regs, keep unlock, and skip FLR");
+			if (mode >= 8U) {
+				CHECK(gu_tu_gsp_valid[0] && gu_tu_gsp_valid[4] && gu_tu_frts_valid[0] && gu_tu_frts_valid[4],
+				      "mode=8/9 must capture cold GSP and FRTS/WPR2 regs");
+			}
 		}
 	}
 #endif

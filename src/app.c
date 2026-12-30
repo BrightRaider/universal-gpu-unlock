@@ -266,7 +266,7 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
 
   GuLog("=== Universal Multi-Gen GPU Unlock %s (BOOTX64.EFI) ===\n", GU_VERSION_TAG);
 #ifdef GU_TURING_S3_PROBE
-  GuLog("[TURING-S3-PROBE] v3.0.3-test.7 USB-only Turing S3 probe ([8]=[7] cold restore + read-only ShadowFACS telemetry, [1]-[7] unchanged)\n");
+  GuLog("[TURING-S3-PROBE] v3.0.3-test.8 USB-only Turing S3 probe ([9]=mode7+5 GSP cold regs, [0]=[9]+try 5 FRTS/WPR2/MMU cold regs, ShadowFACS off, [1]-[8] unchanged)\n");
   GuAcpiLogPriorTelemPages(t);
 #endif
 
@@ -314,9 +314,11 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   else if (choice == L'5') extra_options = GU_UNLOCK_TURING_FWSEC_ONLY;
   else if (choice == L'6') extra_options = GU_UNLOCK_TURING_REG_DIFF;
   else if (choice == L'7' || choice == L'8') extra_options = GU_UNLOCK_TURING_RESTORE_REGS;
+  else if (choice == L'9') extra_options = GU_UNLOCK_TURING_RESTORE_GSP;
+  else if (choice == L'0') extra_options = GU_UNLOCK_TURING_RESTORE_ALL;
   if (choice != L'I' && choice != L'U' && choice != L'P' && choice != L'1' && choice != L'2' &&
       choice != L'3' && choice != L'4' && choice != L'5' && choice != L'6' && choice != L'7' &&
-      choice != L'8' && !Automatic)
+      choice != L'8' && choice != L'9' && choice != L'0' && !Automatic)
     return RunStock();
 #else
   if (choice != L'I' && choice != L'U' && choice != L'P' && !Automatic) return RunStock();

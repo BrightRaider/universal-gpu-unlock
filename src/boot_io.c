@@ -1620,7 +1620,7 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
       }
       if (c == L'U' || c == L'I' || c == L'R' || c == L'S' || (c == L'P' && !hide_s3)
 #ifdef GU_TURING_S3_PROBE
-          || c == L'1' || c == L'2' || c == L'3' || c == L'4' || c == L'5' || c == L'6' || c == L'7' || c == L'8'
+          || c == L'1' || c == L'2' || c == L'3' || c == L'4' || c == L'5' || c == L'6' || c == L'7' || c == L'8' || c == L'9' || c == L'0'
 #endif
       ) {
         GuBootSay(L"\r\n");

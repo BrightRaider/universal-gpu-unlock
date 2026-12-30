@@ -51,7 +51,9 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
 #ifdef GU_TURING_S3_PROBE
   {
     UINT8 mode = 0U;
-    if (options & GU_UNLOCK_TURING_RESTORE_REGS) mode = 7U;
+    if (options & GU_UNLOCK_TURING_RESTORE_ALL) mode = 9U;
+    else if (options & GU_UNLOCK_TURING_RESTORE_GSP) mode = 8U;
+    else if (options & GU_UNLOCK_TURING_RESTORE_REGS) mode = 7U;
     else if (options & GU_UNLOCK_TURING_REG_DIFF) mode = 6U;
     else if (options & GU_UNLOCK_TURING_FWSEC_ONLY) mode = 5U;
     else if (options & GU_UNLOCK_TURING_REVERT_SELECTORS) mode = 4U;
@@ -78,7 +80,9 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
 #ifdef GU_TURING_S3_PROBE
       {
         UINT8 mode = 0U;
-        if (options & GU_UNLOCK_TURING_RESTORE_REGS) mode = 7U;
+        if (options & GU_UNLOCK_TURING_RESTORE_ALL) mode = 9U;
+        else if (options & GU_UNLOCK_TURING_RESTORE_GSP) mode = 8U;
+        else if (options & GU_UNLOCK_TURING_RESTORE_REGS) mode = 7U;
         else if (options & GU_UNLOCK_TURING_REG_DIFF) mode = 6U;
         else if (options & GU_UNLOCK_TURING_FWSEC_ONLY) mode = 5U;
         else if (options & GU_UNLOCK_TURING_REVERT_SELECTORS) mode = 4U;
@@ -126,6 +130,8 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
       else if (Gu.turing_diag_mode == 5U) desc = "FWSEC-FRTS only (skip v67, SS0/SS1, FLR)";
       else if (Gu.turing_diag_mode == 6U) desc = "read-only BAR0 diff cold/fwsec/v67/FLR + FLR";
       else if (Gu.turing_diag_mode == 7U) desc = "SEC2 reset + restore cold SW_SCRATCH[6]/GSP_FBIF/SEC2_FBIF (keep unlock, no FLR)";
+      else if (Gu.turing_diag_mode == 8U) desc = "mode=7 + restore 5 cold GSP Falcon/GFW regs (keep unlock, no FLR, ShadowFACS off)";
+      else if (Gu.turing_diag_mode == 9U) desc = "mode=8 + try restoring 5 cold FRTS/WPR2/MMU regs (keep unlock, no FLR, ShadowFACS off)";
       GuLog("%s[TURING-DIAG] GPU [%u/%u] mode=%u (%s)\n", log_prefix,
             (unsigned)(g + 1), (unsigned)count, (unsigned)Gu.turing_diag_mode, desc);
     }
