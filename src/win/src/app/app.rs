@@ -1597,4 +1597,40 @@ pub mod tests {
         a.press(Cmd::PickDrive("C".into()));
         assert_eq!(a.arguments(Some("setup")), ["--lang", "de", "--do", "setup", "--drive", "C"]);
     }
+
+    #[test]
+    fn laptop_e11_and_defender_225_show_plain_advice() {
+        let mut laptop = app(true, |p| {
+            installed(p);
+            (p.boot, p.boot_number, p.laptop) = ("UNLOCKED", "", true);
+        });
+        laptop.receive(Event::Speed(speed(31.0, "STOCK")));
+        let lv = laptop.view();
+        assert!(lv.card.lines.iter().any(|(_, l)| l == text(T::LaptopResetTip, Lang::De)));
+        assert_eq!(lv.card.inline.as_ref().map(|b| b.text.as_str()), Some("Fehler E11: Was heißt das?"));
+        assert!(lv.switches.iter().any(|s| s.title == text(T::SwAwake, Lang::De)));
+
+        // Desktop or Awake already ON keeps the standard restart advice.
+        let mut awake_on = app(true, |p| {
+            installed(p);
+            (p.boot, p.boot_number, p.laptop) = ("UNLOCKED", "", true);
+            p.switches.retain(|&(s, _)| s != Switch::Awake);
+            p.switches.push((Switch::Awake, true));
+        });
+        awake_on.receive(Event::Speed(speed(31.0, "STOCK")));
+        assert!(awake_on.view().card.lines.iter().any(|(_, l)| l == text(T::WhyRestart, Lang::De)));
+
+        // Windows Defender false positive (os error 225) in setup errors and speed test.
+        let mut failed = app(true, installed);
+        failed.receive(Event::Failed { message: "Cannot open bin\\gpu-unlock.exe (os error 225)".into(), number: "E14", hint: None });
+        assert!(failed.view().card.lines.iter().any(|(_, l)| l == text(T::DefenderBlocked, Lang::De)));
+
+        let mut normal_e14 = app(true, installed);
+        normal_e14.receive(Event::Failed { message: "disk full (112)".into(), number: "E14", hint: None });
+        assert!(normal_e14.view().card.lines.iter().any(|(_, l)| l == text(T::NotDone, Lang::De)));
+
+        let mut spd_err = app(true, installed);
+        spd_err.receive(Event::Speed(SpeedReport { ok: false, gpus: Vec::new(), error: Some("spawn failed (os error 225)".into()) }));
+        assert!(spd_err.view().card.lines.iter().any(|(_, l)| l == text(T::DefenderBlocked, Lang::De)));
+    }
 }

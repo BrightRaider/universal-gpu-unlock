@@ -586,8 +586,15 @@ impl App {
             Page::Failed { message, number, hint } => {
                 // The message of the other program parts is technical and in English, so a plain sentence comes first.
                 let no_files = *hint == Some(T::LoadFailed);
+                let defender = message.contains("os error 225");
                 let technical = matches!(*number, "E14" | "E15" | "E22") || *hint == Some(T::LookAtDrive);
-                let plain = if no_files { Some(T::NoDownload) } else { technical.then_some(T::NotDone) };
+                let plain = if no_files {
+                    Some(T::NoDownload)
+                } else if defender {
+                    Some(T::DefenderBlocked)
+                } else {
+                    technical.then_some(T::NotDone)
+                };
                 let mut lines: Vec<_> = plain.iter().map(|&p| (Line::Normal, self.t(p))).collect();
                 lines.push((if plain.is_some() { Line::Dim } else { Line::Normal }, message.clone()));
                 lines.extend(hint.iter().filter(|_| !no_files).map(|&h| (Line::Dim, self.t(h))));
@@ -1016,14 +1023,19 @@ impl App {
                 ];
             }
             _ => {
-                card.lines.push((Line::Normal, self.t(T::WhyRestart)));
+                let laptop_reset = pc.laptop
+                    && measured == Some(false)
+                    && pc.boot == "UNLOCKED"
+                    && pc.switches.contains(&(Switch::Awake, false));
+                card.lines.push((Line::Normal, self.t(if laptop_reset { T::LaptopResetTip } else { T::WhyRestart })));
                 card.pair = vec![
                     (self.button(Cmd::Restart, T::RestartNow, Look::Main), self.t(T::SaveFirst)),
                     (self.button(Cmd::Report, T::Report, Look::Second), self.t(T::ReportWhy)),
                 ];
             }
         }
-        card.inline = self.what_is(pc.boot_number);
+        let number = if measured == Some(false) && pc.boot == "UNLOCKED" { "E11" } else { pc.boot_number };
+        card.inline = self.what_is(number);
         if let Some(link) = card.inline.as_mut().filter(|_| card.tone == Tone::Warn) {
             // Sleep mode is not an error.
             link.text = self.t(T::WhatDoesItMean);
@@ -1082,7 +1094,12 @@ impl App {
     fn add_speed(&self, card: &mut CardView, pc: &Pc) {
         let Some(report) = &self.speed else { return };
         if let Some(error) = &report.error {
-            card.lines.push((Line::Warn, error.clone()));
+            if error.contains("os error 225") {
+                card.lines.push((Line::Warn, self.t(T::DefenderBlocked)));
+                card.lines.push((Line::Dim, error.clone()));
+            } else {
+                card.lines.push((Line::Warn, error.clone()));
+            }
         }
         let several = report.gpus.len() > 1;
         for gpu in &report.gpus {

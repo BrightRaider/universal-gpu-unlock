@@ -253,6 +253,19 @@ mod pictures {
             })),
             ("06_pause", start(&paused)),
             ("07_langsam", after(start(&boot("NOT_UNLOCKED", "E11")), Event::Speed(speed(149.0, "STOCK")))),
+            ("07d_laptop_e11", after(start(&|p: &mut Pc| {
+                boot("UNLOCKED", "")(p);
+                p.laptop = true;
+            }), Event::Speed(speed(31.0, "STOCK")))),
+            ("07e_defender_225", {
+                let mut a = start(&installed);
+                a.receive(Event::Failed {
+                    message: r"Failed to open bin\gpu-unlock.exe for SHA-256: file contains a virus (os error 225)".into(),
+                    number: "E14",
+                    hint: None,
+                });
+                a
+            }),
             ("07b_standby", start(&boot("UNLOCKED_BEFORE_SLEEP", "E13"))),
             ("07c_uebersprungen", start(&boot("SKIPPED_ONCE", "E05"))),
             ("08_noch_einmal", start(&boot("MENU_NOT_STARTED", "E17"))),

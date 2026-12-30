@@ -174,6 +174,8 @@ texts! {
     Busy: "Another program is using the card, so the value is too low. Close it and test again.", "Ein anderes Programm nutzt gerade die Karte, deshalb ist der Wert zu niedrig. Schließe es und miss noch einmal.", "其他程序正在使用显卡，所以数值偏低。请关闭后重新测速。";
     Unsure: "The test gave no clear answer. Close other programs and test again.", "Der Test war nicht eindeutig. Schließe andere Programme und miss noch einmal.", "测速结果不明确。请关闭其他程序后重试。";
     StockSpeed: "The test shows the normal factory speed.", "Der Test zeigt das normale Werkstempo.", "测速显示为出厂速度。";
+    LaptopResetTip: "It unlocked at startup, but Windows put the card back to stock. Plug in the charger, turn on \"Keep the card awake\" below, restart once, and test again.", "Beim Start hat die Entsperrung geklappt, unter Windows fiel die Karte aber zurück. Steck das Netzteil an, schalte unten „Karte wach halten“ ein, starte einmal neu und miss noch einmal.", "启动时已成功解锁，但进入 Windows 后显卡又恢复了默认。请插上电源、在下方开启“保持显卡唤醒”，重启一次后再测速。";
+    DefenderBlocked: "Windows Defender blocked a helper file (false alarm). Open Windows Security -> Protection history, restore it, and try again.", "Windows Defender hat eine Hilfsdatei blockiert (Fehlalarm). Öffne Windows-Sicherheit -> Schutzverlauf, stelle sie wieder her und versuche es noch einmal.", "Windows Defender 误拦截了一个辅助文件（误报）。请打开“Windows 安全中心 -> 保护历史记录”，将其恢复后再重试。";
     JustMeasured: "Just measured", "Gerade gemessen", "刚刚测得";
     Share: "Share the result", "Ergebnis teilen", "分享结果";
 
