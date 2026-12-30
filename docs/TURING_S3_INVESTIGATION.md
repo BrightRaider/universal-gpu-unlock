@@ -2,7 +2,7 @@
 
 This document tracks the full investigation into keeping the **Tensor-rate unlock (`SS0`/`SS1`)** working cleanly across **classic sleep mode (`ACPI S3` / `Suspend to RAM`)** on NVIDIA Turing (RTX 20) GPUs.
 
-> **Status (`2026-12-30`):** Active research on branch `test/turing-s3` (USB-only pre-releases `v3.0.3-test.2` through `v3.0.3-test.7`). Regular `v3.0.4` is now **Latest** with Turing S3 persistence disabled until this is proven reliable across at least two Turing systems.
+> **Status (`2026-12-30`):** Active research on branch `test/turing-s3` (USB-only pre-releases `v3.0.3-test.2` through `v3.0.3-test.8`). Regular `v3.0.4` is now **Latest** with Turing S3 persistence disabled until this is proven reliable across at least two Turing systems.
 
 ## Scope & Hard Rules
 
@@ -28,6 +28,7 @@ This document tracks the full investigation into keeping the **Tensor-rate unloc
 | `v3.0.3-test.5` | `845482b4` | `[5]`, `[6]` | `[5]` `FWSEC-FRTS` only (skip `v67`, `SS0`/`SS1`, FLR); `[6]` read-only 820-register BAR0 diff (`cold`/`fwsec`/`v67`/`FLR`) + FLR |
 | `v3.0.3-test.6` | `b54b920d` | `[7]` | Universal cold restore of `SW_SCRATCH[6]`, `GSP_FBIF`, `SEC2_FBIF` + `hold_sec2_reset()` (`flrs=0`, keep unlock, `ShadowFACS` OFF) |
 | `v3.0.3-test.7` | `45307246` | `[8]` | Combines `[7]`'s cold restore with `test.2`'s read-only `ShadowFACS` wake telemetry probe (`register_s3 = TRUE`, `[1]`–`[7]` unchanged) |
+| `v3.0.3-test.8` | `4fe53895` | `[9]`, `[0]` | `[9]` (`mode=8`): `[7]` + restore 5 GSP Falcon/GFW regs; `[0]` (`mode=9`): `[9]` + try restoring 5 FRTS/WPR2/MMU regs when `WPR2_HI` is inactive (`ShadowFACS` off on `[9]`/`[0]`, `[1]`–`[8]` unchanged) |
 
 *(Note: `v3.0.3-test.1` belongs to Issue `#82` on a separate branch, not `#58`.)*
 
@@ -77,8 +78,8 @@ All **seven** `0x10E` crashes share the exact same bugcheck signature and all 10
 ## Next Steps (Decision Tree)
 
 - **Resolved bisect (`RUN0016`, `2026-12-30`):** `[7]` crashed with the exact same `0x10E` without `ShadowFACS`, so skip `ShadowFACS` debugging for now and focus strictly on the **10 remaining non-cold residual registers** (plus any state outside the 820 sampled BAR0 offsets that only PCIe FLR clears).
-- **Next test build (`v3.0.3-test.8`, pending go-ahead):**
-  - Keep `ShadowFACS` OFF while isolating `0x10E`.
-  - Test restoring the **5 GSP Falcon / GFW registers** (`0x110098`, `0x11010c`, `0x110138`, `0x110148`, `0x110240`) to cold values + checking read/write access on the **5 FRTS/WPR2/MMU registers** (`0x118218`, `0x11821c`, `0x1fa814`, `0x1fa818`, `0x1fa824`, noting `MMU_PLM=0xbadf5040` / `wpr2_l0_w=0` seen in `RUN0008`).
-  - Log before/after values cleanly for each register so one boot shows which of the 10 are L0-writable vs. L3-locked.
+- **Current test build (`v3.0.3-test.8`, `4fe53895`, live USB-only pre-release; [`discussioncomment-20907747`](https://github.com/BrightRaider/universal-gpu-unlock/discussions/58#discussioncomment-20907747)):**
+  - Keeps `ShadowFACS` OFF on both new modes (`[1]`–`[8]` unchanged).
+  - **`[9]` (`mode=8`):** `[7]` + restores the **5 GSP Falcon / GFW registers** (`0x110098`, `0x11010c`, `0x110138`, `0x110148`, `0x110240`) to cold values, and logs `MMU_PLM` (`0x1fa7c8`) + `WPR2_HI`.
+  - **`[0]` (`mode=9`, run only if `[9]` still hits `0x10E`):** `[9]` + attempts cold restore on the **5 FRTS/WPR2/MMU registers** (`0x118218`, `0x11821c`, `0x1fa814`, `0x1fa818`, `0x1fa824`) when `WPR2_HI` is inactive, logging `before`/`after`/`match` to distinguish L0-writable vs. L3-locked registers in one boot.
 - **After reliable pre-wake survival is confirmed:** Add explicit status logging in `GuAcpiLogPriorTelemPages()`, switch wake telemetry probing to zero config writes, implement and verify the Turing S3 wake re-unlock path (so post-wake TFLOPS stay unlocked instead of returning to stock), and confirm on at least a **second Turing rig** before enabling Turing S3 in a regular release.
