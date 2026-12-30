@@ -900,8 +900,13 @@ pub mod tests {
         let v = a.view();
         assert_eq!((v.card.head.as_str(), v.card.tone), ("Deine Karte ist entsperrt", Tone::Good));
         assert!(v.card.buttons.is_empty() && v.card.pair.is_empty() && v.card.beside.len() == 1);
-        // The switch for the unlock stands in the first card, the other three below. None is ever hidden.
-        assert!(v.card.switch.is_some() && v.switches.len() == 3);
+        // The unlock switch stands in the first card; Idle Guard (Awake) shows on laptops or when already on.
+        assert!(v.card.switch.is_some() && v.switches.len() == 2);
+        let laptop_v = app(false, |p| {
+            installed(p);
+            p.laptop = true;
+        }).view();
+        assert_eq!(laptop_v.switches.len(), 3);
         assert_eq!(v.tools.iter().map(|b| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Stick, Cmd::Dashboard, Cmd::SaveLog]);
         assert!(v.remove.is_some() && !has(&a, &Cmd::Share));
         assert_eq!(a.press(Cmd::Measure), Action::Run(Job::Measure));
@@ -1251,7 +1256,7 @@ pub mod tests {
         assert_eq!((v.card.head.as_str(), v.card.tiles.len()), ("Alles vorbereitet. Starte jetzt einmal neu", 3));
         assert_eq!((v.card.buttons[0].cmd.clone(), v.card.beside.len()), (Cmd::Restart, 0));
         assert_eq!(look_of(&a, &Cmd::Prepare), Some(Look::SmallLink));
-        assert!(!copies(&a) && v.remove.is_some() && v.switches.len() == 3 && v.strip.is_some());
+        assert!(!copies(&a) && v.remove.is_some() && v.switches.len() == 2 && v.strip.is_some());
         assert_eq!(v.tools.iter().map(|b| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Stick, Cmd::Dashboard, Cmd::SaveLog]);
         // The same after a try that failed, and on a new PC.
         assert!(!copies(&ready(|p| p.boot = "FAILED")) && !copies(&app(false, |p| (p.has_partition, p.prepared) = (true, true))));

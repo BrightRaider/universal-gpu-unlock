@@ -261,6 +261,8 @@ impl Pc {
             Switch::Gsp => !(on && self.installed),
             // Many people have Hibernate in the Start menu anyway. That says nothing about the unlock.
             Switch::Hibernate => in_use,
+            // Idle Guard is mainly for laptops (costs battery); keep it visible if already on so anyone can disable it.
+            Switch::Awake => on || (self.laptop && in_use),
             _ => on || in_use,
         })
     }
@@ -486,13 +488,16 @@ mod tests {
             change(&mut pc);
             pc.more_switches().map(|(s, _)| s).collect::<Vec<_>>()
         };
-        assert_eq!(shown(|_| ()), [Hibernate, Awake, Sleep]);
-        assert_eq!(shown(|p| p.switches.push((Gsp, true))), [Hibernate, Awake, Sleep]);
-        assert_eq!(shown(|p| p.switches.push((Gsp, false))), [Hibernate, Awake, Sleep, Gsp]);
+        assert_eq!(shown(|_| ()), [Hibernate, Sleep]);
+        assert_eq!(shown(|p| p.laptop = true), [Hibernate, Awake, Sleep]);
+        assert_eq!(shown(|p| p.switches.push((Gsp, true))), [Hibernate, Sleep]);
+        assert_eq!(shown(|p| p.switches.push((Gsp, false))), [Hibernate, Sleep, Gsp]);
         // Unlocked by the stick.
-        assert_eq!(shown(|p| (p.installed, p.boot) = (false, "UNLOCKED")), [Hibernate, Awake, Sleep]);
+        assert_eq!(shown(|p| (p.installed, p.boot) = (false, "UNLOCKED")), [Hibernate, Sleep]);
+        assert_eq!(shown(|p| (p.installed, p.boot, p.laptop) = (false, "UNLOCKED", true)), [Hibernate, Awake, Sleep]);
         // Before that only what is on, so that it can be switched off again, and what an RTX 20 card needs.
         assert_eq!(shown(|p| p.installed = false), []);
+        assert_eq!(shown(|p| (p.installed, p.switches[2].1) = (false, true)), [Awake]);
         assert_eq!(shown(|p| (p.installed, p.switches[3].1) = (false, true)), [Sleep]);
         assert_eq!(shown(|p| (p.installed, p.switches[1].1) = (false, true)), []);
         assert_eq!(shown(|p| {

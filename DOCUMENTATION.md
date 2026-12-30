@@ -19,6 +19,7 @@
   - Fixed `embed_resources()` in `src/win/build.rs` (`version.split('-').next()`) so `-test` versions compile cleanly with `rc.exe`.
 - **Plain-language laptop `E11` & Defender `os error 225` hints (`src/win/src/app/texts.rs`, `view.rs`, `main.rs`, `app.rs`, `refs #89`, `refs #99`, `refs #102`, `refs #104`, `refs #105`):**
   - On laptops where `boot == "UNLOCKED"`, measured speed is stock (`E11`), and `Switch::Awake` is off, `locked_card()` replaces `T::WhyRestart` with `T::LaptopResetTip` (pointing directly to the visible **Keep the card awake** switch in EN/DE/ZH) and sets the inline link to `E11`.
+  - `Pc::more_switches()` (`plan.rs`) now shows `Switch::Awake` (Idle Guard, never auto-enabled) only on laptops (`self.laptop && in_use`) or when it is already active (`on == true`) so desktop users can still turn it off.
   - When `Page::Failed` or `add_speed()` encounters `os error 225`, `Universal-GPU-Unlock.exe` displays `T::DefenderBlocked` (EN/DE/ZH plain-language false-positive restore tip) above the dimmed raw error.
 
 ### `v3.0.3` (2026-12-29, released; no C source changes, without the change for `#82`)
