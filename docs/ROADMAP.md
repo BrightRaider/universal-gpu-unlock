@@ -32,7 +32,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 ## Next After `v3.0.4`
 - **Open points:**
   - Merge `test/issue-82-handoff-memmap` (`v3.0.3-test.1`, `#82`) once somebody has confirmed it. It changes the boot part for everyone, so the EFI files have to be built and signed again.
-  - Flip `10DE:1F14` (`#65`), `10DE:24E0` (`#67`), and the seven `v3.0.4` laptop IDs (`10DE:24A0`, `24DD`, `1E90`, `1ED0`, `1F10`, `1F50`, `1F51`) from "unconfirmed" to verified in docs/`index.html` once real-hardware logs arrive.
+  - Flip `10DE:1F14` (`#65`), `10DE:24E0` (`#67`), and the remaining six `v3.0.4` laptop IDs (`10DE:24DD`, `1E90`, `1ED0`, `1F10`, `1F50`, `1F51`) from "unconfirmed" to verified in docs/`index.html` once real-hardware logs arrive. (`10DE:24A0` is now **verified** via `#110`, `MSI MS-1544`, `35.6 -> 53 TFLOPS`, `+48.9%` on `v3.0.4` stickless!)
   - Check replies from `#58` (waiting on `[7]` repeat on `v3.0.3-test.7`; full log in [TURING_S3_INVESTIGATION.md](TURING_S3_INVESTIGATION.md)), `#82`, `#85`, `#89`, `#93`, `#96`, `#99`, `#102`, `#104`, `#105`, and `#109`. (`#65`, `#67`, `#70` closed `NOT_PLANNED` after 48 h without reply.)
   - Send `Universal-GPU-Unlock.exe` / `bin\gpu-unlock.exe` to Microsoft as a false positive when releasing (`refs #89`).
   - Clean up superseded remote test tags `v3.0.2-test.1` / `v3.0.2-test.2` only if desired.
