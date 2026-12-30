@@ -175,7 +175,8 @@ texts! {
     Unsure: "The test gave no clear answer. Close other programs and test again.", "Der Test war nicht eindeutig. Schließe andere Programme und miss noch einmal.", "测速结果不明确。请关闭其他程序后重试。";
     StockSpeed: "The test shows the normal factory speed.", "Der Test zeigt das normale Werkstempo.", "测速显示为出厂速度。";
     LaptopResetTip: "It unlocked at startup, but Windows put the card back to stock. Plug in the charger, turn on \"Keep the card awake\" below, restart once, and test again.", "Beim Start hat die Entsperrung geklappt, unter Windows fiel die Karte aber zurück. Steck das Netzteil an, schalte unten „Karte wach halten“ ein, starte einmal neu und miss noch einmal.", "启动时已成功解锁，但进入 Windows 后显卡又恢复了默认。请插上电源、在下方开启“保持显卡唤醒”，重启一次后再测速。";
-    DefenderBlocked: "Windows Defender blocked a helper file (false alarm). Open Windows Security -> Protection history, restore it, and try again.", "Windows Defender hat eine Hilfsdatei blockiert (Fehlalarm). Öffne Windows-Sicherheit -> Schutzverlauf, stelle sie wieder her und versuche es noch einmal.", "Windows Defender 误拦截了一个辅助文件（误报）。请打开“Windows 安全中心 -> 保护历史记录”，将其恢复后再重试。";
+    LaptopAwakeOn: "\"Keep the card awake\" is on. Restart once and test again. If that does not help, report the problem to me.", "„Karte wach halten“ ist an. Starte einmal neu und miss noch einmal. Hilft das nicht, melde mir das Problem.", "“保持显卡唤醒”已开启。请重启一次再测速。如果仍然不行，请向我反馈问题。";
+    DefenderBlocked: "Windows Defender blocked a helper file (probably a false alarm). Open Windows Security -> Protection history, restore it, and try again.", "Windows Defender hat eine Hilfsdatei blockiert (wahrscheinlich ein Fehlalarm). Öffne Windows-Sicherheit -> Schutzverlauf, stelle sie wieder her und versuche es noch einmal.", "Windows Defender 拦截了一个辅助文件（很可能是误报）。请打开“Windows 安全中心 -> 保护历史记录”，将其恢复后再重试。";
     JustMeasured: "Just measured", "Gerade gemessen", "刚刚测得";
     Share: "Share the result", "Ergebnis teilen", "分享结果";
 

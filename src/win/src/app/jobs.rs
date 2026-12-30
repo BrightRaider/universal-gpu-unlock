@@ -294,8 +294,7 @@ fn about(pc: &Pc, failed_setup: bool, page_number: Option<&str>, measured: Optio
         return of(&replaced.instead_of, "", false);
     }
     let unlocked = measured.unwrap_or(pc.unlocked());
-    // The log says that the card is unlocked, but it runs at stock speed.
-    let why = if measured == Some(false) && matches!(pc.boot, "UNLOCKED" | "UNKNOWN") { "E11" } else { pc.boot_number };
+    let why = pc.number(measured);
     // After a setup whose menu did not open, it is about this version. The driver from before still runs then, and its
     // result and number say nothing about this version. Only a log of its own driver from this start does.
     if pc.missed > 0 {

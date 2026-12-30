@@ -14,7 +14,8 @@ mod window;
 mod zip;
 
 use app::{App, Cmd};
-use gpu_unlock::{gpu_speed, install, win32};
+use gpu_unlock::gpu_speed::{self, SpeedReport};
+use gpu_unlock::{install, win32};
 use texts::Lang;
 
 /// How this program starts itself again, for example as administrator.
@@ -23,6 +24,7 @@ struct Options {
     lang: Option<Lang>,
     cmd: Option<Cmd>,
     drive: Option<String>,
+    speed: Option<SpeedReport>,
     position: Option<(i32, i32)>,
 }
 
@@ -36,6 +38,7 @@ impl Options {
                 "--lang" => options.lang = Some(Lang::from_code(value)),
                 "--do" => options.cmd = Cmd::from_word(value),
                 "--drive" => options.drive = Some(value.to_ascii_uppercase()).filter(|d| d.len() == 1),
+                "--speed" => options.speed = serde_json::from_str(value).ok(),
                 "--pos" => options.position = value.split_once(',').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))),
                 _ => (),
             }
@@ -60,6 +63,7 @@ fn main() {
     let mut app = App::new(lang, win32::is_elevated(), release::find_files(&jobs::exe_folder()));
     app.pending = options.cmd;
     app.drive = options.drive;
+    app.speed = options.speed;
     window::run(app, options.position);
 }
 
@@ -72,9 +76,13 @@ mod tests {
         let args = |text: &str| text.split(' ').map(String::from).collect::<Vec<_>>();
         assert_eq!(
             Options::parse(&args("--lang de --do setup --drive d --pos -20,40")),
-            Options { lang: Some(Lang::De), cmd: Some(Cmd::Setup), drive: Some("D".into()), position: Some((-20, 40)) }
+            Options { lang: Some(Lang::De), cmd: Some(Cmd::Setup), drive: Some("D".into()), speed: None, position: Some((-20, 40)) }
         );
-        assert_eq!(Options::parse(&args("--do format --drive C:\\ --pos here --what")), Options::default());
+        assert_eq!(Options::parse(&args("--do format --drive C:\\ --speed fast --pos here --what")), Options::default());
+        let mut app = App::new(Lang::De, false, None);
+        app.speed = Some(crate::app::tests::speed(31.0, "STOCK"));
+        let again = Options::parse(&app.arguments(Some("report")));
+        assert_eq!(again.speed.and_then(|s| s.unlocked()), Some(false));
     }
 }
 
@@ -94,7 +102,7 @@ mod pictures {
         for (name, mut app) in pages() {
             for lang in Lang::ALL {
                 app.lang = lang;
-                if let Page::Failed { message, number: "E21", .. } = &mut app.page {
+                if let (Page::Failed { message, number: "E21", .. }, false) = (&mut app.page, name.contains("defender")) {
                     *message = crate::texts::fill(T::NoGitHub, lang, &["12007"]);
                 }
                 crate::draw::save_png(&app.view(), lang, 1.5, &folder.join(format!("{name}_{}.png", lang.code())));
@@ -257,6 +265,16 @@ mod pictures {
                 boot("UNLOCKED", "")(p);
                 p.laptop = true;
             }), Event::Speed(speed(31.0, "STOCK")))),
+            ("07f_laptop_wach", after(start(&|p: &mut Pc| {
+                boot("UNLOCKED", "")(p);
+                p.laptop = true;
+                p.switches.iter_mut().filter(|s| s.0 == Switch::Awake).for_each(|s| s.1 = true);
+            }), Event::Speed(speed(31.0, "STOCK")))),
+            ("07g_defender_download", at(&new, Page::Failed {
+                message: r"bin\gpu-unlock.exe: file contains a virus (os error 225)".into(),
+                number: "E21",
+                hint: Some(T::LoadFailed),
+            })),
             ("07e_defender_225", {
                 let mut a = start(&installed);
                 a.receive(Event::Failed {

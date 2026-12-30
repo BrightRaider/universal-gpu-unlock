@@ -366,7 +366,7 @@ var CARDS=[
 ["Quadro RTX","20",0,"1e30 1e35 1eb0 1eb1 1f36"],["CMP 40HX / 50HX","20",0,"1f0b 1e09"]
 ];
 // Nobody has said yet that it works on a real one.
-var UNCONFIRMED={"RTX 2080 Laptop":"/discussions/58","RTX 2070 Laptop":"/issues/65","RTX 3070 Ti Laptop":"/issues/109"};
+var UNCONFIRMED={"RTX 2080 Laptop":"/issues/109","RTX 2070 Laptop":"/issues/65","RTX 3070 Ti Laptop":"/issues/109"};
 var NO=["rtx50","gtx16","old","amd","egpu","other"];
 var RANGE={"40":"1.4–1.9","30":"1.6–2.0","20":"1.5"};
 var CASES=[["case1",25,15.2,"RTX 4090"],["case2",304,223,"RTX 4090"],["case3",42,33,"RTX 2080 Ti"]];
@@ -400,7 +400,7 @@ errors:[["The safety check stopped the unlock","Your card was not changed.",["Op
 ["The automatic unlock switched itself off","This happens after three starts that did not reach Windows.",["Open the program and click \"Report the problem\", so that I can find the reason.","Then click \"Try again\" there. If an older version has worked on your PC, the program can also take you back to it."]],
 ["The automatic unlock is paused","It was skipped with <kbd>Esc</kbd> or paused in Windows.",["If you pressed <kbd>Esc</kbd>, just restart.","Otherwise open the program and click \"Switch on\"."]],
 ["Fast Boot probably skipped the unlock","Some boards leave out extra steps when Fast Boot is on.",["Click \"Turn off Fast Boot\" or \"To the last step\" in the program. It shows you the steps and then opens the BIOS. You can also open the BIOS yourself with <kbd>Del</kbd> or <kbd>F2</kbd> when the PC starts.","Switch off Fast Boot (and Ultra Fast Boot, if present) and save with <kbd>F10</kbd>."]],
-["Your card is not unlocked","This start was without the unlock.",["Open the program. If it offers \"Unlock my card\", click it. Then the card is unlocked at every start.","If the unlock is set up already, restart once. If that does not help, click \"Report the problem\" in the program.","Or start from the stick and press <kbd>U</kbd> for just one time."]],
+["Your card is not unlocked","This start was without the unlock, or the card fell back to normal speed in Windows.",["Open the program. If it offers \"Unlock my card\", click it. Then the card is unlocked at every start.","On a laptop, plug in the charger, turn on \"Keep the card awake\" in the program, restart once and test the speed again.","If the unlock is set up already, restart once. If that does not help, click \"Report the problem\" in the program.","Or start from the stick and press <kbd>U</kbd> for just one time."]],
 ["There is no log from this start","So the check cannot tell what happened.",["If you use the stick, leave it plugged in and check again.","If the card is slow, restart and press <kbd>U</kbd> in the boot menu."]],
 ["The PC was in sleep mode","Your card was unlocked at the start, but it may be locked again.",["Open the program and click \"Test the speed\". Often the card is still unlocked, and there is nothing to do.","If it is not, restart the PC."]],
 ["A step in the setup did not work","",["Restart the PC and open the program again.","If you use a stick, try another USB port or another stick.","If it happens again, click \"Report the problem\" in the program."]],
@@ -494,7 +494,7 @@ errors:[["Die Sicherheitsprüfung hat gestoppt","Deine Karte wurde nicht veränd
 ["Die automatische Entsperrung hat sich ausgeschaltet","Das passiert nach drei Starts, die nicht bis Windows gekommen sind.",["Öffne das Programm und klicke auf „Problem melden“, damit ich den Grund finden kann.","Klicke dort dann auf „Noch einmal versuchen“. Lief auf deinem PC schon eine ältere Version, bringt dich das Programm auch dorthin zurück."]],
 ["Die automatische Entsperrung macht Pause","Sie wurde mit <kbd>Esc</kbd> übersprungen oder in Windows pausiert.",["Hast du <kbd>Esc</kbd> gedrückt, starte einfach neu.","Sonst öffne das Programm und klicke auf „Einschalten“."]],
 ["Fast Boot hat die Entsperrung vermutlich übersprungen","Manche Boards lassen mit Fast Boot zusätzliche Schritte weg.",["Klicke im Programm auf „Fast Boot ausschalten“ oder „Zum letzten Schritt“. Es zeigt dir die Schritte und öffnet dann das BIOS. Du kannst das BIOS auch selbst beim Start mit <kbd>Entf</kbd> oder <kbd>F2</kbd> öffnen.","Schalte Fast Boot (und ggf. Ultra Fast Boot) aus und speichere mit <kbd>F10</kbd>."]],
-["Deine Karte ist nicht entsperrt","Dieser Start war ohne Entsperrung.",["Öffne das Programm. Steht dort „Karte entsperren“, klicke darauf. Dann ist die Karte bei jedem Start entsperrt.","Ist die Entsperrung schon eingerichtet, starte einmal neu. Hilft das nicht, klicke im Programm auf „Problem melden“.","Oder starte vom Stick und drücke <kbd>U</kbd>, wenn es nur für dieses eine Mal sein soll."]],
+["Deine Karte ist nicht entsperrt","Dieser Start war ohne Entsperrung, oder die Karte fiel unter Windows auf das normale Tempo zurück.",["Öffne das Programm. Steht dort „Karte entsperren“, klicke darauf. Dann ist die Karte bei jedem Start entsperrt.","Steck bei einem Laptop das Netzteil an, schalte im Programm „Karte wach halten“ ein, starte einmal neu und miss noch einmal.","Ist die Entsperrung schon eingerichtet, starte einmal neu. Hilft das nicht, klicke im Programm auf „Problem melden“.","Oder starte vom Stick und drücke <kbd>U</kbd>, wenn es nur für dieses eine Mal sein soll."]],
 ["Es gibt kein Log von diesem Start","Deshalb weiß die Prüfung nicht, was passiert ist.",["Benutzt du den Stick, lass ihn stecken und prüfe noch einmal.","Ist die Karte langsam, starte neu und drücke im Boot-Menü <kbd>U</kbd>."]],
 ["Der PC war im Standby","Deine Karte war beim Start entsperrt, kann jetzt aber wieder gebremst sein.",["Öffne das Programm und klicke auf „Tempo messen“. Oft ist die Karte noch entsperrt, dann musst du nichts tun.","Ist sie es nicht mehr, starte den PC neu."]],
 ["Ein Schritt im Setup hat nicht geklappt","",["Starte den PC neu und öffne das Programm noch einmal.","Nutzt du einen Stick, nimm einen anderen USB-Anschluss oder einen anderen Stick.","Passiert es wieder, klicke im Programm auf „Problem melden“."]],
@@ -587,7 +587,7 @@ errors:[["安全检测停止了解锁","显卡没有任何改变。",["在 Windo
 ["自动解锁已自行关闭","连续三次未能进入 Windows 时会这样。",["打开程序，点击“反馈问题”，这样我才能找到原因。","然后在那里点击“再试一次”。如果旧版本在你的电脑上成功过，程序也可以帮你换回旧版本。"]],
 ["自动解锁已暂停","它被 <kbd>Esc</kbd> 跳过，或在 Windows 中被暂停。",["如果你按了 <kbd>Esc</kbd>，重启即可。","否则请打开程序，点击“开启”。"]],
 ["Fast Boot 可能跳过了解锁","开启 Fast Boot 时，有些主板会省略额外的步骤。",["在程序中点击“关闭 Fast Boot”或“前往最后一步”，程序会先显示步骤，然后打开 BIOS。你也可以在开机时按 <kbd>Del</kbd> 或 <kbd>F2</kbd> 自行进入 BIOS。","关闭 Fast Boot（如果有 Ultra Fast Boot 也一并关闭），然后按 <kbd>F10</kbd> 保存。"]],
-["显卡未解锁","本次启动没有进行解锁。",["打开程序。如果显示“解锁显卡”，请点击它，以后每次开机都会解锁。","如果已经设置过解锁，请重启一次。如果还不行，请在程序中点击“反馈问题”。","或者从 U 盘启动并按 <kbd>U</kbd>，只解锁这一次。"]],
+["显卡未解锁","本次启动没有进行解锁，或者进入 Windows 后显卡恢复了默认速度。",["打开程序。如果显示“解锁显卡”，请点击它，以后每次开机都会解锁。","如果是笔记本电脑，请插上电源，在程序中开启“保持显卡唤醒”，重启一次后再测速。","如果已经设置过解锁，请重启一次。如果还不行，请在程序中点击“反馈问题”。","或者从 U 盘启动并按 <kbd>U</kbd>，只解锁这一次。"]],
 ["没有本次启动的日志","因此无法判断发生了什么。",["如果使用 U 盘，请保持连接后再检查一次。","如果显卡速度慢，请重启并在启动菜单中按 <kbd>U</kbd>。"]],
 ["电脑曾进入睡眠","启动时显卡已解锁，但现在可能又被限速。",["打开程序，点击“测速”。显卡往往仍是解锁状态，这时无需任何操作。","如果已不再解锁，请重启电脑。"]],
 ["安装程序的某一步失败","",["重启电脑，然后再次打开程序。","如果使用 U 盘，请换一个 USB 接口或换一个 U 盘。","如果再次出现，请在程序中点击“反馈问题”。"]],

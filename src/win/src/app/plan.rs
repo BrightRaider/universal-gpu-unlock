@@ -229,6 +229,12 @@ impl Pc {
         self.boot == "UNLOCKED"
     }
 
+    /// The error number for the window and for the report. `measured`: what the speed test says about the card.
+    /// At stock speed the log is wrong or missing, so neither "unlocked" nor "no log" is the answer.
+    pub fn number(&self, measured: Option<bool>) -> &'static str {
+        if measured == Some(false) && matches!(self.boot, "UNLOCKED" | "UNKNOWN") { "E11" } else { self.boot_number }
+    }
+
     /// The unlock ran at this start and did not work, or it has switched itself off after three such starts.
     pub fn failed(&self) -> bool {
         matches!(self.boot, "FAILED" | "AUTO_DISABLED" | "FAST_BOOT_RACE")

@@ -229,6 +229,11 @@ impl View {
     }
 }
 
+/// A virus scanner stopped Windows from opening a file (#89). The number is the same in every language of Windows.
+fn is_blocked(error: &str) -> bool {
+    error.contains("(os error 225)")
+}
+
 /// `**` in a text makes the part in between bold.
 fn point(text: &str) -> Point {
     let parts = text.split("**").enumerate().filter(|(_, part)| !part.is_empty());
@@ -586,12 +591,12 @@ impl App {
             Page::Failed { message, number, hint } => {
                 // The message of the other program parts is technical and in English, so a plain sentence comes first.
                 let no_files = *hint == Some(T::LoadFailed);
-                let defender = message.contains("os error 225");
                 let technical = matches!(*number, "E14" | "E15" | "E22") || *hint == Some(T::LookAtDrive);
-                let plain = if no_files {
-                    Some(T::NoDownload)
-                } else if defender {
+                let blocked = is_blocked(message);
+                let plain = if blocked {
                     Some(T::DefenderBlocked)
+                } else if no_files {
+                    Some(T::NoDownload)
                 } else {
                     technical.then_some(T::NotDone)
                 };
@@ -602,7 +607,8 @@ impl App {
                 card.inline = self.what_is(number);
                 if no_files {
                     card.pair = vec![
-                        (self.button(Cmd::Retry, T::TryAgain, Look::Main), self.t(T::RetryWhy)),
+                        // The internet connection is fine if a virus scanner has stopped it.
+                        (self.button(Cmd::Retry, T::TryAgain, Look::Main), if blocked { String::new() } else { self.t(T::RetryWhy) }),
                         (self.button(Cmd::Link(RELEASES.into()), T::OpenDownload, Look::Second), self.t(T::LoadFailed)),
                     ];
                 } else if !number.is_empty() {
@@ -1023,19 +1029,21 @@ impl App {
                 ];
             }
             _ => {
-                let laptop_reset = pc.laptop
-                    && measured == Some(false)
-                    && pc.boot == "UNLOCKED"
-                    && pc.switches.contains(&(Switch::Awake, false));
-                card.lines.push((Line::Normal, self.t(if laptop_reset { T::LaptopResetTip } else { T::WhyRestart })));
+                let fell_back = pc.laptop && measured == Some(false) && pc.boot == "UNLOCKED";
+                let awake = pc.switches.iter().find(|(s, _)| *s == Switch::Awake).filter(|_| fell_back).map(|&(_, on)| on);
+                let why = match awake {
+                    Some(false) => T::LaptopResetTip,
+                    Some(true) => T::LaptopAwakeOn,
+                    None => T::WhyRestart,
+                };
+                card.lines.push((Line::Normal, self.t(why)));
                 card.pair = vec![
                     (self.button(Cmd::Restart, T::RestartNow, Look::Main), self.t(T::SaveFirst)),
                     (self.button(Cmd::Report, T::Report, Look::Second), self.t(T::ReportWhy)),
                 ];
             }
         }
-        let number = if measured == Some(false) && pc.boot == "UNLOCKED" { "E11" } else { pc.boot_number };
-        card.inline = self.what_is(number);
+        card.inline = self.what_is(pc.number(measured));
         if let Some(link) = card.inline.as_mut().filter(|_| card.tone == Tone::Warn) {
             // Sleep mode is not an error.
             link.text = self.t(T::WhatDoesItMean);
@@ -1094,7 +1102,7 @@ impl App {
     fn add_speed(&self, card: &mut CardView, pc: &Pc) {
         let Some(report) = &self.speed else { return };
         if let Some(error) = &report.error {
-            if error.contains("os error 225") {
+            if is_blocked(error) {
                 card.lines.push((Line::Warn, self.t(T::DefenderBlocked)));
                 card.lines.push((Line::Dim, error.clone()));
             } else {

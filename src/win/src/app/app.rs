@@ -400,11 +400,14 @@ impl App {
         !needed || self.drive.is_some() && self.chosen_drive() == self.drive
     }
 
-    /// What a second start of this program has to know: the language and the chosen drive.
+    /// What a second start of this program has to know: the language, the chosen drive and the measured speed.
     pub fn arguments(&self, word: Option<&str>) -> Vec<String> {
         let mut args = vec!["--lang".to_string(), self.lang.code().into()];
         args.extend(word.iter().flat_map(|w| ["--do".to_string(), w.to_string()]));
         args.extend(self.chosen_drive().iter().flat_map(|d| ["--drive".to_string(), d.clone()]));
+        // Without it the new window believes the log again, although the card runs at stock speed (#105).
+        let speed = self.speed.as_ref().filter(|s| s.unlocked().is_some()).and_then(|s| serde_json::to_string(s).ok());
+        args.extend(speed.into_iter().flat_map(|s| ["--speed".to_string(), s]));
         args
     }
 
@@ -468,7 +471,7 @@ impl App {
                     let before = self.pc.as_ref().and_then(|p| p.before);
                     self.working(T::DoReport, None, Job::Share { speed, before })
                 }
-                // Started again as administrator, so the result has to be measured once more.
+                // Nothing is measured yet.
                 None => {
                     self.share_after = true;
                     self.working(T::Measuring, Some(T::MeasuringWhy), Job::Measure)
@@ -1615,15 +1618,10 @@ pub mod tests {
         assert_eq!(lv.card.inline.as_ref().map(|b| b.text.as_str()), Some("Fehler E11: Was heißt das?"));
         assert!(lv.switches.iter().any(|s| s.title == text(T::SwAwake, Lang::De)));
 
-        // Desktop or Awake already ON keeps the standard restart advice.
-        let mut awake_on = app(true, |p| {
-            installed(p);
-            (p.boot, p.boot_number, p.laptop) = ("UNLOCKED", "", true);
-            p.switches.retain(|&(s, _)| s != Switch::Awake);
-            p.switches.push((Switch::Awake, true));
-        });
-        awake_on.receive(Event::Speed(speed(31.0, "STOCK")));
-        assert!(awake_on.view().card.lines.iter().any(|(_, l)| l == text(T::WhyRestart, Lang::De)));
+        // A desktop keeps the standard restart advice.
+        let mut desktop = app(true, installed);
+        desktop.receive(Event::Speed(speed(31.0, "STOCK")));
+        assert!(desktop.view().card.lines.iter().any(|(_, l)| l == text(T::WhyRestart, Lang::De)));
 
         // Windows Defender false positive (os error 225) in setup errors and speed test.
         let mut failed = app(true, installed);
@@ -1637,5 +1635,74 @@ pub mod tests {
         let mut spd_err = app(true, installed);
         spd_err.receive(Event::Speed(SpeedReport { ok: false, gpus: Vec::new(), error: Some("spawn failed (os error 225)".into()) }));
         assert!(spd_err.view().card.lines.iter().any(|(_, l)| l == text(T::DefenderBlocked, Lang::De)));
+
+        // It can also block a file of the download. The two ways on stay.
+        let mut download = app(true, installed);
+        download.receive(Event::Failed { message: "x.efi: (os error 225)".into(), number: "E21", hint: Some(T::LoadFailed) });
+        assert_eq!(download.view().card.lines[0].1, text(T::DefenderBlocked, Lang::De));
+        assert!(has(&download, &Cmd::Retry));
+        assert_eq!(download.view().card.pair[0].1, "");
+        // Another number that only starts the same.
+        let mut other = app(true, installed);
+        other.receive(Event::Failed { message: "no connection (os error 2250)".into(), number: "E14", hint: None });
+        assert_eq!(other.view().card.lines[0].1, text(T::NotDone, Lang::De));
+    }
+
+    /// The window starts again as administrator, with the PC as it is and what the first one hands over.
+    fn as_admin(first: &App, word: &str) -> App {
+        let args = first.arguments(Some(word));
+        let at = args.iter().position(|a| a == "--speed").expect("--speed");
+        let mut second = App::new(Lang::De, true, first.files.clone());
+        (second.pc, second.page) = (first.pc.clone(), Page::Start);
+        second.speed = serde_json::from_str(&args[at + 1]).ok();
+        second
+    }
+
+    #[test]
+    fn a_measured_speed_survives_the_second_start_as_administrator() {
+        // A laptop fell back to stock speed, and the switch from the tip needs administrator rights (#105).
+        let mut a = app(false, |p| {
+            installed(p);
+            p.laptop = true;
+        });
+        assert!(!a.arguments(None).contains(&"--speed".to_string()));
+        a.receive(Event::Speed(speed(31.0, "STOCK")));
+        let Action::Elevate(word) = a.press(Cmd::Toggle(Switch::Awake, true)) else { panic!("no question") };
+        let mut b = as_admin(&a, &word);
+        let states = b.pc.as_ref().unwrap().switches.iter().map(|&(s, on)| (s, on || s == Switch::Awake)).collect();
+        b.receive(Event::Toggled(Switch::Awake, states));
+        let card = b.view().card;
+        assert_eq!(card.head, text(T::NotUnlocked, Lang::De));
+        assert!(card.lines.iter().any(|(_, l)| l == text(T::LaptopAwakeOn, Lang::De)));
+        assert!(has(&b, &Cmd::Restart));
+
+        // The report about an RTX 20 card must not say "unlocked" only because the log can be read now (#99).
+        let mut a = app(false, |p| p.out_of_sight = true);
+        a.receive(Event::Speed(speed(31.0, "STOCK")));
+        let Action::Elevate(word) = a.press(Cmd::Report) else { panic!("no question") };
+        let mut b = as_admin(&a, &word);
+        let Action::Run(Job::Report { measured, speed, .. }) = b.press(Cmd::Report) else { panic!("no report") };
+        assert_eq!((measured, speed.as_deref()), (Some(false), Some("31.0 TFLOPS, 98%, stock")));
+    }
+
+    #[test]
+    fn the_window_and_the_report_have_the_same_number() {
+        for (boot, number, measured, expected) in [
+            ("UNLOCKED", "", Some(false), "E11"),
+            ("UNKNOWN", "E12", Some(false), "E11"),
+            ("UNKNOWN", "E12", None, "E12"),
+            ("UNLOCKED_BEFORE_SLEEP", "E13", Some(false), "E13"),
+            ("SKIPPED_ONCE", "E05", Some(false), "E05"),
+        ] {
+            let mut a = app(true, |p| {
+                installed(p);
+                (p.boot, p.boot_number) = (boot, number);
+            });
+            if measured.is_some() {
+                a.receive(Event::Speed(speed(31.0, "STOCK")));
+            }
+            assert_eq!(a.pc.as_ref().unwrap().number(measured), expected);
+            assert!(a.view().card.inline.unwrap().text.contains(expected), "{boot} {measured:?}");
+        }
     }
 }

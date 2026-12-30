@@ -22,7 +22,7 @@ This document tracks the full investigation into keeping the **Tensor-rate unloc
 
 | Pre-release | Commit (`test/turing-s3`) | Added menu option(s) | Purpose |
 | :--- | :--- | :--- | :--- |
-| `v3.0.3-test.2` | `bc8f91cb` | `[P]` read-only probe | Read-only `ShadowFACS` wake telemetry probe (`zero` wake GPU writes) + `[U]` control |
+| `v3.0.3-test.2` | `bc8f91cb` | `[P]` read-only probe | Read-only `ShadowFACS` wake telemetry probe (only reads GPU registers at wake, but still writes PCI config of the bridges and the GPU, see finding 4) + `[U]` control |
 | `v3.0.3-test.3` | `7fb981bd` | `[1]`, `[2]` | `[1]` SEC2 reset only (`flrs=0`, keep unlock); `[2]` post-unlock PCIe FLR + SEC2 reset (back to stock) |
 | `v3.0.3-test.4` | `4e4794f1` | `[3]`, `[4]` | `[3]` relock `TU_FEAT_PLM` (+ `WPR2_LO` if L0-writable), keep `SS0`/`SS1`; `[4]` revert `SS0`/`SS1` to `0` + relock `PLM`, no FLR |
 | `v3.0.3-test.5` | `845482b4` | `[5]`, `[6]` | `[5]` `FWSEC-FRTS` only (skip `v67`, `SS0`/`SS1`, FLR); `[6]` read-only 820-register BAR0 diff (`cold`/`fwsec`/`v67`/`FLR`) + FLR |
