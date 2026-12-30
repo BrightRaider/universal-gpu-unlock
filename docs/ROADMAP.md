@@ -31,6 +31,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 
 ## Next After `v3.0.4`
 - **Prepared locally on `feat/v3.0.5` (unreleased):**
+  - **Microsoft Store Python App Execution Aliases (`refs #116`):** `verify::is_real_executable()` (shared with `jobs::find_python()`) allows `FILE_ATTRIBUTE_REPARSE_POINT` (`0x0400`) entries reporting `0` bytes so Store Python installs reach the `import tkinter` / Store-stub check.
   - **Problem reports show `awake on/off` and `hybrid` (`refs #111`):** `Settings:` adds `awake on` / `awake off` (on laptops, or `awake on` if enabled on a desktop) and `hybrid` when the current-boot `RUN*.TXT` reports `active console on secondary/iGPU GOP`. Wait until enough real changes accumulate before cutting `v3.0.5`.
 - **Open points:**
   - Merge `test/issue-82-handoff-memmap` (`v3.0.3-test.1`, `#82`) once somebody has confirmed it. It changes the boot part for everyone, so the EFI files have to be built and signed again.

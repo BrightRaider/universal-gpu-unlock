@@ -580,7 +580,7 @@ fn find_python() -> Option<PathBuf> {
     let names = ["pythonw.exe", "pyw.exe", "python.exe"];
     let own = folders.iter().flat_map(|f| names.map(|n| f.join(n)));
     let other = names.iter().flat_map(|n| on_path.iter().map(move |f| f.join(n)));
-    own.chain(other).filter(|p| p.metadata().is_ok_and(|m| m.is_file() && m.len() > 0)).find(|python| {
+    own.chain(other).filter(|p| gpu_unlock::verify::is_real_executable(p)).find(|python| {
         let process = sys::start_as_user(python, "-c \"import tkinter\"", None);
         process.is_some_and(|p| sys::wait(&p, 20_000) == Some(0))
     })

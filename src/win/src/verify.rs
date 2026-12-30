@@ -608,13 +608,50 @@ pub fn discover_python_candidates_with(
     out
 }
 
-fn is_real_executable(path: &Path) -> bool {
-    if !path.is_file() {
+/// True for non-empty regular files and NTFS reparse points (Microsoft Store
+/// Python App Execution Aliases report `len() == 0` with `FILE_ATTRIBUTE_REPARSE_POINT`, refs #116).
+pub fn is_real_executable(path: &Path) -> bool {
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+    let Ok(m) = path.metadata() else {
+        return false;
+    };
+    if !m.is_file() {
         return false;
     }
-    match path.metadata() {
-        Ok(m) => m.len() > 0,
-        Err(_) => true,
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        return m.len() > 0 || (m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+    }
+    #[cfg(not(windows))]
+    {
+        m.len() > 0
+    }
+}
+
+#[cfg(test)]
+mod executable_tests {
+    use super::is_real_executable;
+
+    #[test]
+    fn rejects_empty_regular_file_and_allows_non_empty_and_app_alias() {
+        let dir = std::env::temp_dir().join(format!("gu-exe-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let empty = dir.join("empty.exe");
+        let real = dir.join("real.exe");
+        std::fs::write(&empty, []).unwrap();
+        std::fs::write(&real, [0x4d, 0x5a]).unwrap();
+        assert!(!is_real_executable(&dir));
+        assert!(!is_real_executable(&empty));
+        assert!(is_real_executable(&real));
+        let _ = std::fs::remove_dir_all(&dir);
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let alias = std::path::PathBuf::from(local).join(r"Microsoft\WindowsApps\python.exe");
+            if alias.exists() {
+                assert!(is_real_executable(&alias));
+            }
+        }
     }
 }
 

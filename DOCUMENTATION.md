@@ -8,6 +8,7 @@
 ---
 
 ### `v3.0.5` (local on `feat/v3.0.5`, unreleased)
+- **Microsoft Store Python App Execution Aliases (`src/win/src/verify.rs`, `src/win/src/app/jobs.rs`, `refs #116`):** `verify::is_real_executable()` (now shared by `find_python()` in `jobs.rs`) accepts NTFS reparse points (`FILE_ATTRIBUTE_REPARSE_POINT`, `0x0400`) even when `metadata().len() == 0`, while still rejecting genuine 0-byte files and directories. Microsoft Store Python installs (`WindowsApps\python.exe`) are no longer skipped before `import tkinter` / `is_windows_store_stub()` tests them.
 - **`awake on/off` & `hybrid` in problem reports (`src/win/src/logs.rs`, `src/win/src/app/report.rs`, `pc.rs`, `jobs.rs`, `refs #111`):**
   - `parse_run_log_text()` now sets `hybrid_igpu` (serialized additively with `#[serde(default)]`) only when the log prints `Gops: target GPU is headless/compute-only (active console on secondary/iGPU GOP)`, leaving multi-GPU desktops (`display GPU already released`) unmarked.
   - `report::Facts` adds `awake: Option<bool>` (printed in `Settings:` as `awake on` / `awake off` on laptops or when Idle Guard is active on a desktop) and `hybrid: bool` (printed as `hybrid` when the selected current-boot log sets `hybrid_igpu`). Foreign-PC logs still omit `Settings:` completely.
