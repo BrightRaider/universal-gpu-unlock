@@ -220,15 +220,15 @@ fn about_pc(facts: &Facts, from_here: bool) -> String {
 
 /// A path in a message can name the user, no matter how the program that wrote it spells the folder.
 fn without_name(message: &str) -> String {
-    const USERS: &str = "users";
     let lower = message.to_ascii_lowercase();
     let slash = ['\\', '/'];
     let mut out = String::new();
     let mut done = 0;
-    for (i, _) in lower.match_indices(USERS) {
-        let after = &message[i + USERS.len()..];
+    for (i, _) in lower.char_indices() {
+        let Some(folder) = ["users", "benutzer"].into_iter().find(|f| lower[i..].starts_with(f)) else { continue };
+        let after = &message[i + folder.len()..];
         let name = after.trim_start_matches(slash);
-        if i < done || !message[..i].ends_with(slash) || name.len() == after.len() {
+        if i < done || (i != 0 && !message[..i].ends_with(slash) && !message[..i].ends_with([' ', '"', '\'', '(', ':', '='])) || name.len() == after.len() {
             continue;
         }
         let start = message.len() - name.len();
@@ -597,6 +597,8 @@ mod tests {
             (r"C:\\Users\\Kim-Lee\\a.efi", r"C:\\Users\\...\\a.efi"),
             (r"\\?\C:\USERS\Kim\a.efi and /users/Kim/b", r"\\?\C:\USERS\...\a.efi and /users/.../b"),
             (r"C:\Üsers\ü\Users\Kïm", r"C:\Üsers\ü\Users\..."),
+            (r"Users\Kim\log.txt", r"Users\...\log.txt"),
+            (r"Pfad: Benutzer\Kim\log.txt", r"Pfad: Benutzer\...\log.txt"),
             ("2 users found, see D:\\Users", "2 users found, see D:\\Users"),
         ] {
             assert_eq!(without_name(written), short);

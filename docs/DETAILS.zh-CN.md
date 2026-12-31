@@ -272,7 +272,7 @@ Windows 应用 3.1.0 和两个已签名的启动文件版本均为 3.1.0。3.0.4
 <details>
 <summary><b>Vanguard、睡眠底层与架构补充说明</b></summary>
 
-- **S4 休眠与第三方 `ReBarDxe` 注意事项：** 纯寄存器解锁配合 S4 休眠（休眠状态 `0 W`）安全稳定，但若同时加载第三方 pre-boot `ReBarDxe` 补丁（`0x610`/`0xBC0`）再使用 S4 休眠可能触发 `Kernel-Power 41`。Idle Guard 仅对交流电源关闭 PCIe ASPM（`ASPM=0`），但会在注册表中全局写入 `RMDisableRtd3=1` 及移动端母 PCIe Root Port `D3cold` 禁用（`D3ColdSupported=0`、`D3ColdEnabled=0`、`PnPCapabilities=24`）——需要最长电池续航时可在控制面板或程序中一键关闭。
+- **S4 休眠与第三方 `ReBarDxe` 注意事项：** 纯寄存器解锁配合 S4 休眠（休眠状态 `0 W`）已在部分设备上验证，但若同时加载第三方 pre-boot `ReBarDxe` 补丁（`0x610`/`0xBC0`）再使用 S4 休眠可能触发 `Kernel-Power 41`。Idle Guard 仅对交流电源关闭 PCIe ASPM（`ASPM=0`），但会在注册表中全局写入 `RMDisableRtd3=1` 和 `EnableRuntimePowerManagement=0` 及移动端母 PCIe Root Port `D3cold` 禁用（`D3ColdSupported=0`、`D3ColdEnabled=0`、`PnPCapabilities=24`）——需要最长电池续航时可在控制面板或程序中一键关闭。
 - **S3 睡眠 + Vanguard：** 在 **Secure Boot 开启**（`Confirm-SecureBootUEFI: True`）且 `vgk` / `vgtray` / Riot Client 运行下，免 U 盘重启（**224.52 TFLOPS**）与 ACPI S3 唤醒（**221.19 TFLOPS**）均已验证通过。稳定保持需 BIOS 开启传统睡眠模式（**ACPI S3 / Suspend to RAM**）；**现代待机（`S0ix`）** 请在睡眠后重启（**S4 休眠**可按需选用）。
 - **快速启动（Fast Startup）：** 若意外断电触发 `0xC00000D4` 导致 `vgk.sys` 暂停，执行一次正常 Windows **重启（Restart）**（跳过 `hiberfil.sys`）即可。
 - **架构文档：** [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md) · [DOCUMENTATION.md](../DOCUMENTATION.md)

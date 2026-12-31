@@ -274,7 +274,10 @@ static EFI_STATUS EFIAPI MockPciAttributes(
 
 static EFI_PCI_IO_PROTOCOL MockPreMenuPciIo, MockIgpu;
 static EFI_HANDLE MockIgpuHandle = (EFI_HANDLE)(UINTN)0x9200;
-static BOOLEAN MockIgpuTagged;
+static BOOLEAN MockIgpuTagged, MockBridge, MockOwnerAlias, MockNullLegacy, MockTwoAgents;
+static EFI_GRAPHICS_OUTPUT_PROTOCOL MockVirtual;
+static EFI_HANDLE MockVirtualHandle = (EFI_HANDLE)(UINTN)0x8000;
+static EFI_STATUS EFIAPI MockFreeError(VOID *p) { free(p); return EFI_DEVICE_ERROR; }
 static EFI_STATUS EFIAPI MockLocatePciParent(EFI_GUID *guid, EFI_DEVICE_PATH_PROTOCOL **path, EFI_HANDLE *handle) {
   if (!Guid(guid, &PciGuid)) return EFI_NOT_FOUND;
   if ((VOID *)*path == OtherGopDpBytes) *handle = MockIgpuHandle;
@@ -285,7 +288,7 @@ static EFI_STATUS EFIAPI MockLocatePciParent(EFI_GUID *guid, EFI_DEVICE_PATH_PRO
 static EFI_STATUS EFIAPI MockIgpuRead(EFI_PCI_IO_PROTOCOL *io, EFI_PCI_IO_PROTOCOL_WIDTH width,
                                       UINT32 offset, UINTN count, VOID *value) {
   if (io != &MockIgpu || width != EfiPciIoWidthUint8 || offset != 0x0b || count != 1) return EFI_UNSUPPORTED;
-  *(UINT8 *)value = 3;
+  *(UINT8 *)value = MockBridge ? 6 : 3;
   return EFI_SUCCESS;
 }
 
@@ -301,6 +304,7 @@ static EFI_STATUS EFIAPI MockLocateProtocol(EFI_GUID *Protocol, VOID *Reg, VOID 
   (void)Reg;
   if (!InterfaceOut || !Protocol) return EFI_INVALID_PARAMETER;
   EFI_GUID legacy = {0xdb9a1e3d, 0x45cb, 0x4abb, {0x85, 0x3b, 0xe5, 0x38, 0x7f, 0xdb, 0x2e, 0x2d}};
+  if (MockNullLegacy && Guid(Protocol, &legacy)) { *InterfaceOut = NULL; return EFI_SUCCESS; }
   if (MockLegacyBiosPresent && Guid(Protocol, &legacy)) {
     *InterfaceOut = (VOID *)0x7777;
     return EFI_SUCCESS;
@@ -317,13 +321,14 @@ static EFI_STATUS EFIAPI MockOpenProtocolInformation(
   if (!EntryBuffer || !EntryCount) return EFI_INVALID_PARAMETER;
   if (MockPreMenuHasNvAgent && Handle == MockPciHandle && Protocol && Guid(Protocol, &PciGuid)) {
     EFI_OPEN_PROTOCOL_INFORMATION_ENTRY *e =
-        (EFI_OPEN_PROTOCOL_INFORMATION_ENTRY *)malloc(sizeof(*e));
+        (EFI_OPEN_PROTOCOL_INFORMATION_ENTRY *)malloc(2 * sizeof(*e));
     e->AgentHandle = MockPreMenuAgentHandle;
     e->ControllerHandle = MockPciHandle;
     e->Attributes = EFI_OPEN_PROTOCOL_BY_DRIVER;
     e->OpenCount = 1;
+    e[1] = e[0]; e[1].AgentHandle = (EFI_HANDLE)(UINTN)0x7771;
     *EntryBuffer = e;
-    *EntryCount = 1;
+    *EntryCount = MockTwoAgents ? 2 : 1;
     return EFI_SUCCESS;
   }
   *EntryBuffer = NULL;
@@ -343,7 +348,7 @@ static EFI_STATUS EFIAPI MockHandleProtocol(EFI_HANDLE Handle, EFI_GUID *Protoco
   }
 
   if (Guid(Protocol, &PciGuid)) {
-    if (Handle == MockIgpuHandle) { *ProtocolInterface = &MockIgpu; return EFI_SUCCESS; }
+    if (Handle == MockIgpuHandle) { *ProtocolInterface = MockOwnerAlias ? Gu.pci : &MockIgpu; return EFI_SUCCESS; }
     if (Handle == MockPciHandle) { *ProtocolInterface = (VOID *)0x1234; return EFI_SUCCESS; }
     return EFI_UNSUPPORTED;
   }
@@ -351,6 +356,7 @@ static EFI_STATUS EFIAPI MockHandleProtocol(EFI_HANDLE Handle, EFI_GUID *Protoco
   if (Guid(Protocol, &ConsoleOutDevGuid) && Handle == MockOtherGopHandle && MockIgpuTagged)
     return EFI_SUCCESS;
   if (Guid(Protocol, &GopGuid)) {
+    if (Handle == MockVirtualHandle || Handle == MockPciHandle) { *ProtocolInterface = &MockVirtual; return EFI_SUCCESS; }
     if (Handle == MockOtherGopHandle) { *ProtocolInterface = &MockChildGop; return EFI_SUCCESS; }
     if (Handle == MockChildGopHandle) { *ProtocolInterface = &MockChildGop; return EFI_SUCCESS; }
     return EFI_UNSUPPORTED;
@@ -833,6 +839,37 @@ static void TestProbePreMenuCsmStatus(void) {
   MockSystemTable.ConsoleOutHandle = (EFI_HANDLE)(UINTN)0x8000;
   CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
   MockIgpuTagged = TRUE;
+  CHECK(GuCsmAutoOnSecondary(&MockSystemTable));
+  MockBridge = TRUE; CHECK(!GuCsmAutoOnSecondary(&MockSystemTable)); MockBridge = FALSE;
+  MockOwnerAlias = TRUE; CHECK(!GuCsmAutoOnSecondary(&MockSystemTable)); MockOwnerAlias = FALSE;
+  MockBootServices.FreePool = MockFreeError;
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  MockBootServices.FreePool = MockFreePool;
+  EFI_GRAPHICS_OUTPUT_MODE_INFORMATION info = MockChildGopInfo;
+  info.PixelFormat = PixelBltOnly;
+  EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE mode = {0};
+  mode.Info = &info; MockVirtual.Mode = &mode;
+  MockGopHandlesBuffer[1] = MockVirtualHandle; MockGopCount = 2;
+  CHECK(GuCsmAutoOnSecondary(&MockSystemTable));
+  MockSystemTable.ConsoleOutHandle = MockGopHandlesBuffer[1] = MockPciHandle;
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  MockSystemTable.ConsoleOutHandle = MockVirtualHandle; MockVirtual.Mode = NULL; MockGopCount = 1;
+  UINT64 legacy_bits[] = { EFI_PCI_IO_ATTRIBUTE_VGA_IO_16, EFI_PCI_IO_ATTRIBUTE_VGA_PALETTE_IO,
+                           EFI_PCI_IO_ATTRIBUTE_VGA_PALETTE_IO_16 };
+  for (UINTN i = 0; i < 3; i++) {
+    MockPreMenuPciAttrs = legacy_bits[i];
+    CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
+    CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  }
+  MockPreMenuPciAttrs = 0;
+  MockTwoAgents = TRUE;
+  (VOID)GuProbePreMenuCsmStatus(&MockSystemTable);
+  CHECK(!GuCsmProbeComplete() && !GuCsmAutoOnSecondary(&MockSystemTable));
+  MockTwoAgents = FALSE; MockNullLegacy = TRUE;
+  (VOID)GuProbePreMenuCsmStatus(&MockSystemTable);
+  CHECK(!GuCsmProbeComplete() && !GuCsmAutoOnSecondary(&MockSystemTable));
+  MockNullLegacy = FALSE;
+  CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
   CHECK(GuCsmAutoOnSecondary(&MockSystemTable));
   MockGopHandlesBuffer[1] = MockChildGopHandle;
   MockGopCount = 2;

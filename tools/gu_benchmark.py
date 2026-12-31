@@ -46,8 +46,7 @@ CARD_PROFILES = {
     "3050 6gb laptop": {"min_unlocked": 24.0, "threshold": 20.0, "stock_typical": 13.5},
     "3050 4gb laptop": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 12.5},
     # #125, AD106M at 30 W. Provisional laptop thresholds pending a paired measurement.
-    "3050 a laptop": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 13.6},
-    "3050 a mobile": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 13.6},
+    "3050 a": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 13.6},
     "3050 laptop": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 12.5},
     "3050 mobile": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 12.5},
     "3090 ti": {"min_unlocked": 125.0, "threshold": 105.0, "stock_typical": 78.0},

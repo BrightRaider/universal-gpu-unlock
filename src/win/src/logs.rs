@@ -20,6 +20,11 @@ const LOG_SUBDIRS: [&str; 4] = [
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct RunLogCandidate {
+    // Share the exact text that was parsed. It never belongs in status JSON.
+    #[serde(skip)]
+    pub snapshot: Option<std::sync::Arc<str>>,
+    #[serde(default)]
+    pub unreadable: bool,
     pub path: String,
     pub name: String,
     pub folder: String,
@@ -377,6 +382,7 @@ pub fn classify_boot_result(
         // A log proves that the driver or the stick ran, so Fast Boot only matters without one.
         None if fast_boot_suspected => ("FAST_BOOT", "fast_boot"),
         None => ("UNKNOWN", "no_log"),
+        Some(l) if l.unreadable => ("UNKNOWN", "unreadable"),
         Some(l) if l.dxe_auto_disabled => ("AUTO_DISABLED", "auto_disabled"),
         Some(l) if !l.unlock_ok && (l.dxe_bypassed || l.disable_flag_present) => {
             ("DXE_BYPASSED", "dxe_bypassed")
@@ -414,7 +420,7 @@ pub fn error_number(key: &str) -> &'static str {
         "csm" | "probe_unclear" => "E01",
         "unfinished" => "E02",
         "stock" | "stock_speed" => "E11",
-        "no_log" => "E12",
+        "no_log" | "unreadable" => "E12",
         "slept" => "E13",
         "menu_not_started" => "E17",
         _ => "",
@@ -428,6 +434,9 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("partial", "de") => "PARTIAL. Nur ein Teil der GPUs war erfolgreich. Prüfe jede Karte einzeln.",
         ("partial", "zh") => "PARTIAL. 仅部分显卡成功。请逐个检查。",
         ("partial", _) => "PARTIAL. Only some GPUs succeeded. Check each card separately.",
+        ("unreadable", "de") => "Das Startprotokoll ist vorhanden, konnte aber nicht gelesen werden.",
+        ("unreadable", "zh") => "已找到启动日志，但无法读取。",
+        ("unreadable", _) => "The boot log was found but could not be read.",
         ("no_log", "de") => "NOT SURE. Es gibt kein Log von diesem Start. Nutzt du den USB-Stick, lass ihn stecken und prüfe noch einmal.",
         ("no_log", "zh") => "NOT SURE. 没有这次启动的日志。如果你使用 U 盘，请保持插入并重新检查。",
         ("no_log", _) => "NOT SURE. There is no log from this start. If you use the USB stick, leave it plugged in and check again.",
@@ -464,9 +473,9 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("menu_not_started", "de") => "NOT UNLOCKED. Das Unlock-Menü hat sich beim Neustart nicht geöffnet. Starte neu, drücke dabei mehrmals F8, F11 oder F12 und wähle „GPU Unlock Setup“.",
         ("menu_not_started", "zh") => "NOT UNLOCKED. 重启时没有打开解锁菜单。请重新启动，反复按 F8、F11 或 F12，然后选择“GPU Unlock Setup”。",
         ("menu_not_started", _) => "NOT UNLOCKED. The unlock menu did not open at the restart. Restart, tap F8, F11 or F12 and choose \"GPU Unlock Setup\".",
-        ("probe_unclear", "de") => "NOT UNLOCKED. Das automatische Setup stoppte beim Grafiktest. Das Log bestätigt keinen aktiven CSM-Modus (#121).",
-        ("probe_unclear", "zh") => "NOT UNLOCKED. 自动安装在显卡检查时停止，日志无法确认已启用 CSM (#121)。",
-        ("probe_unclear", _) => "NOT UNLOCKED. Automatic setup stopped at the video check. The log does not confirm legacy CSM (#121).",
+        ("probe_unclear", "de") => "NOT UNLOCKED. Das automatische Setup stoppte beim Grafiktest. Das Log bestätigt keinen aktiven CSM-Modus.",
+        ("probe_unclear", "zh") => "NOT UNLOCKED. 自动安装在显卡检查时停止，日志无法确认已启用 CSM。",
+        ("probe_unclear", _) => "NOT UNLOCKED. Automatic setup stopped at the video check. The log does not confirm legacy CSM.",
         ("csm", "de") => "NOT UNLOCKED. Im BIOS ist CSM an, deshalb wurde nichts entsperrt. Öffne Universal-GPU-Unlock.exe, dort steht, was du umstellen musst.",
         ("csm", "zh") => "NOT UNLOCKED. BIOS 中的 CSM 已开启，因此没有解锁。请打开 Universal-GPU-Unlock.exe，它会告诉你需要更改什么。",
         ("csm", _) => "NOT UNLOCKED. CSM is on in the BIOS, so nothing was unlocked. Open Universal-GPU-Unlock.exe, it shows what to change.",
@@ -546,11 +555,12 @@ fn logs_on(
                 .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                 .map(|d| d.as_secs_f64())
                 .unwrap_or(0.0);
-            let parsed = fs::read(&full_path)
-                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-                .map(|txt| parse_run_log_text(&txt))
-                .unwrap_or_default();
+            let snapshot: Option<std::sync::Arc<str>> = fs::read(&full_path).ok()
+                .map(|bytes| std::sync::Arc::from(String::from_utf8_lossy(&bytes).as_ref()));
+            let parsed = snapshot.as_deref().map(parse_run_log_text).unwrap_or_default();
             found.push(RunLogCandidate {
+                unreadable: snapshot.is_none(),
+                snapshot,
                 path: full_path.to_string_lossy().into_owned(),
                 name,
                 folder: folder.to_string_lossy().into_owned(),
@@ -559,9 +569,9 @@ fn logs_on(
                 attempt_flag_present,
                 s3_tier1: parsed.s3_tier1,
                 s3_tier2: parsed.s3_tier2,
-        uncertain_csm: parsed.uncertain_csm,
-        frozen_after: parsed.frozen_after,
-        partial: parsed.partial,
+                uncertain_csm: parsed.uncertain_csm,
+                frozen_after: parsed.frozen_after,
+                partial: parsed.partial,
                 unlock_ok: parsed.unlock_ok,
                 stock_mode: parsed.stock_mode,
                 safeguard_skipped: parsed.safeguard_skipped,
@@ -1541,8 +1551,18 @@ mod tests {
             version: p.version,
             csm_stopped: p.csm_stopped,
             cards: p.cards,
+            snapshot: Some(text.into()), unreadable: false,
             internal: true,
         }
+    }
+
+    #[test]
+    fn read_failure_does_not_imply_an_unfinished_unlock() {
+        let l = RunLogCandidate { from_current_boot:true, unreadable:true, ..Default::default() };
+        let r = classify_boot_result(Some(&l), "NOT_ARMED", None, false);
+        assert_eq!((r.code,r.number), ("UNKNOWN","E12"));
+        let ok = boot_log("private log payload", true);
+        assert!(!serde_json::to_string(&ok).unwrap().contains("private log payload"));
     }
 
     #[test]
@@ -1557,7 +1577,7 @@ mod tests {
             assert!(item.uncertain_csm && item.csm_stopped);
             let result = classify_boot_result(Some(&item), "NOT_ARMED", None, false);
             assert_eq!((result.code,result.number), ("CSM_STOPPED","E01"));
-            assert!(result.text.contains("#121"));
+            assert!(!result.text.contains("#121"));
         }
         for fields in [
             "legacy_bios=1 attrs=0 nv_agent=1", "legacy_bios=0 attrs=0x718 nv_agent=1",
@@ -1973,7 +1993,7 @@ TRANSACTION OK PLM=0xffffffff\n";
         assert!(acer.uncertain_csm && acer.csm_stopped);
         let stop = classify_boot_result(Some(&ambiguous), "NOT_ARMED", None, false);
         assert_eq!((stop.code, stop.number), ("CSM_STOPPED","E01"));
-        assert!(stop.text.contains("#121"));
+        assert!(!stop.text.contains("#121"));
         assert!(!boot_log(&marker.replace("attrs=0","attrs=0x718"),true).uncertain_csm);
         assert!(!boot_log(&marker.replace("legacy_bios=0","legacy_bios=1"),true).uncertain_csm);
         let csm70 = probe(1, "stage-windows-image");

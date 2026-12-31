@@ -130,7 +130,8 @@ texts! {
     DriverBoot: "Check BIOS → Boot → Fast Boot / Ultra Fast → Disabled, even if Windows reports no Fast Boot.", "Prüfe im BIOS → Boot → Fast Boot / Ultra Fast → Disabled, auch wenn Windows keinen Schnellstart erkennt.", "请检查 BIOS → Boot → Fast Boot / Ultra Fast → Disabled，即使 Windows 未检测到快速启动。";
     ProbeStopped: "The setup has stopped", "Die Einrichtung wurde angehalten", "安装已停止";
     ProbeUnclear: "It was unclear at the start whether CSM is still on in the BIOS. A USB stick can unlock the card anyway.", "Beim Start war unklar, ob CSM im BIOS noch an ist. Mit einem USB-Stick kannst du die Karte trotzdem entsperren.", "启动时无法确定 BIOS 中的 CSM 是否仍然开启。使用 U 盘仍然可以解锁显卡。";
-    PlanChanged: "\"Keep the card awake\" only works in part, because the Windows power plan has changed.", "„Karte wach halten“ wirkt nur noch teilweise, weil sich der Energiesparplan geändert hat.", "“保持显卡唤醒”只有部分生效，因为 Windows 电源计划已更改。";
+    PlanChanged: "PCIe power saving is on in the current AC power plan.", "Im aktuellen Energiesparplan ist PCIe-Stromsparen bei Netzbetrieb aktiv.", "当前电源计划在接通电源时启用了 PCIe 节能。";
+    ReapplyAwake: "Apply again", "Erneut anwenden", "重新应用";
     UndoAwake: "Restore power settings", "Energieeinstellungen zurücksetzen", "恢复电源设置";
     PartialGuard: "\"Keep the card awake\" only works in part.", "„Karte wach halten“ wirkt nur teilweise.", "“保持显卡唤醒”只有部分生效。";
     ConsoleGap: "The unlock froze at the restart before its menu was visible. Please report the problem to me, the log goes with it.", "Die Entsperrung ist beim Neustart hängen geblieben, bevor ihr Menü zu sehen war. Melde mir das Problem bitte, das Log geht mit.", "重启时解锁在菜单出现之前卡住了。请点击“反馈问题”告诉我，日志会一并附上。";
@@ -141,7 +142,7 @@ texts! {
     EncryptionUnknown: "Encryption unknown. Check your recovery key.", "Verschlüsselung unbekannt. Prüfe deinen Recovery-Key.", "无法确认磁盘加密状态。请检查恢复密钥。";
     BitLocker: "Your drive is encrypted with BitLocker, and Windows may ask for the key. Write it down first: aka.ms/myrecoverykey", "Deine Festplatte ist mit BitLocker verschlüsselt, und Windows kann nach dem Schlüssel fragen. Schreib ihn dir vorher auf: aka.ms/myrecoverykey", "硬盘已用 BitLocker 加密，Windows 可能会要求输入密钥。请先记下它：aka.ms/myrecoverykey";
     ModernStandby: "If the card is slow after sleep, restart the PC.", "Ist die Karte nach dem Standby langsam, starte den PC neu.", "如果睡眠后显卡变慢，请重启电脑。";
-    VanguardNote: "Riot Vanguard is installed. Valorant may not start with the unlock, above all without Secure Boot.", "Riot Vanguard ist installiert. Valorant startet mit der Entsperrung vielleicht nicht, vor allem ohne Secure Boot.", "已安装 Riot Vanguard。解锁后《无畏契约》可能无法启动，尤其是在未开启 Secure Boot 时。";
+    VanguardNote: "Vanguard tested with Secure Boot on. Append AdaUnlock_SecureBoot.cer to db.", "Vanguard mit aktivem Secure Boot getestet. AdaUnlock_SecureBoot.cer per Append zu db hinzufügen.", "已在开启 Secure Boot 时测试 Vanguard。请用 Append 将 AdaUnlock_SecureBoot.cer 追加到 db。";
     FastBootNote: "If the unlock does not work, turn off Fast Boot in the BIOS.", "Klappt die Entsperrung nicht, schalte Fast Boot im BIOS aus.", "如果解锁没有成功，请在 BIOS 中关闭 Fast Boot。";
     BoardB760mTip: "ASRock B760M: turn off Fast Boot and Ultra Fast Boot in the BIOS first.", "ASRock B760M: Schalte vorher Fast Boot und Ultra Fast Boot im BIOS aus.", "ASRock B760M：请先在 BIOS 中关闭 Fast Boot 和 Ultra Fast Boot。";
     LaptopMuxTip: "Laptop: if the unlock does not work, set the graphics to Hybrid in the BIOS.", "Laptop: Klappt die Entsperrung nicht, stelle im BIOS die Grafik auf Hybrid.", "笔记本：如果解锁没有成功，请在 BIOS 中把显卡模式设为 Hybrid。";

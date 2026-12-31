@@ -20,7 +20,7 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
   - A laptop that falls back to stock speed gets **Keep awake and restart**. It restarts only if the protection is really on (#99, #104, #105).
   - After an update that froze at the restart, the next try removes the older driver first (refs #117).
   - A setup that was stopped by an unclear CSM check offers the USB stick (refs #121). If v3.0.4 or older stopped it, the app offers **Unlock my card** right away, because the new boot files decide that check themselves.
-  - A quiet line tells players before the first setup that Valorant may not start with the unlock, if Riot Vanguard is installed (#127).
+  - The setup hint describes the tested Vanguard configuration with Secure Boot on and `AdaUnlock_SecureBoot.cer` appended to `db` (#127).
 - **Measurement and reporting.** Three samples per GPU, automatic comparison of compatible results and separate per-card status make mixed outcomes visible. Reports include live power settings and the display location (#111). Support ZIPs exclude unrelated files.
 - **Windows guidance.** Improved Python alias handling (#116), a clear unsupported message for RTX 50 (#118) and Fast Boot / Ultra Fast guidance across board brands when DriverOrder has an entry but the current boot log is missing (#119, #120).
 - **Unlock safety.** After the countdown, automatic setup rechecks every target before registering the driver. It stops on incomplete firmware data or a changed GPU inventory. The exception for a small video agent applies only to a single target. Same-boot setup writes the recovery marker before installing the driver and checks the cards again before unlocking.

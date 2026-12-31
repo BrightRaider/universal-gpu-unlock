@@ -152,6 +152,21 @@ def check_bios_ways():
 
 def check_release_docs(check_bin):
     problems = []
+    def hardware_refs(path):
+        rows = "\n".join(line for line in read(path).splitlines() if line.startswith("|"))
+        return set(re.findall(r"universal-gpu-unlock/((?:issues|discussions)/\d+)", rows))
+    refs = hardware_refs("README.md")
+    for path in ("docs/README.de.md", "docs/README.zh-CN.md", "docs/DETAILS.md",
+                 "docs/DETAILS.de.md", "docs/DETAILS.zh-CN.md"):
+        for ref in sorted(refs - hardware_refs(path)):
+            problems.append(f"{path}: missing hardware reference {ref}")
+    # The catalog has one primary and one additional result per model.
+    # Check all new reports since the 3.1 hardware catalog was introduced.
+    for path in ("docs/technical.html", "docs/hardware.json", "docs/index.html", "docs/HARDWARE.md"):
+        body = read(path)
+        for ref in sorted(refs):
+            if int(ref.split("/")[-1]) >= 115 and not re.search("/" + ref + r"\b", body):
+                problems.append(f"{path}: missing hardware reference {ref}")
     version = re.search(r'^version\s*=\s*"([^"]+)"', read("src/win/Cargo.toml"), re.M).group(1)
     firmware = re.search(r'^#define GU_VERSION_TAG\s+"([^"]+)"', read("bin/version.h"), re.M).group(1)
     if firmware != "v" + version or read("src/version.h") != read("bin/version.h"):
@@ -185,7 +200,8 @@ def main():
     if os.path.exists(os.path.join(ROOT, ".git")):
         tracked = subprocess.run(["git", "ls-files", "-z", "*.md", "*.html"], cwd=ROOT, capture_output=True, check=True)
         files = set(tracked.stdout.decode("utf-8").split("\0"))
-        files.update(("docs/HARDWARE.md", "docs/WINDOWS_3.1.md"))
+        files.add("docs/HARDWARE.md")
+        files.update("docs/" + p.name for p in Path(ROOT, "docs").glob("WINDOWS_*.md"))
     else:
         files = set()
         for folder, dirs, names in os.walk(ROOT):

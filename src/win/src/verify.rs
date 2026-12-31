@@ -456,7 +456,7 @@ fn run_python_benchmark(selector: Option<&str>, repo_opt: Option<&Path>) -> Benc
         }
 
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        if is_windows_store_stub(&py, &stderr) {
+        if is_windows_store_stub(&py, out.status.code(), &stderr) {
             continue;
         }
         any_real_python = true;
@@ -499,13 +499,21 @@ fn run_python_benchmark(selector: Option<&str>, repo_opt: Option<&Path>) -> Benc
     }
 }
 
-fn is_windows_store_stub(path: &Path, stderr: &str) -> bool {
+fn is_windows_store_stub(path: &Path, code: Option<i32>, stderr: &str) -> bool {
     let low_path = path.to_string_lossy().to_ascii_lowercase();
     let low_err = stderr.to_ascii_lowercase();
     low_path.contains("\\windowsapps\\")
-        && (low_err.contains("microsoft store")
-            || low_err.contains("app execution alias")
-            || stderr.is_empty())
+        && (code == Some(9009) || low_err.contains("microsoft store")
+            || low_err.contains("app execution alias"))
+}
+
+#[test]
+fn store_alias_does_not_depend_on_the_windows_language() {
+    let path = Path::new(r"C:\Users\Example\AppData\Local\Microsoft\WindowsApps\python.exe");
+    assert!(is_windows_store_stub(path, Some(9009), "Python wurde nicht gefunden"));
+    assert!(is_windows_store_stub(path, Some(9009), "找不到 Python"));
+    assert!(!is_windows_store_stub(path, Some(1), ""));
+    assert!(!is_windows_store_stub(Path::new(r"C:\Python\python.exe"), Some(9009), ""));
 }
 
 pub fn discover_quick_check_script(explicit_repo: Option<&Path>) -> Option<PathBuf> {

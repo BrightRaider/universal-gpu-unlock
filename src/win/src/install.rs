@@ -570,8 +570,14 @@ const MY_KEY: &[u8] = include_bytes!("../../../AdaUnlock_SecureBoot.cer");
 /// The menu on it has my signature, so it is not a stick of another program.
 fn is_older_stick(root: &Path) -> bool {
     let Ok(menu) = fs::read(root.join(MENU_FILE)) else { return false };
-    let listed = fs::read(root.join(USB_RECEIPT)).ok().and_then(|b| serde_json::from_slice::<Receipt>(&b).ok())
-        .is_some_and(|known| known.get(MENU_FILE) == Some(&format!("{:x}", Sha256::digest(&menu))));
+    let listed = match fs::read(root.join(USB_RECEIPT)) {
+        Ok(b) => {
+            let Ok(known) = serde_json::from_slice::<Receipt>(&b) else { return false };
+            known.get(MENU_FILE) == Some(&format!("{:x}", Sha256::digest(&menu)))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(_) => return false,
+    };
     !listed && menu.windows(MY_KEY.len()).any(|part| part == MY_KEY)
 }
 
@@ -778,7 +784,17 @@ fn select_usb_target(drive_opt: Option<&str>) -> Result<win32::UsbTargetInfo, St
 
 /// Formats the drive as FAT32 and returns its new state. Checks right before that it is still
 /// the drive that was selected, and afterwards that it is FAT32 with enough free space.
+fn valid_volume_id(volume: &str) -> bool {
+    let Some(id) = volume.strip_prefix(r"\\?\volume{").and_then(|s| s.strip_suffix(r"}\")) else { return false };
+    id.len() == 36 && id.bytes().enumerate().all(|(i,b)| {
+        if matches!(i,8|13|18|23) { b == b'-' } else { b.is_ascii_hexdigit() }
+    })
+}
+
 fn check_usb_selection(identity: &str, confirmed: Option<&str>) -> Result<(), String> {
+    if !identity.rsplit_once('|').is_some_and(|(_,volume)| valid_volume_id(volume)) {
+        return Err("Cannot verify the USB volume. Reconnect it and select it again.".into());
+    }
     if confirmed.is_some_and(|expected| expected != identity) {
         return Err("The selected USB drive changed. Select it again.".into());
     }
@@ -793,7 +809,7 @@ fn format_usb_target(target: &win32::UsbTargetInfo, total_bytes: u64) -> Result<
     let Some((extent, volume)) = target.identity.rsplit_once('|') else {
         return Err("Cannot verify the USB partition before formatting.".into());
     };
-    if !volume.starts_with(r"\\?\volume{") || !volume.ends_with(r"}\") {
+    if !valid_volume_id(volume) {
         return Err("Cannot verify the USB volume before formatting.".into());
     }
     let letter_only = target.letter.trim_end_matches(':');
@@ -2487,11 +2503,14 @@ mod tests {
             assert!(own.join(USB_RECEIPT).is_file() && !is_older_stick(&own));
             fs::write(own.join("bin\\gpu-unlock.exe"), b"edited").unwrap();
             assert!(copy(&own).unwrap_err().contains("USB_CONFLICT"));
-            // 3.0.4 has updated the stick since then, or the list is broken.
+            // A legacy update is supported. A damaged receipt must not grant overwrite permission.
             fs::write(own.join(MENU_FILE), [b"3.0.4", MY_KEY].concat()).unwrap();
             copy(&own).unwrap();
             fs::write(own.join(USB_RECEIPT), b"").unwrap();
-            copy(&own).unwrap();
+            fs::write(own.join("bin\\gpu-unlock.exe"), b"mine").unwrap();
+            assert!(copy(&own).unwrap_err().contains("Unreadable file list"));
+            assert_eq!(fs::read(own.join("bin\\gpu-unlock.exe")).unwrap(), b"mine");
+            fs::remove_file(own.join(USB_RECEIPT)).unwrap();
         }
 
         let foreign = stick("foreign", b"another boot program");
@@ -2795,11 +2814,14 @@ mod tests {
 
     #[test]
     fn usb_selection_survives_manifest_check_but_rejects_reused_disk_number() {
-        let first = r"disk-6|1048576|32000000000|\\?\volume{a}\";
-        let swapped = r"disk-6|1048576|32000000000|\\?\volume{b}\";
+        let first = r"disk-6|1048576|32000000000|\\?\volume{aaaaaaaa-1111-2222-3333-444444444444}\";
+        let swapped = r"disk-6|1048576|32000000000|\\?\volume{bbbbbbbb-1111-2222-3333-444444444444}\";
         assert!(check_usb_selection(first, Some(first)).is_ok());
         assert!(check_usb_selection(swapped, Some(first)).is_err());
         assert!(check_usb_selection(swapped, Some("")).is_err());
+        assert!(check_usb_selection("disk-6|1|2|", None).is_err());
+        assert!(!valid_volume_id(r"\\?\volume{aaaaaaaa-1111-2222-3333-44444444444'}\"));
+        assert!(!valid_volume_id(r"\\?\volume{aaaaaaaa01111-2222-3333-444444444444}\"));
     }
 
     #[test]

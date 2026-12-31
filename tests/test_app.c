@@ -57,6 +57,7 @@ const CHAR16 *GuBootUiStr(UINT32 id) {
 }
 VOID GuBootSay(const CHAR16 *text) { (void)text; }
 VOID GuBootSetCsmStatus(UINT32 s) { (void)s; }
+VOID GuBootSetAutoVideo(BOOLEAN known, BOOLEAN single) { (void)known; (void)single; }
 VOID GuBootSetRebarStatus(UINT32 s) { (void)s; }
 VOID GuBootSetS3Available(BOOLEAN a) { (void)a; }
 UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {

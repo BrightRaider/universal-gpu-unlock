@@ -75,7 +75,6 @@ fn change_settings(changes: &[(String, Option<u32>)], name: &str, own: u32, on: 
     if steps.is_empty() && (cfg.extra.get("windows_originals") == Some(&data) ||
         (records.is_empty() && !cfg.extra.contains_key("windows_originals"))) { return Ok(false); }
     cfg.extra.insert("windows_originals".into(), data);
-    if !restore { save_user_config_to(&dir,&cfg)?; }
     let mut undo = Vec::new();
     for (key, previous, value) in steps {
         let result = match value {
@@ -85,7 +84,10 @@ fn change_settings(changes: &[(String, Option<u32>)], name: &str, own: u32, on: 
         if let Err(e) = result { rollback_dword_changes(&undo,name); return Err(e); }
         undo.push((key,previous));
     }
-    if restore { save_user_config_to(&dir,&cfg)?; }
+    if let Err(e) = save_user_config_to(&dir,&cfg) {
+        rollback_dword_changes(&undo,name);
+        return Err(e);
+    }
     Ok(!undo.is_empty())
 }
 
@@ -176,7 +178,7 @@ pub fn tweak_gsp(action: &str, dry_run: bool) -> Result<TweakReport, String> {
                 ok: true,
                 dry_run: false,
                 target: "gsp".into(),
-                action: "disable".into(),
+                action: action.into(),
                 active: Some(false),
                 changed,
                 affected,
@@ -253,7 +255,8 @@ fn live_idle_guard_state(
         && adapters.iter().all(|a| a.rm_disable_rtd3 == Some(1) && a.enable_runtime_power_management == Some(0))
         && ac_aspm == Some(0)
         && (!mobile || (!root_ports.is_empty() && protected_ports == root_ports.len()));
-    let partial = !active && adapters.iter().any(|a| a.rm_disable_rtd3 == Some(1));
+    let partial = !active && !adapters.is_empty() && ((mobile && protected_ports > 0) ||
+        adapters.iter().any(|a| a.rm_disable_rtd3 == Some(1) || a.enable_runtime_power_management == Some(0)));
     LiveGuard { adapters, active, partial, protected_ports, ac_aspm }
 }
 
@@ -560,7 +563,9 @@ fn idle_guard_enable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Resu
     };
     let live=idle_guard_status(ctx,ops);
     if live.active!=Some(true) {
-        return Ok(ctx.report("enable",false,true,affected,&live.message));
+        let mut partial = ctx.report("enable",false,true,affected,&live.message);
+        partial.ok = false;
+        return Ok(partial);
     }
     Ok(ctx.report("enable", true, true, affected, msg))
 }
@@ -743,10 +748,18 @@ fn idle_guard_disable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Res
         }
         undo.push((key_path.clone(), value_name.clone(), current));
     }
-    for (scheme,value) in restore_aspm {
-        if let Err(e) = ops.set_pcie_aspm_ac(&scheme,value) {
+    for (i,(scheme,value)) in restore_aspm.iter().enumerate() {
+        if let Err(e) = ops.set_pcie_aspm_ac(scheme,*value) {
+            // Every plan in this list was at zero. powercfg may have changed
+            // the index before a subsequent activation failed.
+            let mut failed = Vec::new();
+            for (id,old) in restore_aspm[..=i].iter().rev() {
+                if ops.plan_value(id) == Some(*old) && ops.set_pcie_aspm_ac(id,0).is_err() {
+                    failed.push(id.clone());
+                }
+            }
             rollback_multi_dword_changes(ops, &undo);
-            return Err(e);
+            return Err(if failed.is_empty() { e } else { format!("{e}. Cannot roll back plans: {}", failed.join(", ")) });
         }
     }
 
@@ -921,7 +934,6 @@ pub fn tweak_hibernate(action: &str, dry_run: bool) -> Result<TweakReport, Strin
     let target = hibernate_entry(action, now, &mut config.hibernate_backup);
     if action=="restore" {
         config.extra.remove("hibernate_applied");
-        if superseded && !dry_run { save_user_config_to(&config_dir,&config)?; }
     } else if let Some(Some(value))=target {
         config.extra.insert("hibernate_applied".into(),value.into());
     }
@@ -946,10 +958,9 @@ pub fn tweak_hibernate(action: &str, dry_run: bool) -> Result<TweakReport, Strin
         return Ok(report(action, active, changed, affected, format!("Dry-run, nothing was changed. The result would be: {done}.")));
     }
 
-    if target.is_some() && !win32::is_elevated() {
+    if (target.is_some() || action == "enable") && !win32::is_elevated() {
         return Err("Administrator privileges required to change Hibernate in the Start menu.".into());
     }
-    if action != "restore" {save_user_config_to(&config_dir,&config)?;}
     if action == "enable" {
         let powercfg = win32::trusted_windows_exe("powercfg.exe")
             .ok_or_else(|| "System32\\powercfg.exe not found.".to_string())?;
@@ -957,14 +968,15 @@ pub fn tweak_hibernate(action: &str, dry_run: bool) -> Result<TweakReport, Strin
         run_checked(&powercfg, &["/h", "/type", "full"])?;
     }
     if let Some(value) = target {
-        let save = || save_user_config_to(&config_dir, &config).map(|_| ());
-        // The value from before is saved first and only forgotten once it is back.
         match value {
             Some(v) => win32::reg_write_hklm_dword(SLEEP_FLYOUT_KEY, HIBERNATE_ENTRY, v)?,
             None => win32::reg_delete_hklm_value(SLEEP_FLYOUT_KEY, HIBERNATE_ENTRY).map(|_| ())?,
         }
-        if action == "restore" {
-            save()?;
+    }
+    if target.is_some() || (action == "restore" && last.is_some()) {
+        if let Err(e) = save_user_config_to(&config_dir,&config) {
+            if target.is_some() { rollback_dword_changes(&[(SLEEP_FLYOUT_KEY.into(),now)], HIBERNATE_ENTRY); }
+            return Err(e);
         }
     }
     if let Some(p) = &old_button {
@@ -1289,7 +1301,7 @@ fn query_pcie_aspm_ac(requested: Option<&str>) -> Option<(String,u32)> {
         let g = *scheme_ptr;
         let tail = u64::from_be_bytes(g.data4);
         let id = format!("{:08x}-{:04x}-{:04x}-{:04x}-{:012x}",g.data1,g.data2,g.data3,tail>>48,tail&0xffff_ffff_ffff);
-        if requested.is_some_and(|s|s != id) { return None; }
+        if requested.is_some_and(|s|!s.eq_ignore_ascii_case(&id)) { return None; }
         let mut val: u32 = 0;
         let rc = read_ac(
             std::ptr::null(),
@@ -1376,6 +1388,7 @@ mod tests {
         aspm_calls: Vec<u32>,
         fail_write_value: Option<&'static str>,
         fail_aspm: bool,
+        fail_plan: Option<String>,
         plan: String,
         plans: BTreeMap<String,u32>,
         missing_keys: Vec<String>,
@@ -1389,6 +1402,7 @@ mod tests {
                 aspm_calls: Vec::new(),
                 fail_write_value: None,
                 fail_aspm: false,
+                fail_plan: None,
                 plan:"A".into(),
                 plans:BTreeMap::new(),
                 missing_keys: Vec::new(),
@@ -1427,7 +1441,7 @@ mod tests {
             (!self.missing_plans.iter().any(|p| p == plan)).then(|| *self.plans.get(plan).unwrap_or(&2))
         }
         fn set_pcie_aspm_ac(&mut self, plan: &str, value: u32) -> Result<(), String> {
-            if self.fail_aspm {
+            if self.fail_aspm || self.fail_plan.as_deref() == Some(plan) {
                 return Err("Simulated powercfg failure".to_string());
             }
             self.plans.insert(plan.into(),value);
@@ -1787,6 +1801,28 @@ mod tests {
         assert_eq!(ops.read_dword(&key,RUNTIME_PM),Some(2));
         assert_eq!(ops.read_dword(&display_class_key(&cards[0]),RUNTIME_PM),None);
         let _=fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn second_plan_failure_reverts_the_first_and_keeps_the_backup() {
+        let dir = temp_cfg_dir("second-plan-failure");
+        let (cards,ports,_,_) = laptop_fixture();
+        let mut ops = MockIdleGuardOps::new();
+        let run = |op,ops: &mut MockIdleGuardOps| tweak_idle_guard_with(op,false,&cards,&ports,true,true,&dir,ops);
+        ops.write_dword(&display_class_key(&cards[0]),RUNTIME_PM,0).unwrap();
+        assert!(live_idle_guard_state(&ops,&cards,&ports,true).partial);
+        run("enable",&mut ops).unwrap();
+        ops.plan = "B".into();
+        run("enable",&mut ops).unwrap();
+        let before = ops.regs.clone();
+        ops.fail_plan = Some("B".into());
+        assert!(run("disable",&mut ops).is_err());
+        assert_eq!(ops.regs,before);
+        assert_eq!((ops.plan_value("A"),ops.plan_value("B")),(Some(0),Some(0)));
+        ops.fail_plan = None;
+        run("disable",&mut ops).unwrap();
+        assert_eq!((ops.plan_value("A"),ops.plan_value("B")),(Some(2),Some(2)));
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

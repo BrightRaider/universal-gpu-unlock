@@ -119,16 +119,21 @@ fn get(url: &str, limit: usize, timeout_ms: i32, progress: &mut dyn FnMut(usize)
 
 /// Downloads a release into a new folder and returns that folder. `beside` is the preferred place.
 pub fn load(release: &Release, beside: Option<&Path>, progress: &mut dyn FnMut(T, Option<f32>)) -> Result<PathBuf, LoadError> {
-    progress(T::DoLoad, Some(0.0));
-    let mut shown = 0;
+    if release.size == 0 || release.size > MAX_SIZE {
+        return Err(LoadError::Other("Invalid release size.".into()));
+    }
     let size = release.size as usize;
-    let mut fetch = || get(&release.url, size, 30_000, &mut |got| {
-        let percent = got * 100 / size;
-        if percent > shown {
-            shown = percent;
-            progress(T::DoLoad, Some(percent as f32 / 100.0));
-        }
-    });
+    let mut fetch = || {
+        progress(T::DoLoad, Some(0.0));
+        let mut shown = 0;
+        get(&release.url, size, 30_000, &mut |got| {
+            let percent = got.min(size) * 100 / size;
+            if percent > shown {
+                shown = percent;
+                progress(T::DoLoad, Some(percent as f32 / 100.0));
+            }
+        })
+    };
     let data = match fetch() {
         Err(LoadError::NoConnection(408|500|502|503|504|12002|12030)) => fetch()?,
         Ok(data) if data.len()<size => fetch()?,
@@ -210,7 +215,9 @@ fn free_folder(place: &Path, tag: &str) -> PathBuf {
 fn has_files(folder: &Path, tag: &str) -> bool {
     let version = fs::read_to_string(folder.join(r"src\win\Cargo.toml")).unwrap_or_default();
     let needed = ["src\\profile.c", "bin\\BOOTX64.EFI", "bin\\AdaUnlockDxe.efi", "bin\\gpu-unlock.exe"];
-    let own = version.lines().find_map(|l| l.strip_prefix("version = ")).map(|v| v.trim().trim_matches('"'));
+    let own = version.lines().map(str::trim).skip_while(|line| *line != "[package]").skip(1)
+        .take_while(|line| !line.starts_with('['))
+        .find_map(|line| line.strip_prefix("version = ")).map(|v| v.trim().trim_matches('"'));
     own.is_some() && own == tag.strip_prefix('v') && needed.iter().all(|f| folder.join(f).is_file())
 }
 

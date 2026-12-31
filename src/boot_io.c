@@ -56,6 +56,12 @@ VOID GuBootSetRebarStatus(UINT32 status) {
 /* FALSE hides [P] like hide_s3.cfg does: app.c sets it when every discovered GPU is
  * Turing, because ACPI S3 persistence is not supported on Turing. */
 static BOOLEAN MenuS3Available = TRUE;
+static BOOLEAN AutoVideoKnown, AutoSingleTarget;
+
+VOID GuBootSetAutoVideo(BOOLEAN known, BOOLEAN single) {
+  AutoVideoKnown = known;
+  AutoSingleTarget = single;
+}
 
 VOID GuBootSetS3Available(BOOLEAN available) {
   MenuS3Available = available;
@@ -464,6 +470,7 @@ EFI_STATUS GuBootOpen(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   MenuLang = GU_LANG_EN;
   MenuLangExplicit = FALSE;
   MenuCsmStatus = GU_CSM_DISABLED;
+  GuBootSetAutoVideo(FALSE, FALSE);
   MenuRebarStatus = GU_REBAR_UNKNOWN;
   MenuS3Available = TRUE;
 
@@ -1441,7 +1448,7 @@ static EFI_STATUS GuWaitSecond(CHAR16 *key) {
 
 /* Do not proceed with an invisible automatic update if firmware text output fails. */
 static EFI_STATUS GuAutoLine(const CHAR16 *line) {
-  if (GopCon.enabled) {
+  if (GopCon.enabled && GopCon.gop) {
     GuBootSay(line);
     return EFI_SUCCESS;
   }
@@ -1482,7 +1489,7 @@ static EFI_STATUS GuAutoInstallCountdown(BOOLEAN *install) {
   if (shown != EFI_SUCCESS) return shown;
 
   for (UINTN sec = GU_AUTO_INSTALL_SEC; sec > 0; sec--) {
-    if (sec < GU_AUTO_INSTALL_SEC && !GopCon.enabled) {
+    if (sec < GU_AUTO_INSTALL_SEC && (!GopCon.enabled || !GopCon.gop)) {
       shown = GuSayAutoCountdown(sec);
       if (shown != EFI_SUCCESS) return shown;
     } else if (sec < GU_AUTO_INSTALL_SEC && GopCon.gop) {
@@ -1513,9 +1520,9 @@ static EFI_STATUS GuAutoInstallCountdown(BOOLEAN *install) {
 static EFI_STATUS GuAutoStopForCsm(VOID) {
   GuLog("Setup from Windows: stopped, legacy CSM video is active in the BIOS; nothing was changed\n");
   EFI_STATUS shown = GuAutoScreen();
+  if (shown == EFI_SUCCESS) shown = GuAutoLine(GuBootUiStr(GU_STR_AUTO_CSM));
+  if (shown == EFI_SUCCESS) shown = GuAutoLine(GuBootUiStr(GU_STR_AUTO_NO_KEY));
   if (shown != EFI_SUCCESS) return shown;
-  GuBootSay(GuBootUiStr(GU_STR_AUTO_CSM));
-  GuBootSay(GuBootUiStr(GU_STR_AUTO_NO_KEY));
   for (UINTN sec = 0; sec < GU_AUTO_CSM_SEC; sec++) {
     CHAR16 key;
     EFI_STATUS s = GuWaitSecond(&key);
@@ -1583,7 +1590,13 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
   BOOLEAN cancelled = FALSE;
   if (automatic) {
     BOOLEAN csm = MenuCsmStatus == GU_CSM_VIDEO_ACTIVE, install = FALSE;
-    if (csm && GuCsmAutoOnSecondary(Table)) {
+    /* Consume even a refused request. It must not grant an unattended retry. */
+    if (!AutoVideoKnown) {
+      GuLog("Setup from Windows: stopped, GPU video check inconclusive; nothing was installed\n");
+      (VOID) GuBootSyncLog();
+      return EFI_SUCCESS;
+    }
+    if (csm && AutoSingleTarget && GuCsmAutoOnSecondary(Table)) {
       GuLog("Setup from Windows: AUTOINST.FLG allowed, no legacy BIOS or VGA decode, active console on another GPU (#121)\n");
       csm = FALSE;
     }

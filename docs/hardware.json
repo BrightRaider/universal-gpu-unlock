@@ -366,6 +366,12 @@
       "stock": 33,
       "board": "ASUS ROG STRIX Z490-H GAMING",
       "source": "/discussions/136"
+    },
+    "RTX 3060 Laptop": {
+      "tflops": 40,
+      "stock": 26,
+      "board": "ASUS ROG G513QM",
+      "source": "/discussions/137"
     }
   }
 }

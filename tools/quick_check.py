@@ -582,10 +582,9 @@ def main():
         sys.exit(0)
 
     if not torch.cuda.is_available():
-        _run_builtin_check()
         guide = get_torch_install_guidance(force_reinstall=True)
         print("=" * 72)
-        print("  [ERROR] CUDA is not available. NVIDIA driver could not be contacted.")
+        print("  [ERROR] PyTorch cannot use CUDA in this environment.")
         print("=" * 72)
         print("  DIAGNOSIS & TROUBLESHOOTING:")
         print("  1. Check Windows Device Manager (Win + X -> Device Manager -> Display adapters):")
@@ -594,12 +593,13 @@ def main():
         print("       2) On Turing (RTX 20 / CMP 40HX): open Universal-GPU-Unlock.exe and switch the RTX 20 setting on (EnableGpuFirmware = 1)")
         print("          and reboot cleanly; legacy CPU-RM hits Error Code 43 after a v2.1.5+ Turing unlock.")
         print("  2. If your NVIDIA GeForce GPU is working normally in Device Manager:")
-        print("     - PyTorch in this Python environment is running on a CPU-only wheel.")
+        print("     - Check whether this environment has a CPU-only PyTorch wheel.")
         print(f"     - Reinstall PyTorch with native CUDA support (Python {guide['python_version']}):")
         print(f"       {guide['command']}")
         if guide["note"]:
             print(f"     - Note: {guide['note']}")
         print("=" * 72)
+        _run_builtin_check()
         sys.exit(2)
 
     dev_count = torch.cuda.device_count()

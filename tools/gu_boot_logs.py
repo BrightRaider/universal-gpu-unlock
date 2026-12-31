@@ -177,12 +177,21 @@ def export_latest_boot_logs(repo_dir=None, max_files=10, allow_uac=True):
     except OSError:
         pass
     if fresh:
-        latest_path = min(fresh)[1]
+        # The CLI creates new files in newest-source-first order. Their
+        # modification times are copy times. Never select an old export.
+        def export_order(item):
+            mt, path = item
+            try:
+                created = os.stat(path).st_ctime_ns
+            except OSError:
+                created = mt
+            return mt, created, os.path.basename(path).casefold()
+        latest_path = min(fresh, key=export_order)[1]
         try:
             with open(os.path.join(dest_dir, "BOOT_LOG_INFO.txt"), encoding="utf-8") as report:
                 name = next((line[12:].strip() for line in report if line.startswith("LatestFile: ")), None)
-            latest_path = next((p for _,p in fresh if os.path.basename(p) == name), latest_path)
-        except OSError:
+            latest_path = next((p for _,p in fresh if name and os.path.basename(p).casefold() == name.casefold()), latest_path)
+        except (OSError, UnicodeError):
             pass
         count = len(fresh)
     else:

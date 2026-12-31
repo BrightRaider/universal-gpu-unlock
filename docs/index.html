@@ -313,7 +313,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:12px}
   <details><summary data-t="f1">Do my games run faster?</summary><div data-t="b1"><p>No. Games do not use the part of the card that NVIDIA slows down. They do not run slower either.</p></div></details>
   <details><summary data-t="f2">Is it safe for my card?</summary><div data-t="b2"><p>Nothing is written permanently to the card. When the PC is off, the card is back to normal. What can happen is a black screen at the first try.</p><p>This is my private project, and it is free. I cannot give a guarantee. You use it at your own risk.</p></div></details>
   <details><summary data-t="f3">How do I get rid of it?</summary><div data-t="b3"><p>Open the program and click "Remove the unlock". Your own files stay.</p><p>If you only used <kbd>U</kbd>: switch the PC off. That is all.</p><p>It also works from the stick: press <kbd>R</kbd>, type <code>REMOVE</code> and press <kbd>Enter</kbd>.</p></div></details>
-  <details><summary data-t="f4">Does it work with anti-cheat software?</summary><div data-t="b4"><p>It was tested with Riot Vanguard (Valorant, League of Legends), with Secure Boot switched on and the automatic unlock <kbd>I</kbd>. Prior results do not guarantee compatibility with custom Secure Boot certificates (see #127). EAC, BattlEye and Ricochet have not been tested systematically.</p></div></details>
+  <details><summary data-t="f4">Does it work with anti-cheat software?</summary><div data-t="b4"><p>It was tested with Riot Vanguard (Valorant, League of Legends), with Secure Boot switched on and the automatic unlock <kbd>I</kbd>. Keep Secure Boot on and append <code>AdaUnlock_SecureBoot.cer</code> to <code>db</code>, preserving existing keys (#127). EAC, BattlEye and Ricochet have not been tested systematically.</p></div></details>
   <details><summary data-t="f5">Windows warns me about an unknown publisher</summary><div data-t="b5"><p>The program has no paid certificate, so this warning can appear. Click "More info" and then "Run anyway". Only use files from my GitHub page. On the release page you find checksums to verify your download.</p></div></details>
 </section>
 
@@ -397,7 +397,7 @@ var CARDS=[
 ["CMP 40HX / 50HX","20",0,"1f0b 1e09"]
 ];
 // Additional real measurements without a matching before value.
-var EXTRA_RESULTS={"RTX 3080":{"tflops":100,"os":"Windows Server 2022","source":"/discussions/122"},"RTX 4070":{"tflops":84,"os":"Windows 10 22H2","source":"/discussions/123"},"RTX 3090 Ti":{"tflops":124,"os":"Windows 11 26H2","source":"/discussions/131"},"RTX 4080 SUPER":{"tflops":146,"board":"ASUS ROG STRIX X670E-A GAMING WIFI","source":"/discussions/134"},"RTX 3060 Ti":{"tflops":53,"stock":33,"board":"ASUS ROG STRIX Z490-H GAMING","source":"/discussions/136"}};
+var EXTRA_RESULTS={"RTX 3080":{"tflops":100,"os":"Windows Server 2022","source":"/discussions/122"},"RTX 4070":{"tflops":84,"os":"Windows 10 22H2","source":"/discussions/123"},"RTX 3090 Ti":{"tflops":124,"os":"Windows 11 26H2","source":"/discussions/131"},"RTX 4080 SUPER":{"tflops":146,"board":"ASUS ROG STRIX X670E-A GAMING WIFI","source":"/discussions/134"},"RTX 3060 Ti":{"tflops":53,"stock":33,"board":"ASUS ROG STRIX Z490-H GAMING","source":"/discussions/136"},"RTX 3060 Laptop":{"tflops":40,"stock":26,"board":"ASUS ROG G513QM","source":"/discussions/137"}};
 // Laptop models still awaiting confirmation.
 var UNCONFIRMED={"RTX 2080 Laptop":"/issues/109","RTX 2070 Laptop":"/issues/65","RTX 3050 A Laptop":"/issues/125"};
 var NO=["rtx50","gtx16","old","amd","egpu","other"];
@@ -500,7 +500,7 @@ faq_h:"Gut zu wissen",
 f1:"Laufen meine Spiele schneller?",b1:"<p>Nein. Spiele nutzen den Teil der Karte nicht, den NVIDIA ausbremst. Sie laufen aber auch nicht langsamer.</p>",
 f2:"Ist das sicher für meine Karte?",b2:"<p>An der Karte wird nichts dauerhaft gespeichert. Ist der PC aus, ist sie wieder im Originalzustand. Passieren kann, dass der Bildschirm beim ersten Versuch schwarz bleibt.</p><p>Das ist mein privates Projekt, und es ist kostenlos. Eine Garantie kann ich nicht geben. Du nutzt es auf eigenes Risiko.</p>",
 f3:"Wie werde ich es wieder los?",b3:"<p>Öffne das Programm und klicke auf „Entsperrung entfernen“. Deine eigenen Dateien bleiben.</p><p>Du hast nur <kbd>U</kbd> benutzt: Schalte den PC aus, das reicht.</p><p>Es geht auch vom Stick: Drücke <kbd>R</kbd>, tippe <code>REMOVE</code> und drücke <kbd>Enter</kbd>.</p>",
-f4:"Verträgt es sich mit Anti-Cheat-Programmen?",b4:"<p>Getestet ist es mit Riot Vanguard (Valorant, League of Legends), mit eingeschaltetem Secure Boot und der automatischen Entsperrung <kbd>I</kbd>. Bei eigenen Secure-Boot-Zertifikaten ist die Kompatibilität nicht garantiert (siehe #127). EAC, BattlEye und Ricochet wurden nicht systematisch getestet.</p>",
+f4:"Verträgt es sich mit Anti-Cheat-Programmen?",b4:"<p>Getestet ist es mit Riot Vanguard (Valorant, League of Legends), mit eingeschaltetem Secure Boot und der automatischen Entsperrung <kbd>I</kbd>. Lass Secure Boot an und füge <code>AdaUnlock_SecureBoot.cer</code> unter <code>db</code> mit „Append“ hinzu. Behalte die vorhandenen Schlüssel (#127). EAC, BattlEye und Ricochet wurden nicht systematisch getestet.</p>",
 f5:"Windows warnt vor einem unbekannten Herausgeber",b5:"<p>Das Programm hat kein gekauftes Zertifikat, deshalb kann diese Warnung kommen. Klicke auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“. Nimm nur Dateien von meiner GitHub-Seite. Dort stehen auch Prüfsummen, mit denen du den Download kontrollieren kannst.</p>",
 tech:"Alle Messwerte und technischen Details",issues:"Problem melden",kofi:"Projekt unterstützen",foot:"Kostenlos und quelloffen (GPL-2.0). Keine Verbindung zu NVIDIA.",
 choose:"Bitte auswählen …",gno:"Andere Karte",rtx50:"RTX 50 (alle)",gtx16:"GTX 16 (1650, 1660 …)",old:"GTX 10 oder älter",amd:"AMD oder Intel",egpu:"Karte in externer Box (USB4, Thunderbolt)",other_o:"Meine Karte steht nicht in der Liste",
@@ -593,7 +593,7 @@ faq_h:"常见问题",
 f1:"游戏会变快吗？",b1:"<p>不会。游戏用不到被 NVIDIA 限制的部分，但也不会变慢。</p>",
 f2:"对显卡安全吗？",b2:"<p>不会向显卡写入任何永久数据。关机后显卡就恢复原样。第一次尝试时可能会黑屏。</p><p>这是我的个人免费项目，我无法提供任何保证，使用风险由你自己承担。</p>",
 f3:"怎样移除？",b3:"<p>打开程序，点击“移除解锁”。你自己的文件会保留。</p><p>只用过 <kbd>U</kbd>：关机即可。</p><p>也可以从 U 盘启动，按 <kbd>R</kbd>，输入 <code>REMOVE</code>，再按 <kbd>Enter</kbd>。</p>",
-f4:"和反作弊软件兼容吗？",b4:"<p>已在开启 Secure Boot 并使用自动解锁 <kbd>I</kbd> 的情况下测试过 Riot Vanguard（《无畏契约》《英雄联盟》）。自定义安全启动证书的兼容性尚无保证（参见 #127）。EAC、BattlEye 和 Ricochet 没有经过完整测试。</p>",
+f4:"和反作弊软件兼容吗？",b4:"<p>已在开启 Secure Boot 并使用自动解锁 <kbd>I</kbd> 的情况下测试过 Riot Vanguard（《无畏契约》《英雄联盟》）。保持 Secure Boot 开启，使用 Append 将 <code>AdaUnlock_SecureBoot.cer</code> 追加到 <code>db</code> 并保留原有密钥（#127）。EAC、BattlEye 和 Ricochet 没有经过完整测试。</p>",
 f5:"Windows 提示未知发布者",b5:"<p>这个程序没有购买证书，所以可能出现该提示。点击“更多信息”，再点击“仍要运行”。请只使用我 GitHub 页面上的文件。发布页面上有校验值，可以用来核对下载。</p>",
 tech:"全部测试数据和技术细节",issues:"报告问题",kofi:"支持项目",foot:"免费开源（GPL-2.0）。与 NVIDIA 无关。",
 choose:"请选择……",gno:"其他显卡",rtx50:"RTX 50（全部）",gtx16:"GTX 16（1650、1660 等）",old:"GTX 10 或更早",amd:"AMD 或 Intel",egpu:"外置显卡盒（USB4、Thunderbolt）",other_o:"列表中没有我的显卡",
@@ -737,7 +737,7 @@ function match(r){
   if(/RTX 50\d\d/i.test(r)) return "rtx50";
   if(/GTX 16\d\d/i.test(r)) return "gtx16";
   if(/GTX (10|9|7)\d\d/i.test(r)) return "old";
-  var n=(r.match(/(RTX [234]0\d0(?: Ti)?(?: SUPER)?(?: D\b)?(?: Laptop)?)/i)||[])[1];
+  var n=(r.match(/(RTX [234]0\d0(?: Ti)?(?: SUPER)?(?: D\b)?(?: A\b)?(?: Laptop)?)/i)||[])[1];
   if(!n) return null;
   if(id) return "other"; // a known series, but this chip ID is not supported yet
   for(i=0;i<CARDS.length;i++) if(CARDS[i][0].toLowerCase()===n.toLowerCase()) return String(i);

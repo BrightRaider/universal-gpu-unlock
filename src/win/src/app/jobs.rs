@@ -301,7 +301,11 @@ fn go_back(tag: &'static str, with_report: bool, ctx: &Context) -> Result<Event,
 }
 
 fn read_log(log: &logs::RunLogCandidate, cards: &[(String, Option<u16>)]) -> Option<report::Log> {
-    let text = String::from_utf8_lossy(&std::fs::read(&log.path).ok()?).into_owned();
+    let text = if log.unreadable {
+        "The boot log was found but could not be read.".to_string()
+    } else {
+        log.snapshot.as_deref()?.to_owned()
+    };
     let older_boot_note = (!log.from_current_boot).then(|| report::older_log_label(sys::local_date(log.mtime_unix)));
     Some(report::Log {
         name: log.name.clone(),
@@ -345,7 +349,7 @@ fn about(pc: &Pc, failed_setup: bool, page_number: Option<&str>, measured: Optio
     }
 }
 
-/// Everything about the start that did not work. The log is saved too, because logs are deleted after some time.
+/// Use one scan for the diagnosis and the attached boot log.
 fn problem(message: Option<&str>, number: Option<&str>, measured: Option<bool>, speed: Option<&str>, ctx: &Context) -> Report {
     let (pc, scan) = pc::snapshot(ctx.files.as_deref());
     let mut facts = pc::facts(&pc,&scan);
@@ -629,13 +633,17 @@ fn open_dashboard(ctx: &Context) -> Event {
         Some(code) if code!=0 => failed(format!("Dashboard exit {code}"),"E15"),
         _ => Event::DashboardOpen,
     }
-    }
+}
+
 fn find_python(installed:&mut bool) -> Option<PathBuf> {
     gpu_unlock::verify::discover_python_candidates().into_iter().flat_map(|p| {
         let w = if p.ends_with("py.exe") { "pyw.exe" } else { "pythonw.exe" };
         [p.with_file_name(w),p]
     }).filter(|p|gpu_unlock::verify::is_real_executable(p)).find(|python| {
-        *installed=true;
+        // A Store alias is a candidate, not proof that an interpreter exists.
+        let version = sys::start_as_user(python, "--version", None);
+        if version.and_then(|p| sys::wait(&p, 5_000)) != Some(0) { return false; }
+        *installed = true;
         let process = sys::start_as_user(python, "-c \"import tkinter\"", None);
         process.is_some_and(|p| sys::wait(&p, 20_000) == Some(0))
     })

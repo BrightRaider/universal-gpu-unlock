@@ -264,6 +264,7 @@ STRINGS = {
         "btn_guard_active": "Idle Guard: ON",
         "btn_guard_active_battery": "Idle Guard: ON (BATTERY!)",
         "btn_guard_default": "Idle Guard: OFF",
+        "btn_guard_partial": "Idle Guard: PARTIAL",
         "guard_mobile_protected": "Idle Guard is on: the card stays unlocked when idle. Switch it off on battery (it blocks 0 W power saving)",
         "guard_mobile_battery_warn": "⚠ On battery ({pwr}): Idle Guard uses extra power (blocks 0 W). Better switch it off",
         "guard_mobile_partial": "Idle Guard is partially active. Check the power plan and apply again.",
@@ -453,6 +454,7 @@ STRINGS = {
         "btn_guard_active": "Idle Guard: 已开启",
         "btn_guard_active_battery": "Idle Guard: 已开启 (电池!)",
         "btn_guard_default": "Idle Guard: 已关闭",
+        "btn_guard_partial": "Idle Guard: 部分生效",
         "guard_mobile_protected": "Idle Guard 已开启: 空闲时保持解锁。使用电池时请关闭 (会阻止 0 W 省电)",
         "guard_mobile_battery_warn": "⚠ 使用电池 ({pwr}): Idle Guard 会更耗电 (阻止 0 W)，建议关闭",
         "guard_mobile_partial": "Idle Guard 仅部分生效，请检查电源计划并重新启用。",
@@ -642,6 +644,7 @@ STRINGS = {
         "btn_guard_active": "Idle Guard: AN",
         "btn_guard_active_battery": "Idle Guard: AN (AKKU!)",
         "btn_guard_default": "Idle Guard: AUS",
+        "btn_guard_partial": "Idle Guard: TEILWEISE",
         "guard_mobile_protected": "Idle Guard ist an: Die Karte bleibt im Leerlauf entsperrt. Im Akkubetrieb ausschalten (verhindert 0 W Sparmodus)",
         "guard_mobile_battery_warn": "⚠ Akkubetrieb ({pwr}): Idle Guard kostet extra Strom (verhindert 0 W). Schalte es besser aus",
         "guard_mobile_partial": "Idle Guard wirkt nur teilweise. Prüfe den Energiesparplan und schalte es erneut ein.",
@@ -751,6 +754,8 @@ def translate_idle_guard_ui(lang, guard_status):
 
     if drains_battery:
         button = t(lang, "btn_guard_active_battery"), "#FF9100"
+    elif gs.get("partial"):
+        button = t(lang, "btn_guard_partial"), "#FF9100"
     elif active:
         button = t(lang, "btn_guard_active"), "#00C853"
     else:

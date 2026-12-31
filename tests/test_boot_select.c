@@ -767,6 +767,7 @@ int main(void) {
     picked = 0;
     CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'P');
 
+    GuBootSetAutoVideo(TRUE, TRUE);
     /* Setup confirmed in Windows: the flag allows one installation without typing INSTALL. */
     static const struct {
       const CHAR16 *keys;
@@ -848,6 +849,30 @@ int main(void) {
     MockWatchFlag = MockFlagReadFailed = MockFresh = MockProvenOtherConsole = FALSE;
     MockFailOutputAt = 0;
     GuBootSetCsmStatus(GU_CSM_DISABLED);
+    /* GOP declined: use and check all five text counts, plus the CSM warning. */
+    GuBootEnableLargeConsole(); GopConNeedsInit = FALSE;
+    MockGopKeyPos = MockGopStallTicks = MockConOutSayCalls = 0;
+    MockGopKeys[0] = 0;
+    BOOLEAN proceed = FALSE;
+    CHECK(GuAutoInstallCountdown(&proceed) == EFI_SUCCESS && proceed && MockConOutSayCalls >= 9);
+    for (UINTN line = 2; line <= 3; line++) {
+      MockFailOutputAt = line;
+      MockConOutSayCalls = MockGopStallTicks = 0;
+      CHECK(GuAutoStopForCsm() == EFI_DEVICE_ERROR && !MockGopStallTicks);
+      MockConOutSayCalls = 0;
+      CHECK(GuAutoInstallCountdown(&proceed) == EFI_DEVICE_ERROR && !proceed && !MockGopStallTicks);
+    }
+    MockFailOutputAt = 0;
+    for (UINTN multi = 0; multi < 2; multi++) {
+      InitMockLogFs(); Root = &MockRootDir; Table = &gm_st; OwnVolumeIsUsb = FALSE;
+      SeedRunEntry(L"AUTOINST.FLG");
+      GuBootSetAutoVideo(multi != 0, FALSE);
+      GuBootSetCsmStatus(multi ? GU_CSM_VIDEO_ACTIVE : GU_CSM_DISABLED);
+      MockProvenOtherConsole = TRUE; MockGopStallTicks = 0;
+      CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'S');
+      CHECK(MockGopStallTicks == (multi ? 120 : 0) && !HasAliveEntry(L"AUTOINST.FLG"));
+    }
+    GuBootSetAutoVideo(TRUE, TRUE); GuBootSetCsmStatus(GU_CSM_DISABLED); MockProvenOtherConsole = FALSE;
     /* The seconds count down in their own line, and the lines below stay where they are. */
     for (UINT32 l = 0; l < GU_LANG_COUNT; l++) {
       InitMockLogFs(); Root = &MockRootDir; Table = &gm_st;

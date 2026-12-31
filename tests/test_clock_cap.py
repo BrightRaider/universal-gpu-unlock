@@ -927,6 +927,26 @@ class ClockCapTests(unittest.TestCase):
             ok, path, msg = export(repo_dir=self._tmp.name)
             self.assertFalse(ok)
             self.assertIsNone(path)
+            def copies(*args, **kwargs):
+                for name, when in [("RUN0010.TXT", 101), ("RUN0009.TXT", 102)]:
+                    path = os.path.join(dest, name)
+                    with open(path, "w") as stream:
+                        stream.write("new")
+                    os.utime(path, (when, when))
+                return True, 0, False, ""
+            elevated.side_effect = copies
+            self.assertEqual(os.path.basename(export(repo_dir=self._tmp.name)[1]), "RUN0010.TXT")
+            def tie(*args, **kwargs):
+                for name in ("RUN0011.TXT", "RUN0012.TXT"):
+                    path = os.path.join(dest, name)
+                    with open(path, "w") as stream:
+                        stream.write("new")
+                    os.utime(path, (100, 100))
+                with open(os.path.join(dest, "BOOT_LOG_INFO.txt"), "w") as stream:
+                    stream.write("LatestFile: run0012.txt\n")
+                return True, 0, False, ""
+            elevated.side_effect = tie
+            self.assertEqual(os.path.basename(export(repo_dir=self._tmp.name)[1]), "RUN0012.TXT")
             cli.return_value = (1, {"ok": False, "message": "Failed to copy RUN0003.TXT"})
             self.assertIn("Failed to copy", export(repo_dir=self._tmp.name)[2])
             self.assertIn("--include-esp", elevated.call_args.args[1])
@@ -1163,6 +1183,25 @@ class ClockCapTests(unittest.TestCase):
                     quick_check.main()
                 self.assertEqual(cm.exception.code, 1, f"Expected exit 1 for {code}")
 
+    def test_cuda_help_precedes_native_check_and_keeps_its_exit_code(self):
+        import quick_check as qc
+        torch = mock.Mock()
+        torch.cuda.is_available.return_value = False
+        output = io.StringIO()
+        with mock.patch.dict(sys.modules, {"torch": torch}), \
+                mock.patch.object(sys, "argv", ["quick_check.py"]), \
+                mock.patch.object(qc, "get_firmware_mode", return_value=("UEFI", True)), \
+                mock.patch.object(qc, "get_last_wake_time", return_value=None), \
+                mock.patch.object(qc, "get_s3_armed_status", return_value={}), \
+                mock.patch.object(qc, "get_tuning_info", return_value=({}, {})), \
+                mock.patch.object(qc, "find_gpu_unlock_cli", return_value=FAKE_CLI), \
+                mock.patch.object(qc.subprocess, "call", return_value=7), redirect_stdout(output):
+            with self.assertRaises(SystemExit) as result:
+                qc.main()
+        self.assertEqual(result.exception.code, 7)
+        for hint in ("CPU-only", "Error Code 43", "EnableGpuFirmware"):
+            self.assertIn(hint, output.getvalue())
+
     def test_without_pytorch_gpu_unlock_exe_does_the_check(self):
         import quick_check
 
@@ -1263,6 +1302,32 @@ class ClockCapTests(unittest.TestCase):
             gpu_dashboard.GpuUnlockApp.display_builtin_speed(app, {**speed, "matmul_tflops": 94.0, "busy": True})
             app._remember_metrics.assert_not_called()
             self.assertEqual(app.lbl_log.config.call_args.kwargs["text"], STRINGS[lang]["speed_busy"])
+
+    def test_dashboard_guard_worker_recovers_and_running_benchmark_keeps_sliders(self):
+        import gpu_dashboard as dashboard
+        app = mock.Mock()
+        app.guard_status = {}
+        app._safe_after = lambda delay, f: f()
+        app._finish_toggle_idle_guard = lambda *args: dashboard.GpuUnlockApp._finish_toggle_idle_guard(app, *args)
+        with mock.patch.object(dashboard, "set_idle_guard", side_effect=OSError("test")), \
+                mock.patch.object(dashboard.threading, "Thread") as thread:
+            thread.side_effect = lambda target, daemon: mock.Mock(start=target)
+            dashboard.GpuUnlockApp.toggle_idle_guard(app)
+            app.btn_guard.config.assert_called_with(state="normal")
+        app._pl_busy = False
+        app.benchmark_running = True
+        app.pl_info = {"adjustable": True, "max_w": 100}
+        app.clk_info = None
+        dashboard.GpuUnlockApp.apply_quick_profile(app, "ai")
+        app.pl_var.set.assert_not_called()
+        app.benchmark_running = False
+        app._system_refresh_seq = 7
+        app._gpu_refresh_seq = 3
+        app.gpu_info = {"smi_id": "old"}
+        dashboard.GpuUnlockApp._apply_system_state(app, 7, {"gpus": []}, None)
+        self.assertIsNone(app.gpu_info["smi_id"])
+        self.assertEqual(app._gpu_refresh_seq, 4)
+        app.btn_run.config.assert_called_with(state="disabled")
 
     def test_a_small_screen_shows_the_whole_dashboard(self):
         from gpu_dashboard import MARGIN, MIN_WIDTH, SMALL_MARGIN, fit_width

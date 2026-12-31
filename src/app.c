@@ -309,11 +309,21 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   GU_DISCOVERED_DEVICE devices[GU_MAX_DISCOVERED_DEVICES];
   UINTN device_count = 0;
   EFI_STATUS inventory = GuDiscoverGpusReadOnly(image, t, devices, GU_MAX_DISCOVERED_DEVICES, &device_count);
-  if (inventory == EFI_SUCCESS && device_count)
+  BOOLEAN ready = inventory == EFI_SUCCESS && device_count && device_count <= GU_MAX_DISCOVERED_DEVICES;
+  if (ready) {
+    /* Probe the other targets first. Leave the primary bound for the menu
+     * and retain its console evidence for the single-target exception. */
+    for (UINTN i = 1; i < device_count; ++i) {
+      GuBindDevice(t->BootServices, image, &devices[i]);
+      UINT32 video = GuProbePreMenuCsmStatus(t);
+      if (!GuCsmProbeComplete() || video == GU_CSM_VIDEO_ACTIVE) ready = FALSE;
+    }
     GuBindDevice(t->BootServices, image, &devices[0]);
+  }
   s = GuBootLoadWindows();
   GuBootSetCsmStatus(GuProbePreMenuCsmStatus(t));
-  BOOLEAN initial_video_known = GuCsmProbeComplete();
+  BOOLEAN initial_video_known = ready && GuCsmProbeComplete();
+  GuBootSetAutoVideo(initial_video_known, device_count == 1);
   GuBootSetRebarStatus(GuProbePreMenuRebarStatus(t));
   /* ACPI S3 persistence is not supported on Turing: [P] would always end in
    * "S3 Reg [FAILED]", so it is hidden when every GPU is Turing. Mixed systems keep [P]

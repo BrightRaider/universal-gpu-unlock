@@ -1521,6 +1521,8 @@ class GpuUnlockApp(tk.Tk):
             unlock_clks = True
             wake_after = False
 
+        if self.benchmark_running:
+            return
         if target_w is not None:
             self.pl_var.set(target_w)
             self.update_pl_preview(target_w)
@@ -1528,8 +1530,6 @@ class GpuUnlockApp(tk.Tk):
             self.clk_var.set(target_clk)
             self.update_clk_preview(target_clk)
 
-        if self.benchmark_running:
-            return
         if hasattr(self, "gpu_combo"):
             self.gpu_combo.config(state="disabled")
         self._pl_busy = True
@@ -1631,6 +1631,8 @@ class GpuUnlockApp(tk.Tk):
 
 
     def on_gpu_selected(self, event=None):
+        if not self.gpus or self.gpu_combo.current() < 0:
+            return
         self.selected_gpu_idx = self.gpu_combo.current()
         self.gpu_info = self.gpus[self.selected_gpu_idx]
         self._clear_measurement()
@@ -1739,14 +1741,23 @@ class GpuUnlockApp(tk.Tk):
         self.btn_guard.config(state="disabled")
 
         def worker():
-            ok, msg = set_idle_guard(want_enable, allow_uac=True)
-            active = get_idle_guard_status() if ok else None
+            try:
+                ok, msg = set_idle_guard(want_enable, allow_uac=True)
+                active = get_idle_guard_status()
+            except Exception as error:
+                ok, msg, active = False, str(error), None
             self._safe_after(0, lambda: self._finish_toggle_idle_guard(ok, msg, active))
 
-        threading.Thread(target=worker, daemon=True).start()
+        try:
+            threading.Thread(target=worker, daemon=True).start()
+        except RuntimeError as error:
+            self._finish_toggle_idle_guard(False, str(error), None)
 
     def _finish_toggle_idle_guard(self, ok, msg, active):
         self.btn_guard.config(state="normal")
+        if not ok and active:
+            self.guard_status = active
+            self.update_idle_guard_ui()
         if not ok:
             self.lbl_log.config(text=self._t("log_guard_failed", err=msg), fg=self.c_red)
             return
@@ -1800,8 +1811,24 @@ class GpuUnlockApp(tk.Tk):
         old_selector = self.gpu_info.get("smi_id")
         self.gpus = state["gpus"]
         if not self.gpus:
+            self._gpu_refresh_seq += 1
+            self._gpu_refresh_pending = False
+            self.gpu_info = {"smi_id": None, "name": "", "arch": "—", "vram": "—"}
             self._clear_measurement()
+            self._set_tuning_controls_state("disabled")
+            self.lbl_card_val_gpu.config(text=self._t("gpu_not_detected"))
+            self.lbl_arch.config(text="—")
+            self.lbl_card_val_rebar.config(text="—")
+            self.lbl_rebar_detail.config(text="")
+            self.btn_run.config(state="disabled")
+            if hasattr(self, "gpu_combo"):
+                self.gpu_combo.set("")
+                self.gpu_combo.config(values=(), state="disabled")
             return
+        if old_selector is None:
+            self.btn_run.config(state="normal")
+            if hasattr(self, "gpu_combo"):
+                self.gpu_combo.config(state="readonly")
         self.selected_gpu_idx = next((i for i,g in enumerate(self.gpus)
                                       if old_selector and g.get("smi_id") == old_selector), 0)
         self.gpu_info = self.gpus[self.selected_gpu_idx]

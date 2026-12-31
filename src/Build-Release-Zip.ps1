@@ -7,6 +7,8 @@ param(
     [string]$Prefix = '',
     [switch]$AllowDirty,
     [switch]$WorkingTree,
+    [switch]$SkipPythonChecks,
+    [switch]$RequireSigned,
     [switch]$DryRun
 )
 
@@ -44,10 +46,8 @@ function Test-WindowsPackageVersion($Archive, [string]$Root, [string]$Tag, [stri
     $source = & $read $entry
     if ($source -cne $original) { throw 'The two archived firmware headers differ.' }
     if ($Tag -cne $FirmwareTag) { throw 'Windows and firmware release versions must match.' }
-    $written = & $read $entry
-    $first = [regex]::Match($written, '(?m)^#define GU_VERSION_TAG +"([^"]+)"\r?$')
+    $first = [regex]::Match($source, '(?m)^#define GU_VERSION_TAG +"([^"]+)"\r?$')
     if ($first.Groups[1].Value -cne $Tag) { throw 'Package version is unreadable for the v3.0.4 updater.' }
-    if ($written -cne $original) { throw 'Firmware header mismatch.' }
 }
 
 $firmwareVer = if ((Get-Content -LiteralPath (Join-Path $repoRoot 'bin\version.h') -Raw) -match 'GU_VERSION_TAG\s+"([^"]+)"') { $matches[1] } else { throw 'Missing firmware version' }
@@ -63,6 +63,7 @@ if ($Prefix -and [IO.Path]::GetFileName($OutPath) -eq "Universal_GPU_Unlock_$ver
     throw 'The Windows updater requires a release ZIP without a folder prefix.'
 }
 
+$stagingZip = $null
 Push-Location -LiteralPath $repoRoot
 try {
     if ($AllowDirty -and -not ($WorkingTree -or $DryRun)) {
@@ -91,19 +92,34 @@ try {
     $pagesVer = if ((Get-Content -LiteralPath 'docs\index.html' -Raw) -match 'var VERSION="([^"]+)"') { $matches[1] } else { '' }
     if ($pagesVer -ne $plainVer) { throw "docs\index.html VERSION '$pagesVer' does not match Cargo.toml '$plainVer'" }
 
-    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
-    if ($pyCmd) {
-        $null = & $pyCmd.Source -c "import sys" 2>$null
-        if ($LASTEXITCODE -eq 0) {
-            & $pyCmd.Source (Join-Path $repoRoot 'tests\check_device_id_sync.py')
-            if ($LASTEXITCODE -ne 0) { throw "tests\check_device_id_sync.py failed (exit=$LASTEXITCODE)" }
-            & $pyCmd.Source (Join-Path $repoRoot 'tests\check_docs.py')
-            if ($LASTEXITCODE -ne 0) { throw "tests\check_docs.py failed (exit=$LASTEXITCODE)" }
+    if ($SkipPythonChecks) {
+        Write-Warning 'Python documentation and hardware checks explicitly skipped.'
+    } else {
+        $pyCmd = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (!$pyCmd) { throw 'Python is required for release checks.' }
+        $probe = & $pyCmd.Source -B -c "print('GU_PYTHON_OK')"
+        if ($LASTEXITCODE -ne 0 -or $probe -ne 'GU_PYTHON_OK') { throw 'Python is unavailable for release checks.' }
+        foreach ($test in 'check_device_id_sync.py','check_docs.py') {
+            & $pyCmd.Source -B -X utf8 (Join-Path $repoRoot "tests\$test")
+            if ($LASTEXITCODE -ne 0) { throw "$test failed (exit=$LASTEXITCODE)" }
+        }
+    }
+    if ($RequireSigned) {
+        # The app checks the pinned signer and signed bytes, including for self-signed EFI images.
+        $validation = (& (Join-Path $repoRoot 'Universal-GPU-Unlock.exe') --check-package) -join "`n"
+        if ($LASTEXITCODE -ne 0 -or !($validation | ConvertFrom-Json).ok) { throw "Local package validation failed: $validation" }
+        $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new((Join-Path $repoRoot 'AdaUnlock_SecureBoot.cer'))
+        foreach ($file in 'bin\BOOTX64.EFI','bin\AdaUnlockDxe.efi') {
+            $sig = Get-AuthenticodeSignature -FilePath (Join-Path $repoRoot $file)
+            if ($sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or $sig.Status -notin 'Valid','NotTrusted','UnknownError') {
+                throw "Unexpected EFI signature: $file ($($sig.Status))"
+            }
+            Write-Output "EFI_SIGNER=$file $($cert.Thumbprint) WINDOWS_TRUST=$($sig.Status)"
         }
     }
 
     # Both programs come from Build-Gpu-Unlock-Cli.ps1. A plain "cargo build" writes the folders of this PC into them.
-    foreach ($program in 'Universal-GPU-Unlock.exe', 'bin\gpu-unlock.exe') {
+    foreach ($program in 'Universal-GPU-Unlock.exe', 'bin\gpu-unlock.exe', 'bin\BOOTX64.EFI', 'bin\AdaUnlockDxe.efi') {
         $folder = Find-UserFolder ([IO.File]::ReadAllBytes((Join-Path $repoRoot $program)))
         if ($folder) { throw "$program contains the folder of a user ('$folder'). Build it with src\Build-Gpu-Unlock-Cli.ps1." }
     }
@@ -134,6 +150,9 @@ try {
             throw "Local documentation mismatch: $docName"
         }
     }
+    $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutPath)
+    $stagingZip = "$destination.$([Guid]::NewGuid().ToString('N')).tmp"
+    $OutPath = $stagingZip
     if ($WorkingTree) {
         # Only tracked files and the named additions for this version. Never include a local log or config.
         $tracked = @(git -c core.quotepath=false ls-files)
@@ -142,9 +161,27 @@ try {
         $files = @($tracked + $new | Sort-Object -Unique | Where-Object { $_ -notmatch $forbiddenEntries })
         Add-Type -AssemblyName System.IO.Compression
         Add-Type -AssemblyName System.IO.Compression.FileSystem
+        # Check parent directories too. export-ignore on a directory omits its subtree.
+        $paths = @($files | ForEach-Object {
+            $path = $_
+            while ($path) {
+                $path
+                if (!$path.Contains('/')) { break }
+                $path = $path.Substring(0,$path.LastIndexOf('/'))
+            }
+        } | Sort-Object -Unique)
+        $attrs = @($paths | git -c core.quotepath=false check-attr --stdin export-ignore)
+        if ($LASTEXITCODE -ne 0 -or $attrs.Count -ne $paths.Count) { throw 'git check-attr failed' }
+        $excluded = @{}
+        foreach ($attr in $attrs) {
+            if ($attr -match '^(.+): export-ignore: set$') { $excluded[$matches[1]] = $true }
+        }
         $local = [System.IO.Compression.ZipFile]::Open($OutPath, [System.IO.Compression.ZipArchiveMode]::Create)
         try {
             foreach ($name in $files) {
+                $path = $name
+                while (!$excluded[$path] -and $path.Contains('/')) { $path = $path.Substring(0,$path.LastIndexOf('/')) }
+                if ($excluded[$path]) { continue }
                 $entry = if ($Prefix) { $Prefix.TrimEnd('/') + '/' + $name } else { $name }
                 [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($local, (Join-Path $repoRoot $name), $entry, [System.IO.Compression.CompressionLevel]::Optimal)
             }
@@ -195,9 +232,20 @@ try {
     # Verify the finished ZIP on disk, before publishing a checksum for it.
     $check = [System.IO.Compression.ZipFile]::OpenRead($OutPath)
     try {
+        if ($RequireSigned) {
+            foreach ($binary in 'Universal-GPU-Unlock.exe','bin/gpu-unlock.exe','bin/BOOTX64.EFI','bin/AdaUnlockDxe.efi') {
+                $part = $check.GetEntry($zipPrefix + $binary)
+                if (!$part) { throw "Missing program in ZIP: $binary" }
+                $stream = $part.Open()
+                try { $actual = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
+                if ($actual -ne (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash) { throw "Mismatched program in ZIP: $binary" }
+            }
+        }
         foreach ($docName in $documents) {
             $hashes = foreach ($part in @($docName, ('bin/' + $docName))) {
-                $stream = $check.GetEntry($zipPrefix + $part).Open()
+                $item = $check.GetEntry($zipPrefix + $part)
+                if (!$item) { throw "Missing document: $part" }
+                $stream = $item.Open()
                 try { (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
             }
             if ($hashes.Count -ne 2 -or $hashes[0] -ne $hashes[1]) { throw "ZIP documentation mismatch: $docName" }
@@ -205,10 +253,20 @@ try {
     } finally { $check.Dispose() }
     Write-Output 'DOCUMENT_COPIES=OK'
     $hash = (Get-FileHash -LiteralPath $OutPath -Algorithm SHA256).Hash
-    [IO.File]::WriteAllText("$OutPath.sha256", ($hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($OutPath) + [Environment]::NewLine), [Text.Encoding]::ASCII)
+    [IO.File]::WriteAllText("$OutPath.sha256", ($hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($destination) + [Environment]::NewLine), [Text.Encoding]::ASCII)
+    [IO.File]::Move($OutPath, $destination)
+    try { [IO.File]::Move("$OutPath.sha256", "$destination.sha256") }
+    catch {
+        [IO.File]::Move($destination, $stagingZip)
+        throw
+    }
+    $OutPath = $destination
     $sizeMb = [math]::Round(((Get-Item -LiteralPath $OutPath).Length / 1MB), 2)
     Write-Output "RELEASE_ZIP=$OutPath"
     Write-Output "VERSION=$ver ENTRIES=$($entries.Count) SIZE_MB=$sizeMb SHA256=$hash"
 } finally {
+    if ($stagingZip) {
+        Remove-Item -LiteralPath $stagingZip, "$stagingZip.sha256" -Force -ErrorAction SilentlyContinue
+    }
     Pop-Location
 }

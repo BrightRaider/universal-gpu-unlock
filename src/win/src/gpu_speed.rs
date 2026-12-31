@@ -101,7 +101,9 @@ fn is_busy(matmul: Option<f64>, tensor: f64) -> bool {
 pub fn measure_all() -> SpeedReport {
     let first = sample();
     if !first.ok { return first; }
-    median_report([first, sample(), sample()])
+    let second = sample();
+    if !second.ok { return second; }
+    median_report([first, second, sample()])
 }
 
 /// Keep all metrics from the same run. Never compare different devices by list position.

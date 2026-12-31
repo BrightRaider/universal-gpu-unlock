@@ -833,6 +833,7 @@ impl App {
         if pc.guard_partial && pc.switches.contains(&(Switch::Awake,false)) {
             let hint = if pc.guard_aspm.is_some_and(|v| v != 0) { T::PlanChanged } else { T::PartialGuard };
             card.lines.push((Line::Warn,self.t(hint)));
+            card.buttons.push(self.button(Cmd::Toggle(Switch::Awake,true),T::ReapplyAwake,Look::SmallLink));
             card.buttons.push(self.button(Cmd::Toggle(Switch::Awake,false),T::UndoAwake,Look::SmallLink));
         }
         card.kicker = pc.cards.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");

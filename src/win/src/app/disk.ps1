@@ -279,7 +279,7 @@ function Split-GuUsbStick([string]$Letter, [long]$Bytes) {
     if ($env:GU_DISK_ACTION) {
         $volume = $boot.AccessPaths | Where-Object { $_ -match '^\\\\\?\\Volume\{' } | Select-Object -First 1
         if (!$volume) { throw 'Cannot verify the new USB volume.' }
-        $result.identity = "disk-$($disk.Number)|$($boot.Offset)|$($boot.Size)|$volume"
+        $result.identity = "disk-$($disk.Number)|$($boot.Offset)|$($boot.Size)|$($volume.ToLowerInvariant())"
     }
     [string]$boot.DriveLetter
 }

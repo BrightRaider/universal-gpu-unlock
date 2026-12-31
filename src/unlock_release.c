@@ -1298,7 +1298,14 @@ BOOLEAN GuCsmAutoOnSecondary(EFI_SYSTEM_TABLE *t) {
     /* ConSplitter can export a virtual GOP with no framebuffer. Its tagged
      * physical output, not the virtual handle, must establish ownership. */
     if (!gop->Mode->FrameBufferBase && !gop->Mode->FrameBufferSize &&
-        handles[i] == t->ConsoleOutHandle) continue;
+        handles[i] == t->ConsoleOutHandle) {
+      EFI_DEVICE_PATH_PROTOCOL *console_path = NULL;
+      EFI_STATUS path_status = InterfaceOf(b, handles[i], &PathGuid, (VOID **)&console_path);
+      if (handles[i] != Gu.handle && (path_status == EFI_UNSUPPORTED || path_status == EFI_NOT_FOUND))
+        continue;
+      known = FALSE; /* A physical PixelBltOnly controller cannot establish ownership. */
+      break;
+    }
     EFI_DEVICE_PATH_PROTOCOL *path = NULL;
     EFI_HANDLE parent = NULL;
     if (!gop->Mode->FrameBufferBase || !gop->Mode->FrameBufferSize ||
@@ -1377,7 +1384,7 @@ UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {
           if (!driver_size) agents_known = FALSE;
         }
       }
-      if (entries) b->FreePool(entries);
+      if (entries && b->FreePool(entries) != EFI_SUCCESS) agents_known = FALSE;
     }
   }
 
@@ -1387,7 +1394,9 @@ UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {
          (unsigned)(legacy_absent || legacy_bios_present), (unsigned)attrs_known, (unsigned)agents_known);
   if (GuDetectCsmVideoDriver(attrs, has_nv_agent, driver_ver, driver_size)) {
     if (CsmProbeComplete && legacy_absent && has_nv_agent &&
-        !(attrs & (EFI_PCI_IO_ATTRIBUTE_VGA_MEMORY | EFI_PCI_IO_ATTRIBUTE_VGA_IO)))
+        !(attrs & (EFI_PCI_IO_ATTRIBUTE_VGA_MEMORY | EFI_PCI_IO_ATTRIBUTE_VGA_IO |
+                   EFI_PCI_IO_ATTRIBUTE_VGA_IO_16 | EFI_PCI_IO_ATTRIBUTE_VGA_PALETTE_IO |
+                   EFI_PCI_IO_ATTRIBUTE_VGA_PALETTE_IO_16)))
       AutoCsmCandidate = Gu.handle;
     NOTE("Pre-menu CSM probe: LEGACY CSM VIDEO ACTIVE (legacy_bios=%u attrs=%#llx nv_agent=%u ver=%#x size=%zu)\n",
          (unsigned)legacy_bios_present, (unsigned long long)attrs,
