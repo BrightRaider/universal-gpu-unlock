@@ -128,6 +128,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **RTX 3070 Laptop GPU (`10DE:249D`)** | MECHREVO GM7TG7M (`v3.0.3`, `i7-11800H`, `ReBAR 8192 MiB`, `dGPU/MUX`, SB aus, ohne Stick) | 28–31 -> **48 TFLOPS** |  | [@phj233 in #107](https://github.com/BrightRaider/universal-gpu-unlock/discussions/107) |
 | **RTX 3060 Ti 8GB** | MSI PRO Z790-A WIFI (`i5-14600KF`) | **61,23 TFLOPS** | **+104,4 %** | [@karadeveci in #22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
 | **RTX 3060 Ti 8GB** | VeraCrypt + GTX 1660 SUPER | **60,95 TFLOPS** |  | [@V85Sf in #23](https://github.com/BrightRaider/universal-gpu-unlock/issues/23) |
+| **Gigabyte Eagle RTX 3060 Ti** | ASUS ROG STRIX Z490-H GAMING (Version/USB/S3 nicht angegeben) | 33 -> **53 TFLOPS** | **+60,6 %** | [@rroset in #136](https://github.com/BrightRaider/universal-gpu-unlock/discussions/136) |
 | **Gigabyte RTX 3060 12GB** | Gigabyte B760M D2H | 24,2 -> **47,0 TFLOPS** | **+94,2 %** | [@henry-richard7 in #24](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
 | **Palit RTX 3060 12GB** | MSI MPG Z390 GAMING PLUS | **46,08 TFLOPS** | ComfyUI **~45 %** | [@Fr4Ckt3r in #11](https://github.com/BrightRaider/universal-gpu-unlock/issues/11) |
 | **RTX 3060 (`10DE:2504`)** | ASUS ROG STRIX X570-E GAMING (`v3.0.2`, Pure UEFI, `ReBAR 16384 MiB`, Secure Boot AUS, ohne Stick, `RUN0001.TXT`, S3 scharf) | **40 TFLOPS** |  | [@rgbiernat in #88](https://github.com/BrightRaider/universal-gpu-unlock/discussions/88) |
