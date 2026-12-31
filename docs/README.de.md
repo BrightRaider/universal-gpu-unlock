@@ -33,7 +33,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 ## 60-Sekunden-Schnellstart
 
 1. **Einrichten (`Universal-GPU-Unlock.exe`):** **[Programm herunterladen](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**, öffnen und auf **Karte entsperren** klicken. Es prüft deinen PC, holt die Dateien von GitHub und richtet alles ein. Einen USB-Stick brauchst du nicht:
-   - **Einmal neu starten:** Ein schwarzer Bildschirm zählt 5 Sekunden herunter und entsperrt deine Karte, danach startet Windows. *(Lass den PC an, bis Windows da ist.)* Ab dann entsperrt jeder Start automatisch.
+   - **Einmal neu starten:** Ein schwarzer Bildschirm zählt 10 Sekunden herunter und entsperrt deine Karte, danach startet Windows. *(Lass den PC an, bis Windows da ist.)* Ab dann entsperrt jeder Start automatisch.
    - **Lieber mit USB-Stick?** Auf **USB-Stick vorbereiten** klicken und mit Schritt 2 weitermachen. Das ist gut für mehrere PCs, oder wenn du es erst einmal ausprobieren willst.
    - **PC ohne Internet?** Das **[ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** an einem anderen PC herunterladen, entpacken und das Programm darin öffnen.
 2. **Nur mit USB-Stick: Booten & Entsperren (`F8` / `F11` / `F12`):** Vom USB-Stick starten und eine Taste drücken. `[L]` wechselt die Sprache, `[Leertaste]` pausiert:

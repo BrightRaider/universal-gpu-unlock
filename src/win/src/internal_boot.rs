@@ -36,7 +36,7 @@ pub struct InternalSetupReport {
     pub total_bytes: u64,
     pub boot_entry: Option<String>,
     pub boot_next_set: bool,
-    /// The boot menu installs by itself after 5 seconds and unlocks in the same start.
+    /// The boot menu installs by itself after 10 seconds and unlocks in the same start.
     pub auto_install: bool,
     /// Secure Boot does not know the key yet. The next step is in the BIOS.
     pub needs_key: bool,
@@ -291,7 +291,11 @@ pub fn entry_state() -> String {
     state.unwrap_or_else(|e| format!("not readable ({e})"))
 }
 
+/// A setup that still waits is over then, and so is the pause for it.
 pub fn uninstall_boot_entries(privilege: &win32::SystemEnvPrivilege, dry_run: bool) -> Result<Vec<String>, String> {
+    if !dry_run {
+        logs::auto_unlock().end_pause_once();
+    }
     remove_boot_entries(&mut FirmwareVars(privilege), dry_run)
 }
 
@@ -332,23 +336,29 @@ fn deploy(root: &Path, manifest: &[ManifestEntry], lang: &str) -> Result<(), Str
 
 const MISSED_STARTS: &str = "Starts without the boot menu: ";
 
-// This prefix selects text output only. The one-shot permission still requires deletion by the EFI.
+// The menu then uses the plain text of the BIOS and no graphics.
 const UPDATE_PREFIX: &str = "GU-TEXT-UPDATE";
 
 /// Windows also counts in the flag how often the menu did
 /// not open. The count is gone as soon as the menu has started once, because it deletes the file.
-fn allow_auto_install(root: &Path, windows_start_unix: Option<f64>, update: bool) -> Result<(), String> {
+fn allow_auto_install(root: &Path, windows_start_unix: Option<f64>, plain_text: bool) -> Result<(), String> {
     use std::io::Write;
     let path = root.join(AUTO_INSTALL_FLAG);
     let missed = missed_starts(&path, windows_start_unix).max(noted_misses(&path));
     let write = || -> std::io::Result<()> {
         std::fs::create_dir_all(path.parent().unwrap_or(root))?;
         let mut file = std::fs::File::create(&path)?;
-        if update { write!(file, "{UPDATE_PREFIX}\r\n")?; }
+        if plain_text { write!(file, "{UPDATE_PREFIX}\r\n")?; }
         write!(file, "One installation without typing INSTALL, confirmed in Windows.\r\n{MISSED_STARTS}{missed}\r\n")?;
         file.sync_all()
     };
     write().map_err(|e| format!("Cannot write {}: {e}", path.display()))
+}
+
+/// A driver that runs before the menu reconnects the display, and then the graphics could freeze (#117).
+/// So it rests for this one start. If nobody knows whether it does, the menu goes without graphics.
+fn needs_plain_text(froze: bool, driver: &install::DriverOrderStatus, rest: impl FnOnce() -> Result<(), String>) -> bool {
+    froze || driver.error.is_some() || driver.adaunlock_in_driver_order && rest().is_err()
 }
 
 /// The count from before the last setup.
@@ -533,7 +543,8 @@ fn find_unlock_volume_checked(
 }
 
 /// `key_follows`: the user goes to the BIOS next, so a missing key for Secure Boot does not stop the setup.
-pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool, key_follows: bool) -> Result<InternalSetupReport, String> {
+/// `froze`: the menu of the last try froze, so this one goes without graphics.
+pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool, key_follows: bool, froze: bool) -> Result<InternalSetupReport, String> {
     if !win32::get_firmware_mode().is_uefi {
         return Err("Windows runs in legacy BIOS mode (CSM). Setup without a USB stick needs UEFI.".into());
     }
@@ -591,20 +602,19 @@ pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool, ke
     let option = build_load_option(&find_gpt_partition(&mut raw, offset)?);
     drop(raw);
 
-    // Check before replacing the staged driver. An older driver may already have
-    // reconnected the display in this boot, even if it is now being removed (#117).
-    let update = root.join(STAGED_DRIVER).is_file()
-        || run_logs.iter().any(|log| log.from_current_boot && log.dxe_run)
-        || install::read_driver_order_status_with_priv(&privilege).adaunlock_in_driver_order;
     deploy(&root, &manifest, resolve_boot_lang_preset())?;
     let entry = register_boot_once(&mut FirmwareVars(&privilege), &option)?;
+    // Only now, because without this entry the older driver has to go on as before.
+    let froze = froze || logs::frozen_menu(&run_logs, 1, crate::model::FIRMWARE_TAG).is_some();
+    let driver = install::read_driver_order_status_with_priv(&privilege);
+    let plain_text = needs_plain_text(froze, &driver, || logs::auto_unlock().pause_once());
     // Last, so that a setup that failed halfway never installs anything.
-    let auto_install = allow_auto_install(&root, win32::last_start_unix(), update);
+    let auto_install = allow_auto_install(&root, win32::last_start_unix(), plain_text);
     let message = format!(
         "Copied {} files to the {name} partition. The boot menu ({entry}) starts once at the next restart{}",
         manifest.len(),
         match &auto_install {
-            Ok(()) => " and installs the automatic unlock after 5 seconds.".to_string(),
+            Ok(()) => " and installs the automatic unlock after 10 seconds.".to_string(),
             Err(e) => format!(". Press I there, because it cannot install by itself ({e})."),
         }
     );
@@ -945,6 +955,14 @@ mod tests {
             error: None,
         };
         assert_eq!(format_driver_order_state(&st_miss), "DriverOrder: missing (1 other)");
+        // The block in the middle needs a start without the older driver. Otherwise it is plain text.
+        let rests = || Ok(());
+        assert!(!needs_plain_text(false, &st_miss, || panic!("there is no driver")));
+        assert!(!needs_plain_text(false, &st_ok, rests));
+        assert!(needs_plain_text(false, &st_ok, || Err("read only".into())));
+        assert!(needs_plain_text(true, &st_ok, || panic!("it goes on as before")) && needs_plain_text(true, &st_miss, rests));
+        let unknown = crate::install::DriverOrderStatus { error: Some("denied".into()), ..st_miss.clone() };
+        assert!(needs_plain_text(false, &unknown, rests));
         let menu = include_str!("../../boot_io.c");
         assert!(menu.contains("L\"\\\\GPU-UNLOCK\\\\AUTOINST.FLG\""));
         std::fs::remove_dir_all(&dir).unwrap();

@@ -16,6 +16,20 @@ VOID GuBootEnableLargeConsole(VOID);
 VOID GuBootSilence(VOID);
 VOID GuBootUnsilence(VOID);
 VOID GuBootHalt(VOID);
+/* The screen of the setup from Windows: one block in the middle, every step in its own row. */
+typedef enum {
+  GU_SETUP_CARD,      /* 1 of 4 is done */
+  GU_SETUP_FILES,     /* 2 of 4 is done */
+  GU_SETUP_UNLOCKING, /* steps 3 and 4 follow, and the picture may be gone for a moment */
+  GU_SETUP_SCREEN,    /* 3 of 4 is done */
+  GU_SETUP_DONE,      /* 4 of 4 is done */
+  GU_SETUP_DONE_S3,   /* the same, and the unlock stays on after sleep mode */
+} GU_SETUP_STEP;
+VOID GuSetupShow(GU_SETUP_STEP step);
+/* The step that follows the last one did not work. reason: a text of the menu, or GU_STR_COUNT. */
+VOID GuSetupFailed(UINT32 reason);
+/* Counts down until Windows starts. */
+VOID GuSetupLeave(BOOLEAN worked);
 VOID GuBootAppendLog(const char *Format, ...);
 /* v0.5.4: diagnostics log only while the USB log is open (GuLog faults otherwise). */
 BOOLEAN GuBootLogOpen(VOID);
@@ -25,6 +39,8 @@ const CHAR16 *GuBootGetLogPath(VOID);
 BOOLEAN GuCheckSafeguardFlag(VOID);
 EFI_STATUS GuSetSafeguardFlag(VOID);
 EFI_STATUS GuClearSafeguardFlag(VOID);
+/* Windows lets the older driver rest for the start of an update. Nothing to skip for the menu. */
+VOID GuDropPauseFromWindows(VOID);
 /* DXE safety escape hatches (refs #45): DISABLE.FLG, non-destructive ESC/setup
  * key notifies (SimpleTextInputEx), OsIndications FW-UI check, 3-strike DXE_PEND.CNT */
 BOOLEAN GuCheckDisableFlag(VOID);

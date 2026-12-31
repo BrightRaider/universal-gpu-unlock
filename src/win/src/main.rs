@@ -836,7 +836,7 @@ fn cmd_install(
         }
         "internal" => {
             let repo = flag_value(raw_args, "--repo").map(PathBuf::from);
-            match internal_boot::install_internal(repo.as_deref(), assume_yes, dry_run, false) {
+            match internal_boot::install_internal(repo.as_deref(), assume_yes, dry_run, false, false) {
                 Ok(rep) => {
                     if json_mode {
                         print_json(&rep);

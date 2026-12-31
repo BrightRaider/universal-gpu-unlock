@@ -133,7 +133,8 @@ trait Machine {
     fn partition(&self, drive: &str) -> Result<bool, String>;
     fn check(&self, files: &Path) -> Result<(), String>;
     fn remove(&self) -> Result<(), String>;
-    fn install(&self, files: &Path) -> Result<Installed, String>;
+    /// `froze`: the menu of the last try froze before it was visible.
+    fn install(&self, files: &Path, froze: bool) -> Result<Installed, String>;
     /// So that Windows does not ask for the key of the drive after this many starts.
     fn pause_bitlocker(&self, starts: u32) -> Result<(), String>;
     /// The older version that the user went back to, or None for the newest one.
@@ -177,14 +178,14 @@ impl Machine for ThisPc {
         Ok(answer["warning"].as_str().is_none_or(str::is_empty))
     }
     fn check(&self, files: &Path) -> Result<(), String> {
-        internal_boot::install_internal(Some(files), false, true, true).map(|_| ())
+        internal_boot::install_internal(Some(files), false, true, true, false).map(|_| ())
     }
     fn remove(&self) -> Result<(), String> {
         // The new files are copied next. Without them the card would not be unlocked at all.
         uninstall(false).map(|_| ())
     }
-    fn install(&self, files: &Path) -> Result<Installed, String> {
-        let report = internal_boot::install_internal(Some(files), true, false, true)?;
+    fn install(&self, files: &Path, froze: bool) -> Result<Installed, String> {
+        let report = internal_boot::install_internal(Some(files), true, false, true, froze)?;
         Ok(Installed { by_itself: report.auto_install, needs_key: report.needs_key })
     }
     fn pause_bitlocker(&self, starts: u32) -> Result<(), String> {
@@ -274,7 +275,7 @@ fn set_up(
             machine.remove().map_err(copy_failed)?;
         }
         send(Event::Progress(T::DoCopy, Some(0.75)));
-        installed = Some(machine.install(&files).map_err(|e| setup_failed(e, ctx.lang))?);
+        installed = Some(machine.install(&files, pc.console_gap).map_err(|e| setup_failed(e, ctx.lang))?);
         machine.remember(None);
         // The next start and, if that one goes to the BIOS, the one after it.
         bitlocker = pause(machine, &pc, 2);
@@ -751,8 +752,8 @@ mod tests {
         fn remove(&self) -> Result<(), String> {
             self.step("remove")
         }
-        fn install(&self, _: &Path) -> Result<Installed, String> {
-            self.step("install").map(|()| Installed { by_itself: true, needs_key: self.needs_key })
+        fn install(&self, _: &Path, froze: bool) -> Result<Installed, String> {
+            self.step(if froze { "install as text" } else { "install" }).map(|()| Installed { by_itself: true, needs_key: self.needs_key })
         }
         fn pause_bitlocker(&self, starts: u32) -> Result<(), String> {
             self.step(&format!("bitlocker {starts}"))
@@ -891,6 +892,16 @@ mod tests {
         let (done, event) = go(&mock, None, Some("C:/files"));
         assert_eq!(done, ["resume", "check"]);
         assert!(matches!(event, Event::Failed { number: "E14", .. }));
+    }
+
+    /// Issue #117: the next try goes without the older driver and without graphics.
+    #[test]
+    fn after_a_frozen_update_the_menu_only_uses_text() {
+        let mock = with(|p| {
+            (p.has_partition, p.installed, p.console_gap, p.missed) = (true, true, true, 1);
+            p.status = "in_place_ok".into();
+        });
+        assert_eq!(go(&mock, None, Some("C:/files")).0, ["check", "remove", "install as text"]);
     }
 
     #[test]

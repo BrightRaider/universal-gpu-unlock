@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 ## 60 秒快速上手
 
 1. **设置（`Universal-GPU-Unlock.exe`）：** **[下载程序](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**，打开后点击**解锁显卡**。它会检查你的电脑，从 GitHub 获取文件并完成全部设置。不需要 U 盘：
-   - **重启一次：** 黑色画面会倒数 5 秒并解锁显卡，然后启动 Windows。*（请保持开机直到进入 Windows。）* 之后每次开机都会自动解锁。
+   - **重启一次：** 黑色画面会倒数 10 秒并解锁显卡，然后启动 Windows。*（请保持开机直到进入 Windows。）* 之后每次开机都会自动解锁。
    - **想用 U 盘？** 点击**制作 U 盘**，然后继续第 2 步。适合多台电脑，或者想先试一次。
    - **电脑没有联网？** 在另一台电脑上下载 **[ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)**，解压后打开其中的程序。
 2. **仅限 U 盘方式：开机引导与解锁（`F8` / `F11` / `F12`）：** 从 U 盘启动并按键。`[L]` 切换语言，`[空格]` 暂停：

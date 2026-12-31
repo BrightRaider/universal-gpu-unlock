@@ -66,19 +66,24 @@ static EFI_STATUS RunFailure(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   GuReleaseStagedVbiosEfiImage();
   (VOID) GuClearSafeguardFlag();
 
-  GuBootSay(GuBootUiStr(GU_STR_FAIL_HDR));
-  GuBootSay(GuBootGetLogPath());
-  GuBootSay(GuBootUiStr(GU_STR_FAIL_FTR));
-
-  (VOID) GuBootClose();
-
-  if (t && t->BootServices && t->BootServices->Stall)
-    t->BootServices->Stall(5000000);
+  if (Automatic) {
+    (VOID) GuBootSyncLog();
+    GuSetupFailed(GU_STR_COUNT);
+    GuSetupLeave(FALSE); /* GuBootClose() takes the block off the screen. */
+    (VOID) GuBootClose();
+  } else {
+    GuBootSay(GuBootUiStr(GU_STR_FAIL_HDR));
+    GuBootSay(GuBootGetLogPath());
+    GuBootSay(GuBootUiStr(GU_STR_FAIL_FTR));
+    (VOID) GuBootClose();
+    if (t && t->BootServices && t->BootServices->Stall)
+      t->BootServices->Stall(5000000);
+  }
 
   return GuBootWindows();
 }
 
-/* Registers the DXE driver for these GPUs. A failure is shown and logged. */
+/* Registers the DXE driver for these GPUs. A failure is logged. */
 static EFI_STATUS InstallDriver(EFI_HANDLE image, EFI_SYSTEM_TABLE *t,
                                 const GU_DISCOVERED_DEVICE *devices, UINTN count) {
   /* Mixed architectures are supported: GuUnlockAllGpus() reloads assets per
@@ -103,12 +108,13 @@ static EFI_STATUS InstallDriver(EFI_HANDLE image, EFI_SYSTEM_TABLE *t,
     return s;
   }
   GuLog("ERROR: Failed to install DXE Driver: %#llx\n", (unsigned long long)s);
-  GuBootSay(GuBootUiStr(s == EFI_INCOMPATIBLE_VERSION ? GU_STR_INST_DRIVER_CONFLICT
-                      : s == EFI_VOLUME_FULL ? GU_STR_INST_VOLUME_FULL
-                      : GU_STR_INST_ERR));
-  if (t->BootServices->Stall)
-    t->BootServices->Stall(2000000);
   return s;
+}
+
+static UINT32 InstallFailedText(EFI_STATUS s) {
+  return s == EFI_INCOMPATIBLE_VERSION ? GU_STR_INST_DRIVER_CONFLICT
+         : s == EFI_VOLUME_FULL        ? GU_STR_INST_VOLUME_FULL
+                                       : GU_STR_INST_ERR;
 }
 
 /* [I]: register the DXE driver, say where it went, reboot. */
@@ -117,10 +123,15 @@ static EFI_STATUS RunInstall(EFI_HANDLE image, EFI_SYSTEM_TABLE *t,
   GuLog("Operator I: Requesting DXE Driver NVRAM installation\n");
 
   EFI_STATUS s = InstallDriver(image, t, devices, count);
-  if (s == EFI_SUCCESS)
+  if (s == EFI_SUCCESS) {
     GuBootSay(GuBootUiStr(!GuDriverInstalledOnEsp()   ? GU_STR_INST_USB_OK
                           : GuDriverInstalledInPlace() ? GU_STR_INST_PART_OK
                                                        : GU_STR_INST_ESP_OK));
+  } else {
+    GuBootSay(GuBootUiStr(InstallFailedText(s)));
+    if (t->BootServices->Stall)
+      t->BootServices->Stall(2000000);
+  }
   return GuRebootSystem(t, s);
 }
 
@@ -168,13 +179,18 @@ static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   if (s != EFI_SUCCESS || Gu.fault)
     return RunFailure(t, image, gpu, stage, s);
 
-  GuBootSay(GuBootUiStr(GU_STR_STATUS_HDR));
-  GuBootSay(GuBootUiStr(GU_STR_ST_STEP12));
-  if (Gu.already_unlocked) {
-    GuBootSay(GuBootUiStr(GU_STR_ST_ALREADY3));
-    GuBootSay(GuBootUiStr(enable_s3 ? GU_STR_ST_S3_REG : GU_STR_ST_S3_SKIP));
+  if (Automatic) {
+    GuSetupShow(GU_SETUP_FILES);
+    GuSetupShow(GU_SETUP_UNLOCKING);
   } else {
-    GuBootSay(GuBootUiStr(GU_STR_ST_PEND34));
+    GuBootSay(GuBootUiStr(GU_STR_STATUS_HDR));
+    GuBootSay(GuBootUiStr(GU_STR_ST_STEP12));
+    if (Gu.already_unlocked) {
+      GuBootSay(GuBootUiStr(GU_STR_ST_ALREADY3));
+      GuBootSay(GuBootUiStr(enable_s3 ? GU_STR_ST_S3_REG : GU_STR_ST_S3_SKIP));
+    } else {
+      GuBootSay(GuBootUiStr(GU_STR_ST_PEND34));
+    }
   }
 
   GuBootSilence();
@@ -201,29 +217,29 @@ static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   }
 
   (VOID) GuClearSafeguardFlag();
-
-  GuBootUnsilence();
-  GuBootSay(GuBootUiStr(GU_STR_ST_DISP_OK));
-  /* Nobody asked for sleep mode in the automatic setup, so only [P] reports that it failed. */
-  if (enable_s3 && (Gu.s3_registered || !Automatic)) {
-    GuBootSay(GuBootUiStr(Gu.s3_registered ? GU_STR_ST_S3_DONE : GU_STR_ST_S3_FAIL));
-  } else {
-    GuBootSay(GuBootUiStr(GU_STR_ST_UNLOCK_OK));
-  }
-
-  if (GuUnlockIsCsmVideo(NULL)) {
-    GuBootSay(GuBootUiStr(GU_STR_WARN_CSM_POST));
-  }
-
-  if (enable_s3 && Gu.s3_s0ix_warning && !Automatic) {
-    GuBootSay(GuBootUiStr(GU_STR_WARN_S0IX));
-  }
-
-  GuBootSay(GuBootUiStr(GU_STR_HANDOFF_WIN));
-  t->BootServices->Stall(3000000);
-
   GuLog("TRANSACTION OK: %u of %u GPU(s) unlocked, hardware readbacks passed!\n",
         (unsigned)unlocked_count, (unsigned)device_count);
+
+  GuBootUnsilence();
+  if (Automatic) {
+    /* Nobody asked for sleep mode here, so the screen does not say that it failed. */
+    GuSetupShow(GU_SETUP_SCREEN);
+    GuSetupShow(enable_s3 && Gu.s3_registered ? GU_SETUP_DONE_S3 : GU_SETUP_DONE);
+    GuSetupLeave(TRUE);
+  } else {
+    GuBootSay(GuBootUiStr(GU_STR_ST_DISP_OK));
+    GuBootSay(GuBootUiStr(!enable_s3 ? GU_STR_ST_UNLOCK_OK
+                          : Gu.s3_registered ? GU_STR_ST_S3_DONE
+                                             : GU_STR_ST_S3_FAIL));
+    if (GuUnlockIsCsmVideo(NULL)) {
+      GuBootSay(GuBootUiStr(GU_STR_WARN_CSM_POST));
+    }
+    if (enable_s3 && Gu.s3_s0ix_warning) {
+      GuBootSay(GuBootUiStr(GU_STR_WARN_S0IX));
+    }
+    GuBootSay(GuBootUiStr(GU_STR_HANDOFF_WIN));
+    t->BootServices->Stall(3000000);
+  }
 
   s = GuBootWindows();
 
@@ -291,6 +307,7 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
 
   GuLog("=== Universal Multi-Gen GPU Unlock %s (BOOTX64.EFI) ===\n", GU_VERSION_TAG);
 
+  GuDropPauseFromWindows();
   /* MindAllik v1.3.3 / v1.3.4 Safeguard check: If previous attempt did not complete,
    * bypass unlock immediately to prevent system boot loops. */
   if (GuCheckSafeguardFlag()) {
@@ -345,9 +362,13 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     if (Automatic && (!initial_video_known || !ConfirmSetupVideo(image, t, devices, device_count))) {
       GuLog("Setup from Windows: stopped, GPU video check inconclusive; nothing was installed\n");
       (VOID) GuBootSyncLog();
+      GuSetupFailed(GU_STR_COUNT);
+      GuSetupLeave(FALSE);
       return RunStock();
     }
     GuLogInventory("", devices, device_count);
+    if (Automatic)
+      GuSetupShow(GU_SETUP_CARD);
     /* Without a Windows image to start from here, the driver does its work at the next start. */
     if (!Automatic || s != EFI_SUCCESS)
       return RunInstall(image, t, devices, device_count);
@@ -356,8 +377,11 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     s = GuSetSafeguardFlag();
     if (s != EFI_SUCCESS)
       return RunFailure(t, image, NULL, "safeguard", s);
-    if (InstallDriver(image, t, devices, device_count) != EFI_SUCCESS) {
+    s = InstallDriver(image, t, devices, device_count);
+    if (s != EFI_SUCCESS) {
       (VOID) GuClearSafeguardFlag();
+      GuSetupFailed(InstallFailedText(s));
+      GuSetupLeave(FALSE);
       return RunStock();
     }
   }
@@ -381,6 +405,8 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     if (disabled != EFI_SUCCESS) {
       GuLog("STOP: stage=setup-inventory; keeping ATTEMPT.FLG for the next start\n");
       (VOID) GuBootSyncLog();
+      GuSetupFailed(GU_STR_COUNT);
+      GuSetupLeave(FALSE);
       return RunStock();
     }
     return RunFailure(t, image, NULL, "setup-inventory", EFI_ABORTED);
@@ -396,7 +422,7 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   GuBindDevice(t->BootServices, image, gpu);
 
   GuLogInventory("", devices, device_count);
-  if (device_count > 1) {
+  if (device_count > 1 && !Automatic) {
     GuBootSay(GuBootUiStr(GU_STR_MULTIGPU_INFO));
   }
 

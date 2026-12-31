@@ -1553,6 +1553,12 @@ pub mod tests {
         for missed in 0..3 {
             assert!(has(&at(missed), &Cmd::Setup) && has(&at(missed), &Cmd::Measure));
         }
+        // The older version rests for this start. Without the menu nothing has unlocked the card, and one click repeats it.
+        let mut resting = at(1);
+        let pc = resting.pc.as_mut().unwrap();
+        (pc.boot, pc.boot_number) = ("MENU_NOT_STARTED", "E17");
+        let card = resting.view().card;
+        assert_eq!((card.head.as_str(), &card.buttons[0].cmd), (text(T::RestartAgain, Lang::De), &Cmd::Again));
     }
 
     #[test]

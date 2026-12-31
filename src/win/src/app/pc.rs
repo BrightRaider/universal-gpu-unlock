@@ -273,7 +273,7 @@ fn this_start(code: &'static str, number: &'static str, log: Option<&RunLogCandi
 }
 
 fn update_misses(missed: u32, step: Option<&str>, installed: &str) -> u32 {
-    if logs::interrupted_text_update(step) && is_newer(installed, VERSION_TAG) {
+    if logs::interrupted_setup(step) && is_newer(installed, VERSION_TAG) {
         missed.max(1)
     } else {
         missed

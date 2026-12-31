@@ -641,6 +641,27 @@ EFI_STATUS GuClearSafeguardFlag(VOID) {
   return EFI_SUCCESS;
 }
 
+/* For an update Windows writes this text into ATTEMPT.FLG (src/win/src/logs.rs). Every driver
+ * since v2.0.0 then skips one start and deletes the file. If it is still here, no older driver has
+ * run, so there was nothing to skip and no attempt was interrupted. */
+VOID GuDropPauseFromWindows(VOID) {
+  static const CHAR8 pause[] = "GPU_UNLOCK_PAUSE_ONCE";
+  CHAR8 text[sizeof(pause) - 1U];
+  UINTN bytes = sizeof(text);
+  EFI_FILE_PROTOCOL *f = NULL;
+  if (!Root || Root->Open(Root, &f, L"\\GPU-UNLOCK\\ATTEMPT.FLG",
+                          EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE, 0) != EFI_SUCCESS || !f)
+    return;
+  if (!f->Read || f->Read(f, &bytes, text) != EFI_SUCCESS || bytes != sizeof(text) ||
+      memcmp(text, pause, sizeof(text))) {
+    (VOID)f->Close(f);
+    return;
+  }
+  EFI_STATUS s = f->Delete(f);
+  GuLog("Boot request: no older driver has run, so its pause is not needed (delete=%#llx)\n",
+        (unsigned long long)s);
+}
+
 /* DXE safety escape hatches (refs #45):
  * - DISABLE.FLG: persistent kill-switch on the boot volume.
  * - ESC bypass: single-boot skip when SCAN_ESC (0x17) is buffered at DXE entry.
@@ -1386,7 +1407,9 @@ static EFI_STATUS GuConfirmNvramAction(CHAR16 action, BOOLEAN *confirmed) {
   return EFI_SUCCESS;
 }
 
-#define GU_AUTO_INSTALL_SEC 5U
+#define GU_AUTO_INSTALL_SEC 10U
+#define GU_SETUP_DONE_SEC 5U
+#define GU_SETUP_FAILED_SEC 10U
 #define GU_AUTO_CSM_SEC 12U
 #define GU_AUTO_INSTALL_FLAG L"\\GPU-UNLOCK\\AUTOINST.FLG"
 
@@ -1459,61 +1482,214 @@ static EFI_STATUS GuAutoLine(const CHAR16 *line) {
   return Table->ConOut->OutputString(Table->ConOut, (CHAR16 *)line);
 }
 
-static EFI_STATUS GuSayAutoCountdown(UINTN sec) {
-  CHAR16 line[128];
-  UINTN pos = GuStrCopy(line, 126U, GuBootUiStr(GU_STR_AUTO_PFX));
-  line[pos++] = (CHAR16)(L'0' + sec);
-  (VOID)GuStrCopy(line + pos, 128U - pos,
-                  GuBootUiStr(sec == 1U ? GU_STR_AUTO_SFX_ONE : GU_STR_AUTO_SFX));
-  return GuAutoLine(line);
+/* Copies one line of a text without its line end. FALSE if the text has no such line. */
+static BOOLEAN GuTextLine(const CHAR16 *text, UINTN number, CHAR16 *line, UINTN cap) {
+  while (number > 0U) {
+    while (*text && *text != L'\n')
+      text++;
+    if (!*text)
+      return FALSE;
+    text++;
+    number--;
+  }
+  if (!*text)
+    return FALSE;
+  UINTN n = 0;
+  while (text[n] && text[n] != L'\r' && text[n] != L'\n' && n + 1U < cap) {
+    line[n] = text[n];
+    n++;
+  }
+  line[n] = L'\0';
+  return TRUE;
 }
 
-static EFI_STATUS GuAutoScreen(VOID) {
-  if (GopCon.enabled && GopCon.gop)
+static BOOLEAN GuHasBlock(VOID) {
+  return GopCon.enabled && GopCon.gop;
+}
+
+/* The rows of the block. Everything keeps its place, so that the user can read along. */
+#define GU_ROW_TITLE 2U
+#define GU_ROW_TOP 7U
+#define GU_ROW_STEP(step) (GU_ROW_TOP + 2U * ((step) - 1U))
+#define GU_ROW_COUNT 10U
+#define GU_ROW_NOTE 14U
+#define GU_ROW_RESULT 16U
+#define GU_ROW_LEAVE 17U
+
+static BOOLEAN SetupScreen;   /* The title of the setup is already there. */
+static UINT32 SetupStep = 1U; /* The step that did not work if something fails now. */
+static UINT32 SetupLeaveRow = GU_ROW_LEAVE;
+
+/* A row of the block. Without it the line goes below the one before. */
+static EFI_STATUS GuSetupRow(UINT32 row, const CHAR16 *line) {
+  if (GuHasBlock()) {
+    GopCon.cur_row = row;
+    GopCon.cur_col = 0U;
+    GuGopConWrite(&GopCon, *line ? L"\r " : L"\r");
+    GuGopConWrite(&GopCon, line);
+    return EFI_SUCCESS;
+  }
+  EFI_STATUS s = GuAutoLine(line);
+  return s == EFI_SUCCESS ? GuAutoLine(L"\r\n") : s;
+}
+
+/* Line `number` of a text of the menu. */
+static EFI_STATUS GuSetupText(UINT32 row, UINT32 text, UINTN number) {
+  CHAR16 line[128];
+  if (!GuTextLine(GuBootUiStr(text), number, line, sizeof(line) / sizeof(line[0])))
+    return EFI_SUCCESS;
+  return GuSetupRow(row, line);
+}
+
+static EFI_STATUS GuSetupTitle(UINT32 frame) {
+  SetupScreen = TRUE;
+  if (GuHasBlock()) {
+    GopCon.frame = frame;
     GuGopConClear(&GopCon, Table);
-  return GuAutoLine(GuBootUiStr(GU_STR_AUTO_TITLE));
+  }
+  EFI_STATUS s = GuSetupText(GU_ROW_TITLE, GU_STR_SEP_LINE, 0);
+  if (s == EFI_SUCCESS) s = GuSetupText(GU_ROW_TITLE + 1U, GU_STR_MENU_TITLE, 0);
+  if (s == EFI_SUCCESS) s = GuSetupText(GU_ROW_TITLE + 2U, GU_STR_SEP_LINE, 0);
+  if (s == EFI_SUCCESS && !GuHasBlock()) s = GuAutoLine(L"\r\n");
+  return s;
+}
+
+/* "... in 7 seconds". The text console writes over its last line, so a shorter text needs the spaces. */
+static EFI_STATUS GuSetupSeconds(UINT32 row, UINT32 before, UINTN sec, UINT32 after, UINT32 after_one) {
+  CHAR16 line[128], end[64];
+  UINTN pos = GuStrCopy(line, 100U, GuBootUiStr(before));
+  if (sec >= 10U)
+    line[pos++] = (CHAR16)(L'0' + sec / 10U % 10U);
+  line[pos++] = (CHAR16)(L'0' + sec % 10U);
+  line[pos] = L'\0';
+  if (GuTextLine(GuBootUiStr(sec == 1U ? after_one : after), 0, end, sizeof(end) / sizeof(end[0])))
+    (VOID)GuStrCopy(line + pos, 128U - pos, end);
+  if (GuHasBlock())
+    return GuSetupRow(row, line);
+  EFI_STATUS s = GuAutoLine(L"\r");
+  if (s == EFI_SUCCESS) s = GuAutoLine(line);
+  return s == EFI_SUCCESS ? GuAutoLine(L"  ") : s;
 }
 
 /* Counts down, then the driver is installed and the card is unlocked in the same start.
  * Esc goes to the normal menu, Enter does not wait. */
 static EFI_STATUS GuAutoInstallCountdown(BOOLEAN *install) {
+  static const struct { UINT32 row; UINTN line; } info[] = {
+    {GU_ROW_COUNT + 1U, 0}, {GU_ROW_NOTE, 2}, {GU_ROW_RESULT, 4},
+  };
   *install = FALSE;
-  EFI_STATUS shown = GuAutoScreen();
-  if (shown == EFI_SUCCESS)
-    shown = GuAutoLine(GuBootUiStr(MenuCsmStatus == GU_CSM_LEGACY_BIOS ? GU_STR_CSM_LEGACY_BIOS : GU_STR_AUTO_OK));
+  SetupStep = 1U;
+  UINT32 row = GU_ROW_TOP;
+  EFI_STATUS shown = GuSetupTitle(0U);
+  if (shown == EFI_SUCCESS && MenuCsmStatus == GU_CSM_LEGACY_BIOS) {
+    shown = GuSetupText(row++, GU_STR_CSM_LEGACY_BIOS, 0);
+    if (shown == EFI_SUCCESS) shown = GuSetupText(row++, GU_STR_AUTO_NO_KEY, 0);
+  } else if (shown == EFI_SUCCESS) {
+    shown = GuSetupText(row++, GU_STR_AUTO_OK, 0);
+  }
   if (shown == EFI_SUCCESS && MenuRebarStatus == GU_REBAR_DISABLED)
-    shown = GuAutoLine(GuBootUiStr(GU_STR_REBAR_OFF));
-  if (shown == EFI_SUCCESS) shown = GuAutoLine(GuBootUiStr(GU_STR_AUTO_NO_KEY));
-
-  UINT32 row = GopCon.cur_row;
-  if (shown == EFI_SUCCESS) shown = GuSayAutoCountdown(GU_AUTO_INSTALL_SEC);
-  if (shown == EFI_SUCCESS) shown = GuAutoLine(GuBootUiStr(GU_STR_AUTO_INFO));
+    shown = GuSetupText(row, GU_STR_REBAR_OFF, 0);
+  for (UINTN i = 0; i < sizeof(info) / sizeof(info[0]) && shown == EFI_SUCCESS; i++)
+    shown = GuSetupText(info[i].row, GU_STR_AUTO_INFO, info[i].line);
   if (shown != EFI_SUCCESS) return shown;
 
-  for (UINTN sec = GU_AUTO_INSTALL_SEC; sec > 0; sec--) {
-    if (sec < GU_AUTO_INSTALL_SEC && (!GopCon.enabled || !GopCon.gop)) {
-      shown = GuSayAutoCountdown(sec);
-      if (shown != EFI_SUCCESS) return shown;
-    } else if (sec < GU_AUTO_INSTALL_SEC && GopCon.gop) {
-      /* Only the large console can go back to the line with the number. */
-      UINT32 end_row = GopCon.cur_row;
-      GopCon.cur_row = row;
-      GopCon.cur_col = 0U;
-      GuSayAutoCountdown(sec);
-      GopCon.cur_row = end_row;
-      GopCon.cur_col = 0U;
-    }
-    CHAR16 key;
-    EFI_STATUS s = GuWaitSecond(&key);
-    if (s != EFI_SUCCESS)
-      return s;
-    if (key == 27)
-      return EFI_SUCCESS;
-    if (key == L'\r')
-      break;
+  CHAR16 key = 0;
+  for (UINTN sec = GU_AUTO_INSTALL_SEC; sec > 0 && !key; sec--) {
+    shown = GuSetupSeconds(GU_ROW_COUNT, GU_STR_AUTO_PFX, sec, GU_STR_AUTO_SFX, GU_STR_AUTO_SFX_ONE);
+    if (shown == EFI_SUCCESS) shown = GuWaitSecond(&key);
+    if (shown != EFI_SUCCESS) return shown;
   }
-  *install = TRUE;
-  return EFI_SUCCESS;
+  SetupScreen = *install = key != 27;
+  return GuHasBlock() ? EFI_SUCCESS : GuAutoLine(L"\r\n\r\n");
+}
+
+/* Long enough to see one step after the other. */
+static VOID GuSetupPause(VOID) {
+  if (Table && Table->BootServices && Table->BootServices->Stall)
+    (VOID)Table->BootServices->Stall(1000000);
+}
+
+VOID GuSetupShow(GU_SETUP_STEP step) {
+  switch (step) {
+  case GU_SETUP_CARD:
+    if (GuHasBlock())
+      (VOID)GuSetupTitle(0U);
+    (VOID)GuSetupText(GU_ROW_STEP(1U), GU_STR_ST_STEP12, 0);
+    SetupStep = 2U;
+    break;
+  case GU_SETUP_FILES:
+    (VOID)GuSetupText(GU_ROW_STEP(2U), GU_STR_ST_STEP12, 1);
+    SetupStep = 3U;
+    break;
+  case GU_SETUP_UNLOCKING:
+    /* The text console cannot come back to the first two lines, so it only gets the last one. */
+    if (GuHasBlock()) {
+      (VOID)GuSetupText(GU_ROW_STEP(3U), GU_STR_ST_PEND34, 0);
+      (VOID)GuSetupText(GU_ROW_STEP(4U), GU_STR_ST_PEND34, 1);
+    }
+    (VOID)GuSetupText(GU_ROW_RESULT, GU_STR_ST_PEND34, 3);
+    break;
+  case GU_SETUP_SCREEN:
+    if (GuHasBlock())
+      (VOID)GuSetupRow(GU_ROW_RESULT, L"");
+    (VOID)GuSetupText(GU_ROW_STEP(3U), GU_STR_ST_DISP_OK, 0);
+    SetupStep = 4U;
+    break;
+  default:
+    (VOID)GuSetupText(GU_ROW_STEP(4U), step == GU_SETUP_DONE_S3 ? GU_STR_ST_S3_DONE : GU_STR_ST_UNLOCK_OK, 0);
+    if (GuUnlockIsCsmVideo(NULL)) {
+      (VOID)GuSetupText(GU_ROW_NOTE, GU_STR_WARN_CSM_POST, 1);
+      (VOID)GuSetupText(GU_ROW_NOTE + 1U, GU_STR_WARN_CSM_POST, 2);
+    }
+    GuGopConSetFrame(&GopCon, GU_GOP_GREEN);
+    (VOID)GuSetupText(GU_ROW_RESULT, GU_STR_AUTO_DONE, 0);
+    SetupLeaveRow = GU_ROW_LEAVE;
+    return; /* GuSetupLeave() waits. */
+  }
+  GuSetupPause();
+}
+
+/* The line of a finished step, but with [FAILED] instead of [ OK ]. */
+static VOID GuSetupStepFailed(UINT32 step) {
+  static const struct { UINT32 text; UINTN line; } done[] = {
+    {GU_STR_ST_STEP12, 0}, {GU_STR_ST_STEP12, 1}, {GU_STR_ST_DISP_OK, 0}, {GU_STR_ST_UNLOCK_OK, 0},
+  };
+  CHAR16 line[128];
+  if (!GuTextLine(GuBootUiStr(done[step - 1U].text), done[step - 1U].line, line, 100U))
+    return;
+  for (UINTN i = 0; line[i]; i++) {
+    if (!memcmp(line + i, L"[ OK ]", 6U * sizeof(CHAR16))) {
+      (VOID)GuStrCopy(line + i, 128U - i, GuBootUiStr(GU_STR_AUTO_MARK));
+      break;
+    }
+  }
+  (VOID)GuSetupRow(GU_ROW_STEP(step), line);
+}
+
+VOID GuSetupFailed(UINT32 reason) {
+  UINT32 row = GU_ROW_STEP(SetupStep);
+  if (SetupStep == 1U && (GuHasBlock() || !SetupScreen))
+    (VOID)GuSetupTitle(0U);
+  GuGopConSetFrame(&GopCon, GU_GOP_RED);
+  for (UINT32 r = row + 1U; r < GU_GOP_CON_ROWS && GuHasBlock(); r++)
+    (VOID)GuSetupRow(r, L"");
+  GuSetupStepFailed(SetupStep);
+  (VOID)GuSetupText(row + 3U, GU_STR_AUTO_FAILED, 0);
+  CHAR16 line[128] = L" "; /* These texts start one column further left than the ones here. */
+  if (reason < GU_STR_COUNT && GuTextLine(GuBootUiStr(reason), 1, line + 1, 127U))
+    (VOID)GuSetupRow(row + 4U, line);
+  (VOID)GuSetupText(row + 5U, GU_STR_AUTO_HELP, 0);
+  SetupLeaveRow = row + 6U;
+}
+
+VOID GuSetupLeave(BOOLEAN worked) {
+  for (UINTN sec = worked ? GU_SETUP_DONE_SEC : GU_SETUP_FAILED_SEC; sec > 0; sec--) {
+    (VOID)GuSetupSeconds(SetupLeaveRow, GU_STR_AUTO_WIN_PFX, sec, GU_STR_AUTO_WIN_SFX, GU_STR_AUTO_WIN_SFX_ONE);
+    GuSetupPause();
+  }
+  if (!GuHasBlock())
+    (VOID)GuAutoLine(L"\r\n");
+  SetupScreen = FALSE;
 }
 
 /* With legacy CSM video the screen may stay black after the unlock, and nobody chose it here.
@@ -1521,9 +1697,13 @@ static EFI_STATUS GuAutoInstallCountdown(BOOLEAN *install) {
  * (src/win/src/logs.rs) and says what to change in the BIOS. */
 static EFI_STATUS GuAutoStopForCsm(VOID) {
   GuLog("Setup from Windows: stopped, legacy CSM video is active in the BIOS; nothing was changed\n");
-  EFI_STATUS shown = GuAutoScreen();
-  if (shown == EFI_SUCCESS) shown = GuAutoLine(GuBootUiStr(GU_STR_AUTO_CSM));
-  if (shown == EFI_SUCCESS) shown = GuAutoLine(GuBootUiStr(GU_STR_AUTO_NO_KEY));
+  EFI_STATUS shown = GuSetupTitle(GU_GOP_AMBER);
+  UINT32 row = GU_ROW_TOP;
+  CHAR16 line[128];
+  for (UINTN n = 0; shown == EFI_SUCCESS && GuTextLine(GuBootUiStr(GU_STR_AUTO_CSM), n, line, 128U); n++)
+    shown = GuSetupRow(row++, line);
+  if (shown == EFI_SUCCESS) shown = GuSetupText(row, GU_STR_AUTO_NO_KEY, 0);
+  SetupScreen = FALSE;
   if (shown != EFI_SUCCESS) return shown;
   for (UINTN sec = 0; sec < GU_AUTO_CSM_SEC; sec++) {
     CHAR16 key;
@@ -1545,6 +1725,12 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
    * Disable lazy attachment as well, including on Esc and after GuBootUnsilence. */
   BOOLEAN text_update = FALSE;
   BOOLEAN automatic = GuTakeAutoInstall(&text_update);
+  /* Windows lets the older driver rest for an update. If it has run anyway, it has already
+   * reconnected the display, and the graphical console could freeze (#117). */
+  if (automatic && !text_update && AutoTargets && GuIsUnlocked()) {
+    GuLog("Boot update: the card is already unlocked, so an older driver has run\n");
+    text_update = TRUE;
+  }
   if (text_update) {
     GopCon.enabled = FALSE;
     GopConNeedsInit = FALSE;
@@ -1596,11 +1782,15 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
     if (!AutoTargets) {
       GuLog("Setup from Windows: stopped, no supported GPU found; nothing was installed\n");
       (VOID) GuBootSyncLog();
+      GuSetupFailed(GU_STR_COUNT);
+      GuSetupLeave(FALSE);
       return EFI_SUCCESS;
     }
     if (!AutoVideoKnown) {
       GuLog("Setup from Windows: stopped, GPU video check inconclusive; nothing was installed\n");
       (VOID) GuBootSyncLog();
+      GuSetupFailed(GU_STR_COUNT);
+      GuSetupLeave(FALSE);
       return EFI_SUCCESS;
     }
     if (csm && AutoTargets == 1 && GuCsmAutoOnSecondary(Table)) {

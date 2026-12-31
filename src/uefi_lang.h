@@ -91,7 +91,6 @@ typedef enum {
   GU_STR_CONFIRM_INSTALL,
   GU_STR_CONFIRM_REMOVE,
   GU_STR_CONFIRM_CANCELLED,
-  GU_STR_AUTO_TITLE,
   GU_STR_AUTO_OK,
   GU_STR_AUTO_NO_KEY,
   GU_STR_AUTO_PFX,
@@ -99,6 +98,13 @@ typedef enum {
   GU_STR_AUTO_SFX_ONE,
   GU_STR_AUTO_INFO,
   GU_STR_AUTO_CSM,
+  GU_STR_AUTO_MARK,
+  GU_STR_AUTO_DONE,
+  GU_STR_AUTO_FAILED,
+  GU_STR_AUTO_HELP,
+  GU_STR_AUTO_WIN_PFX,
+  GU_STR_AUTO_WIN_SFX,
+  GU_STR_AUTO_WIN_SFX_ONE,
   GU_STR_COUNT
 } GU_STR_ID;
 #endif /* GU_UEFI_LANG_H */
@@ -110,14 +116,15 @@ typedef struct {
   UINT8 rows[32];
 } GU_WIDE_GLYPH;
 
+/* Same line, size and weight as the letters in GuFont8x16. */
 static const UINT8 GuFont8x16German[7][16] = {
-  { 0x24, 0x24, 0x00, 0x00, 0x18, 0x24, 0x24, 0x42, 0x42, 0x7E, 0x42, 0x42, 0x42, 0x42, 0x00, 0x00 }, /* U+00C4 */
-  { 0x24, 0x24, 0x00, 0x00, 0x3C, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x3C, 0x00, 0x00 }, /* U+00D6 */
-  { 0x24, 0x24, 0x00, 0x00, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x3C, 0x00, 0x00 }, /* U+00DC */
-  { 0x00, 0x00, 0x00, 0x00, 0x38, 0x44, 0x44, 0x48, 0x58, 0x44, 0x42, 0x42, 0x52, 0x4C, 0x00, 0x00 }, /* U+00DF */
-  { 0x00, 0x00, 0x24, 0x24, 0x00, 0x00, 0x3C, 0x42, 0x02, 0x3E, 0x42, 0x42, 0x46, 0x3A, 0x00, 0x00 }, /* U+00E4 */
-  { 0x00, 0x00, 0x24, 0x24, 0x00, 0x00, 0x3C, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x3C, 0x00, 0x00 }, /* U+00F6 */
-  { 0x00, 0x00, 0x24, 0x24, 0x00, 0x00, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x46, 0x3A, 0x00, 0x00 }, /* U+00FC */
+  { 0xCC, 0xCC, 0x00, 0x30, 0x78, 0xCC, 0xCC, 0xFC, 0xCC, 0xCC, 0xCC, 0x00, 0x00, 0x00, 0x00, 0x00 }, /* U+00C4 */
+  { 0xCC, 0xCC, 0x00, 0x78, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0x78, 0x00, 0x00, 0x00, 0x00, 0x00 }, /* U+00D6 */
+  { 0xCC, 0xCC, 0x00, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0x78, 0x00, 0x00, 0x00, 0x00, 0x00 }, /* U+00DC */
+  { 0x00, 0x00, 0x78, 0xCC, 0xCC, 0xD8, 0xD8, 0xCC, 0xCC, 0xCC, 0xD8, 0x00, 0x00, 0x00, 0x00, 0x00 }, /* U+00DF */
+  { 0x00, 0x00, 0xCC, 0xCC, 0x00, 0x78, 0x0C, 0x7C, 0xCC, 0xCC, 0x7C, 0x00, 0x00, 0x00, 0x00, 0x00 }, /* U+00E4 */
+  { 0x00, 0x00, 0xCC, 0xCC, 0x00, 0x78, 0xCC, 0xCC, 0xCC, 0xCC, 0x78, 0x00, 0x00, 0x00, 0x00, 0x00 }, /* U+00F6 */
+  { 0x00, 0x00, 0xCC, 0xCC, 0x00, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0x7C, 0x00, 0x00, 0x00, 0x00, 0x00 }, /* U+00FC */
 };
 
 static INTN GuLookupGermanGlyph(CHAR16 ch) {
@@ -983,23 +990,11 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
      L"\x672A" L"\x6267" L"\x884C" L"\x3002" L"\r\n",
      L"Abgebrochen.\r\n",
   },
-  /* AUTO_TITLE: the user confirmed the setup in Windows, see GuTakeAutoInstall */
+  /* AUTO_OK: the user confirmed the setup in Windows, see GuTakeAutoInstall */
   {
-     L"\r\n"
-     L" Universal GPU Unlock\r\n"
-     L"\r\n",
-     L"\r\n"
-     L" Universal GPU Unlock\r\n"
-     L"\r\n",
-     L"\r\n"
-     L" Universal GPU Unlock\r\n"
-     L"\r\n",
-  },
-  /* AUTO_OK */
-  {
-     L" Everything is fine.\r\n",
-     L" " L"\x4E00" L"\x5207" L"\x6B63" L"\x5E38" L"\x3002" L"\r\n",
-     L" Alles in Ordnung.\r\n",
+     L" [ OK ] Everything is fine. You do not have to press anything.\r\n",
+     L" [ OK ] " L"\x4E00" L"\x5207" L"\x6B63" L"\x5E38" L"\x3002" L"\x65E0" L"\x9700" L"\x6309" L"\x952E" L"\x3002" L"\r\n",
+     L" [ OK ] Alles in Ordnung. Du musst nichts dr" L"\x00FC" L"cken.\r\n",
   },
   /* AUTO_NO_KEY */
   {
@@ -1069,6 +1064,48 @@ static const CHAR16 *const GuUiStrings[GU_STR_COUNT][GU_LANG_COUNT] = {
      L" Windows startet jetzt normal. " L"\x00D6" L"ffne dort das Programm noch einmal.\r\n"
      L" Es zeigt dir, was du umstellen musst.\r\n"
      L"\r\n",
+  },
+  /* AUTO_MARK: takes the place of [ OK ] in the step that did not work */
+  {
+     L"[FAILED]",
+     L"[" L"\x5931" L"\x8D25" L"]",
+     L"[FEHLER]",
+  },
+  /* AUTO_DONE */
+  {
+     L" [ OK ] Your card is unlocked.\r\n",
+     L" [ OK ] " L"\x663E" L"\x5361" L"\x5DF2" L"\x89E3" L"\x9501" L"\x3002" L"\r\n",
+     L" [ OK ] Deine Karte ist entsperrt.\r\n",
+  },
+  /* AUTO_FAILED */
+  {
+     L" [FAILED] Your card was not unlocked. Nothing was changed on it.\r\n",
+     L" [" L"\x5931" L"\x8D25" L"] " L"\x663E" L"\x5361" L"\x672A" L"\x89E3" L"\x9501" L"\xFF0C" L"\x672A" L"\x4F5C" L"\x66F4" L"\x6539" L"\x3002" L"\r\n",
+     L" [FEHLER] Deine Karte wurde nicht entsperrt und nicht ver" L"\x00E4" L"ndert.\r\n",
+  },
+  /* AUTO_HELP */
+  {
+     L" Open Universal-GPU-Unlock in Windows. It shows you what to do.\r\n",
+     L" " L"\x8BF7" L"\x5728" L" Windows " L"\x4E2D" L"\x542F" L"\x52A8" L" Universal-GPU-Unlock" L"\xFF0C" L"\x7A0B" L"\x5E8F" L"\x5C06" L"\x63D0" L"\x793A" L"\x9700" L"\x66F4" L"\x6539" L"\x7684" L"\x8BBE" L"\x7F6E" L"\x3002" L"\r\n",
+     L" " L"\x00D6" L"ffne in Windows Universal-GPU-Unlock. Es zeigt dir, was zu tun ist.\r\n",
+  },
+  /* AUTO_WIN_PFX */
+  {
+     L" Windows starts in ",
+     L" ",
+     L" Windows startet in ",
+  },
+  /* AUTO_WIN_SFX */
+  {
+     L" seconds...\r\n",
+     L" " L"\x79D2" L"\x540E" L"\x542F" L"\x52A8" L" Windows...\r\n",
+     L" Sekunden...\r\n",
+  },
+  /* AUTO_WIN_SFX_ONE */
+  {
+     L" second...\r\n",
+     L" " L"\x79D2" L"\x540E" L"\x542F" L"\x52A8" L" Windows...\r\n",
+     L" Sekunde...\r\n",
   },
 };
 

@@ -254,7 +254,7 @@ pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
         internal_boot::menu_missed(win32::last_start(boot_ts, kernel_boot)),
         &logs,
     );
-    if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && missed > 0 {
+    if menu_is_missing(&boot_result, missed) {
         boot_result = BootResult::new("MENU_NOT_STARTED", "menu_not_started");
     }
     LogScanReport {
@@ -265,6 +265,12 @@ pub fn scan_run_logs(s3_caps: &S3Capabilities) -> LogScanReport {
         boot_result,
         fast_startup_resume: kernel_boot.is_some_and(|ev| ev.boot_type == 1),
     }
+}
+
+/// A setup is waiting, and nothing has unlocked the card. For an update the older driver skips this start
+/// on purpose, so "the last start was interrupted" would be wrong then.
+fn menu_is_missing(result: &BootResult, missed: u32) -> bool {
+    missed > 0 && matches!(result.code, "UNKNOWN" | "FAST_BOOT" | "SKIPPED_ONCE")
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -303,6 +309,10 @@ pub fn inspect_dxe_safety_flags() -> DxeSafetyFlags {
     }
     out
 }
+
+/// In ATTEMPT.FLG. Every driver since v2.0.0 skips one start if that file is there, and deletes it.
+/// The boot menu knows this text (src/boot_io.c), so that it does not take it for an interrupted start.
+const PAUSE_ONCE: &str = "GPU_UNLOCK_PAUSE_ONCE";
 
 /// The automatic unlock can be paused with DISABLE.FLG. The driver only reads that file on the drive it starts from.
 pub struct AutoUnlock {
@@ -356,6 +366,33 @@ impl AutoUnlock {
             }
         }
         Ok(!self.paused)
+    }
+
+    /// Only for the next start. Then the driver does not touch the screen before a setup that needs it (#117).
+    pub fn pause_once(&self) -> Result<(), String> {
+        use std::io::Write;
+        if self.folders.is_empty() {
+            return Err("The automatic unlock is not installed on this PC.".into());
+        }
+        // A driver that is paused anyway would leave the file there for a later start.
+        for flag in self.folders.iter().filter(|f| !f.join("DISABLE.FLG").exists()).map(|f| f.join("ATTEMPT.FLG")) {
+            let write = || -> std::io::Result<()> {
+                let mut file = fs::File::create(&flag)?;
+                write!(file, "{PAUSE_ONCE}\r\n")?;
+                file.sync_all()
+            };
+            write().map_err(|e| format!("Cannot write {}: {e}", flag.display()))?;
+        }
+        Ok(())
+    }
+
+    /// The setup is not wanted any more. The file of an interrupted start stays.
+    pub fn end_pause_once(&self) {
+        for flag in self.all.iter().map(|f| f.join("ATTEMPT.FLG")) {
+            if fs::read_to_string(&flag).is_ok_and(|text| text.starts_with(PAUSE_ONCE)) {
+                let _ = fs::remove_file(&flag);
+            }
+        }
     }
 
     /// Also resets the counter for interrupted starts. Returns false if there was nothing to do.
@@ -671,8 +708,9 @@ const MENU_STEPS: [(&str, &str); 4] = [
 const TEXT_UPDATE: &str = "UEFI text update";
 const TEXT_COUNTDOWN: &str = "UEFI text countdown";
 
-pub fn interrupted_text_update(step: Option<&str>) -> bool {
-    matches!(step, Some(TEXT_UPDATE | TEXT_COUNTDOWN))
+/// The menu had already deleted the file of the setup, so nothing in Windows waits for it any more.
+pub fn interrupted_setup(step: Option<&str>) -> bool {
+    step.is_some_and(|step| matches!(step, TEXT_UPDATE | TEXT_COUNTDOWN) || MENU_STEPS.iter().any(|(_, s)| *s == step))
 }
 
 fn frozen_after(txt: &str) -> Option<&'static str> {
@@ -702,7 +740,7 @@ pub fn frozen_menu<'a>(logs: &'a [RunLogCandidate], missed: u32, firmware: &str)
     let menu = &logs[index];
     // #117: no missed-start counter survives deletion of AUTOINST.FLG.
     // Never resurrect this warning after the target driver has started.
-    let interrupted = interrupted_text_update(menu.frozen_after)
+    let interrupted = interrupted_setup(menu.frozen_after)
         && !logs[..index].iter().any(|l| l.dxe_run && l.version.as_deref() == Some(firmware));
     let counts = menu.from_current_boot || ((missed > 0 || interrupted) && menu.version.as_deref() == Some(firmware));
     (counts && menu.frozen_after.is_some()).then_some(menu)
@@ -1397,7 +1435,7 @@ fn copy_candidates(
             internal_boot::menu_missed(last_start),
             &candidates,
         );
-        if matches!(boot_result.code, "UNKNOWN" | "FAST_BOOT") && missed > 0 {
+        if menu_is_missing(&boot_result, missed) {
             boot_result = BootResult::new("MENU_NOT_STARTED", "menu_not_started");
         }
         append_boot_diagnostics(
@@ -1511,6 +1549,23 @@ mod tests {
         assert_eq!(look().resume(false), Ok(false));
         assert!(!look().paused && !flag("stick").exists() && !folder("pc").join("DXE_PEND.CNT").exists());
         assert!(folder("pc").join("RUN0001.TXT").exists());
+        // For an update the driver of the PC rests for one start, and the menu knows why.
+        let once = |drive: &str| folder(drive).join("ATTEMPT.FLG");
+        look().pause_once().unwrap();
+        assert!(once("pc").exists() && !once("stick").exists() && !once("data").exists() && !look().paused);
+        assert!(include_str!("../../boot_io.c").contains(&format!("\"{PAUSE_ONCE}\"")));
+        look().end_pause_once();
+        assert!(!once("pc").exists());
+        // The file of a start that was really interrupted stays.
+        fs::write(once("pc"), "GPU_UNLOCK_ATTEMPT_ACTIVE\r\n").unwrap();
+        look().end_pause_once();
+        assert!(once("pc").exists());
+        fs::remove_file(once("pc")).unwrap();
+        // It is paused anyway. The file would stay there and take away a later start.
+        look().pause(false).unwrap();
+        look().pause_once().unwrap();
+        assert!(!once("pc").exists());
+        assert!(auto_unlock_in(Vec::new()).pause_once().is_err());
         let _ = fs::remove_dir_all(&base);
     }
 
@@ -1623,6 +1678,24 @@ mod tests {
         assert!(frozen_menu(&logs, 0, "v3.1.1").is_none());
         logs[0].version = Some("v3.1.0".into());
         assert!(frozen_menu(&logs, 0, "v3.1.0").is_none());
+        // The same with the block in the middle: the file is gone before the menu looks for the screen.
+        let block = "=== Universal Multi-Gen GPU Unlock v3.1.0 (BOOTX64.EFI) ===\nPre-menu ReBAR probe: OK\nBoot graphics: starting GOP console attachment\n";
+        logs[1] = RunLogCandidate { internal: true, ..boot_log(block, false) };
+        logs[0].version = Some("v3.0.4".into());
+        assert_eq!(frozen_menu(&logs, 0, "v3.1.0").and_then(|l| l.frozen_after), Some("looking for the screen"));
+        logs[0].version = Some("v3.1.0".into());
+        assert!(frozen_menu(&logs, 0, "v3.1.0").is_none());
+        logs[1] = RunLogCandidate { internal: true, ..boot_log(&format!("{block}Boot console: GOP 2560x1440"), false) };
+        logs[0].version = Some("v3.0.4".into());
+        assert!(frozen_menu(&logs, 0, "v3.1.0").is_none());
+    }
+
+    /// The older driver skips the start of an update. If the menu did not open then, that is the news.
+    #[test]
+    fn a_planned_pause_is_no_interrupted_start() {
+        let result = |code: &'static str| BootResult::new(code, "skipped");
+        assert!(menu_is_missing(&result("SKIPPED_ONCE"), 1) && menu_is_missing(&result("UNKNOWN"), 1));
+        assert!(!menu_is_missing(&result("SKIPPED_ONCE"), 0) && !menu_is_missing(&result("UNLOCKED"), 1));
     }
 
     /// Issue #117: RUN0015 froze, then the driver of 3.0.3 unlocked the card at the next start and wrote RUN0016.

@@ -22,7 +22,9 @@ size_t GuFormatV(char *d, size_t c, const char *f, va_list a) {
   return 0;
 }
 BOOLEAN GuAssetsValid(VOID) { return TRUE; }
-BOOLEAN GuIsUnlocked(VOID) { return FALSE; }
+static BOOLEAN MockUnlocked, MockCsmAfter;
+BOOLEAN GuIsUnlocked(VOID) { return MockUnlocked; }
+BOOLEAN GuUnlockIsCsmVideo(EFI_HANDLE pci) { (void)pci; return MockCsmAfter; }
 const GU_ARCH_ASSETS *GuGetArchAssets(VOID) { return NULL; }
 VOID *GuAlloc(size_t n) { (void)n; return NULL; }
 VOID GuFree(VOID *p) { (void)p; }
@@ -297,6 +299,8 @@ static BOOLEAN HasAliveEntry(const CHAR16 *name) {
 }
 
 static UINTN MockGopFillCalls, MockGopBufCalls, MockGopOobCalls;
+/* The picture, if a test wants to look at it. */
+static UINT32 *MockScreen;
 static UINTN MockConOutClears, MockConOutSayCalls, MockGopKeyPos;
 static CHAR16 MockGopKeys[24];
 static UINTN MockGopStallTicks;
@@ -313,6 +317,13 @@ static EFI_STATUS EFIAPI MockGopBlt(
   if (!This || !This->Mode || !This->Mode->Info || !BltBuffer) return EFI_INVALID_PARAMETER;
   UINT32 h = This->Mode->Info->HorizontalResolution, v = This->Mode->Info->VerticalResolution;
   if (DestinationX + Width > h || DestinationY + Height > v) MockGopOobCalls++;
+  for (UINTN y = 0; MockScreen && y < Height && DestinationY + y < v; y++)
+    for (UINTN x = 0; x < Width && DestinationX + x < h; x++) {
+      const EFI_GRAPHICS_OUTPUT_BLT_PIXEL *p =
+          BltOperation == EfiBltVideoFill ? BltBuffer : &BltBuffer[y * Width + x];
+      MockScreen[(DestinationY + y) * h + DestinationX + x] =
+          (UINT32)p->Red << 16 | (UINT32)p->Green << 8 | p->Blue;
+    }
   if (BltOperation == EfiBltVideoFill) MockGopFillCalls++;
   else if (BltOperation == EfiBltBufferToVideo) {
     if (Delta != Width * sizeof(EFI_GRAPHICS_OUTPUT_BLT_PIXEL)) MockGopOobCalls++;
@@ -320,7 +331,30 @@ static EFI_STATUS EFIAPI MockGopBlt(
   }
   return EFI_SUCCESS;
 }
-static UINTN MockConsoleLookups, MockCursorChanges, MockFailOutputAt;
+/* What is in a row of the block, without the second half of wide letters. */
+static const CHAR16 *BlockRow(UINT32 row) {
+  static CHAR16 line[GU_GOP_CON_COLS + 1U];
+  UINTN n = 0;
+  for (UINTN k = 0; GopCon.rows[row][k]; k++)
+    if (GopCon.rows[row][k] != GU_GOP_WIDE_TRAIL) line[n++] = GopCon.rows[row][k];
+  line[n] = L'\0';
+  return line;
+}
+/* One letter for each row: . empty, t title, g green, r red, w white, * any color, = goes on with the text. */
+static BOOLEAN BlockIs(const char *want) {
+  char is[GU_GOP_CON_ROWS + 1U];
+  BOOLEAN same = TRUE;
+  for (UINT32 r = 0; r < GU_GOP_CON_ROWS; r++) {
+    const CHAR16 *line = BlockRow(r);
+    UINT32 color = GuGopPickLineColor(GopCon.rows[r]); /* the row as it is drawn */
+    is[r] = !line[0] ? '.' : r >= 2U && r <= 4U ? 't' : color == GU_GOP_GREEN ? 'g' : color == GU_GOP_RED ? 'r' : 'w';
+    if (want[r] != is[r] && !((want[r] == '*' || want[r] == '=') && line[0])) same = FALSE;
+  }
+  is[GU_GOP_CON_ROWS] = 0;
+  if (!same) printf("  block is %s, expected %s\n", is, want);
+  return same;
+}
+static UINTN MockConsoleLookups, MockCursorChanges, MockFailOutputAt, MockPauses;
 static BOOLEAN MockWatchFlag, MockFlagReadFailed, MockFresh;
 static EFI_STATUS EFIAPI MockUpdateRead(EFI_FILE_PROTOCOL *file, UINTN *bytes, VOID *buf) {
   (void)file;
@@ -329,6 +363,16 @@ static EFI_STATUS EFIAPI MockUpdateRead(EFI_FILE_PROTOCOL *file, UINTN *bytes, V
   CHECK(*bytes == 14);
   if (*bytes > 14) return EFI_BAD_BUFFER_SIZE;
   memcpy(buf, data, *bytes);
+  return EFI_SUCCESS;
+}
+static const CHAR8 *MockAttempt;
+static EFI_STATUS EFIAPI MockAttemptRead(EFI_FILE_PROTOCOL *file, UINTN *bytes, VOID *buf) {
+  (void)file;
+  UINTN n = 0;
+  if (!MockAttempt) return EFI_DEVICE_ERROR;
+  while (n < *bytes && MockAttempt[n]) n++;
+  memcpy(buf, MockAttempt, n);
+  *bytes = n;
   return EFI_SUCCESS;
 }
 static EFI_STATUS EFIAPI MockGopHandleProto(EFI_HANDLE H, EFI_GUID *G, VOID **Out) {
@@ -341,6 +385,7 @@ static EFI_STATUS EFIAPI MockGopHandleProto(EFI_HANDLE H, EFI_GUID *G, VOID **Ou
 }
 static EFI_STATUS EFIAPI MockGopStall(UINTN us) {
   if (us == 100000U) MockGopStallTicks++;
+  if (us == 1000000U) MockPauses++;
   return EFI_SUCCESS;
 }
 static UINTN MockGopStallUntilKey = 0U;
@@ -782,7 +827,7 @@ int main(void) {
       CHAR16 expected;
       UINTN ticks;
     } auto_cases[] = {
-      {L"", FALSE, TRUE, FALSE, L'A', 50U},       /* no key: starts after 5 seconds */
+      {L"", FALSE, TRUE, FALSE, L'A', 100U},      /* no key: starts after 10 seconds */
       {L"", FALSE, FALSE, FALSE, L'S', 300U},     /* no flag: normal menu, starts Windows */
       {L"xuS\r", FALSE, TRUE, FALSE, L'A', 3U},   /* other keys do nothing, Enter does not wait */
       {L"\x1b" L"u", FALSE, TRUE, FALSE, L'U', 0U}, /* Esc: normal menu */
@@ -847,7 +892,7 @@ int main(void) {
         GuBootSilence(); GuBootUnsilence();
         CHECK(!MockConsoleLookups && !MockCursorChanges && !MockGopFillCalls && !MockGopBufCalls);
         CHECK(!GopCon.enabled && !GopCon.gop && !GopConNeedsInit);
-        if (n == 0 || n == 9) CHECK(MockGopStallTicks == 50 && MockConOutSayCalls >= 9);
+        if (n == 0 || n == 9) CHECK(MockGopStallTicks == 100 && MockConOutSayCalls >= 9);
         if (n == 1 || n == 2 || n == 3) CHECK(!MockGopStallTicks);
         if (n == 4) CHECK(MockGopStallTicks == 120);
       }
@@ -856,7 +901,39 @@ int main(void) {
     MockWatchFlag = MockFlagReadFailed = MockFresh = MockProvenOtherConsole = FALSE;
     MockFailOutputAt = 0;
     GuBootSetCsmStatus(GU_CSM_DISABLED);
-    /* GOP declined: use and check all five text counts, plus the CSM warning. */
+    /* No text update was asked for, but the card is already unlocked: an older driver has run in this
+     * start and has reconnected the display. The graphics stay off then too (#117). */
+    for (UINTN ran = 0; ran < 2; ran++) {
+      InitMockLogFs(); Root = &MockRootDir; Table = &gm_st; OwnVolumeIsUsb = FALSE;
+      SeedRunEntry(L"AUTOINST.FLG");
+      GuBootEnableLargeConsole();
+      MockUnlocked = ran != 0;
+      MockGopKeyPos = MockConsoleLookups = MockGopBufCalls = MockGopStallTicks = 0; MockGopKeys[0] = 0;
+      picked = 0;
+      CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == GU_CHOICE_AUTOMATIC && MockGopStallTicks == 100);
+      CHECK((MockConsoleLookups == 0 && MockGopBufCalls == 0) == (ran != 0));
+    }
+    MockUnlocked = FALSE;
+    /* The pause from Windows is still there, so no older driver has run: nothing to skip.
+     * The file of an interrupted start stays, also if it cannot be read. */
+    static const struct { const CHAR8 *text; BOOLEAN stays; } attempts[] = {
+      {"GPU_UNLOCK_PAUSE_ONCE\r\n", FALSE}, {"GPU_UNLOCK_ATTEMPT_ACTIVE\r\n", TRUE}, {"GPU_UNLOCK", TRUE}, {NULL, TRUE},
+    };
+    for (UINTN i = 0; i < sizeof(attempts) / sizeof(attempts[0]); i++) {
+      InitMockLogFs(); Root = &MockRootDir; Table = &gm_st;
+      SeedRunEntry(L"ATTEMPT.FLG");
+      for (UINTN f = 0; f < 8; f++) MockOpenFiles[f].Read = MockAttemptRead;
+      MockAttempt = attempts[i].text;
+      GuDropPauseFromWindows();
+      CHECK(HasAliveEntry(L"ATTEMPT.FLG") == attempts[i].stays);
+    }
+    InitMockLogFs(); Root = &MockRootDir;
+    GuDropPauseFromWindows();
+    CHECK(!HasAliveEntry(L"ATTEMPT.FLG"));
+    Root = NULL;
+    GuDropPauseFromWindows();
+    Table = &gm_st;
+    /* GOP declined: use and check all ten text counts, plus the CSM warning. */
     GuBootEnableLargeConsole(); GopConNeedsInit = FALSE;
     MockGopKeyPos = MockGopStallTicks = MockConOutSayCalls = 0;
     MockGopKeys[0] = 0;
@@ -875,9 +952,9 @@ int main(void) {
       SeedRunEntry(L"AUTOINST.FLG");
       GuBootSetAutoVideo(multi != 0, multi ? 2U : 1U);
       GuBootSetCsmStatus(multi ? GU_CSM_VIDEO_ACTIVE : GU_CSM_DISABLED);
-      MockProvenOtherConsole = TRUE; MockGopStallTicks = 0;
+      MockProvenOtherConsole = TRUE; MockGopStallTicks = MockPauses = 0;
       CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'S');
-      CHECK(MockGopStallTicks == (multi ? 120 : 0) && !HasAliveEntry(L"AUTOINST.FLG"));
+      CHECK(MockGopStallTicks == (multi ? 120 : 0) && MockPauses == (multi ? 0 : 10) && !HasAliveEntry(L"AUTOINST.FLG"));
     }
     /* No card: the log must say so. "Check inconclusive" would send the user to the CSM help. */
     for (UINTN targets = 0; targets < 2; targets++) {
@@ -887,8 +964,8 @@ int main(void) {
       GuBootSetCsmStatus(GU_CSM_DISABLED);
       EFI_FILE_PROTOCOL run_log = MockOpenFiles[7];
       Log = &run_log;
-      MockGopStallTicks = 0; MockStopLine = NULL; picked = 0;
-      CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'S' && !MockGopStallTicks);
+      MockGopStallTicks = MockPauses = 0; MockStopLine = NULL; picked = 0;
+      CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'S' && !MockGopStallTicks && MockPauses == 10);
       Log = NULL;
       CHECK(!HasAliveEntry(L"AUTOINST.FLG"));
       CHECK(MockStopLine && !strcmp(MockStopLine, targets
@@ -908,23 +985,46 @@ int main(void) {
       GuBootSetLanguage(l);
       GuBootSetRebarStatus(GU_REBAR_DISABLED);
       BOOLEAN go = FALSE;
-      CHECK(GuAutoInstallCountdown(&go) == EFI_SUCCESS && go && MockGopStallTicks == 50U);
-      UINT32 found = 0, tips = 0;
-      for (UINT32 r = 0; r < GU_GOP_CON_ROWS; r++) {
-        CHAR16 line[GU_GOP_CON_COLS + 1U];
-        UINTN n = 0;
-        for (UINTN k = 0; GopCon.rows[r][k]; k++)
-          if (GopCon.rows[r][k] != GU_GOP_WIDE_TRAIL) line[n++] = GopCon.rows[r][k];
-        line[n] = L'\0';
-        if (GuGopStrHas(line, L" 1 ") && GuGopStrHas(GuTr(l, GU_STR_AUTO_SFX_ONE), line + n - 5U)) {
-          found++;
-          CHECK(GopCon.rows[r + 1U][0] != L'\0' && GopCon.rows[r + 2U][0] == L'\0');
-        }
-        if (GuGopStrHas(line, L"Resizable BAR")) tips++;
+      CHECK(GuAutoInstallCountdown(&go) == EFI_SUCCESS && go && MockGopStallTicks == 100U);
+      /* Every row has its place and its color, and nothing is wider than the block. */
+      CHECK(BlockIs("..ttt..g*.w=..w.w..."));
+      CHECK(GopCon.frame == 0U && MockGopOobCalls == 0U);
+      CHECK(GuGopStrHas(BlockRow(8U), L"Resizable BAR") && GuGopStrHas(BlockRow(10U), L" 1 "));
+      MockPauses = 0;
+      GuSetupShow(GU_SETUP_CARD); CHECK(BlockIs("..ttt..g............"));
+      GuSetupShow(GU_SETUP_FILES); CHECK(BlockIs("..ttt..g.g.........."));
+      GuSetupShow(GU_SETUP_UNLOCKING); CHECK(BlockIs("..ttt..g.g.w.w..w..."));
+      CHECK(MockPauses == 3U && GopCon.frame == 0U);
+      GuBootSilence(); GuBootUnsilence();
+      GuSetupShow(GU_SETUP_SCREEN); CHECK(BlockIs("..ttt..g.g.g.w......"));
+      GuSetupShow(l == 1U ? GU_SETUP_DONE : GU_SETUP_DONE_S3); CHECK(BlockIs("..ttt..g.g.g.g..g..."));
+      GuSetupLeave(TRUE); CHECK(BlockIs("..ttt..g.g.g.g..gw.."));
+      CHECK(GuGopStrHas(BlockRow(17U), L" 1 ") && MockPauses == 9U && GopCon.frame == GU_GOP_GREEN);
+      /* A failure in each of the steps: that row and the border become red, the rest stays as it was. */
+      static const char *const red[] = {
+        "..ttt..r..r.ww......", "..ttt..g.r..r.ww....", "..ttt..g.g.r..r.ww..", "..ttt..g.g.g.r..r.ww",
+      };
+      for (UINT32 step = 1U; step <= 4U; step++) {
+        GuBootEnableLargeConsole(); (VOID)GuGopConAttach(&GopCon, Table, TRUE); GopConNeedsInit = FALSE;
+        SetupStep = 1U; SetupScreen = FALSE;
+        if (step > 1U) GuSetupShow(GU_SETUP_CARD);
+        if (step > 2U) { GuSetupShow(GU_SETUP_FILES); GuSetupShow(GU_SETUP_UNLOCKING); }
+        if (step > 3U) GuSetupShow(GU_SETUP_SCREEN);
+        MockPauses = 0;
+        GuSetupFailed(GU_STR_COUNT); GuSetupLeave(FALSE);
+        CHECK(BlockIs(red[step - 1U]) && GopCon.frame == GU_GOP_RED && MockPauses == 10U);
       }
-      CHECK(found == 1U && tips == 1U);
-      CHECK(GuGopPickLineColor(GuTr(l, GU_STR_AUTO_TITLE)) == 0x3FB950U);
-      CHECK(GuGopPickLineColor(GuTr(l, GU_STR_AUTO_CSM)) == 0xD29922U);
+      CHECK(MockGopOobCalls == 0U);
+      CHECK(GuGopPickLineColor(GuTr(l, GU_STR_AUTO_CSM)) == GU_GOP_AMBER);
+      /* The reason stands below, in the same column as the rest. */
+      static const UINT32 reasons[] = {GU_STR_INST_VOLUME_FULL, GU_STR_INST_DRIVER_CONFLICT, GU_STR_INST_ERR};
+      for (UINTN r = 0; r < 3; r++) {
+        GuBootEnableLargeConsole(); (VOID)GuGopConAttach(&GopCon, Table, TRUE); GopConNeedsInit = FALSE;
+        SetupStep = 1U; SetupScreen = FALSE;
+        GuSetupShow(GU_SETUP_CARD); GuSetupFailed(reasons[r]);
+        CHECK(BlockIs(r == 2U ? "..ttt..g.r..rrw....." : "..ttt..g.r..rww....."));
+        CHECK(BlockRow(13U)[1] == L' ' && BlockRow(13U)[2] == L'[');
+      }
 
       /* Legacy CSM video: Windows starts, nothing is chosen, and the permission is used up. */
       InitMockLogFs(); Root = &MockRootDir; Table = &gm_st;
@@ -942,7 +1042,7 @@ int main(void) {
       MockGopKeyPos = 0; MockGopStallTicks = 0;
       picked = 0;
       CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == GU_CHOICE_AUTOMATIC);
-      CHECK(MockGopStallTicks == 50U && !HasAliveEntry(L"AUTOINST.FLG"));
+      CHECK(MockGopStallTicks == 100U && !HasAliveEntry(L"AUTOINST.FLG"));
       CHECK(MenuCsmStatus == GU_CSM_VIDEO_ACTIVE);
       MockProvenOtherConsole = FALSE;
       GuBootSetCsmStatus(GU_CSM_DISABLED);

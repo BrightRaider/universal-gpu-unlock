@@ -249,7 +249,7 @@ texts! {
     Tile1: "The PC restarts", "PC startet neu", "电脑重启";
     Tile1Why: "You do not have to press anything.", "Du musst nichts drücken.", "不需要按任何键。";
     Tile2: "Black screen", "Schwarzer Bildschirm", "黑色画面";
-    Tile2Why: "It counts down 5 seconds and unlocks your card.", "Er zählt 5 Sekunden herunter und entsperrt deine Karte.", "倒数 5 秒后解锁你的显卡。";
+    Tile2Why: "It counts down 10 seconds and unlocks your card.", "Er zählt 10 Sekunden herunter und entsperrt deine Karte.", "倒数 10 秒后解锁你的显卡。";
     Tile2Key: "Press I, type INSTALL and press Enter. The PC then restarts once more.", "Drücke I, tippe INSTALL und drücke Enter. Der PC startet dann noch einmal neu.", "按 I，输入 INSTALL，再按 Enter。之后电脑会再重启一次。";
     Tile3: "Windows starts", "Windows startet", "Windows 启动";
     Tile3Why: "Your card is unlocked.", "Deine Karte ist entsperrt.", "你的显卡已解锁。";

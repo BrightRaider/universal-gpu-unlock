@@ -11,6 +11,10 @@
 #define GU_GOP_GLYPH_W 8U
 #define GU_GOP_GLYPH_H 16U
 #define GU_GOP_WIDE_TRAIL 0xFFFFU
+#define GU_GOP_GREY 0x2B313BU
+#define GU_GOP_GREEN 0x3FB950U
+#define GU_GOP_RED 0xF85149U
+#define GU_GOP_AMBER 0xD29922U
 
 #ifndef GU_UEFI_LANG_IMPLEMENTATION
 #define GU_UEFI_LANG_IMPLEMENTATION
@@ -27,6 +31,7 @@ typedef struct {
   UINT32 origin_y;
   UINT32 cur_row;
   UINT32 cur_col;
+  UINT32 frame; /* color of the border, 0 is grey */
   CHAR16 rows[GU_GOP_CON_ROWS][GU_GOP_CON_COLS + 2U];
 } GU_GOP_CON;
 
@@ -190,8 +195,14 @@ static BOOLEAN GuGopStrHas(const CHAR16 *s, const CHAR16 *needle) {
     return FALSE;
   for (UINTN i = 0; s[i]; i++) {
     UINTN j = 0;
-    while (needle[j] && s[i + j] == needle[j])
+    /* A row of the block has a trail after each wide letter. It is not part of the text. */
+    for (UINTN k = i; needle[j]; k++) {
+      if (s[k] == GU_GOP_WIDE_TRAIL)
+        continue;
+      if (s[k] != needle[j])
+        break;
       j++;
+    }
     if (!needle[j])
       return TRUE;
   }
@@ -209,18 +220,18 @@ static UINT32 GuGopPickLineColor(const CHAR16 *line) {
       GuGopStrHas(line, L"\x5DF2\x5B89\x5168\x4E2D\x6B62") ||
       GuGopStrHas(line, L"\x5DF2\x62D2\x7EDD") || GuGopStrHas(line, L"\x5931\x8D25") ||
       GuGopStrHas(line, L"GESTOPPT") || GuGopStrHas(line, L"ABGELEHNT") ||
-      GuGopStrHas(line, L"FEHLGESCHLAGEN"))
-    return 0xF85149U;
+      GuGopStrHas(line, L"FEHLGESCHLAGEN") || GuGopStrHas(line, L"[FEHLER]"))
+    return GU_GOP_RED;
   if (GuGopStrHas(line, L"[ OK ]") || GuGopStrHas(line, L"[OK]") ||
       GuGopStrHas(line, L"ALREADY UNLOCKED") || GuGopStrHas(line, L"BEREITS ENTSPERRT") ||
       GuGopStrHas(line, L"\x5DF2\x89E3\x9501") || GuGopStrHas(line, L"TRANSACTION OK") ||
       GuGopStrHas(line, L"Universal GPU Unlock"))
-    return 0x3FB950U;
+    return GU_GOP_GREEN;
   if (GuGopStrHas(line, L"[!]") || GuGopStrHas(line, L"WARNING") ||
       GuGopStrHas(line, L"WARNUNG") || GuGopStrHas(line, L"\x8B66\x544A") ||
       GuGopStrHas(line, L"[SAFEGUARD") || GuGopStrHas(line, L"[TIMEOUT]") ||
       GuGopStrHas(line, L"[\x8D85\x65F6]") || GuGopStrHas(line, L"[ZEIT"))
-    return 0xD29922U;
+    return GU_GOP_AMBER;
   if (GuGopStrHas(line, L"[TIP]") || GuGopStrHas(line, L"[\x63D0\x793A]") ||
       GuGopStrHas(line, L" [i] "))
     return 0x58A6FFU;
@@ -296,22 +307,34 @@ static VOID GuGopConDrawRow(const GU_GOP_CON *c, UINT32 row) {
   }
 }
 
+/* Only the four lines of the border, so the text inside stays as it is. */
+static VOID GuGopConDrawFrame(const GU_GOP_CON *c) {
+  UINT32 border = c->scale;
+  UINT32 out = 5U * c->scale; /* 4 for the gap to the text and 1 for the border */
+  if (c->origin_x < out || c->origin_y < out)
+    return;
+  UINT32 x = c->origin_x - out, y = c->origin_y - out;
+  UINT32 w = GU_GOP_CON_COLS * GU_GOP_GLYPH_W * c->scale + 2U * out;
+  UINT32 h = GU_GOP_CON_ROWS * GU_GOP_GLYPH_H * c->scale + 2U * out;
+  UINT32 rgb = c->frame ? c->frame : GU_GOP_GREY;
+  GuGopFillRect(c->gop, rgb, x, y, w, border);
+  GuGopFillRect(c->gop, rgb, x, y + h - border, w, border);
+  GuGopFillRect(c->gop, rgb, x, y, border, h);
+  GuGopFillRect(c->gop, rgb, x + w - border, y, border, h);
+}
+
+/* Without a picture the color is kept for the next one. */
+static VOID GuGopConSetFrame(GU_GOP_CON *c, UINT32 rgb) {
+  c->frame = rgb;
+  if (c->gop && c->gop->Blt)
+    GuGopConDrawFrame(c);
+}
+
 static VOID GuGopConPaintFrameAndScreen(const GU_GOP_CON *c, BOOLEAN redraw_rows) {
   if (!c || !c->gop || !c->gop->Blt)
     return;
   GuGopFillRect(c->gop, 0x000000U, 0U, 0U, c->h_res, c->v_res);
-  UINT32 box_w = GU_GOP_CON_COLS * GU_GOP_GLYPH_W * c->scale;
-  UINT32 box_h = GU_GOP_CON_ROWS * GU_GOP_GLYPH_H * c->scale;
-  UINT32 pad = 4U * c->scale;
-  UINT32 border = c->scale;
-  if (c->origin_x >= pad + border && c->origin_y >= pad + border) {
-    GuGopFillRect(c->gop, 0x2B313BU,
-                  c->origin_x - pad - border, c->origin_y - pad - border,
-                  box_w + 2U * (pad + border), box_h + 2U * (pad + border));
-    GuGopFillRect(c->gop, 0x000000U,
-                  c->origin_x - pad, c->origin_y - pad,
-                  box_w + 2U * pad, box_h + 2U * pad);
-  }
+  GuGopConDrawFrame(c);
   if (redraw_rows) {
     for (UINT32 r = 0U; r < GU_GOP_CON_ROWS; r++) {
       if (c->rows[r][0] != L'\0')

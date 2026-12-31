@@ -12,7 +12,9 @@ static int failures;
 
 /* Every step leaves one letter:
  * F safeguard set, f safeguard cleared, I installed, D driver switched off, O display order,
- * U unlocked, C reconnected, K fallback picture offered, W Windows started, H halted, R restart. */
+ * U unlocked, C reconnected, K fallback picture offered, W Windows started, H halted, R restart.
+ * The screen of the setup from Windows: 1 card, 2 files, 3 unlocking, 4 screen, 5 done, 6 done with
+ * sleep mode, X did not work, l counts down after success, x after a failure, P pause dropped. */
 static char steps[64];
 static UINTN step_count;
 static void Step(char c) { if (step_count + 1U < sizeof(steps)) steps[step_count++] = c; }
@@ -34,12 +36,15 @@ static struct {
   UINT32 options, install_mask, last_mask;
   EFI_HANDLE first_connected, last_connected;
   UINTN said_s3_failed, said_unlock_ok, said_restart_text;
+  UINT32 reason;
+  BOOLEAN paused, interrupted;
 } m;
 
 VOID GuLog(const char *format, ...) { (void)format; }
 VOID GuInit(EFI_BOOT_SERVICES *bs, EFI_PCI_IO_PROTOCOL *pci) { (void)bs; (void)pci; }
 EFI_STATUS GuBootOpen(EFI_HANDLE i, EFI_SYSTEM_TABLE *t) { (void)i; (void)t; return EFI_SUCCESS; }
-EFI_STATUS GuBootClose(VOID) { return EFI_SUCCESS; }
+static BOOLEAN Closed;
+EFI_STATUS GuBootClose(VOID) { Closed = TRUE; return EFI_SUCCESS; }
 EFI_STATUS GuBootSyncLog(VOID) { return EFI_SUCCESS; }
 VOID GuBootSilence(VOID) {}
 VOID GuBootUnsilence(VOID) {}
@@ -56,6 +61,11 @@ const CHAR16 *GuBootUiStr(UINT32 id) {
   return L"";
 }
 VOID GuBootSay(const CHAR16 *text) { (void)text; }
+VOID GuSetupShow(GU_SETUP_STEP step) { Step((char)('1' + step)); }
+VOID GuSetupFailed(UINT32 reason) { Step('X'); m.reason = reason; }
+/* GuBootClose() takes the block off the screen, so it has to come later. */
+VOID GuSetupLeave(BOOLEAN worked) { CHECK(!Closed); Step(worked ? 'l' : 'x'); }
+VOID GuDropPauseFromWindows(VOID) { if (m.paused) { Step('P'); m.paused = FALSE; } }
 VOID GuBootSetCsmStatus(UINT32 s) { (void)s; }
 VOID GuBootSetAutoVideo(BOOLEAN known, UINTN targets) { m.video_known = known; m.targets = targets; }
 VOID GuBootSetRebarStatus(UINT32 s) { (void)s; }
@@ -68,7 +78,7 @@ BOOLEAN GuCsmProbeComplete(VOID) { return m.probes != m.incomplete; }
 BOOLEAN GuCsmAutoOnSecondary(EFI_SYSTEM_TABLE *t) { (void)t; return m.other_console; }
 UINT32 GuProbePreMenuRebarStatus(EFI_SYSTEM_TABLE *t) { (void)t; return 0; }
 EFI_STATUS GuBootChoose(CHAR16 *choice) { *choice = m.choice; return EFI_SUCCESS; }
-BOOLEAN GuCheckSafeguardFlag(VOID) { return FALSE; }
+BOOLEAN GuCheckSafeguardFlag(VOID) { return m.paused || m.interrupted; }
 EFI_STATUS GuSetSafeguardFlag(VOID) { Step('F'); return m.safeguard; }
 EFI_STATUS GuClearSafeguardFlag(VOID) { Step('f'); return EFI_SUCCESS; }
 
@@ -143,6 +153,7 @@ static EFI_RUNTIME_SERVICES Rs;
 static EFI_SYSTEM_TABLE St;
 
 static void Fresh(CHAR16 choice) {
+  Closed = FALSE;
   memset(&m, 0, sizeof(m)); memset(&Gu, 0, sizeof(Gu));
   step_count = 0;
   m.choice = choice; m.gpus = 1; m.s3_works = TRUE;
@@ -163,41 +174,48 @@ int main(void) {
 
   /* Windows setup: safeguard first, then install and unlock without restarting. */
   Fresh(GU_CHOICE_AUTOMATIC); Run();
-  CHECK(Steps("FIOUCKfWH") && (m.options & GU_UNLOCK_REGISTER_S3) && m.said_restart_text == 0);
+  CHECK(Steps("1FIO23UCKf46lWH") && (m.options & GU_UNLOCK_REGISTER_S3) && m.said_restart_text == 0);
   Fresh(GU_CHOICE_AUTOMATIC); m.s3_works = FALSE; Run();
-  CHECK(Steps("FIOUCKfWH") && m.said_s3_failed == 0 && m.said_unlock_ok == 1);
+  CHECK(Steps("1FIO23UCKf45lWH") && m.said_s3_failed == 0);
   Fresh(GU_CHOICE_AUTOMATIC); m.turing = TRUE; Run();
-  CHECK(Steps("FIOUCKfWH") && !(m.options & GU_UNLOCK_REGISTER_S3) && m.install_mask == GU_ARCH_BIT_TURING);
+  CHECK(Steps("1FIO23UCKf45lWH") && !(m.options & GU_UNLOCK_REGISTER_S3) && m.install_mask == GU_ARCH_BIT_TURING);
 
   /* No installation or active discovery after an incomplete or changed probe. */
-  Fresh(GU_CHOICE_AUTOMATIC); m.incomplete = 1; Run(); CHECK(Steps("W"));
-  Fresh(GU_CHOICE_AUTOMATIC); m.incomplete = 2; Run(); CHECK(Steps("W"));
-  Fresh(GU_CHOICE_AUTOMATIC); m.changed = TRUE; Run(); CHECK(Steps("W"));
-  Fresh(GU_CHOICE_AUTOMATIC); m.video_active = 2; Run(); CHECK(Steps("W"));
-  Fresh(GU_CHOICE_AUTOMATIC); m.video_active = 2; m.other_console = TRUE; Run(); CHECK(Steps("FIOUCKfWH"));
-  Fresh(GU_CHOICE_AUTOMATIC); m.gpus = 2; m.video_active = 3; m.other_console = TRUE; Run(); CHECK(Steps("W"));
-  Fresh(GU_CHOICE_AUTOMATIC); m.gpus = 2; m.incomplete = 3; m.windows = EFI_NOT_FOUND; Run(); CHECK(Steps("W"));
-  Fresh(GU_CHOICE_AUTOMATIC); m.gpus = 2; Run(); CHECK(Steps("FIOUCCKfWH"));
-  Fresh(GU_CHOICE_AUTOMATIC); m.changed_active = TRUE; Run(); CHECK(Steps("FIDfW"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.incomplete = 1; Run(); CHECK(Steps("XxW"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.incomplete = 2; Run(); CHECK(Steps("XxW"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.changed = TRUE; Run(); CHECK(Steps("XxW") && m.reason == GU_STR_COUNT);
+  Fresh(GU_CHOICE_AUTOMATIC); m.video_active = 2; Run(); CHECK(Steps("XxW"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.video_active = 2; m.other_console = TRUE; Run(); CHECK(Steps("1FIO23UCKf46lWH"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.gpus = 2; m.video_active = 3; m.other_console = TRUE; Run(); CHECK(Steps("XxW"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.gpus = 2; m.incomplete = 3; m.windows = EFI_NOT_FOUND; Run(); CHECK(Steps("XxW"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.gpus = 2; Run(); CHECK(Steps("1FIO23UCCKf46lWH"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.changed_active = TRUE; Run(); CHECK(Steps("1FIDfXxW"));
 
   /* It could not be installed: nothing is unlocked, Windows starts. */
-  Fresh(GU_CHOICE_AUTOMATIC); m.install = EFI_VOLUME_FULL; Run(); CHECK(Steps("FIfW"));
-  Fresh(GU_CHOICE_AUTOMATIC); m.safeguard = EFI_DEVICE_ERROR; Run(); CHECK(Steps("FfW"));
-  Fresh(GU_CHOICE_AUTOMATIC); m.changed_active = TRUE; m.disable = EFI_WRITE_PROTECTED; Run(); CHECK(Steps("FIDW"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.install = EFI_VOLUME_FULL; Run();
+  CHECK(Steps("1FIfXxW") && m.reason == GU_STR_INST_VOLUME_FULL);
+  Fresh(L'I'); m.install = EFI_VOLUME_FULL; Run(); CHECK(Steps("IR"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.safeguard = EFI_DEVICE_ERROR; Run(); CHECK(Steps("1FfXxW"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.changed_active = TRUE; m.disable = EFI_WRITE_PROTECTED; Run(); CHECK(Steps("1FIDXxW"));
   Fresh(GU_CHOICE_AUTOMATIC); m.inventory = EFI_NOT_FOUND; Run(); CHECK(Steps("W"));
   /* The menu is told that there is no card, which is something else than an unclear video check. */
   CHECK(m.targets == 0 && !m.video_known);
   Fresh(L'S'); m.incomplete = 1; Run(); CHECK(m.targets == 1 && !m.video_known);
   Fresh(L'S'); m.gpus = 2; Run(); CHECK(m.targets == 2 && m.video_known);
   /* No Windows image to start from here: the way with two restarts. */
-  Fresh(GU_CHOICE_AUTOMATIC); m.windows = EFI_NOT_FOUND; Run(); CHECK(Steps("IR"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.windows = EFI_NOT_FOUND; Run(); CHECK(Steps("1IR"));
   Fresh(L'U'); m.windows = EFI_NOT_FOUND; Run(); CHECK(Steps("fW"));
 
   /* The unlock was refused before any change: Windows starts, the driver stays. */
-  Fresh(GU_CHOICE_AUTOMATIC); m.unlock = EFI_NOT_READY; Run(); CHECK(Steps("FIOUfW"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.unlock = EFI_NOT_READY; Run(); CHECK(Steps("1FIO23UfXxW") && m.reason == GU_STR_COUNT);
   /* It stopped in the middle: the driver must not repeat that at the next start. */
-  Fresh(GU_CHOICE_AUTOMATIC); m.unlock = EFI_NOT_READY; m.mutated = TRUE; Run(); CHECK(Steps("FIOUCDH"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.unlock = EFI_NOT_READY; m.mutated = TRUE; Run(); CHECK(Steps("1FIO23UCDH"));
   Fresh(L'U'); m.unlock = EFI_NOT_READY; m.mutated = TRUE; Run(); CHECK(Steps("FOUCH"));
+
+  /* The pause for the older driver is still there, so none has run: the setup goes on.
+   * After a start that was really interrupted nothing is unlocked. */
+  Fresh(GU_CHOICE_AUTOMATIC); m.paused = TRUE; Run(); CHECK(Steps("P1FIO23UCKf46lWH"));
+  Fresh(GU_CHOICE_AUTOMATIC); m.interrupted = TRUE; Run(); CHECK(Steps("fW"));
 
   /* Two GPUs: the one with the monitor is first in the unlock and last to be connected. */
   Fresh(L'U'); m.gpus = 2; Run();
