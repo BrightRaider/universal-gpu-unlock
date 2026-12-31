@@ -32,6 +32,22 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 
 ## 60-Sekunden-Schnellstart
 
+<details>
+<summary><b>Vorschau: So sieht das aus (4 Bilder)</b></summary>
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="50%"><b>1.</b> Auf <b>Karte entsperren</b> klicken<br><br><img src="images/program-de.png" alt="Das Programm vor der Entsperrung" /></td>
+    <td align="center" valign="top" width="50%"><b>2.</b> Einmal neu starten<br><br><img src="images/first-start-de.png" alt="Der erste Neustart, alle vier Schritte sind grün" /></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%"><b>3.</b> Fertig<br><br><img src="images/unlocked-de.png" alt="Das Programm nach der Entsperrung, 149 auf 245 TFLOPS" /></td>
+    <td align="center" valign="top" width="50%">Nur mit USB-Stick: das Bootmenü<br><br><img src="images/uefi-boot-menu-de.png" alt="Vorschau: UEFI-Bootmenü" /></td>
+  </tr>
+</table>
+
+</details>
+
 1. **Einrichten (`Universal-GPU-Unlock.exe`):** **[Programm herunterladen](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**, öffnen und auf **Karte entsperren** klicken. Es prüft deinen PC, holt die Dateien von GitHub und richtet alles ein. Einen USB-Stick brauchst du nicht:
    - **Einmal neu starten:** Ein schwarzer Bildschirm zählt 10 Sekunden herunter und entsperrt deine Karte, danach startet Windows. *(Lass den PC an, bis Windows da ist.)* Ab dann entsperrt jeder Start automatisch.
    - **Lieber mit USB-Stick?** Auf **USB-Stick vorbereiten** klicken und mit Schritt 2 weitermachen. Das ist gut für mehrere PCs, oder wenn du es erst einmal ausprobieren willst.
@@ -41,12 +57,6 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
    - `[P]` **Unlock + Standby:** Bleibt auch nach dem Windows-Standby aktiv *(RTX 30/40)*.
    - `[I]` **Auto-Unlock ohne USB-Stick:** Installiert einen kleinen Starttreiber. Jeder Start entsperrt automatisch, und RTX 30/40 bleiben auch nach dem Standby entsperrt. Mit `INSTALL` bestätigen. *(Der PC startet dann von selbst neu. Lass ihn an, bis Windows da ist.)*
    - `[R]` **Deinstallieren** *(`REMOVE` tippen)* / `[S]` **Windows normal starten**
-
-   <details>
-   <summary><b>Vorschau: UEFI-Bootmenü</b></summary>
-   <br>
-   <img src="images/uefi-boot-menu-de.png" alt="Vorschau: UEFI-Bootmenü" width="760" />
-   </details>
 
 3. **Unter Windows prüfen & optimieren:** Das Programm noch einmal öffnen. Es sagt dir, ob deine Karte entsperrt ist, misst das Tempo und öffnet das Dashboard mit Standby-Status, Power-Limit und Taktgrenzen.
    - *Python:* Nur das Dashboard braucht 64-Bit-Python (`3.10–3.13`). Der Tempo-Test läuft ohne.

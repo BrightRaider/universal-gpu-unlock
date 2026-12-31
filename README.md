@@ -32,6 +32,22 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 
 ## 60-Second Quick Start
 
+<details>
+<summary><b>Preview: what it looks like (4 pictures)</b></summary>
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="50%"><b>1.</b> Click <b>Unlock my card</b><br><br><img src="docs/images/program.png" alt="The program before the unlock" /></td>
+    <td align="center" valign="top" width="50%"><b>2.</b> Restart once<br><br><img src="docs/images/first-start.png" alt="The first restart, all four steps are green" /></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%"><b>3.</b> Done<br><br><img src="docs/images/unlocked.png" alt="The program after the unlock, 149 to 245 TFLOPS" /></td>
+    <td align="center" valign="top" width="50%">Only with a USB stick: the boot menu<br><br><img src="docs/images/uefi-boot-menu.png" alt="Preview: UEFI Boot Menu" /></td>
+  </tr>
+</table>
+
+</details>
+
 1. **Set up (`Universal-GPU-Unlock.exe`):** **[Download the program](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**, open it and click **Unlock my card**. It checks your PC, gets the files from GitHub and sets everything up. You do not need a USB stick:
    - **Restart once:** A black screen counts down 10 seconds and unlocks your card, then Windows starts. *(Keep the PC switched on until Windows is up.)* From then on, every start unlocks automatically.
    - **Rather with a USB stick?** Click **Prepare a USB stick** and go on with step 2. That is good for several PCs, or if you want to try it once first.
@@ -41,12 +57,6 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
    - `[P]` **Unlock + Sleep:** Also stays unlocked after Windows Sleep *(RTX 30/40)*.
    - `[I]` **Auto-Unlock Without USB:** Installs a small boot driver. Every start unlocks automatically, and RTX 30/40 stay unlocked after sleep. Type `INSTALL` to confirm. *(The PC then restarts by itself. Keep it switched on until Windows is up.)*
    - `[R]` **Uninstall** *(type `REMOVE`)* / `[S]` **Boot Windows Normally**
-
-   <details>
-   <summary><b>Preview: UEFI Boot Menu</b></summary>
-   <br>
-   <img src="docs/images/uefi-boot-menu.png" alt="Preview: UEFI Boot Menu" width="760" />
-   </details>
 
 3. **Verify & Tune in Windows:** Open the program again. It says if your card is unlocked, tests the speed and opens the Dashboard with Sleep status, Power Limit and Clock Caps.
    - *Python:* Only the Dashboard needs 64-bit Python (`3.10–3.13`). The speed test works without it.

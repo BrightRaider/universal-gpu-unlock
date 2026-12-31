@@ -32,6 +32,22 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 
 ## 60 秒快速上手
 
+<details>
+<summary><b>预览：实际画面（4 张图）</b></summary>
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="50%"><b>1.</b> 点击<b>解锁显卡</b><br><br><img src="images/program-zh.png" alt="解锁前的程序" /></td>
+    <td align="center" valign="top" width="50%"><b>2.</b> 重启一次<br><br><img src="images/first-start-zh.png" alt="首次重启，四个步骤全部为绿色" /></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%"><b>3.</b> 完成<br><br><img src="images/unlocked-zh.png" alt="解锁后的程序，149 提升到 245 TFLOPS" /></td>
+    <td align="center" valign="top" width="50%">仅限 U 盘方式：启动菜单<br><br><img src="images/uefi-boot-menu-zh.png" alt="预览：UEFI 启动菜单" /></td>
+  </tr>
+</table>
+
+</details>
+
 1. **设置（`Universal-GPU-Unlock.exe`）：** **[下载程序](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**，打开后点击**解锁显卡**。它会检查你的电脑，从 GitHub 获取文件并完成全部设置。不需要 U 盘：
    - **重启一次：** 黑色画面会倒数 10 秒并解锁显卡，然后启动 Windows。*（请保持开机直到进入 Windows。）* 之后每次开机都会自动解锁。
    - **想用 U 盘？** 点击**制作 U 盘**，然后继续第 2 步。适合多台电脑，或者想先试一次。
@@ -41,12 +57,6 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
    - `[P]` **解锁 + 睡眠：** Windows 睡眠后也保持解锁 *（RTX 30/40）*。
    - `[I]` **免 U 盘自动解锁：** 安装一个小型启动驱动。每次开机自动解锁，RTX 30/40 在睡眠后也保持解锁。输入 `INSTALL` 确认。*（之后电脑会自动重启，请保持开机直到进入 Windows。）*
    - `[R]` **卸载** *（输入 `REMOVE`）* / `[S]` **正常启动 Windows**
-
-   <details>
-   <summary><b>预览：UEFI 启动菜单</b></summary>
-   <br>
-   <img src="images/uefi-boot-menu-zh.png" alt="预览：UEFI 启动菜单" width="760" />
-   </details>
 
 3. **在 Windows 中验证与调优：** 再次打开程序，它会告诉你显卡是否已解锁，可以测速，也可以打开控制面板，查看睡眠状态、功耗上限与频率限制。
    - *Python：* 只有控制面板需要 64 位 Python（`3.10–3.13`）。测速不需要 Python。

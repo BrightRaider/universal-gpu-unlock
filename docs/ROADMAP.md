@@ -4,10 +4,20 @@
 
 Tracked notes for changes I deliberately held back until active issues settle or real hardware reports arrive.
 
-## Firmware and Windows 3.1.0 are in local testing
-- **`v3.0.4`** is a regular release (`latest`), with `Universal-GPU-Unlock.exe` and `Universal_GPU_Unlock_v3.0.4.zip`. The only C source change since `v3.0.3` is the device ID list (`src/gpu_device_ids.h`, now `100` IDs); both EFI files were rebuilt and signed with the existing certificate.
+## Next versions
+**`v3.1.0`** (`2026-12-31`) is the current release.
+
+- **`v3.1.1`:** only errors that people report after `v3.1.0`.
+- **`v3.2.0`:**
+  - **A shorter start page on GitHub:** the files of the package move into one folder and the documents into `docs/`. Inside the ZIP nothing changes.
+  - **Compare your speed:** after the speed test, the program shows what others reach with the same card. The values are built in, nothing goes to the internet.
+  - **When the start menu does not open (`refs #119`, `refs #120`, `refs #133`, `refs #143`):** improve these cases once there are reports about `v3.1.0`.
+- **Later, only if somebody needs it:** a Dashboard without Python, and a signed program (see "Code Signing" below).
+
+## Where `v3.0.4` stood (`2026-12-30`)
+- **`v3.0.4`** was a regular release, with `Universal-GPU-Unlock.exe` and `Universal_GPU_Unlock_v3.0.4.zip`. The only C source change since `v3.0.3` is the device ID list (`src/gpu_device_ids.h`, now `100` IDs); both EFI files were rebuilt and signed with the existing certificate.
 - **Closed issues (since `v3.0.3`):** `#65` (`RTX 2070 Max-Q` `10DE:1F14`), `#67` (`RTX 3070 Ti Laptop` `10DE:24E0`), and `#70` (`RTX 2070 SUPER`, `Gigabyte Z97-D3H-CF`) closed `NOT_PLANNED` after 48 h without reply; `#110` (`RTX 3070 Ti Laptop` `10DE:24A0`) and `#111` (`RTX 4070 Laptop` `10DE:2820`, `Dell 0PHRDD`, resolved via `v3.0.4` + `#113`) closed `COMPLETED` / `verified-hardware`. Verified hardware discussions added across all 7 tables: `#97` (`RTX 3070`), `#98`, `#100`, `#101` (`RTX 4090`), `#103` (`RTX 2080`), `#106` (`RTX 4050 Laptop`), `#107` (`RTX 3070 Laptop`), `#108` (`RTX 3050`), `#112` (`RTX 2080 SUPER`), `#113` (`RTX 4070 Laptop`), and `#114` (`RTX 3070`, Secure Boot ON).
-- **Active open issues:** **`#82`** (`RTX 3090`, `X570 AORUS XTREME`, awaiting the `v3.0.3-test.1` result, not part of `v3.0.4`), **`#85`** (`RTX 3060`, `ASUS TUF GAMING B660M-PLUS WIFI D4`, `v3.0.2` did not unlock, log missing), **`#89`** (`RTX 3080 Ti`, `ASUS PRIME B550M-A AC`, Windows Defender `os error 225`), **`#93`** (`RTX 4060`, `MSI B760M GAMING PLUS WIFI DDR4`, `E17`, BIOS dropped boot entry), **`#96`** (duplicate/stale NVIDIA registry entries), **`#99`**, **`#102`**, **`#104`**, **`#105`** (laptop `E11` / report diagnostics), and **`#109`** (`RTX 3070 Ti Laptop` `10DE:24A0`, awaiting `v3.0.4-test.1` / `v3.0.4` result).
+- **Open issues at that time:** **`#82`** (`RTX 3090`, `X570 AORUS XTREME`, awaiting the `v3.0.3-test.1` result, not part of `v3.0.4`), **`#85`** (`RTX 3060`, `ASUS TUF GAMING B660M-PLUS WIFI D4`, `v3.0.2` did not unlock, log missing), **`#89`** (`RTX 3080 Ti`, `ASUS PRIME B550M-A AC`, Windows Defender `os error 225`), **`#93`** (`RTX 4060`, `MSI B760M GAMING PLUS WIFI DDR4`, `E17`, BIOS dropped boot entry), **`#96`** (duplicate/stale NVIDIA registry entries), **`#99`**, **`#102`**, **`#104`**, **`#105`** (laptop `E11` / report diagnostics), and **`#109`** (`RTX 3070 Ti Laptop` `10DE:24A0`, awaiting `v3.0.4-test.1` / `v3.0.4` result).
 - **Previously closed issues (`v3.0.3` and earlier):** `#45`, `#47` / PR `#48`, `#49`, `#51`, `#53`, `#55`, `#56`, `#60`, `#63`, `#76`, `#78`, `#83`, `#94`; closed without a new log: `#41`, `#50`, `#54`.
 
 ## Shipped in `v3.0.4` (`2026-12-30`, released)
@@ -29,7 +39,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
   - A line on the start page if an update did not start at the restart, and `E17` that stays until a log proves the new version (`refs #83`).
   - Right card names on the project page (NVIDIA's own list), before and after for four more cards, and no CMP 90HX in the lists, because its ID `10DE:220D` is not supported.
 
-## Windows 3.1.0 on `feat/v3.0.5` (local, unreleased)
+## Shipped in `v3.1.0` (`2026-12-31`, released) and still open
 
 - The [Windows guide](WINDOWS_3.1.md) covers the 3.0.4 update, offline package checks, safer USB handling, comparable benchmarks, power diagnostics and setup recovery. #111, #115, #116, #118, #119 and #120 are included in this work.
 - The [MSI report](https://github.com/BrightRaider/universal-gpu-unlock/issues/115) measured 15.5 to 25 TFLOPS with the added runtime power setting. Confirm the packaged switch on the affected laptop and check the same symptom on the Lenovo. A successful boot log alone cannot confirm Windows speed.
