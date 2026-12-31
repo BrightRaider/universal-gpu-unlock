@@ -20,7 +20,7 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
   - A laptop that falls back to stock speed gets **Keep awake and restart**. It restarts only if the protection is really on (#99, #104, #105).
   - After an update that froze at the restart, the next try removes the older driver first (refs #117).
   - A setup that was stopped by an unclear CSM check offers the USB stick (refs #121). If v3.0.4 or older stopped it, the app offers **Unlock my card** right away, because the new boot files decide that check themselves.
-  - The setup hint describes the tested Vanguard configuration with Secure Boot on and `AdaUnlock_SecureBoot.cer` appended to `db` (#127).
+  - For PCs with Riot Vanguard the setup says to leave Secure Boot on and append `AdaUnlock_SecureBoot.cer` to `db` (#127). I tested Vanguard with Secure Boot on.
 - **Measurement and reporting.** Three samples per GPU, automatic comparison of compatible results and separate per-card status make mixed outcomes visible. Reports include live power settings and the display location (#111). Support ZIPs exclude unrelated files.
 - **The reason stands in the report itself (`report.rs`, refs #99, #104, #105, #132).** The filled-in page on GitHub now names the line of the boot log that says how the start ended, for example `Log says: Preflight failed at Gops() | STOP: stage=preflight`. So the report helps even if nobody presses Ctrl+V. The longer power details come with the pasted log, because the address of the page has little room and would otherwise have stayed empty. With Secure Boot on, the report also says if the unlock key is in `db` (refs #133).
 - **Windows guidance.** Improved Python alias handling (#116), a clear unsupported message for RTX 50 (#118) and Fast Boot / Ultra Fast guidance across board brands when DriverOrder has an entry but the current boot log is missing (#119, #120).
@@ -32,6 +32,8 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 - **Smaller fixes.** The Fast Boot hint only counts my own driver entry. The speed test has more time for several cards. A value saved in the Dashboard appears again as *Before* until the app has its own. A damaged ZIP beside the app no longer blocks the download. The removal deletes the old desktop button *Fast-Unlock-Sleep* again, and the `AD102-UNLOCK` log folder from before 1.8.13.
 - **RTX 3050 A Laptop (refs #125).** Added the Ada AD106M device `10DE:2822` and a provisional low-power benchmark profile. Real hardware confirmation is pending.
 - **RTX 3060 Ti GDDR6X (refs #139).** Added the Ampere GA104 device `10DE:24C9`. The reporter measured 34.6 TFLOPS at stock speed, in the range of the other limited RTX 3060 Ti cards. Real hardware confirmation is pending. The device list now has 102 IDs.
+- **RTX 3070 Laptop `10DE:24DD` confirmed (refs #121).** A Lenovo Legion 5 15ACH6H went from 30.7 to 48.5 TFLOPS (+58.0%) with 3.0.4, without a USB stick.
+- **Help page (refs #121).** E01 now tells laptop users to try the other graphics mode, because the Legion 5 needed `Discrete` while other laptops needed `Hybrid`. E19 explains the question that some boards ask after **Append**: "Yes" only loads the factory keys, "No" lets you pick my file.
 - See the [Windows guide](docs/WINDOWS_3.1.md) and [hardware reference](docs/HARDWARE.md) for details.
 
 

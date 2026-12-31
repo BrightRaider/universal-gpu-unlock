@@ -93,7 +93,7 @@ def check_error_numbers():
     all_ui_strings = set(re.findall(r'"([^"]+)"', texts_rs))
     # Action words that legitimately appear in index.html prose/BIOS menus rather than texts.rs buttons.
     ignored_quotes = {
-        "Ultimate", "Discrete", "Custom", "Key Management", "db", "Authorized Signatures",
+        "Hybrid", "Dynamic", "Discrete", "Yes", "No", "Custom", "Key Management", "db", "Authorized Signatures",
         "Append", "Delete", "Clear", "GPU Unlock Setup",
         "Windows 安全中心", "开始", "磁盘管理", "Nur dedizierte Grafik", "仅独立显卡",
     }
