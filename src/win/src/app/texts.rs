@@ -145,7 +145,7 @@ texts! {
     VanguardNote: "Vanguard tested with Secure Boot on. Append AdaUnlock_SecureBoot.cer to db.", "Vanguard mit aktivem Secure Boot getestet. AdaUnlock_SecureBoot.cer per Append zu db hinzufügen.", "已在开启 Secure Boot 时测试 Vanguard。请用 Append 将 AdaUnlock_SecureBoot.cer 追加到 db。";
     FastBootNote: "If the unlock does not work, turn off Fast Boot in the BIOS.", "Klappt die Entsperrung nicht, schalte Fast Boot im BIOS aus.", "如果解锁没有成功，请在 BIOS 中关闭 Fast Boot。";
     BoardB760mTip: "ASRock B760M: turn off Fast Boot and Ultra Fast Boot in the BIOS first.", "ASRock B760M: Schalte vorher Fast Boot und Ultra Fast Boot im BIOS aus.", "ASRock B760M：请先在 BIOS 中关闭 Fast Boot 和 Ultra Fast Boot。";
-    LaptopMuxTip: "Laptop: if the unlock does not work, set the graphics to Hybrid in the BIOS.", "Laptop: Klappt die Entsperrung nicht, stelle im BIOS die Grafik auf Hybrid.", "笔记本：如果解锁没有成功，请在 BIOS 中把显卡模式设为 Hybrid。";
+    LaptopMuxTip: "Laptop: if the unlock does not work, switch the graphics mode in the BIOS (Hybrid / Discrete).", "Laptop: Klappt die Entsperrung nicht, wechsle im BIOS den Grafikmodus (Hybrid / Discrete).", "笔记本：如果解锁没有成功，请在 BIOS 中切换显卡模式（Hybrid / Discrete）。";
 
     // Why the card is not unlocked
     WhySkipped: "The last start was interrupted, so the unlock was skipped once to be safe. Restart the PC.", "Der letzte Start wurde unterbrochen, deshalb wurde die Entsperrung zur Sicherheit einmal übersprungen. Starte den PC neu.", "上次启动被中断，为了安全，这次跳过了解锁。请重启电脑。";

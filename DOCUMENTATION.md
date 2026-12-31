@@ -28,6 +28,7 @@ See the [Windows guide](docs/WINDOWS_3.1.md) for setup, repairs and offline veri
   - `make_plan()` puts `Step::Remove` before `Step::Install` if the menu froze (`console_gap`) and the setup is still missing. This removal keeps the logs. If the next start freezes too, the card stays at stock speed until the next setup (refs #117).
   - `this_start()` in `pc.rs` ignores an unclear CSM stop (`uncertain_csm`) if the log comes from a menu before v3.1.0. The start then counts as unknown (E12), so the page offers the setup. A confirmed CSM stop keeps its instructions for every version (refs #121).
   - `Pc::vanguard` only looks for the service key `vgk` of Riot Vanguard. The first setup says that Vanguard was tested with Secure Boot on and asks for the project certificate in `db`. On 2026-12-31 Vanguard and League of Legends ran on my MSI MEG X570 ACE with Secure Boot on and the card unlocked. The certificate was not in `db` then, because this board starts the files without it. Other boards need it. Reports omit the service check (#127).
+  - `start_card()` leaves out `T::DriverBoot` when the page is about the missing key (`Offer::SecureBoot`, or `Offer::Waiting` with `Pc::key_missing`). `T::LaptopMuxTip` and the note in `verify.rs` name both graphics modes, Hybrid and Discrete (refs #121). Covered by `a_missing_key_is_the_only_advice_on_its_page`.
 - **Standby memory (`s3_resume.c`).** `GuS3PrepareAndRegister()` requests its 256 KB of ACPI NVS with `AllocateMaxAddress` and the limit `0xFFFFFFFF`, like the other standby buffers. Before, it used `AllocateAnyPages`. `GuAcpiBuildTrampolineCodeEx()` refuses addresses above 4 GB, so a board that returned one had no wake code and the card came back locked after standby. `tests/test_s3_resume.c` checks the request. No board with this problem is known.
 - **Boot console (refs #117).** Before deploying, Windows checks for a staged driver, a DXE log from this boot or a project entry in DriverOrder. Any of these adds `GU-TEXT-UPDATE` to the start of `AUTOINST.FLG`. The prefix selects the console only. The internal request must be read, deleted and confirmed absent before automatic setup. USB ignores it.
   - During an update the menu uses English UEFI text, including after Esc. It skips graphical console attachment, cursor changes and frame drawing. An output failure during the countdown cancels automatic installation. The GPU safety probes and display handover remain in place. Firmware can still use graphics internally.
@@ -395,7 +396,7 @@ The UEFI binaries (`BOOTX64.EFI` and `AdaUnlockDxe.efi`) are signed with a dedic
 - **Option A (Without Anti-Cheat, easiest):** Temporarily set **Secure Boot** to **Disabled** in BIOS.
 - **Option B (Keep Secure Boot Enabled):**
   1. In BIOS Setup navigate to **Security ➔ Secure Boot ➔ Key Management** (or *Custom Key Management*).
-  2. Under **Authorized Signatures (`db`)**, select **Append Key** / **Enroll Signature** (*never* delete or replace existing Microsoft/OEM factory keys!).
+  2. Under **Authorized Signatures (`db`)**, select **Append Key** / **Enroll Signature** (*never* delete or replace existing Microsoft/OEM factory keys!). If the BIOS asks about the factory keys first, choose **No**: **Yes** only loads the factory keys.
   3. Browse to the USB drive and select **`AdaUnlock_SecureBoot.cer`**.
   4. Save with **F10** and reboot.
 

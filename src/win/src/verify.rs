@@ -896,7 +896,7 @@ pub fn build_mobile_and_rebar_warnings(
     if mobile_platform {
         if !idle_guard_active || root_port_d3cold_protected == Some(false) {
             notes.push(
-                "Laptop / mobile GPU detected without full Hybrid/Root-Port D3cold protection: if the unlock does not work, try BIOS -> Hybrid graphics mode. In Hybrid mode, enable Idle Guard ('gpu-unlock tweak idle-guard enable' / Dashboard)."
+                "Laptop / mobile GPU detected without full Hybrid/Root-Port D3cold protection: if the unlock does not work, switch the graphics mode in the BIOS (Hybrid / Discrete). In Hybrid mode, enable Idle Guard ('gpu-unlock tweak idle-guard enable' / Dashboard)."
                     .to_string(),
             );
         }
@@ -1466,7 +1466,7 @@ mod tests {
 
         let notes =
             build_mobile_and_rebar_warnings(true, false, Some(false), &s3_s0ix, &nvml_ga106m);
-        assert!(notes.iter().any(|n| n.contains("Hybrid graphics mode")));
+        assert!(notes.iter().any(|n| n.contains("graphics mode in the BIOS (Hybrid / Discrete)")));
         assert!(notes.iter().any(|n| n.contains("classic sleep mode (ACPI S3") && n.contains("Idle Guard")));
         assert!(notes.iter().any(|n| n.contains("GA106M (0x2520)") && n.contains("32 GiB ReBAR")));
 

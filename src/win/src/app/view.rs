@@ -823,7 +823,9 @@ impl App {
             card.lines.retain(|(_,t)| *t!=self.t(T::WhyRestart));
             card.lines.push((Line::Normal,self.t(T::CheckSpeed)));
         }
-        if pc.driver_without_log && measured != Some(true) && matches!(pc.boot, "UNKNOWN" | "MENU_NOT_STARTED" | "FAST_BOOT") && plan.offer != Offer::FastBoot {
+        // The page about the missing key already names the reason. A second advice would only confuse.
+        let about_key = plan.offer == Offer::SecureBoot || plan.offer == Offer::Waiting && pc.key_missing;
+        if pc.driver_without_log && measured != Some(true) && matches!(pc.boot, "UNKNOWN" | "MENU_NOT_STARTED" | "FAST_BOOT") && plan.offer != Offer::FastBoot && !about_key {
             card.lines.push((Line::Warn,self.t(T::DriverBoot)));
         }
         if !pc.changes.is_empty() {

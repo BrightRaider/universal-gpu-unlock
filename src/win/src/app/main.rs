@@ -427,6 +427,12 @@ mod pictures {
                 p.board=Board::new("Gigabyte","X870 AORUS STEALTH");
                 p.cards[0].name="NVIDIA GeForce RTX 2080".into();
             }),Event::Speed(speed(35.5,"STOCK")))),
+            ("29b_schluessel_fehlt", start(&|p| {
+                installed(p);
+                (p.status, p.boot, p.boot_number) = ("up_to_date".into(), "UNKNOWN", "E12");
+                (p.has_log, p.driver_without_log, p.key_missing) = (false, true, true);
+                p.board = Board::new("ASUSTeK COMPUTER INC.", "TUF GAMING X870-PLUS WIFI");
+            })),
             ("26_console", start(&|p| {failed(p);p.console_gap=true;})),
             ("26b_update_haengt", start(&|p| {
                 quiet_update(p);

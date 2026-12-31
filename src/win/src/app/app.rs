@@ -1813,6 +1813,23 @@ pub mod tests {
     }
 
     #[test]
+    fn a_missing_key_is_the_only_advice_on_its_page() {
+        let of = |boot: &'static str, key_missing: bool| {
+            let a = app(true, |p| {
+                installed(p);
+                (p.status, p.boot, p.boot_number) = ("up_to_date".into(), boot, "E12");
+                (p.has_log, p.driver_without_log, p.key_missing) = (false, true, key_missing);
+            });
+            let lines: Vec<String> = a.view().card.lines.iter().map(|(_, l)| l.clone()).collect();
+            (lines.iter().any(|l| l == text(T::KeyMissing, Lang::De)), lines.iter().any(|l| l == text(T::DriverBoot, Lang::De)))
+        };
+        for boot in ["UNKNOWN", "MENU_NOT_STARTED"] {
+            assert_eq!(of(boot, true), (true, false), "{boot}");
+            assert_eq!(of(boot, false), (false, true), "{boot}");
+        }
+    }
+
+    #[test]
     fn laptop_e11_and_defender_225_show_plain_advice() {
         let mut laptop = app(true, |p| {
             installed(p);
