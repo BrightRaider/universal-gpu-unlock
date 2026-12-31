@@ -71,6 +71,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 - **Platforms & Multi-GPU:** Founders Edition and custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), several GPUs in one PC, and headless setups with the display on the iGPU.
 - **Laptop at factory speed (E11).** Plug in, test the speed in the Windows app and click **Keep awake and restart**. Then test again. If a power plan change leaves protection partial, the app offers the same button. The switch **Keep the card awake** does it on its own, the Dashboard calls it **Idle Guard**. No Python is needed for the Windows switch.
 - **RTX 3050 A Laptop (10DE:2822, Ada AD106M)** · Recognition only. Hardware confirmation is pending. [#125](https://github.com/BrightRaider/universal-gpu-unlock/issues/125)
+- **RTX 3060 Ti GDDR6X (10DE:24C9, Ampere GA104)** · Recognition only. Hardware confirmation is pending. [#139](https://github.com/BrightRaider/universal-gpu-unlock/issues/139)
 - **No log for this boot (E12).** If `DriverOrder` has an entry, check **BIOS → Boot → Fast Boot / Ultra Fast → Disabled** on any board, even when Windows sees no sign of Fast Boot. A missing log alone does not establish whether the unlock worked.
 - **Not supported:** RTX 50 (Blackwell), GTX 16xx, and USB4 / Thunderbolt eGPUs. All PCI Device IDs are in the [details](docs/DETAILS.md#supported-hardware).
 

@@ -159,6 +159,7 @@ int main(void) {
   CHECK(GuIsSupportedPciId(0x27e010deU), "RTX 4080 Laptop 0x27e010de must be supported");
   CHECK(GuIsSupportedPciId(0x282010deU), "RTX 4070 Laptop 0x282010de must be supported");
   CHECK(GuIsSupportedPciId(0x282210deU), "RTX 3050 A Laptop must be recognized");
+  CHECK(GuIsAmpereDeviceId(0x24c9U) && GuIsSupportedPciId(0x24c910deU), "RTX 3060 Ti GDDR6X (GA104) must match Ampere");
   CHECK(GuIsSupportedPciId(0x28e010deU), "RTX 4060 Laptop 0x28e010de must be supported");
   CHECK(GuIsSupportedPciId(0x280310deU), "RTX 4060 Ti 8GB 0x280310de must be supported");
   CHECK(GuIsSupportedPciId(0x278810deU), "RTX 4060 Ti AD104 0x278810de must be supported");

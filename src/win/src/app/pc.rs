@@ -60,8 +60,6 @@ pub fn snapshot(files: Option<&Path>) -> (Pc, gpu_unlock::preflight::PreflightRe
     // retry if the installed binary really is older than our target.
     let missed = update_misses(missed, frozen_after, &version);
     let mut diagnostics = format!("Windows app {}, firmware target {}",model::VERSION_TAG,VERSION_TAG);
-    diagnostics += &report::power_diagnostics(report.root_port_d3cold_protected, report.root_port_count,
-        report.ac_aspm, &report.adapter_guard, &report.device_power);
     if report.idle_guard_partial { diagnostics += ", awake partial"; }
     if start_log.is_some_and(|l| l.uncertain_csm) { diagnostics += ", automatic setup stopped on ambiguous video probe (#121, #135)"; }
     if let Some(step) = frozen_after { diagnostics += &format!(", menu froze before it was visible, last step: {step} (#117)"); }
@@ -74,6 +72,9 @@ pub fn snapshot(files: Option<&Path>) -> (Pc, gpu_unlock::preflight::PreflightRe
         ("Firmware".into(),version.clone()),
     ]),report.boot_result.code=="UNLOCKED" && !ids.is_empty());
     if !changes.is_empty() { diagnostics += &format!(", since last successful boot: {changes}"); }
+    // It is the longest part, so it comes last: without a log the report leaves out the end.
+    diagnostics += &report::power_diagnostics(report.root_port_d3cold_protected, report.root_port_count,
+        report.ac_aspm, &report.adapter_guard, &report.device_power);
     let pc = Pc {
         changes,baselines,
         console_gap: frozen_after.is_some(),
@@ -215,6 +216,7 @@ pub fn facts(pc: &Pc, snapshot: &gpu_unlock::preflight::PreflightReport) -> Fact
         windows: report::windows_name(&windows("ProductName"), &windows("DisplayVersion"), &windows("CurrentBuild")),
         driver,
         secure_boot: snapshot.secure_boot_enabled,
+        key_added: snapshot.firmware_boot.secure_boot_cert_in_db,
         fast_boot: pc.fast_boot,
         version: pc.version.clone(),
         on_pc: pc.installed,

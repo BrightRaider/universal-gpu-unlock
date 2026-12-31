@@ -71,6 +71,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 - **平台与多卡支持：** Founders Edition 与非公卡，Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)，一台电脑多张显卡，以及由核显输出画面的无头计算系统。
 - **笔记本恢复出厂速度（E11）。** 接通电源，在 Windows 应用中测速，然后点击**保持唤醒并重启**，重启后再次测速。如果切换电源计划后保护仅部分生效，应用会再次显示该按钮。也可以单独使用开关**保持显卡唤醒**，控制面板中对应的功能是 **Idle Guard**。Windows 应用中的开关无需 Python。
 - **RTX 3050 A Laptop (10DE:2822, Ada AD106M)** · 已加入设备识别，尚未通过真机验证。 [#125](https://github.com/BrightRaider/universal-gpu-unlock/issues/125)
+- **RTX 3060 Ti GDDR6X (10DE:24C9, Ampere GA104)** · 已加入设备识别，尚未通过真机验证。 [#139](https://github.com/BrightRaider/universal-gpu-unlock/issues/139)
 - **本次启动没有日志（E12）。** 若 `DriverOrder` 中有条目，请在任意品牌主板上检查 **BIOS → Boot → Fast Boot / Ultra Fast → Disabled**，即使 Windows 没有检测到快速启动。仅凭缺少日志无法判断解锁是否成功。
 - **不支持：** RTX 50（Blackwell）、GTX 16 系列与 USB4 / 雷电外置显卡。全部 PCI 设备 ID 见[技术细节](DETAILS.zh-CN.md#支持的硬件)。
 

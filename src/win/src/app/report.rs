@@ -23,6 +23,8 @@ pub struct Facts {
     pub windows: String,
     pub driver: String,
     pub secure_boot: Option<bool>,
+    /// The key of the unlock is in the list that Secure Boot accepts (`db`). None if that is not known.
+    pub key_added: Option<bool>,
     pub fast_boot: bool,
     /// Of the unlock on this PC.
     pub version: String,
@@ -42,6 +44,7 @@ pub struct Facts {
     pub hybrid: bool,
     /// True when Windows resumed via Fast Startup (Kernel-Boot `BootType == 1`).
     pub fast_startup: bool,
+    /// Separated by ", ", the most important part first.
     pub diagnostics: String,
 }
 
@@ -66,29 +69,80 @@ pub struct Report {
     pub whole: String,
 }
 
-/// `text` is on the page as soon as it opens, only `log` has to be pasted. If the text is too long for an
-/// address, the user pastes both. `log_note` is only placed inside the URL when the log itself waits in the
-/// clipboard, so a forgotten `Ctrl+V` still shows that a log existed.
-fn issue(title: &str, text: &str, log_note: &str, log: &str) -> Report {
+/// What a new issue says. Only `log` has to be pasted, the rest is on the page as soon as it opens. An address
+/// takes little text, so what does not fit is left out of it in this order: `details`, `note`, `key_line`.
+#[derive(Default)]
+struct Draft<'a> {
+    /// The text with these details and this line of the log.
+    text: Option<&'a dyn Fn(&str, &str) -> String>,
+    details: &'a str,
+    /// The line of the log that says why, so that it is there even if nobody presses Ctrl+V.
+    key_line: &'a str,
+    /// Only on the page if the log waits in the clipboard.
+    note: &'a str,
+    log: &'a str,
+}
+
+fn issue(title: &str, draft: &Draft) -> Report {
+    let Draft { details, key_line, log, .. } = *draft;
+    let text = |details: &str, key_line: &str| draft.text.map(|t| t(details, key_line)).unwrap_or_default();
     let url = address("issues/new?title=", title);
     // These may stand in an address as they are, and it stays shorter.
-    let short = [("%20", "+"), ("%3A", ":"), ("%2C", ","), ("%2F", "/"), ("%28", "("), ("%29", ")"), ("%2A", "*")];
-    let body_url = |t: &str| format!("{url}&body={}", short.iter().fold(encode(t), |acc, (long, s)| acc.replace(long, s)));
-    let whole = format!("{text}{log}");
-    let with_note = (!log_note.is_empty()).then(|| format!("{text}{log_note}\n\n"));
-    let filled = with_note
-        .as_deref()
-        .map(body_url)
-        .filter(|u| u.len() <= ADDRESS_LIMIT)
-        .or_else(|| Some(body_url(text)).filter(|u| u.len() <= ADDRESS_LIMIT));
-    if let Some(filled) = filled {
+    let short = [("%20", "+"), ("%3A", ":"), ("%2C", ","), ("%2F", "/"), ("%28", "("), ("%29", ")"), ("%2A", "*"), ("%3D", "=")];
+    let fits = |t: String| {
+        let filled = format!("{url}&body={}", short.iter().fold(encode(&t), |acc, (long, s)| acc.replace(long, s)));
+        (filled.len() <= ADDRESS_LIMIT).then_some(filled)
+    };
+    let note = if draft.note.is_empty() { String::new() } else { format!("{}\n\n", draft.note) };
+    let whole = text(details, key_line) + log;
+    if let Some(filled) = fits(text(details, key_line) + &note) {
         // It must not stick to the answer that the user may have written there.
         let body = if log.is_empty() { String::new() } else { format!("\n\n{log}") };
-        Report { url: filled, body, filled_in: true, whole }
-    } else {
-        Report { url, body: whole.clone(), filled_in: false, whole }
+        return Report { url: filled, body, filled_in: true, whole };
+    }
+    // The log is pasted anyway, and then the details come with it. Without a log as many of them as possible stay.
+    let parts: Vec<&str> = details.split(", ").collect();
+    let some = (1..parts.len()).rev().filter(|_| log.is_empty()).find_map(|n| fits(text(&parts[..n].join(", "), key_line) + &note));
+    let filled = some
+        .or_else(|| fits(text("", key_line) + &note))
+        .or_else(|| fits(text("", key_line)))
+        .or_else(|| fits(text("", "") + &note))
+        .or_else(|| fits(text("", "")));
+    match filled {
+        Some(url) if log.is_empty() => Report { url, body: String::new(), filled_in: true, whole },
+        Some(url) => {
+            let details = if details.is_empty() { String::new() } else { block(&table(&[(DETAILS, details.into())])) + "\n" };
+            Report { url, body: format!("\n\n{details}{log}"), filled_in: true, whole }
+        }
+        None => Report { url, body: whole.clone(), filled_in: false, whole },
     }
 }
+
+const DETAILS: &str = "Diagnostics";
+
+/// The line of a boot log that says how the start ended. For a failed one also the step before it, which
+/// usually names the check that failed.
+pub fn key_line(log: &str) -> Option<String> {
+    const STOPS: [&str; 2] = ["STOP: stage=", "STOP at stage="];
+    const ENDS: [&str; 7] = ["Setup from Windows: stopped", "[AUTO-DISABLE]", "[SAFEGUARD ACTIVE]", "[DISABLED]", "[ESC BYPASS]", "Safeguard could not be armed", "TRANSACTION OK"];
+    let lines: Vec<&str> = log.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let has = |line: &str, any: &[&str]| any.iter().any(|a| line.contains(a));
+    // The last one counts: in the menu the card can still be unlocked after a safety stop.
+    let line = match lines.iter().rposition(|l| has(l, &STOPS) || has(l, &ENDS)) {
+        Some(i) if has(lines[i], &STOPS) => {
+            // The step right before, not one of an earlier card.
+            let why = lines[i.saturating_sub(6)..i].iter().rev().find(|l| l.contains("failed") && !has(l, &STOPS));
+            why.map(|w| format!("{w} | ")).unwrap_or_default() + lines[i]
+        }
+        Some(i) => lines[i].into(),
+        // Without any of them the start broke off, and then the last step counts.
+        None => format!("ends with: {}", lines.last().filter(|_| log.contains("GPU Unlock v"))?),
+    };
+    let clean: String = line.replace("DXE-DRIVER: ", "").chars().filter(|c| !c.is_control()).collect();
+    Some(if clean.chars().count() > KEY_LINE_LIMIT { clean.chars().take(KEY_LINE_LIMIT).collect::<String>() + "..." } else { clean })
+}
+
+const KEY_LINE_LIMIT: usize = 200;
 
 /// A page of the project with the title filled in. A title that is too long loses its end, the text has all of it.
 fn address(page: &str, title: &str) -> String {
@@ -193,7 +247,10 @@ fn about_pc(facts: &Facts, from_here: bool) -> String {
         return out;
     }
     let on = |on: bool| if on { "on" } else { "off" };
-    let secure = facts.secure_boot.map_or("Secure Boot unknown".into(), |s| format!("Secure Boot {}", on(s)));
+    let mut secure = facts.secure_boot.map_or("Secure Boot unknown".into(), |s| format!("Secure Boot {}", on(s)));
+    if let Some(added) = facts.key_added.filter(|_| facts.secure_boot == Some(true)) {
+        secure += if added { " (unlock key in db)" } else { " (unlock key NOT in db)" };
+    }
     let fast = if facts.fast_boot { "Fast Boot probably on" } else { "no sign of Fast Boot" };
     let mut settings = format!("{secure}, {fast}");
     if facts.laptop {
@@ -214,7 +271,6 @@ fn about_pc(facts: &Facts, from_here: bool) -> String {
         ("Windows", facts.windows.clone()),
         ("Driver", facts.driver.clone()),
         ("Settings", settings),
-        ("Diagnostics", facts.diagnostics.clone()),
     ])
 }
 
@@ -382,7 +438,7 @@ pub fn problem(facts: &Facts, about: &About, message: Option<&str>, worked: Opti
     if let Some(message) = message {
         text += &format!("\nMessage in Windows: {}\n", without_name(message));
     }
-    let mut body = format!("{}\n", block(&text));
+    let mut body = String::new();
     if facts.menu.is_some() && log.is_none() {
         body += "No log, because the unlock menu did not start.\n\n";
     } else if facts.menu.is_some() {
@@ -394,13 +450,14 @@ pub fn problem(facts: &Facts, about: &About, message: Option<&str>, worked: Opti
         body += "**Which card and which mainboard does that PC have?** (please write it here)\n\n\n";
     }
     body += "**What did you see on the screen?** (please write one sentence here)\n\n";
+    let says = log.and_then(|l| key_line(&l.text)).unwrap_or_default();
     let log_note = log
         .map(|l| {
             let when = if l.older_boot_note.is_some() { "older start" } else { "current boot" };
             format!("Log: {} ({when}) - press Ctrl+V below.", l.name)
         })
         .unwrap_or_default();
-    let log = log.map(|l| {
+    let pasted = log.map(|l| {
         let heading = if !from_here {
             "Log, maybe from another PC"
         } else if facts.menu.is_some() || l.older_boot_note.is_some() {
@@ -412,7 +469,14 @@ pub fn problem(facts: &Facts, about: &About, message: Option<&str>, worked: Opti
         };
         log_part(heading, Some(l))
     });
-    issue(&title, &body, &log_note, &log.unwrap_or_default())
+    let text = |details: &str, key_line: &str| {
+        // An older start says nothing about this one.
+        let whose = if log.is_some_and(|l| l.older_boot_note.is_some()) { "Older log" } else { "Log says" };
+        let more = table(&[(DETAILS, details.into()), (whose, key_line.into())]);
+        format!("{}\n{body}", block(&(text.clone() + &more)))
+    };
+    let details = if from_here { facts.diagnostics.as_str() } else { "" };
+    issue(&title, &Draft { text: Some(&text), details, key_line: &says, note: &log_note, log: &pasted.unwrap_or_default() })
 }
 
 /// One-click card-info report for an unsupported GPU (#54, #65), requiring no terminal commands.
@@ -451,11 +515,11 @@ pub fn support_request(facts: &Facts, speed: Option<&SpeedReport>, version: &str
             .collect();
         text += &table(&[("Stock speed", values.join(" + "))]);
     }
-    let body = format!(
-        "{}\n**Would you like to test an experimental build for this card?** (yes/no)\n\n",
-        block(&text)
-    );
-    issue(&title, &body, "", "")
+    let text = |details: &str, _: &str| {
+        let more = table(&[(DETAILS, details.into())]);
+        format!("{}\n**Would you like to test an experimental build for this card?** (yes/no)\n\n", block(&(text.clone() + &more)))
+    };
+    issue(&title, &Draft { text: Some(&text), details: &facts.diagnostics, ..Draft::default() })
 }
 
 /// Extracts `XXXXXXXX` from a Plug and Play ID like `PCI\VEN_10DE&DEV_1F14&SUBSYS_09E21028&REV_A1`.
@@ -479,7 +543,7 @@ pub fn result(facts: &Facts, speed: &SpeedReport, before: Option<f64>, ran: (&st
     // The log knows best what ran, for example from a stick.
     let version = [ran.0, &facts.version, "version not found"].into_iter().find(|v| !v.is_empty()).unwrap_or_default();
     let version = format!("{version}, {way}");
-    let mut text = about_pc(facts, true) + &table(&[("Version", version)]) + "\n";
+    let mut text = about_pc(facts, true) + &table(&[("Version", version), (DETAILS, facts.diagnostics.clone())]) + "\n";
     text += &table(&[("Before", before.map(|b| format!("{b} TFLOPS")).unwrap_or_default())]);
     for (gpu, value) in speed.gpus.iter().zip(&now) {
         let name = if speed.gpus.len() > 1 { format!(" ({})", short_card(&gpu.name)) } else { String::new() };
@@ -526,6 +590,7 @@ mod tests {
             windows: "Windows 10 Pro 22H2 (19045)".into(),
             driver: "610.47".into(),
             secure_boot: Some(true),
+            key_added: None,
             fast_boot: false,
             version: "v3.0.0".into(),
             on_pc: true,
@@ -840,7 +905,7 @@ mod tests {
         }
         assert!(!f.diagnostics.contains("private"));
         let r = problem(&f,&about("v3.0.4","E11"),None,None,Some(&log("x")));
-        assert!(page(&r).contains(&f.diagnostics) && r.url.len()<=ADDRESS_LIMIT);
+        assert!(page(&r).contains(&f.diagnostics) && r.url.len()<=ADDRESS_LIMIT && r.filled_in);
         let mut m=speed(100.0,"UNLOCKED");
         m.gpus[0].matmul_tflops=None;
         assert!(!speed_summary(&m).unwrap().contains("TFLOPS"));
@@ -895,9 +960,10 @@ mod tests {
 
         // When only the reminder line would exceed ADDRESS_LIMIT, keep the URL filled without dropping the header.
         let base_note = "Log: RUN0042.TXT (current boot) - press Ctrl+V below.";
-        let base_len = issue("t", "body", "", "").url.len();
+        let plain = |text: &str, note: &str, log: &str| issue("t", &Draft { text: Some(&|_: &str, _: &str| text.into()), note, log, ..Draft::default() });
+        let base_len = plain("body", "", "").url.len();
         let pad = "a".repeat(ADDRESS_LIMIT.saturating_sub(base_len + 10));
-        let tight = issue("t", &pad, base_note, "log");
+        let tight = plain(&pad, base_note, "log");
         assert!(tight.filled_in && tight.url.len() <= ADDRESS_LIMIT && !tight.url.contains("Ctrl"), "{}", tight.url);
 
         // speed_summary formats multi-GPU results and skips failed or empty reports.
@@ -910,5 +976,82 @@ mod tests {
         );
         assert_eq!(speed_summary(&SpeedReport { ok: false, gpus: Vec::new(), error: Some("err".into()) }), None);
         assert_eq!(speed_summary(&SpeedReport::default()), None);
+    }
+
+    /// Usual reports of 3.0.4 with everything that the program knows about the power settings (#99, #119, #132).
+    #[test]
+    fn long_details_never_empty_the_page_and_the_reason_is_always_on_it() {
+        let set = |board: &str, card: &str, id: u16, laptop: bool| Facts {
+            cards: vec![(card.into(), Some(id))],
+            board: board.into(),
+            laptop,
+            awake: laptop.then_some(false),
+            windows: "Windows 11 Home 26H2 (26300)".into(),
+            boot_entry: Some("Boot0001 is number 2 of 2 in BootOrder, BootNext is used up; DriverOrder: Driver0000 (1 total)".into()),
+            partition_encrypted: Some(false),
+            diagnostics: format!("Windows app v3.1.0, firmware target v3.1.0, since last successful boot: BIOS 1804 -> 1805, root_port_d3cold_protected=false, root_port_count=1, AC ASPM=0, GPU 1 ({id:04X}) RMDisableRtd3=unknown EnableRuntimePowerManagement=unknown, {card} D0 / root port D0"),
+            ..facts()
+        };
+        let stopped = "=== Universal Multi-Gen GPU Unlock v3.1.0 (BOOTX64.EFI) ===\nPreflight failed at Gops(): 0x800000000000000e\nPreflight: status=0x800000000000000e graph=0\nSTOP: stage=preflight status=0x800000000000000e mutated=0 retained=0 fault=0\n";
+        for (f, why) in [
+            (set("MSI MS-1585", "NVIDIA GeForce RTX 4070 Laptop GPU", 0x2820, true), "E11"),
+            (set("Gigabyte B450M DS3H-CF", "NVIDIA GeForce RTX 2060", 0x1F08, false), "E02"),
+            (set("ASUS TUF GAMING X870-PLUS WIFI", "NVIDIA GeForce RTX 4090", 0x2684, false), "E12"),
+        ] {
+            let on_page = |r: &Report| page(&Report { body: String::new(), ..r.clone() });
+            let r = problem(&f, &about("v3.1.0", why), None, None, Some(&log(stopped)));
+            assert!(r.filled_in && r.url.len() <= ADDRESS_LIMIT, "{} {}", f.board, r.url.len());
+            // Even if nobody presses Ctrl+V.
+            for part in [f.board.as_str(), "Log says:    Preflight failed at Gops(): 0x800000000000000e | STOP: stage=preflight", "What did you see"] {
+                assert!(on_page(&r).contains(part), "{part}\n{}", on_page(&r));
+            }
+            // The details come with the log, and the text for a browser that the user opens has them too.
+            assert!(!on_page(&r).contains("RMDisableRtd3") && r.body.contains(&f.diagnostics) && r.whole.contains(&f.diagnostics));
+            assert!(r.body.find("RMDisableRtd3") < r.body.find("<details>"));
+            assert_eq!(page(&r).matches("RMDisableRtd3").count(), 1);
+            // Without a log there is nothing to paste, so the page keeps what fits.
+            let none = problem(&f, &about("v3.1.0", why), None, None, None);
+            assert!(none.filled_in && none.body.is_empty() && none.url.len() <= ADDRESS_LIMIT);
+            assert!(page(&none).contains("since last successful boot: BIOS 1804 -> 1805") && none.whole.contains(&f.diagnostics), "{}", page(&none));
+            let asked = support_request(&f, Some(&speed(34.6, "LOCKED")), "v3.1.0");
+            assert!(asked.filled_in && asked.body.is_empty() && page(&asked).contains("Stock speed: 34.6 TFLOPS"), "{}", page(&asked));
+        }
+        // The line of an older start does not pass for this one.
+        let old = Log { older_boot_note: Some(older_log_label((2026, 12, 28))), ..log(stopped) };
+        let r = page(&problem(&facts(), &about("v3.1.0", "E12"), None, None, Some(&old)));
+        assert!(r.contains("Older log:   Preflight failed") && !r.contains("Log says:"), "{r}");
+    }
+
+    /// The ends of logs from the issues.
+    #[test]
+    fn the_line_that_says_why_comes_out_of_the_log() {
+        let of = |text: &str| key_line(&format!("=== Universal Multi-Gen GPU Unlock v3.0.4 (BOOTX64.EFI) ===\n{text}\n")).unwrap();
+        // #70
+        assert_eq!(of("GuBootLoadWindows failed: matches=0 volume=0 s=0\nSTOP: stage=stage-windows-image status=0x800000000000000e mutated=0 retained=0 fault=0"),
+            "GuBootLoadWindows failed: matches=0 volume=0 s=0 | STOP: stage=stage-windows-image status=0x800000000000000e mutated=0 retained=0 fault=0");
+        // #121 and #135
+        assert_eq!(of("Setup from Windows: stopped, legacy CSM video is active in the BIOS; nothing was changed\nOperator skipped: no GPU transaction, no driver release; stock Windows"),
+            "Setup from Windows: stopped, legacy CSM video is active in the BIOS; nothing was changed");
+        // #119: the unlock itself worked.
+        assert_eq!(of("DXE-DRIVER: TRANSACTION OK: 1 of 1 GPU(s) unlocked, hardware readbacks passed!\nDXE-DRIVER: Handing over"),
+            "TRANSACTION OK: 1 of 1 GPU(s) unlocked, hardware readbacks passed!");
+        // The stop counts, even if another card was unlocked before.
+        assert!(of("TRANSACTION OK: 1 of 2\nDXE-DRIVER: STOP at stage=claim status=0x1").starts_with("STOP at stage=claim"));
+        assert!(of("[SAFEGUARD ACTIVE] Bypassing hardware unlock\nTRANSACTION OK: 1 of 1 GPU(s) unlocked").starts_with("TRANSACTION OK"));
+        // #117: the start froze.
+        assert_eq!(of("Pre-menu ReBAR probe: state=1 (ON) cap=1 bar1=32768 MB size_code=15"), "ends with: Pre-menu ReBAR probe: state=1 (ON) cap=1 bar1=32768 MB size_code=15");
+        assert!(of(&"x".repeat(5_000)).chars().count() < 250);
+        assert_eq!((key_line("The boot log was found but could not be read."), key_line("")), (None, None));
+    }
+
+    #[test]
+    fn a_report_says_if_the_key_for_secure_boot_is_missing() {
+        let of = |on: Option<bool>, added: Option<bool>| page(&problem(&Facts { secure_boot: on, key_added: added, ..facts() }, &about("v3.1.0", "E17"), None, None, None));
+        assert!(of(Some(true), Some(false)).contains("Settings:    Secure Boot on (unlock key NOT in db), no sign"));
+        assert!(of(Some(true), Some(true)).contains("Settings:    Secure Boot on (unlock key in db), no sign"));
+        // Not known without administrator rights, and it does not matter while Secure Boot is off.
+        for (on, added) in [(Some(true), None), (Some(false), Some(false)), (None, Some(false))] {
+            assert!(!of(on, added).contains("unlock key"), "{on:?}");
+        }
     }
 }

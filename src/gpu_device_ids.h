@@ -46,6 +46,7 @@
   X(0x2484U) /* RTX 3070 (GA104) */ \
   X(0x2486U) /* RTX 3060 Ti (GA104) */ \
   X(0x2487U) X(0x2488U) X(0x2489U) /* RTX 3060 Ti (GA104) */ \
+  X(0x24c9U) /* RTX 3060 Ti GDDR6X (GA104) */ \
   X(0x2420U) X(0x2460U) /* RTX 3080 Ti Laptop (GA103M) */ \
   X(0x249cU) X(0x24dcU) /* RTX 3080 Laptop (GA104) */ \
   X(0x24a0U) /* RTX 3070 Ti Laptop (GA104M) */ \

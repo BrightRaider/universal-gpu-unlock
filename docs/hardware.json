@@ -173,6 +173,12 @@
       "/issues/22"
     ],
     [
+      "RTX 3060 Ti GDDR6X",
+      "30",
+      0,
+      "24c9"
+    ],
+    [
       "RTX 3060",
       "30",
       0,
@@ -338,7 +344,8 @@
   "unconfirmed": {
     "RTX 2080 Laptop": "/issues/109",
     "RTX 2070 Laptop": "/issues/65",
-    "RTX 3050 A Laptop": "/issues/125"
+    "RTX 3050 A Laptop": "/issues/125",
+    "RTX 3060 Ti GDDR6X": "/issues/139"
   },
   "additional_results": {
     "RTX 3080": {

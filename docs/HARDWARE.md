@@ -27,6 +27,7 @@ Generated from [hardware.json](hardware.json). Inclusion in the device list alon
 | RTX 3070 Ti | 2482 2207 |  |
 | RTX 3070 | 2484 2488 | [#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
 | RTX 3060 Ti | 2486 2489 2414 | [#22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) [#136](https://github.com/BrightRaider/universal-gpu-unlock/discussions/136) |
+| RTX 3060 Ti GDDR6X | 24C9 | Needs confirmation [#139](https://github.com/BrightRaider/universal-gpu-unlock/issues/139) |
 | RTX 3060 | 2503 2504 2487 2544 | [#24](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
 | RTX 3050 | 2501 2507 2508 2582 2584 | [#84](https://github.com/BrightRaider/universal-gpu-unlock/discussions/84) |
 | RTX 3080 Ti Laptop | 2420 2460 |  |

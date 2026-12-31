@@ -71,6 +71,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 - **Plattformen & Multi-GPU:** Founders Edition und Custom-Karten, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), mehrere GPUs in einem PC und Headless-Systeme mit Bild über die iGPU.
 - **Laptop mit Werkstempo (E11).** Steck das Netzteil an, miss das Tempo in der Windows-App und klicke auf **Wach halten und neu starten**. Miss danach noch einmal. Wirkt der Schutz nach einem Wechsel des Energiesparplans nur teilweise, bietet die App denselben Knopf an. Einzeln geht es mit dem Schalter **Karte wach halten**, im Dashboard heißt er **Idle Guard**. In der Windows-App brauchst du dafür kein Python.
 - **RTX 3050 A Laptop (10DE:2822, Ada AD106M)** · Die Geräte-ID wird erkannt. Der Hardwaretest steht noch aus. [#125](https://github.com/BrightRaider/universal-gpu-unlock/issues/125)
+- **RTX 3060 Ti GDDR6X (10DE:24C9, Ampere GA104)** · Die Geräte-ID wird erkannt. Der Hardwaretest steht noch aus. [#139](https://github.com/BrightRaider/universal-gpu-unlock/issues/139)
 - **Kein Log für diesen Start (E12).** Gibt es einen Eintrag in `DriverOrder`, prüfe bei allen Mainboards **BIOS → Boot → Fast Boot / Ultra Fast → Disabled**, auch wenn Windows keinen Schnellstart erkennt. Aus einem fehlenden Log allein lässt sich kein Fehlschlag ableiten.
 - **Nicht unterstützt:** RTX 50 (Blackwell), GTX 16xx und USB4-/Thunderbolt-eGPUs. Alle PCI-Device-IDs stehen in den [Details](DETAILS.de.md#unterstützte-hardware).
 
