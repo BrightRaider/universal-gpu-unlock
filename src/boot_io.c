@@ -56,11 +56,13 @@ VOID GuBootSetRebarStatus(UINT32 status) {
 /* FALSE hides [P] like hide_s3.cfg does: app.c sets it when every discovered GPU is
  * Turing, because ACPI S3 persistence is not supported on Turing. */
 static BOOLEAN MenuS3Available = TRUE;
-static BOOLEAN AutoVideoKnown, AutoSingleTarget;
+static BOOLEAN AutoVideoKnown;
+static UINTN AutoTargets;
 
-VOID GuBootSetAutoVideo(BOOLEAN known, BOOLEAN single) {
+/* targets: supported GPUs that the firmware shows. 0 stops the setup from Windows with its own reason. */
+VOID GuBootSetAutoVideo(BOOLEAN known, UINTN targets) {
   AutoVideoKnown = known;
-  AutoSingleTarget = single;
+  AutoTargets = targets;
 }
 
 VOID GuBootSetS3Available(BOOLEAN available) {
@@ -470,7 +472,7 @@ EFI_STATUS GuBootOpen(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   MenuLang = GU_LANG_EN;
   MenuLangExplicit = FALSE;
   MenuCsmStatus = GU_CSM_DISABLED;
-  GuBootSetAutoVideo(FALSE, FALSE);
+  GuBootSetAutoVideo(FALSE, 0);
   MenuRebarStatus = GU_REBAR_UNKNOWN;
   MenuS3Available = TRUE;
 
@@ -1591,12 +1593,17 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
   if (automatic) {
     BOOLEAN csm = MenuCsmStatus == GU_CSM_VIDEO_ACTIVE, install = FALSE;
     /* Consume even a refused request. It must not grant an unattended retry. */
+    if (!AutoTargets) {
+      GuLog("Setup from Windows: stopped, no supported GPU found; nothing was installed\n");
+      (VOID) GuBootSyncLog();
+      return EFI_SUCCESS;
+    }
     if (!AutoVideoKnown) {
       GuLog("Setup from Windows: stopped, GPU video check inconclusive; nothing was installed\n");
       (VOID) GuBootSyncLog();
       return EFI_SUCCESS;
     }
-    if (csm && AutoSingleTarget && GuCsmAutoOnSecondary(Table)) {
+    if (csm && AutoTargets == 1 && GuCsmAutoOnSecondary(Table)) {
       GuLog("Setup from Windows: AUTOINST.FLG allowed, no legacy BIOS or VGA decode, active console on another GPU (#121)\n");
       csm = FALSE;
     }

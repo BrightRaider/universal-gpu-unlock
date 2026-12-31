@@ -28,9 +28,9 @@ static BOOLEAN Steps(const char *want) {
 static struct {
   CHAR16 choice;
   EFI_STATUS windows, install, unlock, inventory, safeguard, disable;
-  UINTN gpus, failed, probes, incomplete, video_active, inventories;
+  UINTN gpus, failed, probes, incomplete, video_active, inventories, targets;
   BOOLEAN other_console, changed, changed_active;
-  BOOLEAN turing, mutated, s3_works;
+  BOOLEAN turing, mutated, s3_works, video_known;
   UINT32 options, install_mask, last_mask;
   EFI_HANDLE first_connected, last_connected;
   UINTN said_s3_failed, said_unlock_ok, said_restart_text;
@@ -57,7 +57,7 @@ const CHAR16 *GuBootUiStr(UINT32 id) {
 }
 VOID GuBootSay(const CHAR16 *text) { (void)text; }
 VOID GuBootSetCsmStatus(UINT32 s) { (void)s; }
-VOID GuBootSetAutoVideo(BOOLEAN known, BOOLEAN single) { (void)known; (void)single; }
+VOID GuBootSetAutoVideo(BOOLEAN known, UINTN targets) { m.video_known = known; m.targets = targets; }
 VOID GuBootSetRebarStatus(UINT32 s) { (void)s; }
 VOID GuBootSetS3Available(BOOLEAN a) { (void)a; }
 UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {
@@ -185,6 +185,10 @@ int main(void) {
   Fresh(GU_CHOICE_AUTOMATIC); m.safeguard = EFI_DEVICE_ERROR; Run(); CHECK(Steps("FfW"));
   Fresh(GU_CHOICE_AUTOMATIC); m.changed_active = TRUE; m.disable = EFI_WRITE_PROTECTED; Run(); CHECK(Steps("FIDW"));
   Fresh(GU_CHOICE_AUTOMATIC); m.inventory = EFI_NOT_FOUND; Run(); CHECK(Steps("W"));
+  /* The menu is told that there is no card, which is something else than an unclear video check. */
+  CHECK(m.targets == 0 && !m.video_known);
+  Fresh(L'S'); m.incomplete = 1; Run(); CHECK(m.targets == 1 && !m.video_known);
+  Fresh(L'S'); m.gpus = 2; Run(); CHECK(m.targets == 2 && m.video_known);
   /* No Windows image to start from here: the way with two restarts. */
   Fresh(GU_CHOICE_AUTOMATIC); m.windows = EFI_NOT_FOUND; Run(); CHECK(Steps("IR"));
   Fresh(L'U'); m.windows = EFI_NOT_FOUND; Run(); CHECK(Steps("fW"));

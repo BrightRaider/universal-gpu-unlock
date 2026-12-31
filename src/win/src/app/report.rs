@@ -1032,6 +1032,8 @@ mod tests {
         // #121 and #135
         assert_eq!(of("Setup from Windows: stopped, legacy CSM video is active in the BIOS; nothing was changed\nOperator skipped: no GPU transaction, no driver release; stock Windows"),
             "Setup from Windows: stopped, legacy CSM video is active in the BIOS; nothing was changed");
+        assert_eq!(of("Setup from Windows: stopped, no supported GPU found; nothing was installed\nOperator skipped: no GPU transaction, no driver release; stock Windows"),
+            "Setup from Windows: stopped, no supported GPU found; nothing was installed");
         // #119: the unlock itself worked.
         assert_eq!(of("DXE-DRIVER: TRANSACTION OK: 1 of 1 GPU(s) unlocked, hardware readbacks passed!\nDXE-DRIVER: Handing over"),
             "TRANSACTION OK: 1 of 1 GPU(s) unlocked, hardware readbacks passed!");

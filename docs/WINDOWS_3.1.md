@@ -1,6 +1,6 @@
 # Windows 3.1.0
 
-The signed boot files, Windows app and CLI all use **v3.1.0**. S3 behavior is unchanged. The 3.0.4 updater opens 3.1.0 in a new folder. Start the new EXE from that folder on later runs. A boot log still showing 3.0.4 came from older boot files.
+The signed boot files, Windows app and CLI all use **v3.1.0**. Standby works as before. The boot files now always request the memory for waking up below 4 GB. The 3.0.4 updater opens 3.1.0 in a new folder. Start the new EXE from that folder on later runs. A boot log still showing 3.0.4 came from older boot files.
 
 ## Setup and repairs
 

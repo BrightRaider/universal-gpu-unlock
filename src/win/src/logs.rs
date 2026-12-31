@@ -1989,6 +1989,11 @@ TRANSACTION OK PLM=0xffffffff\n";
         assert!(ambiguous.uncertain_csm && ambiguous.csm_stopped);
         let incomplete = boot_log(VIDEO_CHECK_STOP, true);
         assert!(incomplete.uncertain_csm && incomplete.csm_stopped);
+        // No card at all is not a question of CSM.
+        let no_card = boot_log("Setup from Windows: stopped, no supported GPU found; nothing was installed\nOperator skipped: no GPU transaction, no driver release; stock Windows", true);
+        assert!(!no_card.uncertain_csm && !no_card.csm_stopped);
+        let result = classify_boot_result(Some(&no_card), "NOT_ARMED", None, false);
+        assert_eq!((result.code, result.number), ("FAILED", "E02"));
         let acer = boot_log(&marker.replace("size=8128", "size=6944"), true);
         assert!(acer.uncertain_csm && acer.csm_stopped);
         let stop = classify_boot_result(Some(&ambiguous), "NOT_ARMED", None, false);

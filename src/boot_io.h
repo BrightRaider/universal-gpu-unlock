@@ -37,7 +37,7 @@ UINT32 GuPeekDxePendingCount(VOID);
 EFI_STATUS GuIncrementDxePendingCount(VOID);
 EFI_STATUS GuClearDxePendingCount(VOID);
 VOID GuBootSetCsmStatus(UINT32 status);
-VOID GuBootSetAutoVideo(BOOLEAN known, BOOLEAN single);
+VOID GuBootSetAutoVideo(BOOLEAN known, UINTN targets);
 VOID GuBootSetRebarStatus(UINT32 status);
 VOID GuBootSetS3Available(BOOLEAN available);
 UINT32 GuBootGetLanguage(VOID);

@@ -323,7 +323,7 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
   s = GuBootLoadWindows();
   GuBootSetCsmStatus(GuProbePreMenuCsmStatus(t));
   BOOLEAN initial_video_known = ready && GuCsmProbeComplete();
-  GuBootSetAutoVideo(initial_video_known, device_count == 1);
+  GuBootSetAutoVideo(initial_video_known, inventory == EFI_SUCCESS ? device_count : 0);
   GuBootSetRebarStatus(GuProbePreMenuRebarStatus(t));
   /* ACPI S3 persistence is not supported on Turing: [P] would always end in
    * "S3 Reg [FAILED]", so it is hidden when every GPU is Turing. Mixed systems keep [P]

@@ -118,10 +118,11 @@ EFI_STATUS GuS3PrepareAndRegister(EFI_SYSTEM_TABLE *t) {
   }
 
   /* 1. Allocate 64 pages (256 KB) of EfiACPIMemoryNVS.
-   * ACPI NVS is preserved in DRAM across S3 sleep and is NEVER touched or overwritten by Windows. */
-  EFI_PHYSICAL_ADDRESS nvs_phys = 0;
+   * ACPI NVS is preserved in DRAM across S3 sleep and is NEVER touched or overwritten by Windows.
+   * The wake code runs in 32-bit mode and only reaches the first 4 GB. */
+  EFI_PHYSICAL_ADDRESS nvs_phys = 0xFFFFFFFFULL;
   EFI_STATUS alloc_status = t->BootServices->AllocatePages(
-      AllocateAnyPages,
+      AllocateMaxAddress,
       EfiACPIMemoryNVS,
       64,
       &nvs_phys

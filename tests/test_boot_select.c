@@ -10,10 +10,17 @@ BOOLEAN GuCsmAutoOnSecondary(EFI_SYSTEM_TABLE *t) {
 }
 
 int printf(const char *, ...);
+int strncmp(const char *, const char *, size_t);
 
 GU_PLATFORM Gu;
 GU_ASSET GuAssets[GU_ASSET_COUNT];
-size_t GuFormatV(char *d, size_t c, const char *f, va_list a) { (void)d; (void)c; (void)f; (void)a; return 0; }
+/* The last log line that says why the setup from Windows stopped. */
+static const char *MockStopLine;
+size_t GuFormatV(char *d, size_t c, const char *f, va_list a) {
+  (void)d; (void)c; (void)a;
+  if (!strncmp(f, "Setup from Windows: stopped", 27)) MockStopLine = f;
+  return 0;
+}
 BOOLEAN GuAssetsValid(VOID) { return TRUE; }
 BOOLEAN GuIsUnlocked(VOID) { return FALSE; }
 const GU_ARCH_ASSETS *GuGetArchAssets(VOID) { return NULL; }
@@ -767,7 +774,7 @@ int main(void) {
     picked = 0;
     CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'P');
 
-    GuBootSetAutoVideo(TRUE, TRUE);
+    GuBootSetAutoVideo(TRUE, 1U);
     /* Setup confirmed in Windows: the flag allows one installation without typing INSTALL. */
     static const struct {
       const CHAR16 *keys;
@@ -866,13 +873,29 @@ int main(void) {
     for (UINTN multi = 0; multi < 2; multi++) {
       InitMockLogFs(); Root = &MockRootDir; Table = &gm_st; OwnVolumeIsUsb = FALSE;
       SeedRunEntry(L"AUTOINST.FLG");
-      GuBootSetAutoVideo(multi != 0, FALSE);
+      GuBootSetAutoVideo(multi != 0, multi ? 2U : 1U);
       GuBootSetCsmStatus(multi ? GU_CSM_VIDEO_ACTIVE : GU_CSM_DISABLED);
       MockProvenOtherConsole = TRUE; MockGopStallTicks = 0;
       CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'S');
       CHECK(MockGopStallTicks == (multi ? 120 : 0) && !HasAliveEntry(L"AUTOINST.FLG"));
     }
-    GuBootSetAutoVideo(TRUE, TRUE); GuBootSetCsmStatus(GU_CSM_DISABLED); MockProvenOtherConsole = FALSE;
+    /* No card: the log must say so. "Check inconclusive" would send the user to the CSM help. */
+    for (UINTN targets = 0; targets < 2; targets++) {
+      InitMockLogFs(); Root = &MockRootDir; Table = &gm_st; OwnVolumeIsUsb = FALSE;
+      SeedRunEntry(L"AUTOINST.FLG");
+      GuBootSetAutoVideo(FALSE, targets);
+      GuBootSetCsmStatus(GU_CSM_DISABLED);
+      EFI_FILE_PROTOCOL run_log = MockOpenFiles[7];
+      Log = &run_log;
+      MockGopStallTicks = 0; MockStopLine = NULL; picked = 0;
+      CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'S' && !MockGopStallTicks);
+      Log = NULL;
+      CHECK(!HasAliveEntry(L"AUTOINST.FLG"));
+      CHECK(MockStopLine && !strcmp(MockStopLine, targets
+          ? "Setup from Windows: stopped, GPU video check inconclusive; nothing was installed\n"
+          : "Setup from Windows: stopped, no supported GPU found; nothing was installed\n"));
+    }
+    GuBootSetAutoVideo(TRUE, 1U); GuBootSetCsmStatus(GU_CSM_DISABLED); MockProvenOtherConsole = FALSE;
     /* The seconds count down in their own line, and the lines below stay where they are. */
     for (UINT32 l = 0; l < GU_LANG_COUNT; l++) {
       InitMockLogFs(); Root = &MockRootDir; Table = &gm_st;

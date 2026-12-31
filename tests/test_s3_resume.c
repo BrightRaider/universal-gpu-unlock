@@ -245,6 +245,8 @@ static UINT8 g_mock_low_tramp[4096];
 static BOOLEAN g_mock_fail_low_tramp_alloc = FALSE;
 static EFI_PHYSICAL_ADDRESS g_mock_last_low_max_addr = 0;
 static UINT32 g_mock_low_nvs_alloc_calls = 0;
+static EFI_ALLOCATE_TYPE g_mock_nvs_alloc_type = AllocateAnyPages;
+static EFI_PHYSICAL_ADDRESS g_mock_nvs_alloc_limit = 0;
 
 static EFI_STATUS EFIAPI MockFreePages(EFI_PHYSICAL_ADDRESS Memory, UINTN Pages) {
   (VOID)Memory; (VOID)Pages;
@@ -263,6 +265,8 @@ static EFI_STATUS EFIAPI MockAllocatePages(
   } else if (MemoryType == EfiRuntimeServicesData || MemoryType == EfiReservedMemoryType) {
     *Memory = (EFI_PHYSICAL_ADDRESS)(uintptr_t)g_mock_telemetry_page;
   } else if (MemoryType == EfiACPIMemoryNVS && Pages >= 64) {
+    g_mock_nvs_alloc_type = Type;
+    g_mock_nvs_alloc_limit = *Memory;
     *Memory = (EFI_PHYSICAL_ADDRESS)(uintptr_t)g_mock_nvs_buffer;
   } else if (MemoryType == EfiACPIMemoryNVS && Type == AllocateMaxAddress && *Memory <= 0x000FFFFFULL) {
     g_mock_low_nvs_alloc_calls++;
@@ -2046,6 +2050,9 @@ static void TestGuS3ArenaConsolidation(void) {
 
   EFI_STATUS status = GuS3PrepareAndRegister(&mock_st);
   CHECK(status == EFI_SUCCESS, "GuS3PrepareAndRegister must succeed with arena consolidation");
+  /* The wake code runs in 32-bit mode. Above 4 GB it could not be built, and the card stayed locked after standby. */
+  CHECK(g_mock_nvs_alloc_type == AllocateMaxAddress && g_mock_nvs_alloc_limit == 0xFFFFFFFFULL,
+        "The standby memory must be requested below 4 GB");
 
   GU_S3_RESUME_CONTEXT *ctx = (GU_S3_RESUME_CONTEXT *)g_mock_nvs_buffer;
   CHECK(ctx->booter_dma == 0xDAD01000ULL, "ctx->booter_dma must match Gu.s3_booter_dma");

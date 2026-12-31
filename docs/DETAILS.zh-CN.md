@@ -84,7 +84,7 @@ Windows 应用 3.1.0 和两个已签名的启动文件版本均为 3.1.0。3.0.4
 - **USB4 / 雷电外置显卡坞（如 `ASM2464PD`）：** 面向直连主板 PCIe 插槽，隧道显卡坞存在 `ExitBootServices` 前 `ConnectController` / ACPI（`_PR0`/D3Cold）卡死风险，以及系统连接管理器（`Usb4DeviceRouter` / Linux `thunderbolt`）隧道重建重置寄存器的情况。
 - **笔记本电源设置（#115）。** 应用先备份每张 NVIDIA 显卡的原始设置，再设置 `RMDisableRtd3=1` 和 `EnableRuntimePowerManagement=0`。在笔记本上还会检查上级 PCIe 根端口，并为当前电源计划的接通电源模式设置 `ASPM=0`。保护全部或部分生效时，应用在窗口重新获得焦点时检查一次，并在主页可见时每 15 秒检查一次。如果厂商工具切换了电源计划，应用会提示保护不完整。请为当前计划重新开启开关。关闭时只恢复有备份且之后未被改动的值。
 - **本次启动没有日志（E12）。** 若 `DriverOrder` 中有条目，请在任意品牌主板上检查 **BIOS → Boot → Fast Boot / Ultra Fast → Disabled**，即使 Windows 没有检测到快速启动。仅凭缺少日志无法判断解锁是否成功。
-- **显卡检查（refs #121）。** 仅当确认启动控制台位于另一张显卡上、不存在传统 BIOS 且目标显卡未启用 VGA 显存及 I/O 解码时，自动安装才可继续。证据不足时仍会停止，请保存日志。倒计时结束后会重新检查所有目标显卡。此例外仅适用于单张目标显卡。联想和宏碁（#135）设备仍待实测。
+- **显卡检查（refs #121）。** 仅当确认启动控制台位于另一张显卡上、不存在传统 BIOS 且目标显卡未启用 VGA 显存及 I/O 解码时，自动安装才可继续。证据不足时仍会停止。如果固件没有显示任何受支持的显卡，安装同样会停止，日志中会写明 `no supported GPU found`。请保存日志。倒计时结束后会重新检查所有目标显卡。此例外仅适用于单张目标显卡。联想和宏碁（#135）设备仍待实测。
 - **更新（#117）。** 内部更新期间使用英文 UEFI 文本倒计时。按 Enter 立即继续，按 Esc 返回文本菜单。仍待 Z790 实机验证。
 - **联想拯救者（Lenovo Legion）** 笔记本若在 FLR 后卡死在开机 Logo 且风扇满转，但 CapsLock、`Ctrl+Alt+Del` 与电源键仍有响应，多属于 EC/FLR 软锁死。
 - **魔改桌面 PCB 移动核心 ReBAR 上限与 `bcdedit /application BOOTAPP`：** 搭载 `GA106M`（`0x2520` / `0x2560`）移动芯片的魔改桌面显卡在 `2 GiB` / `16 GiB` ReBAR 下通常可正常启动，而开启 `32 GiB` 可能在系统内核加载前卡死。`BOOTX64.EFI` 属于 `Subsystem = 10`（`EFI_APPLICATION`），不能通过 `bcdedit /application BOOTAPP`（`Subsystem = 16`）添加引导（会报 `0xc000007b`），请改用 UEFI 启动项或免 U 盘 `[I]`。
