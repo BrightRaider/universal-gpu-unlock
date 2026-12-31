@@ -1276,60 +1276,76 @@ static BOOLEAN CsmProbeComplete;
 
 BOOLEAN GuCsmProbeComplete(VOID) { return CsmProbeComplete; }
 
+/* A small agent on the card is no CSM if the card shows no picture: no GOP belongs to it and at least
+ * one belongs to another display controller. The manual unlock decides the same way in Gops().
+ * The console splitter has a GOP of its own that leads to no PCI device, with or without a
+ * framebuffer. It proves nothing in either direction (#144).
+ * Every GOP goes into the log, because only the PCs of the reporters show what is there. */
 BOOLEAN GuCsmAutoOnSecondary(EFI_SYSTEM_TABLE *t) {
-  if (!t || !t->BootServices || !t->ConsoleOutHandle || !AutoCsmCandidate ||
-      AutoCsmCandidate != Gu.handle || !Gu.pci) return FALSE;
+  if (!t || !t->BootServices || !AutoCsmCandidate || AutoCsmCandidate != Gu.handle || !Gu.pci) {
+    NOTE("Setup screen check: not possible, the CSM probe gives no exception for this GPU\n");
+    return FALSE;
+  }
   EFI_BOOT_SERVICES *b = t->BootServices;
   if (!b->LocateHandleBuffer || !b->HandleProtocol || !b->LocateDevicePath || !b->FreePool)
     return FALSE;
 
   EFI_HANDLE *handles = NULL;
   UINTN count = 0;
-  if (b->LocateHandleBuffer(ByProtocol, &GopGuid, NULL, &count, &handles) != EFI_SUCCESS || !handles)
+  EFI_STATUS s = b->LocateHandleBuffer(ByProtocol, &GopGuid, NULL, &count, &handles);
+  if (s != EFI_SUCCESS || !handles) {
+    NOTE("Setup screen check: no screen found (status=%#llx)\n", (unsigned long long)s);
     return FALSE;
-  BOOLEAN other = FALSE, known = TRUE;
+  }
+  UINTN target = 0, other = 0, unclear = 0;
   for (UINTN i = 0; i < count; ++i) {
     EFI_GRAPHICS_OUTPUT_PROTOCOL *gop = NULL;
-    if (InterfaceOf(b, handles[i], &GopGuid, (VOID **)&gop) != EFI_SUCCESS ||
-        !gop->Mode || !gop->Mode->Info) {
-      known = FALSE;
-      break;
-    }
-    /* ConSplitter can export a virtual GOP with no framebuffer. Its tagged
-     * physical output, not the virtual handle, must establish ownership. */
-    if (!gop->Mode->FrameBufferBase && !gop->Mode->FrameBufferSize &&
-        handles[i] == t->ConsoleOutHandle) {
-      EFI_DEVICE_PATH_PROTOCOL *console_path = NULL;
-      EFI_STATUS path_status = InterfaceOf(b, handles[i], &PathGuid, (VOID **)&console_path);
-      if (handles[i] != Gu.handle && (path_status == EFI_UNSUPPORTED || path_status == EFI_NOT_FOUND))
-        continue;
-      known = FALSE; /* A physical PixelBltOnly controller cannot establish ownership. */
-      break;
-    }
     EFI_DEVICE_PATH_PROTOCOL *path = NULL;
     EFI_HANDLE parent = NULL;
-    if (!gop->Mode->FrameBufferBase || !gop->Mode->FrameBufferSize ||
-        InterfaceOf(b, handles[i], &PathGuid, (VOID **)&path) != EFI_SUCCESS ||
-        b->LocateDevicePath(&PciGuid, &path, &parent) != EFI_SUCCESS || !parent ||
-        parent == Gu.handle || GopOnDevice(b, handles[i], Gu.handle)) {
-      known = FALSE;
-      break;
-    }
-    /* A different handle alone could be a bridge. Require a display
-     * controller and a console association, not just another GOP. */
     EFI_PCI_IO_PROTOCOL *owner = NULL;
     UINT8 base_class = 0;
-    if (InterfaceOf(b, parent, &PciGuid, (VOID **)&owner) != EFI_SUCCESS ||
-        owner == Gu.pci || !owner->Pci.Read ||
-        owner->Pci.Read(owner, EfiPciIoWidthUint8, 0x0b, 1, &base_class) != EFI_SUCCESS ||
-        base_class != 0x03) {
-      known = FALSE;
-      break;
+    UINT64 frame = 0;
+    UINTN frame_size = 0;
+    EFI_STATUS read = InterfaceOf(b, handles[i], &GopGuid, (VOID **)&gop);
+    if (read == EFI_SUCCESS && gop->Mode) {
+      frame = gop->Mode->FrameBufferBase;
+      frame_size = gop->Mode->FrameBufferSize;
     }
-    if (ConsoleRank(t, handles[i]) >= 2) other = TRUE;
+    if (InterfaceOf(b, handles[i], &PathGuid, (VOID **)&path) == EFI_SUCCESS &&
+        b->LocateDevicePath(&PciGuid, &path, &parent) != EFI_SUCCESS)
+      parent = NULL;
+    if (parent) (VOID)InterfaceOf(b, parent, &PciGuid, (VOID **)&owner);
+    BOOLEAN ours = handles[i] == Gu.handle || parent == Gu.handle || (owner && owner == Gu.pci) ||
+                   GopOnDevice(b, handles[i], Gu.handle);
+    if (!ours && owner && owner->Pci.Read &&
+        owner->Pci.Read(owner, EfiPciIoWidthUint8, 0x0b, 1, &base_class) != EFI_SUCCESS)
+      base_class = 0;
+
+    const char *where;
+    if (ours) {
+      where = "this GPU";
+      target++;
+    } else if (!parent) {
+      where = "shared console";
+    } else if (base_class != 0x03) {
+      /* A bridge or a USB controller does not say which GPU is behind it. */
+      where = "unclear device";
+      unclear++;
+    } else if (frame && frame_size) {
+      where = "other GPU";
+      other++;
+    } else {
+      where = "other GPU, no framebuffer";
+    }
+    NOTE("Setup screen %zu of %zu: %s (console rank=%zu class=%#x read=%#llx fb=%#llx size=%zu)\n",
+         (size_t)(i + 1), (size_t)count, where, (size_t)ConsoleRank(t, handles[i]), (unsigned)base_class,
+         (unsigned long long)read, (unsigned long long)frame, (size_t)frame_size);
   }
-  if (b->FreePool(handles) != EFI_SUCCESS) return FALSE;
-  return known && other;
+  EFI_STATUS freed = b->FreePool(handles);
+  BOOLEAN allowed = freed == EFI_SUCCESS && !target && !unclear && other;
+  NOTE("Setup screen check: %s (this GPU=%zu other GPU=%zu unclear=%zu)\n", allowed ? "passed" : "stopped",
+       (size_t)target, (size_t)other, (size_t)unclear);
+  return allowed;
 }
 
 UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {

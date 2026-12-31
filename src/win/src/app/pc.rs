@@ -264,11 +264,11 @@ pub fn save_choice(choice: Option<&Choice>) {
 }
 
 /// Result and error number of this start, and whether it stopped because the check for CSM was unclear.
-/// Up to v3.0.4 the menu always stopped there. Since v3.1.0 it can go on, so a stop of an older menu
-/// must not keep anybody from the setup that solves it (#121).
+/// Up to v3.0.4 the menu always stopped there, and v3.1.0 still did so on some laptops (#144). A stop of
+/// an older menu must not keep anybody from the setup that solves it (#121).
 fn this_start(code: &'static str, number: &'static str, log: Option<&RunLogCandidate>) -> (&'static str, &'static str, bool) {
     let unclear = code == "CSM_STOPPED" && log.is_some_and(|l| l.uncertain_csm);
-    let outdated = log.and_then(|l| version_order(l.version.as_deref()?)).is_some_and(|v| v < ([3, 1, 0], false));
+    let outdated = log.and_then(|l| version_order(l.version.as_deref()?)).is_some_and(|v| v < ([3, 1, 1], false));
     if unclear && outdated { ("UNKNOWN", "E12", false) } else { (code, number, unclear) }
 }
 
@@ -340,12 +340,12 @@ mod tests {
     fn an_unclear_stop_of_an_older_menu_does_not_block_the_setup() {
         let log = |version: Option<&str>, unclear| RunLogCandidate { version: version.map(Into::into), uncertain_csm: unclear, csm_stopped: true, ..Default::default() };
         let start = |version, unclear| this_start("CSM_STOPPED", "E01", Some(&log(version, unclear)));
-        for old in ["v3.0.0", "v3.0.4-test.1", "v3.0.4"] {
+        for old in ["v3.0.0", "v3.0.4", "v3.1.0-test.1", "v3.1.0"] {
             assert_eq!(start(Some(old), true), ("UNKNOWN", "E12", false), "{old}");
             // CSM that is really on has to be turned off for every version.
             assert_eq!(start(Some(old), false), ("CSM_STOPPED", "E01", false), "{old}");
         }
-        for stays in [Some("v3.1.0-test.1"), Some("v3.1.0"), Some("v3.2.0"), Some(VERSION_TAG), None] {
+        for stays in [Some("v3.1.1-test.1"), Some("v3.1.1"), Some("v3.2.0"), None] {
             assert_eq!(start(stays, true), ("CSM_STOPPED", "E01", true), "{stays:?}");
         }
         assert_eq!(this_start("UNLOCKED", "", Some(&log(Some("v3.0.4"), true))), ("UNLOCKED", "", false));
