@@ -88,6 +88,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 | **RTX 4090 24GB (`10DE:2684`)** | Gigabyte Z790 AORUS ELITE AX（`v3.0.3`，Secure Boot 关闭，免 U 盘，`RUN0002.TXT`，S3 已就绪） | **240 TFLOPS** |  | [@eugendetti in #101](https://github.com/BrightRaider/universal-gpu-unlock/discussions/101) |
 | **RTX 4090 24GB** | MSI MPG X570 GAMING PLUS（未提供版本与 S3 等细节） | **238 TFLOPS** |  | [@arirajs in #52](https://github.com/BrightRaider/universal-gpu-unlock/discussions/52) |
 | **ZOTAC RTX 4080 Trinity OC** | Gigabyte X870 AORUS ELITE WIFI7 (`9800X3D`) | **174.29 TFLOPS** |  | [@joobadooby in #9](https://github.com/BrightRaider/universal-gpu-unlock/issues/9) |
+| **RTX 4080 SUPER (`10DE:2702`)** | ASUS ROG STRIX X670E-A GAMING WIFI（`v3.0.4`，纯 UEFI，`ReBAR 16384 MiB`，Secure Boot 关闭，免 U 盘，S3 已就绪） | **146 TFLOPS** |  | [@tighearnain in #134](https://github.com/BrightRaider/universal-gpu-unlock/discussions/134) |
 | **RTX 4080 SUPER (`10DE:2702`)** | MSI X370 GAMING PLUS（`v3.0.1`，纯 UEFI，`ReBAR 16384 MiB`，Secure Boot 开启，免 U 盘，S3 已就绪） | 96 -> **137 TFLOPS** | **+42.7%** | [@Traumlewis in #59](https://github.com/BrightRaider/universal-gpu-unlock/discussions/59) |
 | **RTX 4070 Ti SUPER (`10DE:2705`)** | ASUS TUF GAMING X670E-PLUS WIFI（`v3.0.1`，Secure Boot 开启，免 U 盘，`RUN0039.TXT`，S3 已就绪） | **135 TFLOPS** |  | [@cmbsolutions in #86](https://github.com/BrightRaider/universal-gpu-unlock/discussions/86) |
 | **RTX 4060 8GB** | 台式机（`v2.3.2`） | ComfyUI 与 Topaz | **+30%+** | [@khladky in #46](https://github.com/BrightRaider/universal-gpu-unlock/discussions/46) |
@@ -108,6 +109,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 | **RTX 4050 Laptop GPU (`10DE:28E1`)** | ASUS FA607NUQ（`v3.0.2`，处理 BitLocker 后关闭 Secure Boot） | **41 TFLOPS** |  | [@SHroud727 in #94](https://github.com/BrightRaider/universal-gpu-unlock/issues/94), [#95](https://github.com/BrightRaider/universal-gpu-unlock/discussions/95) |
 | **RTX 4050 Laptop GPU** | RPL Sportage_RTH（`≤ v3.0.2` 截图，未提供日志与 S3 细节） | 21 -> **43 TFLOPS** | **+104.8%** | [@Matrixfinder007-debug in #106](https://github.com/BrightRaider/universal-gpu-unlock/discussions/106) |
 | **EVGA RTX 3090 Ti 24GB** | ASUS PRIME Z490-P (`i7-10700`) | 65.55 -> **132.4 TFLOPS** | **+102%** | [@m4ttfx in #495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
+| **RTX 3090 Ti (`10DE:2203`)** | MSI MPG Z790 CARBON WIFI（`MS-7D89`，`v3.0.3`，Win 11 26H2，Secure Boot 开启，免 U 盘，S3 已就绪） | **124 TFLOPS** |  | [@rezakhan74 in #131](https://github.com/BrightRaider/universal-gpu-unlock/discussions/131) |
 | **RTX 3090 24GB** | Gigabyte TRX40 AORUS MASTER (`3960X`) | **117.24 TFLOPS** |  | [@williarob in #13](https://github.com/BrightRaider/universal-gpu-unlock/issues/13) |
 | **RTX 3090 24GB** | ASUS TUF GAMING B850-PLUS WIFI（未提供版本、S3 与其他细节） | **108 TFLOPS** |  | [@ninjadrummer88 in #91](https://github.com/BrightRaider/universal-gpu-unlock/discussions/91) |
 | **MSI RTX 3090 GAMING X TRIO** | ASUS ROG STRIX B550-E GAMING (`5800X3D`) | **105.10 TFLOPS** |  | 社区实测验证 |
