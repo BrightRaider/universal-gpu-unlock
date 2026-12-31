@@ -4,8 +4,11 @@
  * Run with tests/Run-MsvcHostTests.ps1. */
 
 #include "../src/unlock_release.c"
+#include <stdarg.h>
 
 int printf(const char *, ...);
+int strcmp(const char *, const char *);
+int strncmp(const char *, const char *, size_t);
 void *malloc(size_t);
 void free(void *);
 
@@ -27,7 +30,19 @@ BOOLEAN GuSafeToReturn(VOID) { return TRUE; }
 BOOLEAN GuFlrAllowed(VOID) { return TRUE; }
 EFI_STATUS GuBootSyncLog(VOID) { return EFI_SUCCESS; }
 EFI_STATUS GuBootClose(VOID) { return EFI_SUCCESS; }
-VOID GuLog(const char *f, ...) { (void)f; }
+/* What the setup writes about the screens, because the log of the next report depends on it (#144). */
+static const char *MockWhere[4] = {"", "", "", ""}, *MockCheck = "";
+static UINTN MockWhereCount;
+VOID GuLog(const char *f, ...) {
+  va_list a;
+  va_start(a, f);
+  if (!strncmp(f, "Setup screen check: %s", 22)) MockCheck = va_arg(a, const char *);
+  else if (!strncmp(f, "Setup screen %zu of %zu: %s", 27) && MockWhereCount < 4) {
+    (void)va_arg(a, size_t); (void)va_arg(a, size_t);
+    MockWhere[MockWhereCount++] = va_arg(a, const char *);
+  }
+  va_end(a);
+}
 BOOLEAN GuBootLogOpen(VOID) { return TRUE; }
 BOOLEAN GuTargetConfig(const UINT32 *Config, UINTN Segment, UINTN Bus, UINTN Device, UINTN Function) {
   (void)Config; (void)Segment; (void)Bus; (void)Device; (void)Function; return TRUE;
@@ -274,7 +289,8 @@ static EFI_STATUS EFIAPI MockPciAttributes(
 
 static EFI_PCI_IO_PROTOCOL MockPreMenuPciIo, MockIgpu;
 static EFI_HANDLE MockIgpuHandle = (EFI_HANDLE)(UINTN)0x9200;
-static BOOLEAN MockIgpuTagged, MockBridge, MockOwnerAlias, MockNullLegacy, MockTwoAgents;
+static BOOLEAN MockIgpuTagged, MockBridge, MockOwnerAlias, MockNullLegacy, MockTwoAgents, MockVirtualPath;
+static UINT8 VirtualDpBytes[] = {0x7f, 0xff, 4, 0};
 static EFI_GRAPHICS_OUTPUT_PROTOCOL MockVirtual;
 static EFI_HANDLE MockVirtualHandle = (EFI_HANDLE)(UINTN)0x8000;
 static EFI_STATUS EFIAPI MockFreeError(VOID *p) { free(p); return EFI_DEVICE_ERROR; }
@@ -344,6 +360,7 @@ static EFI_STATUS EFIAPI MockHandleProtocol(EFI_HANDLE Handle, EFI_GUID *Protoco
     if (Handle == MockPciHandle) { *ProtocolInterface = PciDpBytes; return EFI_SUCCESS; }
     if (Handle == MockChildGopHandle) { *ProtocolInterface = ChildGopDpBytes; return EFI_SUCCESS; }
     if (Handle == MockOtherGopHandle) { *ProtocolInterface = OtherGopDpBytes; return EFI_SUCCESS; }
+    if (Handle == MockVirtualHandle && MockVirtualPath) { *ProtocolInterface = VirtualDpBytes; return EFI_SUCCESS; }
     return EFI_UNSUPPORTED;
   }
 
@@ -830,14 +847,14 @@ static void TestProbePreMenuCsmStatus(void) {
   CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
   CHECK(GuCsmAutoOnSecondary(&MockSystemTable));
   MockSystemTable.ConsoleOutHandle = (EFI_HANDLE)(UINTN)0x8000;
-  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  CHECK(GuCsmAutoOnSecondary(&MockSystemTable)); /* no tag of the console splitter (#144) */
   MockSystemTable.ConsoleOutHandle = MockOtherGopHandle;
   MockPreMenuDriverSize = 8128U;
   CHECK(GuDetectCsmVideoDriver(0, TRUE, 0x20U, 8128U));
   CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
   CHECK(GuCsmAutoOnSecondary(&MockSystemTable));
   MockSystemTable.ConsoleOutHandle = (EFI_HANDLE)(UINTN)0x8000;
-  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  CHECK(GuCsmAutoOnSecondary(&MockSystemTable)); /* no tag of the console splitter (#144) */
   MockIgpuTagged = TRUE;
   CHECK(GuCsmAutoOnSecondary(&MockSystemTable));
   MockBridge = TRUE; CHECK(!GuCsmAutoOnSecondary(&MockSystemTable)); MockBridge = FALSE;
@@ -851,6 +868,40 @@ static void TestProbePreMenuCsmStatus(void) {
   mode.Info = &info; MockVirtual.Mode = &mode;
   MockGopHandlesBuffer[1] = MockVirtualHandle; MockGopCount = 2;
   CHECK(GuCsmAutoOnSecondary(&MockSystemTable));
+  /* #144: The same shared console, but it reports the framebuffer of the only display. */
+  mode.FrameBufferBase = MockChildGopMode.FrameBufferBase;
+  mode.FrameBufferSize = MockChildGopMode.FrameBufferSize;
+  for (UINTN tagged = 0; tagged < 2; tagged++)
+    for (UINTN with_path = 0; with_path < 2; with_path++) {
+      MockIgpuTagged = (BOOLEAN)tagged; MockVirtualPath = (BOOLEAN)with_path; MockWhereCount = 0;
+      CHECK(GuCsmAutoOnSecondary(&MockSystemTable));
+      CHECK(MockWhereCount == 2 && !strcmp(MockWhere[0], "other GPU") && !strcmp(MockWhere[1], "shared console"));
+      CHECK(!strcmp(MockCheck, "passed"));
+    }
+  MockVirtualPath = FALSE;
+  /* The shared console alone does not say who shows the picture. */
+  MockGopHandlesBuffer[0] = MockVirtualHandle; MockGopCount = 1; MockWhereCount = 0;
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  CHECK(MockWhereCount == 1 && !strcmp(MockWhere[0], "shared console") && !strcmp(MockCheck, "stopped"));
+  /* Together with a picture on the card itself it stops, whatever the other GPU shows. */
+  MockGopHandlesBuffer[1] = MockChildGopHandle; MockGopCount = 2; MockWhereCount = 0;
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  CHECK(MockWhereCount == 2 && !strcmp(MockWhere[1], "this GPU") && !strcmp(MockCheck, "stopped"));
+  /* No screen at all, and another GPU without a framebuffer. */
+  MockGopCount = 0;
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  MockGopHandlesBuffer[0] = MockOtherGopHandle; MockGopHandlesBuffer[1] = MockVirtualHandle; MockGopCount = 2;
+  MockChildGopMode.FrameBufferBase = 0; MockWhereCount = 0;
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  CHECK(MockWhereCount == 2 && !strcmp(MockWhere[0], "other GPU, no framebuffer"));
+  MockChildGopMode.FrameBufferBase = mode.FrameBufferBase;
+  /* A console without a mode is not read, and a bridge or a USB display stays unclear. */
+  MockVirtual.Mode = NULL;
+  CHECK(GuCsmAutoOnSecondary(&MockSystemTable));
+  MockVirtual.Mode = &mode; MockBridge = TRUE; MockWhereCount = 0;
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  CHECK(MockWhereCount == 2 && !strcmp(MockWhere[0], "unclear device"));
+  MockBridge = FALSE;
   MockSystemTable.ConsoleOutHandle = MockGopHandlesBuffer[1] = MockPciHandle;
   CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
   MockSystemTable.ConsoleOutHandle = MockVirtualHandle; MockVirtual.Mode = NULL; MockGopCount = 1;
