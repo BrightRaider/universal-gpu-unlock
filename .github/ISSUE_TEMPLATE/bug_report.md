@@ -6,6 +6,9 @@ labels: ["bug"]
 assignees: []
 ---
 
+> [!NOTE]
+> **Quick New Year's note:** I'm taking a short break over New Year's and won't be around as much for the next 2–3 days. Please feel free to open your report as usual — I read every single one and will gladly get back to you as soon as I'm back at my desk. Wishing you a happy New Year!
+
 ## ⚠️ The easy way: let `Universal-GPU-Unlock.exe` write this report
 
 Open **`Universal-GPU-Unlock.exe`** and click **Report the problem** (or **Save log** first, then **Report the problem**). It opens a new page here with your card, mainboard, BIOS version and the error already filled in. Add the log there with **Ctrl+V**, look it over and send it. You do not need this form then.
