@@ -6,7 +6,7 @@ Generated from [hardware.json](hardware.json). Inclusion in the device list alon
 | --- | --- | --- |
 | RTX 4090 | 2684 | [#8](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) [#43](https://github.com/BrightRaider/universal-gpu-unlock/discussions/43) |
 | RTX 4090 D | 2685 |  |
-| RTX 4080 SUPER | 2702 2703 | [#59](https://github.com/BrightRaider/universal-gpu-unlock/discussions/59) |
+| RTX 4080 SUPER | 2702 2703 | [#59](https://github.com/BrightRaider/universal-gpu-unlock/discussions/59) [#134](https://github.com/BrightRaider/universal-gpu-unlock/discussions/134) |
 | RTX 4080 | 2704 |  |
 | RTX 4070 Ti SUPER | 2705 2689 |  |
 | RTX 4070 Ti | 2782 |  |
@@ -20,7 +20,7 @@ Generated from [hardware.json](hardware.json). Inclusion in the device list alon
 | RTX 3050 A Laptop | 2822 | Needs confirmation [#125](https://github.com/BrightRaider/universal-gpu-unlock/issues/125) |
 | RTX 4060 Laptop | 28A0 28E0 | [#39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
 | RTX 4050 Laptop | 28A1 28E1 | [#106](https://github.com/BrightRaider/universal-gpu-unlock/discussions/106) |
-| RTX 3090 Ti | 2203 |  |
+| RTX 3090 Ti | 2203 | [#131](https://github.com/BrightRaider/universal-gpu-unlock/discussions/131) |
 | RTX 3090 | 2204 |  |
 | RTX 3080 Ti | 2208 2205 | [#12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
 | RTX 3080 | 2206 220A 220B 2216 | [#17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) [#122](https://github.com/BrightRaider/universal-gpu-unlock/discussions/122) |

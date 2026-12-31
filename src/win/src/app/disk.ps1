@@ -253,7 +253,11 @@ function Get-GuDataPartitions($Partitions) {
 function Get-GuStickDisk([string]$Letter, [long]$Bytes) {
     $part = Get-Partition -DriveLetter $Letter
     $disk = Get-Disk -Number $part.DiskNumber
-    if ($env:GU_DISK_ACTION -and $env:GU_DISK_IDENTITY -ne "disk-$($disk.Number)|$($part.Offset)|$($part.Size)") { throw 'The USB stick changed.' }
+    if ($env:GU_DISK_ACTION) {
+        $number, $offset, $length, $volume = $env:GU_DISK_IDENTITY -split '\|', 4
+        $extent = "$number|$offset|$length"
+        if (!$volume -or $part.AccessPaths -notcontains $volume -or $extent -ne "disk-$($disk.Number)|$($part.Offset)|$($part.Size)") { throw 'The USB stick changed.' }
+    }
     if (-not (Test-GuSafeRemovableDisk $disk) -or $disk.Size -ne $Bytes) { throw 'The USB stick changed.' }
     $disk
 }
@@ -272,6 +276,11 @@ function Split-GuUsbStick([string]$Letter, [long]$Bytes) {
     $null = Format-Volume -Partition $data -FileSystem exFAT -NewFileSystemLabel 'USB_DATA' -Confirm:$false
     $boot = Get-Partition -DiskNumber $disk.Number -PartitionNumber $boot.PartitionNumber
     if (-not $boot.DriveLetter) { throw 'Windows did not assign a drive letter to the new boot partition.' }
+    if ($env:GU_DISK_ACTION) {
+        $volume = $boot.AccessPaths | Where-Object { $_ -match '^\\\\\?\\Volume\{' } | Select-Object -First 1
+        if (!$volume) { throw 'Cannot verify the new USB volume.' }
+        $result.identity = "disk-$($disk.Number)|$($boot.Offset)|$($boot.Size)|$volume"
+    }
     [string]$boot.DriveLetter
 }
 

@@ -780,6 +780,18 @@ static void TestProbePreMenuCsmStatus(void) {
   CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_DISABLED);
   CHECK(Plan.ready == FALSE && Plan.mutated == FALSE);
 
+  CHECK(GuCsmProbeComplete());
+  MockBootServices.OpenProtocolInformation = NULL;
+  MockPreMenuPciIo.Attributes = NULL;
+  CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_DISABLED);
+  CHECK(!GuCsmProbeComplete());
+  MockPreMenuPciIo.Attributes = MockPciAttributes;
+  MockBootServices.OpenProtocolInformation = MockOpenProtocolInformation;
+  MockPreMenuDriverSize = 0;
+  CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
+  CHECK(!GuCsmProbeComplete());
+  MockPreMenuDriverSize = 179776U;
+
   /* 2. BIOS CSM enabled via EFI_LEGACY_BIOS_PROTOCOL while GOP driver itself is native UEFI */
   MockLegacyBiosPresent = TRUE;
   CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_LEGACY_BIOS);
@@ -801,12 +813,20 @@ static void TestProbePreMenuCsmStatus(void) {
    * decision may use proof that the console belongs to a different GPU. */
   MockPreMenuHasNvAgent = TRUE;
   MockPreMenuDriverVer = 0x20U;
-  MockPreMenuDriverSize = 8128U;
   MockPreMenuPciAttrs = 0;
   MockSystemTable.ConsoleOutHandle = MockOtherGopHandle;
   MockGopHandlesBuffer[0] = MockOtherGopHandle;
   MockBootServices.LocateDevicePath = MockLocatePciParent;
   MockIgpu.Pci.Read = MockIgpuRead;
+  /* Acer AN515-45 (#135) and Lenovo 82S9 (#121) differ in agent size. */
+  MockPreMenuDriverSize = 6944U;
+  CHECK(GuDetectCsmVideoDriver(0, TRUE, 0x20U, 6944U));
+  CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
+  CHECK(GuCsmAutoOnSecondary(&MockSystemTable));
+  MockSystemTable.ConsoleOutHandle = (EFI_HANDLE)(UINTN)0x8000;
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  MockSystemTable.ConsoleOutHandle = MockOtherGopHandle;
+  MockPreMenuDriverSize = 8128U;
   CHECK(GuDetectCsmVideoDriver(0, TRUE, 0x20U, 8128U));
   CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
   CHECK(GuCsmAutoOnSecondary(&MockSystemTable));

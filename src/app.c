@@ -240,6 +240,43 @@ static BOOLEAN AllGpusTuring(const GU_DISCOVERED_DEVICE *devices, UINTN count) {
   return TRUE;
 }
 
+/* Re-enumeration may reorder handles, but must never add a target that
+ * did not pass the read-only checks. Reject duplicate handles as well. */
+static BOOLEAN SameSetupTargets(const GU_DISCOVERED_DEVICE *expected, UINTN n,
+                                const GU_DISCOVERED_DEVICE *now, UINTN count) {
+  if (!n || n != count || n > GU_MAX_DISCOVERED_DEVICES) return FALSE;
+  for (UINTN i = 0; i < n; ++i) {
+    UINTN j = 0;
+    while (j < n && now[i].handle != expected[j].handle) ++j;
+    if (j == n || !now[i].handle || !now[i].io || now[i].io != expected[j].io ||
+        now[i].device_id != expected[j].device_id) return FALSE;
+    for (UINTN k = 0; k < i; ++k)
+      if (now[i].handle == now[k].handle) return FALSE;
+  }
+  return TRUE;
+}
+
+/* The countdown checked the first card. Recheck every target before
+ * installing anything, including the path that installs for the next boot. */
+static BOOLEAN ConfirmSetupVideo(EFI_HANDLE image, EFI_SYSTEM_TABLE *t,
+                                 const GU_DISCOVERED_DEVICE *expected, UINTN count) {
+  GU_DISCOVERED_DEVICE now[GU_MAX_DISCOVERED_DEVICES];
+  UINTN n = 0;
+  if (GuDiscoverGpusReadOnly(image, t, now, GU_MAX_DISCOVERED_DEVICES, &n) != EFI_SUCCESS ||
+      !SameSetupTargets(expected, count, now, n)) return FALSE;
+  for (UINTN i = 0; i < n; ++i) {
+    GuBindDevice(t->BootServices, image, &now[i]);
+    UINT32 video = GuProbePreMenuCsmStatus(t);
+    if (!GuCsmProbeComplete() ||
+        (video == GU_CSM_VIDEO_ACTIVE && (n != 1 || !GuCsmAutoOnSecondary(t)))) {
+      GuLog("Setup video check failed on GPU %zu of %zu (status=%u)\n", i+1, n, (unsigned)video);
+      return FALSE;
+    }
+  }
+  GuBindDevice(t->BootServices, image, &expected[0]);
+  return TRUE;
+}
+
 EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
 
   if (!image || !t || !t->BootServices || !t->RuntimeServices)
@@ -276,6 +313,7 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
     GuBindDevice(t->BootServices, image, &devices[0]);
   s = GuBootLoadWindows();
   GuBootSetCsmStatus(GuProbePreMenuCsmStatus(t));
+  BOOLEAN initial_video_known = GuCsmProbeComplete();
   GuBootSetRebarStatus(GuProbePreMenuRebarStatus(t));
   /* ACPI S3 persistence is not supported on Turing: [P] would always end in
    * "S3 Reg [FAILED]", so it is hidden when every GPU is Turing. Mixed systems keep [P]
@@ -294,21 +332,49 @@ EFI_STATUS EFIAPI UefiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *t) {
       GuBootSay(GuBootUiStr(GU_STR_INST_ERR));
       return RunStock();
     }
+    if (Automatic && (!initial_video_known || !ConfirmSetupVideo(image, t, devices, device_count))) {
+      GuLog("Setup from Windows: stopped, GPU video check inconclusive; nothing was installed\n");
+      (VOID) GuBootSyncLog();
+      return RunStock();
+    }
     GuLogInventory("", devices, device_count);
     /* Without a Windows image to start from here, the driver does its work at the next start. */
     if (!Automatic || s != EFI_SUCCESS)
       return RunInstall(image, t, devices, device_count);
     GuLog("Setup from Windows: installing the driver, then unlocking in the same start\n");
-    if (InstallDriver(image, t, devices, device_count) != EFI_SUCCESS)
+    /* Do not arm the persistent driver if the recovery marker cannot be flushed. */
+    s = GuSetSafeguardFlag();
+    if (s != EFI_SUCCESS)
+      return RunFailure(t, image, NULL, "safeguard", s);
+    if (InstallDriver(image, t, devices, device_count) != EFI_SUCCESS) {
+      (VOID) GuClearSafeguardFlag();
       return RunStock();
+    }
   }
 
   if (s != EFI_SUCCESS)
     return RunFailure(t, image, NULL, "stage-windows-image", s);
-  s = GuSetSafeguardFlag();
-  if (s != EFI_SUCCESS)
-    return RunFailure(t, image, NULL, "safeguard", s);
+  if (!Automatic) {
+    s = GuSetSafeguardFlag();
+    if (s != EFI_SUCCESS)
+      return RunFailure(t, image, NULL, "safeguard", s);
+  }
+  GU_DISCOVERED_DEVICE approved[GU_MAX_DISCOVERED_DEVICES];
+  UINTN approved_count = device_count;
+  if (Automatic)
+    for (UINTN i = 0; i < approved_count; ++i) approved[i] = devices[i];
   s = GuDiscoverAllGpus(image, t, devices, GU_MAX_DISCOVERED_DEVICES, &device_count);
+  if (Automatic && (s != EFI_SUCCESS || !SameSetupTargets(approved, approved_count, devices, device_count))) {
+    EFI_STATUS disabled = GuDisableDriverOption(t);
+    GuLog("Setup from Windows: GPU inventory changed before unlock; driver disable status=%#llx\n",
+          (unsigned long long)disabled);
+    if (disabled != EFI_SUCCESS) {
+      GuLog("STOP: stage=setup-inventory; keeping ATTEMPT.FLG for the next start\n");
+      (VOID) GuBootSyncLog();
+      return RunStock();
+    }
+    return RunFailure(t, image, NULL, "setup-inventory", EFI_ABORTED);
+  }
   if (s != EFI_SUCCESS || device_count == 0)
     return RunFailure(t, image, NULL, "discover", s);
 

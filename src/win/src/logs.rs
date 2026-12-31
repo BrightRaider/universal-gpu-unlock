@@ -630,11 +630,13 @@ fn log_cards(txt: &str) -> Vec<u16> {
     numbers.collect::<std::collections::BTreeSet<_>>().into_iter().collect()
 }
 
+const VIDEO_CHECK_STOP: &str = "Setup from Windows: stopped, GPU video check inconclusive";
 const CSM_STOP: &str = "Setup from Windows: stopped, legacy CSM video is active";
 
 /// #121 is a Windows diagnostic. Keep the firmware stop and E01 classification.
 /// Only the last probe preceding the stop is relevant. Driver version and size vary.
 fn ambiguous_video_stop(txt: &str) -> bool {
+    if txt.contains(VIDEO_CHECK_STOP) { return true; }
     let Some((before, _)) = txt.rsplit_once(CSM_STOP) else { return false };
     let Some(probe) = before.lines().rev().find(|line| line.contains("LEGACY CSM VIDEO ACTIVE")) else {
         return false;
@@ -739,7 +741,7 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         plm_summary,
         relock_detected,
         version: log_version(txt),
-        csm_stopped: txt.contains(CSM_STOP)
+        csm_stopped: txt.contains(CSM_STOP) || txt.contains(VIDEO_CHECK_STOP)
             // Without the legacy BIOS module there is no CSM that could be switched off, so that is another problem.
             || (txt.contains("LEGACY CSM VIDEO ACTIVE (legacy_bios=1") && txt.contains("STOP: stage=stage-windows-image")),
         cards: log_cards(txt),
@@ -1927,6 +1929,10 @@ TRANSACTION OK PLM=0xffffffff\n";
         let marker = "Pre-menu CSM probe: LEGACY CSM VIDEO ACTIVE (legacy_bios=0 attrs=0 nv_agent=1 ver=0x20 size=8128)\nSetup from Windows: stopped, legacy CSM video is active";
         let ambiguous = boot_log(marker,true);
         assert!(ambiguous.uncertain_csm && ambiguous.csm_stopped);
+        let incomplete = boot_log(VIDEO_CHECK_STOP, true);
+        assert!(incomplete.uncertain_csm && incomplete.csm_stopped);
+        let acer = boot_log(&marker.replace("size=8128", "size=6944"), true);
+        assert!(acer.uncertain_csm && acer.csm_stopped);
         let stop = classify_boot_result(Some(&ambiguous), "NOT_ARMED", None, false);
         assert_eq!((stop.code, stop.number), ("CSM_STOPPED","E01"));
         assert!(stop.text.contains("#121"));

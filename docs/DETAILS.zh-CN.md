@@ -84,7 +84,7 @@ Windows 应用 3.1.0 和两个已签名的启动文件版本均为 3.1.0。3.0.4
 - **USB4 / 雷电外置显卡坞（如 `ASM2464PD`）：** 面向直连主板 PCIe 插槽，隧道显卡坞存在 `ExitBootServices` 前 `ConnectController` / ACPI（`_PR0`/D3Cold）卡死风险，以及系统连接管理器（`Usb4DeviceRouter` / Linux `thunderbolt`）隧道重建重置寄存器的情况。
 - **笔记本电源设置（#115）。** 应用先备份每张 NVIDIA 显卡的原始设置，再设置 `RMDisableRtd3=1` 和 `EnableRuntimePowerManagement=0`。在笔记本上还会检查上级 PCIe 根端口，并为当前电源计划的接通电源模式设置 `ASPM=0`。保护全部或部分生效时，应用在窗口重新获得焦点时检查一次，并在主页可见时每 15 秒检查一次。如果厂商工具切换了电源计划，应用会提示保护不完整。请为当前计划重新开启开关。关闭时只恢复有备份且之后未被改动的值。
 - **本次启动没有日志（E12）。** 若 `DriverOrder` 中有条目，请在任意品牌主板上检查 **BIOS → Boot → Fast Boot / Ultra Fast → Disabled**，即使 Windows 没有检测到快速启动。仅凭缺少日志无法判断解锁是否成功。
-- **显卡检查（refs #121）。** 仅当确认启动控制台位于另一张显卡上、不存在传统 BIOS 且目标显卡未启用 VGA 显存及 I/O 解码时，自动安装才可继续。证据不足时仍会停止，请保存日志。尚待受影响的联想设备实测。
+- **显卡检查（refs #121）。** 仅当确认启动控制台位于另一张显卡上、不存在传统 BIOS 且目标显卡未启用 VGA 显存及 I/O 解码时，自动安装才可继续。证据不足时仍会停止，请保存日志。倒计时结束后会重新检查所有目标显卡。此例外仅适用于单张目标显卡。联想和宏碁（#135）设备仍待实测。
 - **联想拯救者（Lenovo Legion）** 笔记本若在 FLR 后卡死在开机 Logo 且风扇满转，但 CapsLock、`Ctrl+Alt+Del` 与电源键仍有响应，多属于 EC/FLR 软锁死。
 - **魔改桌面 PCB 移动核心 ReBAR 上限与 `bcdedit /application BOOTAPP`：** 搭载 `GA106M`（`0x2520` / `0x2560`）移动芯片的魔改桌面显卡在 `2 GiB` / `16 GiB` ReBAR 下通常可正常启动，而开启 `32 GiB` 可能在系统内核加载前卡死。`BOOTX64.EFI` 属于 `Subsystem = 10`（`EFI_APPLICATION`），不能通过 `bcdedit /application BOOTAPP`（`Subsystem = 16`）添加引导（会报 `0xc000007b`），请改用 UEFI 启动项或免 U 盘 `[I]`。
 - **MSI Z390 / Z790 与 DXE 诊断：** 详见 [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)（包含固件跳过 `DriverOrder` 时经硬件验证的内建 ESP UEFI Shell `startup.nsh` 链式引导方案）。
@@ -264,7 +264,7 @@ Windows 应用 3.1.0 和两个已签名的启动文件版本均为 3.1.0。3.0.4
 
 - **不玩内核反作弊游戏（最简单）：** 在 BIOS 中关闭 **Secure Boot**（设为 Disabled 或 Other OS）。
 - **保持开启 Secure Boot（Windows 11）：** 在 BIOS 的 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）**导入 `AdaUnlock_SecureBoot.cer`（程序会把该文件放到你的电脑或 U 盘上）并保存（`F10`）。*（切勿删除原厂密钥。）*
-- **Riot Vanguard (Valorant / League of Legends).** 之前开启安全启动时的测试结果不能保证其他电脑也兼容。有关自定义安全启动证书的报告，请参阅 [#127](https://github.com/BrightRaider/universal-gpu-unlock/issues/127)。EAC、BattlEye 和 Ricochet 尚未经过系统测试。
+- **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 保持 Secure Boot 开启*（仅当被拦截时追加 `AdaUnlock_SecureBoot.cer`）*，设置一次解锁，然后不插 U 盘，通过 **Windows Boot Manager** 正常启动。无驱动补丁、内核 Hook 或运行时注入。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
 
 <details>
 <summary><b>Vanguard、睡眠底层与架构补充说明</b></summary>

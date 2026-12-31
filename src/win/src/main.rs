@@ -787,6 +787,7 @@ fn cmd_install(
             let format_fat32 = raw_args.iter().any(|a| a == "--format");
             match install::install_usb(
                 drive.as_deref(),
+                None,
                 repo.as_deref(),
                 hide_s3,
                 format_fat32,

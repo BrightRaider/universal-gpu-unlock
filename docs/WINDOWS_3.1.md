@@ -4,6 +4,8 @@ The signed boot files, Windows app and CLI all use **v3.1.0**. S3 behavior is un
 
 ## Setup and repairs
 
+The app rechecks the selected USB volume after preparing the package. If the letter is reused or Windows cannot confirm the volume GUID before formatting, setup stops. Reconnect the stick, check its contents and select it again.
+
 The standalone app checks for Universal_GPU_Unlock_v3.1.0.zip and Universal_GPU_Unlock_v3.1.0.zip.sha256 in its own folder when it needs this version's files. Use the EXE, ZIP and checksum from a trusted source. The checksum detects damage. A checksum supplied with a file cannot prove who made it. The app also checks the bundled EXE against the one running, the signatures on both boot files and the required assets. You can also extract the entire ZIP and run the app from there.
 
 If a setup step stops, check the last step shown. Retry checks the current state and available partitions again. E15 lets you fetch fresh files. E22 lets you review remaining removal steps. Back up your data before formatting or joining drives. Joining a split USB drive erases **both** volumes.
@@ -26,7 +28,7 @@ The last successful boot log supplies the reference for changes in GPU IDs, driv
 - **Riot Vanguard (#127)**. If it is installed, the app says before the first setup that Valorant may not start with the unlock.
 - **RTX 50 (#118)**. These GPUs are unsupported. See the [device list](HARDWARE.md).
 - **Missing log (#119 and #120)**. If DriverOrder has an entry and the current boot has no log, check BIOS → Boot → Fast Boot / Ultra Fast → Disabled on any board. Windows may show no sign of Fast Boot. A stock speed measurement can change E12 to E11. The hint still applies.
-- **Video probe (refs #121).** On a machine with a separate display GPU, automatic setup can now continue despite a small video agent on the headless target. The firmware must confirm the other console owner, absence of the legacy BIOS protocol and both VGA decoding bits clear. Otherwise it keeps the stop. If the probe is unclear, the app offers a USB stick. A stop by 3.0.4 or older no longer counts, so **Unlock my card** is there right away. Confirmation on the Lenovo is pending.
+- **Video probe (refs #121, refs #135).** On a machine with a separate display GPU, automatic setup can now continue despite a small video agent on the headless target. This exception applies to one supported target only. After the countdown the app checks all target cards again before installing the driver. The firmware must confirm the other console owner, absence of the legacy BIOS protocol and both VGA decoding bits clear. Otherwise it keeps the stop. If the probe is unclear, the app offers a USB stick. A stop by 3.0.4 or older no longer counts, so **Unlock my card** is there right away. Host tests cover the Lenovo 82S9 and Acer Nitro AN515-45. Hardware confirmation is pending on both.
 - **RTX 3050 A Laptop (refs #125).** The Ada device `10DE:2822` is recognized. Its low-power benchmark profile is provisional. No hardware verification is claimed.
 
 A standard user can preview removal with the CLI. If NVRAM cannot be read, the result contains the privilege_required status and a warning. A partial preview is not a successful removal.

@@ -313,7 +313,7 @@ Assert ((Get-Content -LiteralPath (Join-Path $root 'src\win\src\install.rs') -Ra
     function Get-Partition {
         param($DriveLetter, $DiskNumber, $PartitionNumber)
         if ($PartitionNumber) { return [pscustomobject]@{ PartitionNumber = $PartitionNumber; DriveLetter = 'G' } }
-        if ($DriveLetter) { return [pscustomobject]@{ DiskNumber = 6 } }
+        if ($DriveLetter) { return [pscustomobject]@{ DiskNumber = 6; Offset = 1MB; Size = 63GB; AccessPaths = @('F:\','\\?\Volume{abc}\') } }
         $box.Parts
     }
     function Clear-Disk { param($Number, [switch]$RemoveData, [switch]$RemoveOEM, [switch]$Confirm) $box.Log += "clear $Number" }
@@ -332,6 +332,13 @@ Assert ((Get-Content -LiteralPath (Join-Path $root 'src\win\src\install.rs') -Ra
     $box.Stick = New-Stick @{ Size = 16GB }
     Assert (Get-Message { Split-GuUsbStick 'F' 16GB }) 'A stick up to 32 GB must not be split.'
     $box.Stick = New-Stick
+    try {
+        $env:GU_DISK_ACTION = 'split'
+        $env:GU_DISK_IDENTITY = "disk-6|$(1MB)|$(63GB)|\\?\volume{abc}\"
+        Assert ((Get-GuStickDisk 'F' 64GB).Number -eq 6) 'Expected the original USB volume.'
+        $env:GU_DISK_IDENTITY = "disk-6|$(1MB)|$(63GB)|\\?\volume{def}\"
+        Assert ((Get-Message { Split-GuUsbStick 'F' 64GB }) -eq 'The USB stick changed.') 'Reused number, letter and geometry must not authorize formatting.'
+    } finally { Remove-Item Env:GU_DISK_ACTION, Env:GU_DISK_IDENTITY -ErrorAction SilentlyContinue }
     $box.Parts = @($data, $data)
     Assert ((Get-Message { Split-GuUsbStick 'F' 64GB }) -match 'more than one partition') 'A stick with two partitions must not be split.'
     Assert (-not $box.Log.Count) "A refused stick was changed: $($box.Log)"

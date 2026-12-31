@@ -350,6 +350,16 @@
       "tflops": 84,
       "os": "Windows 10 22H2",
       "source": "/discussions/123"
+    },
+    "RTX 3090 Ti": {
+      "tflops": 124,
+      "os": "Windows 11 26H2",
+      "source": "/discussions/131"
+    },
+    "RTX 4080 SUPER": {
+      "tflops": 146,
+      "board": "ASUS ROG STRIX X670E-A GAMING WIFI",
+      "source": "/discussions/134"
     }
   }
 }

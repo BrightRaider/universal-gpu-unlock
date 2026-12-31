@@ -13,7 +13,7 @@ Pre-boot UEFI Tensor Core unlocker for NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RT
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20Me%20A%20Coffee-ff5e5b?style=flat&logo=kofi&logoColor=white)](https://ko-fi.com/brightraider)
 
 <p>
-  Survives Windows Sleep (S3) · Auto-Boot Without USB · Secure Boot &amp; Vanguard notes · PyTorch, CUDA &amp; WSL2
+  Survives Windows Sleep (S3) · Auto-Boot Without USB · Secure Boot &amp; Vanguard Tested · PyTorch, CUDA &amp; WSL2
 </p>
 
 <a id="demo-video"></a>
@@ -185,7 +185,7 @@ In real programs it is usually a bit less. Games run as fast as before. **[Value
 - **Easiest:** Set **Secure Boot** to **Disabled** in the BIOS.
 - **Keep Secure Boot On:** Append `AdaUnlock_SecureBoot.cer` under **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** and save (`F10`). Always **append**, so the Microsoft/OEM keys stay in place. The program puts the file on your PC or stick and shows you the way.
 - **BitLocker auto-encryption & `E02` tip ([#53](https://github.com/BrightRaider/universal-gpu-unlock/issues/53)):** If Windows automatically encrypts the new `GPU_UNLOCK` partition while Secure Boot is on, click **Remove the unlock** in the program, run the setup again with **Secure Boot off** and turn it **back on afterwards** (with `AdaUnlock_SecureBoot.cer` in `db`). If a Windows Restart hits `E02`, try a **full shutdown + fresh power-on**.
-- **Riot Vanguard (Valorant / League of Legends).** Previous tests with Secure Boot enabled do not guarantee compatibility on other PCs. See the report about custom Secure Boot certificates in [#127](https://github.com/BrightRaider/universal-gpu-unlock/issues/127). EAC, BattlEye and Ricochet have not been tested systematically.
+- **Riot Vanguard (*Valorant* / *League of Legends*):** Tested. Keep Secure Boot on, add my key, set up the unlock once and start Windows normally. *(EAC, BattlEye, and Ricochet were not systematically tested.)*
 
 ---
 

@@ -33,7 +33,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 
 - The [Windows guide](WINDOWS_3.1.md) covers the 3.0.4 update, offline package checks, safer USB handling, comparable benchmarks, power diagnostics and setup recovery. #111, #115, #116, #118, #119 and #120 are included in this work.
 - The [MSI report](https://github.com/BrightRaider/universal-gpu-unlock/issues/115) measured 15.5 to 25 TFLOPS with the added runtime power setting. Confirm the packaged switch on the affected laptop and check the same symptom on the Lenovo. A successful boot log alone cannot confirm Windows speed.
-- **Hardware confirmation.** Test the conditional setup change on the Lenovo (refs #121) and collect the last GOP marker on the Z790 (refs #117). The freeze is still open. The RTX 3050 A Laptop (refs #125) is recognized as Ada and needs a real measurement.
+- **Hardware confirmation.** Test the conditional setup change on the Lenovo and Acer (refs #121, refs #135) and collect the last GOP marker on the Z790 (refs #117). The freeze is still open. The RTX 3050 A Laptop (refs #125) is recognized as Ada and needs a real measurement.
 - **Open points from earlier work**
   - Merge `test/issue-82-handoff-memmap` (`v3.0.3-test.1`, `#82`) once somebody has confirmed it. It changes the boot part for everyone, so the EFI files have to be built and signed again.
   - Flip `10DE:1F14` (`#65`), `10DE:24E0` (`#67`), and the remaining six `v3.0.4` laptop IDs (`10DE:24DD`, `1E90`, `1ED0`, `1F10`, `1F50`, `1F51`) from "unconfirmed" to verified in docs/`index.html` once real-hardware logs arrive. (`10DE:24A0` is now **verified** via `#110`, `MSI MS-1544`, `35.6 -> 53 TFLOPS`, `+48.9%` on `v3.0.4` stickless!)

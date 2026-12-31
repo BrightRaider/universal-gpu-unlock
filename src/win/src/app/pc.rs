@@ -60,7 +60,7 @@ pub fn snapshot(files: Option<&Path>) -> (Pc, gpu_unlock::preflight::PreflightRe
     diagnostics += &report::power_diagnostics(report.root_port_d3cold_protected, report.root_port_count,
         report.ac_aspm, &report.adapter_guard, &report.device_power);
     if report.idle_guard_partial { diagnostics += ", awake partial"; }
-    if start_log.is_some_and(|l| l.uncertain_csm) { diagnostics += ", automatic setup stopped on ambiguous video probe (legacy_bios=0, attrs=0, nv_agent=1, #121)"; }
+    if start_log.is_some_and(|l| l.uncertain_csm) { diagnostics += ", automatic setup stopped on ambiguous video probe (#121, #135)"; }
     if let Some(step) = frozen_after { diagnostics += &format!(", menu froze before it was visible, last step: {step} (#117)"); }
     let mut ids: Vec<_> = report.display_adapters.iter().filter_map(|a| a.pci_device_id.map(|id|format!("{id:04X}"))).collect();
     ids.sort();

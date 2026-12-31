@@ -778,10 +778,23 @@ fn select_usb_target(drive_opt: Option<&str>) -> Result<win32::UsbTargetInfo, St
 
 /// Formats the drive as FAT32 and returns its new state. Checks right before that it is still
 /// the drive that was selected, and afterwards that it is FAT32 with enough free space.
+fn check_usb_selection(identity: &str, confirmed: Option<&str>) -> Result<(), String> {
+    if confirmed.is_some_and(|expected| expected != identity) {
+        return Err("The selected USB drive changed. Select it again.".into());
+    }
+    Ok(())
+}
+
 fn format_usb_target(target: &win32::UsbTargetInfo, total_bytes: u64) -> Result<win32::UsbTargetInfo, String> {
     let before = win32::query_usb_target(&target.letter)?;
     if before.identity != target.identity {
         return Err("The selected USB drive changed before formatting.".to_string());
+    }
+    let Some((extent, volume)) = target.identity.rsplit_once('|') else {
+        return Err("Cannot verify the USB partition before formatting.".into());
+    };
+    if !volume.starts_with(r"\\?\volume{") || !volume.ends_with(r"}\") {
+        return Err("Cannot verify the USB volume before formatting.".into());
     }
     let letter_only = target.letter.trim_end_matches(':');
     let ps = format!(
@@ -789,11 +802,13 @@ fn format_usb_target(target: &win32::UsbTargetInfo, total_bytes: u64) -> Result<
          $part=Get-Partition -DriveLetter '{letter_only}' -ErrorAction Stop; \
          $disk=Get-Disk -Number $part.DiskNumber -ErrorAction Stop; \
          if($disk.BusType -ne 'USB' -or $disk.IsBoot -or $disk.IsSystem){{ throw 'Unsafe USB format target'; }}; \
+         if(('disk-'+$disk.Number+'|'+$part.Offset+'|'+$part.Size) -ne '{extent}' -or $part.AccessPaths -notcontains '{volume}'){{ throw 'The USB stick changed.' }}; \
          Format-Volume -Partition $part -FileSystem FAT32 -NewFileSystemLabel 'GPU_UNLOCK' -Confirm:$false -ErrorAction Stop | Out-Null"
     );
     win32::run_powershell_encoded(&ps)?;
 
     let recheck = win32::query_usb_target(&target.letter)?;
+    check_usb_selection(&recheck.identity, Some(&target.identity))?;
     if !recheck.filesystem.eq_ignore_ascii_case("FAT32") {
         return Err(format!(
             "USB format finished, but filesystem is '{}' instead of FAT32.",
@@ -813,6 +828,7 @@ fn format_usb_target(target: &win32::UsbTargetInfo, total_bytes: u64) -> Result<
 
 pub fn install_usb(
     drive_opt: Option<&str>,
+    confirmed: Option<&str>,
     repo_opt: Option<&Path>,
     hide_s3: bool,
     format_fat32: bool,
@@ -824,6 +840,7 @@ pub fn install_usb(
     let manifest = build_usb_manifest(&repo_root, older)?;
 
     let target = select_usb_target(drive_opt)?;
+    check_usb_selection(&target.identity, confirmed)?;
     let assets_count = manifest
         .iter()
         .filter(|m| m.destination.contains("-ASSETS\\"))
@@ -2774,6 +2791,15 @@ mod tests {
         assert!(should_include_uninstall_volume(&internal_visible_unlock_esp, &clean_dir));
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn usb_selection_survives_manifest_check_but_rejects_reused_disk_number() {
+        let first = r"disk-6|1048576|32000000000|\\?\volume{a}\";
+        let swapped = r"disk-6|1048576|32000000000|\\?\volume{b}\";
+        assert!(check_usb_selection(first, Some(first)).is_ok());
+        assert!(check_usb_selection(swapped, Some(first)).is_err());
+        assert!(check_usb_selection(swapped, Some("")).is_err());
     }
 
     #[test]

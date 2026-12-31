@@ -546,6 +546,7 @@ fn write_stick(shown: &Stick, older: Option<&'static str>, ctx: &Context, send: 
     let folder = ctx.files.as_deref().ok_or_else(|| failed("Missing package".into(),"E15"))?;
     release::check_folder(folder,VERSION_TAG).map_err(|e|failed(e,"E15"))?;
     let mut letter = stick.letter.clone();
+    let mut confirmed = stick.identity.clone();
     if stick.action == StickAction::Split {
         send(Event::Progress(T::DoCheck, Some(0.05)));
         let source = install::build_usb_manifest(folder, older.and_then(Older::find)).map_err(copy_failed)?;
@@ -556,10 +557,12 @@ fn write_stick(shown: &Stick, older: Option<&'static str>, ctx: &Context, send: 
         send(Event::Progress(T::DoFormat, Some(0.3)));
         let answer = disk("split", &disk_values(&stick)).map_err(copy_failed)?;
         letter = format!("{}:", answer["drive"].as_str().unwrap_or_default());
+        // Splitting creates a new partition. Use the one returned by the split operation.
+        confirmed = answer["identity"].as_str().unwrap_or_default().to_ascii_lowercase();
         send(Event::Progress(T::DoStick, None));
     }
     let format = stick.action == StickAction::Format;
-    let report = install::install_usb(Some(&letter), ctx.files.as_deref(), false, format, true, false, older.and_then(Older::find)).map_err(copy_failed)?;
+    let report = install::install_usb(Some(&letter), Some(&confirmed), ctx.files.as_deref(), false, format, true, false, older.and_then(Older::find)).map_err(copy_failed)?;
     if report.ok { Ok(Event::StickDone) } else { Err(copy_failed(report.message)) }
 }
 

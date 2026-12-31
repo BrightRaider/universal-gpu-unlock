@@ -13,7 +13,7 @@ Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & R
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20Me%20A%20Coffee-ff5e5b?style=flat&logo=kofi&logoColor=white)](https://ko-fi.com/brightraider)
 
 <p>
-  Übersteht den Windows-Standby (S3) · Auto-Boot ohne USB-Stick · Hinweise zu Secure Boot und Vanguard · PyTorch, CUDA &amp; WSL2
+  Übersteht den Windows-Standby (S3) · Auto-Boot ohne USB-Stick · Secure Boot &amp; Vanguard getestet · PyTorch, CUDA &amp; WSL2
 </p>
 
 <a id="demo-video"></a>
@@ -185,7 +185,7 @@ In fertigen Programmen ist es meist etwas weniger. Spiele laufen gleich schnell 
 - **Am einfachsten:** **Secure Boot** im BIOS auf **Disabled** stellen.
 - **Secure Boot anlassen:** `AdaUnlock_SecureBoot.cer` unter **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** **anhängen (Append)** und speichern (`F10`). Immer anhängen, dann bleiben die Schlüssel von Microsoft und dem Hersteller erhalten. Das Programm legt die Datei auf deinen PC oder Stick und zeigt dir den Weg.
 - **BitLocker & `E02`-Tipp ([#53](https://github.com/BrightRaider/universal-gpu-unlock/issues/53)):** Verschlüsselt Windows die neue `GPU_UNLOCK`-Partition bei eingeschaltetem Secure Boot automatisch mit BitLocker, klicke im Programm auf **Entsperrung entfernen**, richte alles mit **ausgeschaltetem Secure Boot** neu ein und schalte es danach **wieder an** (mit `AdaUnlock_SecureBoot.cer` in `db`). Meldet ein Windows-Neustart `E02`, probiere einmal **komplett herunterfahren und frisch einschalten**.
-- **Riot Vanguard (Valorant / League of Legends).** Frühere Tests mit aktiviertem Secure Boot garantieren keine Kompatibilität auf anderen PCs. Beachte den Bericht zu eigenen Secure-Boot-Zertifikaten in [#127](https://github.com/BrightRaider/universal-gpu-unlock/issues/127). EAC, BattlEye und Ricochet wurden nicht systematisch getestet.
+- **Riot Vanguard (*Valorant* / *League of Legends*):** Getestet. Secure Boot anlassen, meinen Schlüssel hinzufügen, einmal einrichten und Windows normal starten. *(EAC, BattlEye und Ricochet wurden nicht systematisch getestet.)*
 
 ---
 

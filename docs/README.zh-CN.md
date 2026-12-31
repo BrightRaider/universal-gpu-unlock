@@ -13,7 +13,7 @@
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20Me%20A%20Coffee-ff5e5b?style=flat&logo=kofi&logoColor=white)](https://ko-fi.com/brightraider)
 
 <p>
-  Windows 睡眠（S3）后仍保持解锁 · 免 U 盘自动解锁 · Secure Boot 与 Vanguard 说明 · 适配 PyTorch、CUDA 与 WSL2
+  Windows 睡眠（S3）后仍保持解锁 · 免 U 盘自动解锁 · 已测试 Secure Boot 与 Vanguard · 适配 PyTorch、CUDA 与 WSL2
 </p>
 
 <a id="demo-video"></a>
@@ -185,7 +185,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 - **最简单的方法：** 在 BIOS 中将 **Secure Boot** 设为 **Disabled**。
 - **保持开启 Secure Boot：** 在 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）** `AdaUnlock_SecureBoot.cer` 并保存（`F10`）。请始终选择追加，这样微软和厂商的密钥会保留。程序会把这个文件放到你的电脑或 U 盘上，并一步步告诉你怎么做。
 - **BitLocker 自动加密与 `E02` 提示（[#53](https://github.com/BrightRaider/universal-gpu-unlock/issues/53)）：** 如果开启 Secure Boot 时 Windows 会自动用 BitLocker 加密新建的 `GPU_UNLOCK` 分区，请在程序中点击**移除解锁**，**关闭 Secure Boot** 后重新安装，之后再**重新开启**（保留 `db` 中的 `AdaUnlock_SecureBoot.cer`）。如果 Windows 重启后出现 `E02`，请尝试**彻底关机后再重新开机**。
-- **Riot Vanguard (Valorant / League of Legends).** 之前开启安全启动时的测试结果不能保证其他电脑也兼容。有关自定义安全启动证书的报告，请参阅 [#127](https://github.com/BrightRaider/universal-gpu-unlock/issues/127)。EAC、BattlEye 和 Ricochet 尚未经过系统测试。
+- **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 已测试。保持 Secure Boot 开启，添加我的密钥，完成一次设置，然后正常启动 Windows。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
 
 ---
 

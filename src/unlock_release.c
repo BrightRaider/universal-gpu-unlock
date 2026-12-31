@@ -1272,6 +1272,9 @@ BOOLEAN GuUnlockIsCsmVideo(EFI_HANDLE pci) {
 /* #121: Only the one-shot Windows setup can use this evidence. The normal
  * CSM detector and display handover must still see the original result. */
 static EFI_HANDLE AutoCsmCandidate;
+static BOOLEAN CsmProbeComplete;
+
+BOOLEAN GuCsmProbeComplete(VOID) { return CsmProbeComplete; }
 
 BOOLEAN GuCsmAutoOnSecondary(EFI_SYSTEM_TABLE *t) {
   if (!t || !t->BootServices || !t->ConsoleOutHandle || !AutoCsmCandidate ||
@@ -1324,6 +1327,7 @@ BOOLEAN GuCsmAutoOnSecondary(EFI_SYSTEM_TABLE *t) {
 
 UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {
   AutoCsmCandidate = NULL;
+  CsmProbeComplete = FALSE;
   if (!t || !t->BootServices) return GU_CSM_DISABLED;
   EFI_BOOT_SERVICES *b = t->BootServices;
 
@@ -1343,13 +1347,20 @@ UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {
   BOOLEAN has_nv_agent = FALSE;
   UINT32 driver_ver = 0;
   UINTN driver_size = 0;
-  if (Gu.handle && b->OpenProtocolInformation) {
+  BOOLEAN agents_known = FALSE;
+  if (Gu.handle && b->OpenProtocolInformation && b->FreePool) {
     EFI_OPEN_PROTOCOL_INFORMATION_ENTRY *entries = NULL;
     UINTN ec = 0;
-    if (b->OpenProtocolInformation(Gu.handle, &PciGuid, &entries, &ec) == EFI_SUCCESS && entries) {
+    if (b->OpenProtocolInformation(Gu.handle, &PciGuid, &entries, &ec) == EFI_SUCCESS &&
+        (entries || ec == 0)) {
+      agents_known = TRUE;
       for (UINTN k = 0; k < ec; k++) {
         if ((entries[k].Attributes & EFI_OPEN_PROTOCOL_BY_DRIVER) &&
-            entries[k].ControllerHandle == Gu.handle && entries[k].AgentHandle) {
+            entries[k].ControllerHandle == Gu.handle) {
+          if (!entries[k].AgentHandle || has_nv_agent) {
+            agents_known = FALSE;
+            continue;
+          }
           has_nv_agent = TRUE;
           EFI_DRIVER_BINDING_PROTOCOL *drv = NULL;
           EFI_LOADED_IMAGE_PROTOCOL *im = NULL;
@@ -1363,15 +1374,19 @@ UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {
               driver_size = (UINTN)im->ImageSize;
             }
           }
-          break;
+          if (!driver_size) agents_known = FALSE;
         }
       }
-      if (b->FreePool) b->FreePool(entries);
+      if (entries) b->FreePool(entries);
     }
   }
 
+  CsmProbeComplete = (legacy_absent || legacy_bios_present) && attrs_known && agents_known;
+  if (!CsmProbeComplete)
+    NOTE("Pre-menu CSM probe incomplete: legacy_known=%u attrs_known=%u agents_known=%u\n",
+         (unsigned)(legacy_absent || legacy_bios_present), (unsigned)attrs_known, (unsigned)agents_known);
   if (GuDetectCsmVideoDriver(attrs, has_nv_agent, driver_ver, driver_size)) {
-    if (legacy_absent && attrs_known && has_nv_agent &&
+    if (CsmProbeComplete && legacy_absent && has_nv_agent &&
         !(attrs & (EFI_PCI_IO_ATTRIBUTE_VGA_MEMORY | EFI_PCI_IO_ATTRIBUTE_VGA_IO)))
       AutoCsmCandidate = Gu.handle;
     NOTE("Pre-menu CSM probe: LEGACY CSM VIDEO ACTIVE (legacy_bios=%u attrs=%#llx nv_agent=%u ver=%#x size=%zu)\n",
@@ -1384,6 +1399,7 @@ UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {
          (unsigned long long)attrs, (unsigned)driver_ver, (size_t)driver_size);
     return GU_CSM_LEGACY_BIOS;
   }
+  if (!CsmProbeComplete) return GU_CSM_DISABLED; /* manual menu retains its existing status */
   NOTE("Pre-menu CSM probe: BIOS CSM OFF (pure UEFI; attrs=%#llx ver=%#x size=%zu)\n",
        (unsigned long long)attrs, (unsigned)driver_ver, (size_t)driver_size);
   return GU_CSM_DISABLED;

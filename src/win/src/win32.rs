@@ -2298,12 +2298,21 @@ pub fn query_usb_target(drive: &str) -> Result<UsbTargetInfo, String> {
         ));
     }
 
+    // Disk numbers and drive letters can both be reused after a hot swap.
+    let mut volume = [0u16; 64];
+    let volume_id = if unsafe {
+        GetVolumeNameForVolumeMountPointW(root_w.as_ptr(), volume.as_mut_ptr(), volume.len() as u32)
+    } != 0 {
+        from_wide_slice(&volume).to_ascii_lowercase()
+    } else {
+        String::new()
+    };
     let extent = query_first_disk_extent(dev_handle);
     let (disk_number, partition_bytes, identity) = match extent {
         Some((disk_num, offset, length)) => (
             Some(disk_num),
             u64::try_from(length).unwrap_or(0),
-            format!("disk-{disk_num}|{offset}|{length}"),
+            format!("disk-{disk_num}|{offset}|{length}|{volume_id}"),
         ),
         None => (None, 0, format!("usb-letter-{letter_ch}")),
     };
