@@ -4,7 +4,7 @@
 
 New here? Start with the **[project page](https://brightraider.github.io/universal-gpu-unlock/)** or the **[README](../README.md)**. This page is the reference with all options, measurements and technical notes.
 
-Windows 3.1.0 and both signed boot files use version 3.1.0. The 3.0.4 updater opens the app in a new folder. Use that copy for later starts.
+Windows 3.1.1-test.1 and both signed boot files use version 3.1.1-test.1. The 3.0.4 updater opens the app in a new folder. Use that copy for later starts.
 
 ---
 

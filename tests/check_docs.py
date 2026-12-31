@@ -171,7 +171,7 @@ def check_release_docs(check_bin):
     firmware = re.search(r'^#define GU_VERSION_TAG\s+"([^"]+)"', read("bin/version.h"), re.M).group(1)
     if firmware != "v" + version or read("src/version.h") != read("bin/version.h"):
         problems.append("Release version mismatch between Windows and the firmware headers")
-    guide = "docs/WINDOWS_" + version.rsplit(".", 1)[0] + ".md"
+    guide = "docs/WINDOWS_" + ".".join(version.split(".")[:2]) + ".md"
     checks = {
         "DOCUMENTATION.md": [f"**Windows version** v{version}", f"**Signed firmware** {firmware}"],
         "CHANGELOG.md": [f"## [v{version}]"],

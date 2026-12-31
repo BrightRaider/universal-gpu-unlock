@@ -1,7 +1,7 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Windows version** v3.1.0 · **Signed firmware** v3.1.0<br>
+> **Windows version** v3.1.1-test.1 · **Signed firmware** v3.1.1-test.1<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 

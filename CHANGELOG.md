@@ -6,7 +6,7 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
-## [v3.1.1] Laptop setup
+## [v3.1.1-test.1] Laptop setup
 
 - **Automatic setup on laptops (`unlock_release.c`, refs #144, refs #135, refs #121).** 3.1.0 still stopped with E01 on an Acer Nitro AN515-58, although this laptop has no CSM. The new check only asks what matters: the setup goes on if no screen belongs to the NVIDIA card and at least one belongs to another graphics adapter. The shared screen of the firmware no longer counts against it, also if it reports a framebuffer of its own, and the other adapter needs no console tag. The stop stays if CSM is really on (legacy BIOS protocol or VGA decoding), if a screen belongs to the NVIDIA card, or if a screen cannot be assigned. The log of 3.1.0 did not say which condition had failed, so the exact cause on the Acer is not proven. A test on the laptop is pending.
 - **The log names every screen.** `Setup screen 1 of 2: other GPU (...)` and `Setup screen check: passed` or `stopped` show the reason at once.
