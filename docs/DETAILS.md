@@ -269,6 +269,7 @@ If the source is a project name, the card was unlocked with a different unlock. 
 
 - **No Kernel Anti-Cheat (easiest):** Set **Secure Boot** to **Disabled** (or *Other OS*) in BIOS.
 - **Keep Secure Boot On (Windows 11):** Append `AdaUnlock_SecureBoot.cer` (the program puts it on your PC or stick) under BIOS **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** and save (`F10`). If the BIOS asks about the factory keys first, choose **No**: **Yes** only loads the factory keys. If your BIOS has no key management, as on some laptops, the unlock only works with Secure Boot off. MOK keys do not help, because the PC starts my files directly. *(Always **append** — never delete Microsoft/OEM keys.)*
+- **BitLocker auto-encryption & `E02` tip ([#53](https://github.com/BrightRaider/universal-gpu-unlock/issues/53)):** If Windows automatically encrypts the new `GPU_UNLOCK` partition while Secure Boot is on, click **Remove the unlock** in the program, run the setup again with **Secure Boot off** and turn it **back on afterwards** (with `AdaUnlock_SecureBoot.cer` in `db`). If a Windows Restart hits `E02`, try a **full shutdown + fresh power-on**.
 - **Riot Vanguard (*Valorant* / *League of Legends*):** Keep Secure Boot on *(append `AdaUnlock_SecureBoot.cer` only if blocked)*, set up the unlock once and start Windows normally via **Windows Boot Manager**, without a USB stick. No driver patches, kernel hooks, or runtime memory injection. *(EAC, BattlEye, and Ricochet were not systematically tested.)*
 
 <details>

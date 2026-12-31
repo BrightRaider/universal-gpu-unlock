@@ -79,11 +79,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 | **RTX 20 Series** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Restart (Hibernate optional) |
 
 - **Platforms & Multi-GPU:** Founders Edition and custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), several GPUs in one PC, and headless setups with the display on the iGPU.
-- **Laptop at factory speed (E11).** Plug in, test the speed in the Windows app and click **Keep awake and restart**. Then test again. If a power plan change leaves protection partial, the app offers the same button. The switch **Keep the card awake** does it on its own, the Dashboard calls it **Idle Guard**. No Python is needed for the Windows switch.
-- **RTX 3050 A Laptop (10DE:2822, Ada AD106M)** · Recognition only. Hardware confirmation is pending. [#125](https://github.com/BrightRaider/universal-gpu-unlock/issues/125)
-- **RTX 3060 Ti GDDR6X (10DE:24C9, Ampere GA104)** · Recognition only. Hardware confirmation is pending. [#139](https://github.com/BrightRaider/universal-gpu-unlock/issues/139)
-- **No log for this boot (E12).** If `DriverOrder` has an entry, check **BIOS → Boot → Fast Boot / Ultra Fast → Disabled** on any board, even when Windows sees no sign of Fast Boot. A missing log alone does not establish whether the unlock worked.
-- **Not supported:** RTX 50 (Blackwell), GTX 16xx, and USB4 / Thunderbolt eGPUs. All PCI Device IDs are in the [details](docs/DETAILS.md#supported-hardware).
+- **Not supported:** RTX 50 (Blackwell), GTX 16xx, and USB4 / Thunderbolt eGPUs. All PCI Device IDs and tips for laptops are in the [details](docs/DETAILS.md#supported-hardware).
 
 <details>
 <summary><b>Community-Verified Hardware &amp; Live Benchmarks</b></summary>
@@ -199,7 +195,6 @@ In real programs it is usually a bit less. Games run as fast as before. **[Value
 
 - **Easiest:** Set **Secure Boot** to **Disabled** in the BIOS.
 - **Keep Secure Boot On:** Append `AdaUnlock_SecureBoot.cer` under **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** and save (`F10`). Always **append**, so the Microsoft/OEM keys stay in place. The program puts the file on your PC or stick and shows you the way.
-- **BitLocker auto-encryption & `E02` tip ([#53](https://github.com/BrightRaider/universal-gpu-unlock/issues/53)):** If Windows automatically encrypts the new `GPU_UNLOCK` partition while Secure Boot is on, click **Remove the unlock** in the program, run the setup again with **Secure Boot off** and turn it **back on afterwards** (with `AdaUnlock_SecureBoot.cer` in `db`). If a Windows Restart hits `E02`, try a **full shutdown + fresh power-on**.
 - **Riot Vanguard (*Valorant* / *League of Legends*):** Tested. Keep Secure Boot on, add my key, set up the unlock once and start Windows normally. *(EAC, BattlEye, and Ricochet were not systematically tested.)*
 
 ---

@@ -269,6 +269,7 @@ Windows 应用 3.1.0 和两个已签名的启动文件版本均为 3.1.0。3.0.4
 
 - **不玩内核反作弊游戏（最简单）：** 在 BIOS 中关闭 **Secure Boot**（设为 Disabled 或 Other OS）。
 - **保持开启 Secure Boot（Windows 11）：** 在 BIOS 的 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）**导入 `AdaUnlock_SecureBoot.cer`（程序会把该文件放到你的电脑或 U 盘上）并保存（`F10`）。如果 BIOS 先询问是否加载出厂密钥，请选择 **No**：**Yes** 只会加载出厂密钥。如果你的 BIOS 没有密钥管理功能（例如某些笔记本电脑），则只有关闭 Secure Boot 才能解锁。MOK 密钥不起作用，因为电脑会直接启动我的文件。*（切勿删除原厂密钥。）*
+- **BitLocker 自动加密与 `E02` 提示（[#53](https://github.com/BrightRaider/universal-gpu-unlock/issues/53)）：** 如果开启 Secure Boot 时 Windows 会自动用 BitLocker 加密新建的 `GPU_UNLOCK` 分区，请在程序中点击**移除解锁**，**关闭 Secure Boot** 后重新安装，之后再**重新开启**（保留 `db` 中的 `AdaUnlock_SecureBoot.cer`）。如果 Windows 重启后出现 `E02`，请尝试**彻底关机后再重新开机**。
 - **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 保持 Secure Boot 开启*（仅当被拦截时追加 `AdaUnlock_SecureBoot.cer`）*，设置一次解锁，然后不插 U 盘，通过 **Windows Boot Manager** 正常启动。无驱动补丁、内核 Hook 或运行时注入。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
 
 <details>
