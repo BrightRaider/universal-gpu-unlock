@@ -370,6 +370,12 @@ impl App {
         self.speed.as_ref().and_then(|s| s.unlocked()).unwrap_or(pc.unlocked())
     }
 
+    /// Windows puts the card of some laptops to sleep, and then the unlock is gone (#111, #115, #149). Staying awake
+    /// costs battery and not every laptop needs it (#144), so it is only offered. Whoever is unlocked sees no change.
+    fn may_fall_asleep(&self, pc: &Pc) -> bool {
+        pc.laptop && !self.is_unlocked(pc) && pc.switches.contains(&(Switch::Awake, false))
+    }
+
     /// The test says that the card is unlocked, but without administrator rights nobody knows from where.
     fn from_somewhere(&self, pc: &Pc) -> bool {
         pc.out_of_sight && self.is_unlocked(pc)
@@ -641,7 +647,21 @@ impl App {
         card.tiles = [(T::Tile1, T::Tile1Why), (T::Tile2, second), (T::Tile3, T::Tile3Why)]
             .map(|(head, text)| Tile { head: self.t(head), text: self.t(text), good: head == T::Tile3 })
             .into();
-        self.restart(&mut card, Cmd::Restart);
+        match self.pc.as_ref().filter(|p| self.may_fall_asleep(p)) {
+            Some(_) if !self.awake_tried => {
+                card.lines.push((Line::Normal, self.t(T::SaveAndCharger)));
+                card.pair = vec![
+                    (self.button(Cmd::AwakeRestart, T::AwakeRestart, Look::Main), self.t(T::AwakeFirstWhy)),
+                    (self.button(Cmd::Restart, T::RestartNow, Look::Second), self.t(T::AwakeLaterWhy)),
+                ];
+            }
+            tried => {
+                if tried.is_some_and(|p| p.guard_partial) {
+                    card.lines.push((Line::Warn, self.t(T::PartialGuard)));
+                }
+                self.restart(&mut card, Cmd::Restart);
+            }
+        }
         card.under.push(self.t(T::NoBlackScreen));
         card
     }
@@ -1097,11 +1117,16 @@ impl App {
                     None => T::WhyRestart,
                 };
                 card.lines.push((Line::Normal, self.t(why)));
-                let (cmd, name) = if awake == Some(false) && !self.awake_tried { (Cmd::AwakeRestart, T::AwakeRestart) } else { (Cmd::Restart, T::RestartNow) };
-                card.pair = vec![
-                    (self.button(cmd, name, Look::Main), self.t(T::SaveFirst)),
-                    (self.button(Cmd::Report, T::Report, Look::Second), self.t(T::ReportWhy)),
-                ];
+                if awake == Some(false) && !self.awake_tried {
+                    // A report only helps after the green button, so it is a small link until then (#149).
+                    card.buttons = vec![self.button(Cmd::AwakeRestart, T::AwakeRestart, Look::Main), self.button(Cmd::Report, T::Report, Look::Link)];
+                    card.note = self.t(T::SaveFirst);
+                } else {
+                    card.pair = vec![
+                        (self.button(Cmd::Restart, T::RestartNow, Look::Main), self.t(T::SaveFirst)),
+                        (self.button(Cmd::Report, T::Report, Look::Second), self.t(T::ReportWhy)),
+                    ];
+                }
             }
         }
         card.inline = self.what_is(pc.number(measured));
@@ -1140,13 +1165,16 @@ impl App {
         let is_fast_boot_race = pc.boot == "FAST_BOOT_RACE";
         let unlocked = self.is_unlocked(pc);
         let board_fast_boot = pc.board.fast_boot_risk && !unlocked && !is_fast_boot_race;
+        // Another graphics mode can lead to a black screen (#115), so the BIOS only comes up after a start that did not work.
+        let stopped = matches!(pc.boot, "FAILED" | "CSM_STOPPED" | "AUTO_DISABLED" | "NOT_UNLOCKED");
         let notes = [
             (pc.lock_unknown, T::EncryptionUnknown),
             (pc.bitlocker, T::LockPaused),
             (pc.vanguard && !pc.installed, T::VanguardNote),
             (board_fast_boot, T::BoardB760mTip),
             (pc.fast_boot && !board_fast_boot && !is_fast_boot_race, T::FastBootNote),
-            (pc.laptop && !unlocked && !is_fast_boot_race, T::LaptopMuxTip),
+            (pc.laptop && !unlocked && stopped, T::LaptopMuxTip),
+            (self.may_fall_asleep(pc) && !stopped && !is_fast_boot_race, T::LaptopChargerTip),
             (pc.modern_standby, T::ModernStandby),
         ];
         card.hints = notes.iter().filter(|(on, _)| *on).take(2).map(|&(_, key)| self.t(key)).collect();

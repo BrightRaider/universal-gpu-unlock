@@ -1065,7 +1065,7 @@ mod tests {
     #[test]
     fn every_hint_fits_in_one_line() {
         let hdc = unsafe { CreateCompatibleDC(null_mut()) };
-        let hints = [T::LockPaused, T::BoardB760mTip, T::FastBootNote, T::LaptopMuxTip, T::ModernStandby, T::SpeedScopeTip];
+        let hints = [T::LockPaused, T::BoardB760mTip, T::FastBootNote, T::LaptopChargerTip, T::LaptopMuxTip, T::ModernStandby, T::SpeedScopeTip];
         for lang in Lang::ALL {
             for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 3.0] {
                 let pen = Pen { hdc, scale, lang };

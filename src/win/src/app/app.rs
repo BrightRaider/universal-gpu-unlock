@@ -1477,7 +1477,10 @@ pub mod tests {
         let on = Action::Run(Job::Toggle(Switch::Awake, true));
 
         let mut a = laptop(true);
-        assert_eq!(a.view().card.pair[0].0.cmd, Cmd::AwakeRestart);
+        let card = a.view().card;
+        assert!(card.pair.is_empty() && card.note == text(T::SaveFirst, Lang::De));
+        // The report is only a small link as long as the green button has not been tried (#149).
+        assert_eq!(card.buttons.iter().map(|b| (b.cmd.clone(), b.look)).collect::<Vec<_>>(), [(Cmd::AwakeRestart, Look::Main), (Cmd::Report, Look::Link)]);
         assert_eq!(a.press(Cmd::AwakeRestart), on);
         assert_eq!(a.receive(guard(true, true)), Action::None, "only a reading in between");
         assert_eq!(a.receive(guard(true, false)), Action::Restart { to_stick: false });
@@ -1487,7 +1490,7 @@ pub mod tests {
         a.press(Cmd::AwakeRestart);
         assert_eq!(a.receive(guard(false, false)), Action::None);
         let v = a.view();
-        assert_eq!(v.card.pair[0].0.cmd, Cmd::Restart);
+        assert_eq!(v.card.pair.iter().map(|(b, _)| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Restart, Cmd::Report]);
         assert!(v.card.lines.iter().any(|(_, l)| l == text(T::PlanChanged, Lang::De)));
 
         // After an error the switch itself does not restart the PC.
@@ -1503,6 +1506,55 @@ pub mod tests {
         // As administrator the program goes on with the same button.
         assert_eq!(laptop(false).press(Cmd::AwakeRestart), Action::Elevate("awake-restart".into()));
         assert_eq!(Cmd::from_word("awake-restart"), Some(Cmd::AwakeRestart));
+    }
+
+    /// The advice comes before the first restart, not after a bad result (#149).
+    #[test]
+    fn a_laptop_learns_about_staying_awake_right_after_the_setup() {
+        let done = || Page::SetupDone { by_itself: true, gsp_failed: false, bitlocker: Lock::None };
+        let after_setup = |change: &dyn Fn(&mut Pc)| {
+            let mut a = app(true, |p| {
+                p.laptop = true;
+                p.switches = vec![(Switch::Unlock, true), (Switch::Awake, false)];
+                change(p);
+            });
+            a.page = done();
+            a
+        };
+        let cmds = |a: &App| {
+            let card = a.view().card;
+            card.pair.iter().map(|(b, _)| b.cmd.clone()).chain(card.buttons.iter().map(|b| b.cmd.clone())).collect::<Vec<_>>()
+        };
+        let guard = |active| Event::Guard { active, partial: !active, aspm: Some(2), background: false };
+
+        let mut a = after_setup(&|_| ());
+        assert_eq!(cmds(&a), [Cmd::AwakeRestart, Cmd::Restart]);
+        assert_eq!(a.view().card.lines[0].1, text(T::SaveAndCharger, Lang::De));
+        assert_eq!(a.press(Cmd::AwakeRestart), Action::Run(Job::Toggle(Switch::Awake, true)));
+        assert_eq!(a.receive(guard(true)), Action::Restart { to_stick: false });
+        assert_eq!(cmds(&a), [Cmd::Restart], "if Windows did not restart");
+
+        // Only in part: the page stays, says so and leaves the normal restart.
+        let mut a = after_setup(&|_| ());
+        a.press(Cmd::AwakeRestart);
+        assert_eq!(a.receive(guard(false)), Action::None);
+        assert_eq!(cmds(&a), [Cmd::Restart]);
+        assert!(a.view().card.lines.iter().any(|(kind, l)| *kind == crate::view::Line::Warn && l == text(T::PartialGuard, Lang::De)));
+
+        // The normal restart changes nothing on the PC.
+        assert_eq!(after_setup(&|_| ()).press(Cmd::Restart), Action::Restart { to_stick: false });
+
+        // A desktop, a laptop that is awake or unlocked already, and one whose switch cannot be read: as before.
+        for change in [
+            &(|p: &mut Pc| p.laptop = false) as &dyn Fn(&mut Pc),
+            &|p: &mut Pc| p.switches[1].1 = true,
+            &|p: &mut Pc| p.boot = "UNLOCKED",
+            &|p: &mut Pc| p.switches.truncate(1),
+        ] {
+            let a = after_setup(change);
+            assert_eq!(cmds(&a), [Cmd::Restart]);
+            assert!(a.view().card.lines.is_empty());
+        }
     }
 
     /// Nothing is broken then, and a report would not help (#129).
@@ -1673,6 +1725,7 @@ pub mod tests {
                     p.board = crate::plan::Board::new("ASRock", "B760M PG Lightning/D4");
                 }
                 (p.bitlocker, p.fast_boot, p.laptop, p.modern_standby, p.boot) = (on[0], on[2], on[3], on[4], boot);
+                p.switches = vec![(Switch::Awake, false)];
             });
             assert!(a.view().card.under.is_empty());
             a.view().card.hints
@@ -1682,8 +1735,18 @@ pub mod tests {
         assert_eq!(hints([true; 5], "UNKNOWN"), is(&[LockPaused, BoardB760mTip]));
         // The board already has its own line about Fast Boot.
         assert_eq!(hints([false, true, true, false, false], "UNKNOWN"), is(&[BoardB760mTip]));
-        assert_eq!(hints([false, false, true, true, true], "UNKNOWN"), is(&[FastBootNote, LaptopMuxTip]));
-        assert_eq!(hints([false, false, false, true, true], "UNKNOWN"), is(&[LaptopMuxTip, ModernStandby]));
+        assert_eq!(hints([false, false, true, true, true], "UNKNOWN"), is(&[FastBootNote, LaptopChargerTip]));
+        assert_eq!(hints([false, false, false, true, true], "UNKNOWN"), is(&[LaptopChargerTip, ModernStandby]));
+        // Only a start that did not work brings up the BIOS (#115, #121).
+        for boot in ["FAILED", "CSM_STOPPED", "AUTO_DISABLED"] {
+            let a = app(true, |p| {
+                installed(p);
+                (p.boot, p.boot_number, p.laptop) = (boot, "E02", true);
+            });
+            assert_eq!(a.view().card.hints, is(&[LaptopMuxTip]), "{boot}");
+        }
+        // Awake already, so there is nothing to show after the setup.
+        assert!(app(true, |p| (p.laptop, p.switches) = (true, vec![(Switch::Awake, true)])).view().card.hints.is_empty());
         // Unlocked with a stick, so the graphics mode is right and Fast Boot did no harm on this board.
         assert_eq!(hints([false, true, false, true, true], "UNLOCKED"), is(&[ModernStandby]));
         assert!(hints([false; 5], "UNKNOWN").is_empty());
