@@ -242,6 +242,10 @@ static EFI_STATUS EFIAPI MockLogHandleProto(EFI_HANDLE H, EFI_GUID *P, VOID **I)
 static EFI_STATUS EFIAPI MockSetWatchdog(UINTN T, UINT64 C, UINTN D, CHAR16 *Data) {
   (void)T; (void)C; (void)D; (void)Data; return EFI_SUCCESS;
 }
+static EFI_STATUS EFIAPI MockFreshRequest(EFI_FILE_PROTOCOL *file, UINTN *bytes, VOID *buf) {
+  (void)file; (void)buf; *bytes = 0;
+  return EFI_SUCCESS;
+}
 static VOID InitMockLogFs(VOID) {
   memset(MockEntries, 0, sizeof(MockEntries));
   MockReadCursor = 0;
@@ -252,6 +256,7 @@ static VOID InitMockLogFs(VOID) {
   MockUnlockDir.Open = MockDirOpen; MockUnlockDir.Close = MockFileClose;
   MockUnlockDir.Read = MockDirRead; MockUnlockDir.SetPosition = MockFileSetPos;
   for (UINTN i = 0; i < 8; i++) {
+    MockOpenFiles[i].Read = MockFreshRequest;
     MockOpenFiles[i].Close = MockFileClose; MockOpenFiles[i].Delete = MockFileDelete;
     MockOpenFiles[i].Write = MockFileWrite; MockOpenFiles[i].Flush = MockFileFlush;
   }
@@ -308,9 +313,21 @@ static EFI_STATUS EFIAPI MockGopBlt(
   }
   return EFI_SUCCESS;
 }
+static UINTN MockConsoleLookups, MockCursorChanges, MockFailOutputAt;
+static BOOLEAN MockWatchFlag, MockFlagReadFailed, MockFresh;
+static EFI_STATUS EFIAPI MockUpdateRead(EFI_FILE_PROTOCOL *file, UINTN *bytes, VOID *buf) {
+  (void)file;
+  if (MockFlagReadFailed) return EFI_DEVICE_ERROR;
+  const CHAR8 *data = MockFresh ? "One installation" : "GU-TEXT-UPDATE\r\n";
+  CHECK(*bytes == 14);
+  if (*bytes > 14) return EFI_BAD_BUFFER_SIZE;
+  memcpy(buf, data, *bytes);
+  return EFI_SUCCESS;
+}
 static EFI_STATUS EFIAPI MockGopHandleProto(EFI_HANDLE H, EFI_GUID *G, VOID **Out) {
   EFI_GUID gop_guid = EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID;
   if (H == MockGopConHandle && G && memcmp(G, &gop_guid, sizeof(gop_guid)) == 0) {
+    MockConsoleLookups++;
     *Out = &MockGopProto; return EFI_SUCCESS;
   }
   return EFI_UNSUPPORTED;
@@ -334,7 +351,10 @@ static EFI_STATUS EFIAPI MockGopReadKey(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *This, EF
   return EFI_SUCCESS;
 }
 static EFI_STATUS EFIAPI MockGopConOutStr(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *This, CHAR16 *S) {
-  (void)This; (void)S; MockConOutSayCalls++; return EFI_SUCCESS;
+  (void)This; (void)S;
+  if (MockWatchFlag) CHECK(!HasAliveEntry(L"AUTOINST.FLG"));
+  MockConOutSayCalls++;
+  return MockConOutSayCalls == MockFailOutputAt ? EFI_DEVICE_ERROR : EFI_SUCCESS;
 }
 static EFI_STATUS EFIAPI MockGopConOutClear(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *This) {
   (void)This; MockConOutClears++; return EFI_SUCCESS;
@@ -343,7 +363,7 @@ static EFI_STATUS EFIAPI MockGopConOutCursorPos(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL 
   (void)This; (void)C; (void)R; return EFI_SUCCESS;
 }
 static EFI_STATUS EFIAPI MockGopConOutEnableCursor(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *This, BOOLEAN V) {
-  (void)This; (void)V; return EFI_SUCCESS;
+  (void)This; (void)V; MockCursorChanges++; return EFI_SUCCESS;
 }
 
 int main(void) {
@@ -789,6 +809,45 @@ int main(void) {
         CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'S');
       }
     }
+    /* #117: start with a working 4K GOP. Updates must never even look it up. */
+    for (UINTN n = 0; n < 11; n++) {
+      InitMockLogFs(); Root = &MockRootDir; Table = &gm_st;
+      SeedRunEntry(L"AUTOINST.FLG");
+      MockOpenFiles[0].Read = MockUpdateRead;
+      if (n == 5) MockOpenFiles[0].Delete = MockFileDeleteFails;
+      MockFresh = n == 7;
+      MockFlagReadFailed = n == 8;
+      OwnVolumeIsUsb = n == 6;
+      GuBootEnableLargeConsole();
+      GuBootSetCsmStatus(n == 4 || n == 9 ? GU_CSM_VIDEO_ACTIVE : GU_CSM_DISABLED);
+      MockProvenOtherConsole = n == 9;
+      MockFailOutputAt = n == 3 ? 2 : 0;
+      gm_out.OutputString = n == 10 ? NULL : MockGopConOutStr;
+      MockWatchFlag = n != 5 && n != 6;
+      MockConsoleLookups = MockCursorChanges = MockConOutSayCalls = 0;
+      MockGopFillCalls = MockGopBufCalls = MockGopKeyPos = MockGopStallTicks = 0;
+      (VOID)GuStrCopy(MockGopKeys, 8, n == 1 ? L"\r" : n == 2 ? L"\x1b" L"s" : L"");
+      picked = 0;
+      EFI_STATUS result = GuBootChoose(&picked);
+      CHECK(result == (n == 3 ? EFI_DEVICE_ERROR : (n == 5 || n == 8) ? EFI_ACCESS_DENIED :
+                       n == 10 ? EFI_UNSUPPORTED : EFI_SUCCESS));
+      CHECK(picked == (n == 0 || n == 1 || n == 7 || n == 9 ? GU_CHOICE_AUTOMATIC : L'S'));
+      CHECK(HasAliveEntry(L"AUTOINST.FLG") == (n == 5 || n == 6));
+      if (n == 6 || n == 7) {
+        CHECK(MockConsoleLookups && MockGopBufCalls);
+      } else {
+        GuBootSilence(); GuBootUnsilence();
+        CHECK(!MockConsoleLookups && !MockCursorChanges && !MockGopFillCalls && !MockGopBufCalls);
+        CHECK(!GopCon.enabled && !GopCon.gop && !GopConNeedsInit);
+        if (n == 0 || n == 9) CHECK(MockGopStallTicks == 50 && MockConOutSayCalls >= 9);
+        if (n == 1 || n == 2 || n == 3) CHECK(!MockGopStallTicks);
+        if (n == 4) CHECK(MockGopStallTicks == 120);
+      }
+    }
+    gm_out.OutputString = MockGopConOutStr;
+    MockWatchFlag = MockFlagReadFailed = MockFresh = MockProvenOtherConsole = FALSE;
+    MockFailOutputAt = 0;
+    GuBootSetCsmStatus(GU_CSM_DISABLED);
     /* The seconds count down in their own line, and the lines below stay where they are. */
     for (UINT32 l = 0; l < GU_LANG_COUNT; l++) {
       InitMockLogFs(); Root = &MockRootDir; Table = &gm_st;

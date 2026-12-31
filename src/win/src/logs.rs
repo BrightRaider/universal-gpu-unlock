@@ -658,8 +658,25 @@ const MENU_STEPS: [(&str, &str); 4] = [
     ("Boot graphics: starting GOP console attachment", "looking for the screen"),
 ];
 
+const TEXT_UPDATE: &str = "UEFI text update";
+const TEXT_COUNTDOWN: &str = "UEFI text countdown";
+
+pub fn interrupted_text_update(step: Option<&str>) -> bool {
+    matches!(step, Some(TEXT_UPDATE | TEXT_COUNTDOWN))
+}
+
 fn frozen_after(txt: &str) -> Option<&'static str> {
     let (_, tail) = txt.rsplit_once("Pre-menu ReBAR probe")?;
+    // The update request is already consumed. A #121 allowance can precede
+    // the countdown, so only consider progress after the last text marker.
+    if let Some((_, rest)) = tail.rsplit_once("Boot update: starting ") {
+        if rest.contains("Boot console:") || rest.contains("TRANSACTION") || rest.contains("Operator ")
+            || rest.contains("Setup from Windows: stopped") || rest.contains("Stock Windows") {
+            return None;
+        }
+        if rest.starts_with("text countdown") { return Some(TEXT_COUNTDOWN); }
+        if rest.starts_with("UEFI text console") { return Some(TEXT_UPDATE); }
+    }
     let went_on = ["Boot console:", "TRANSACTION", "Stock Windows", "Operator ", "Setup from Windows:"];
     if went_on.iter().any(|text| tail.contains(text)) {
         return None;
@@ -671,8 +688,13 @@ fn frozen_after(txt: &str) -> Option<&'static str> {
 /// the driver from before has unlocked the card since then and written a newer log (#117). A log of
 /// another version than `firmware` says nothing about this setup.
 pub fn frozen_menu<'a>(logs: &'a [RunLogCandidate], missed: u32, firmware: &str) -> Option<&'a RunLogCandidate> {
-    let menu = logs.iter().find(|l| !l.dxe_run && (l.from_current_boot || l.internal))?;
-    let counts = menu.from_current_boot || (missed > 0 && menu.version.as_deref() == Some(firmware));
+    let index = logs.iter().position(|l| !l.dxe_run && (l.from_current_boot || l.internal))?;
+    let menu = &logs[index];
+    // #117: no missed-start counter survives deletion of AUTOINST.FLG.
+    // Never resurrect this warning after the target driver has started.
+    let interrupted = interrupted_text_update(menu.frozen_after)
+        && !logs[..index].iter().any(|l| l.dxe_run && l.version.as_deref() == Some(firmware));
+    let counts = menu.from_current_boot || ((missed > 0 || interrupted) && menu.version.as_deref() == Some(firmware));
     (counts && menu.frozen_after.is_some()).then_some(menu)
 }
 
@@ -1565,6 +1587,22 @@ mod tests {
             assert_eq!(frozen_after(&format!("{text}{more}")), None, "{more}");
         }
         assert_eq!(frozen_after("No markers"), None);
+    }
+
+    #[test]
+    fn text_update_can_be_interrupted_after_consuming_the_flag() {
+        let start = "=== Universal Multi-Gen GPU Unlock v3.1.0 (BOOTX64.EFI) ===\nPre-menu ReBAR probe: OK\nBoot update: starting UEFI text console (#117)\n";
+        assert_eq!(frozen_after(start), Some(TEXT_UPDATE));
+        let waiting = format!("{start}Setup from Windows: AUTOINST.FLG allowed\nBoot update: starting text countdown (#117)\n");
+        assert_eq!(frozen_after(&waiting), Some(TEXT_COUNTDOWN));
+        assert_eq!(frozen_after(&format!("{waiting}Boot console: UEFI text update returned status=0")), None);
+        assert_eq!(frozen_after(&format!("{start}{CSM_STOP}")), None);
+        let menu = RunLogCandidate { internal: true, ..boot_log(&waiting, false) };
+        let mut logs = [RunLogCandidate { dxe_run: true, version: Some("v3.0.4".into()), ..Default::default() }, menu];
+        assert!(frozen_menu(&logs, 0, "v3.1.0").is_some());
+        assert!(frozen_menu(&logs, 0, "v3.1.1").is_none());
+        logs[0].version = Some("v3.1.0".into());
+        assert!(frozen_menu(&logs, 0, "v3.1.0").is_none());
     }
 
     /// Issue #117: RUN0015 froze, then the driver of 3.0.3 unlocked the card at the next start and wrote RUN0016.

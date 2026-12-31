@@ -332,15 +332,19 @@ fn deploy(root: &Path, manifest: &[ManifestEntry], lang: &str) -> Result<(), Str
 
 const MISSED_STARTS: &str = "Starts without the boot menu: ";
 
-/// The boot menu only looks if the file is there. Windows also counts in it how often the menu did
+// This prefix selects text output only. The one-shot permission still requires deletion by the EFI.
+const UPDATE_PREFIX: &str = "GU-TEXT-UPDATE";
+
+/// Windows also counts in the flag how often the menu did
 /// not open. The count is gone as soon as the menu has started once, because it deletes the file.
-fn allow_auto_install(root: &Path, windows_start_unix: Option<f64>) -> Result<(), String> {
+fn allow_auto_install(root: &Path, windows_start_unix: Option<f64>, update: bool) -> Result<(), String> {
     use std::io::Write;
     let path = root.join(AUTO_INSTALL_FLAG);
     let missed = missed_starts(&path, windows_start_unix).max(noted_misses(&path));
     let write = || -> std::io::Result<()> {
         std::fs::create_dir_all(path.parent().unwrap_or(root))?;
         let mut file = std::fs::File::create(&path)?;
+        if update { write!(file, "{UPDATE_PREFIX}\r\n")?; }
         write!(file, "One installation without typing INSTALL, confirmed in Windows.\r\n{MISSED_STARTS}{missed}\r\n")?;
         file.sync_all()
     };
@@ -587,10 +591,15 @@ pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool, ke
     let option = build_load_option(&find_gpt_partition(&mut raw, offset)?);
     drop(raw);
 
+    // Check before replacing the staged driver. An older driver may already have
+    // reconnected the display in this boot, even if it is now being removed (#117).
+    let update = root.join(STAGED_DRIVER).is_file()
+        || run_logs.iter().any(|log| log.from_current_boot && log.dxe_run)
+        || install::read_driver_order_status_with_priv(&privilege).adaunlock_in_driver_order;
     deploy(&root, &manifest, resolve_boot_lang_preset())?;
     let entry = register_boot_once(&mut FirmwareVars(&privilege), &option)?;
     // Last, so that a setup that failed halfway never installs anything.
-    let auto_install = allow_auto_install(&root, win32::last_start_unix());
+    let auto_install = allow_auto_install(&root, win32::last_start_unix(), update);
     let message = format!(
         "Copied {} files to the {name} partition. The boot menu ({entry}) starts once at the next restart{}",
         manifest.len(),
@@ -887,7 +896,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("gu_autoinst_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
-        allow_auto_install(&dir, Some(now - 3600.0)).unwrap();
+        allow_auto_install(&dir, Some(now - 3600.0), false).unwrap();
         assert!(dir.join("GPU-UNLOCK").join("AUTOINST.FLG").is_file());
         // Right after the setup nothing is wrong yet, only after the next start.
         let flag = dir.join(AUTO_INSTALL_FLAG);
@@ -908,8 +917,12 @@ mod tests {
         // It counts the starts without the menu. A second setup before the restart does not count.
         let (before, after) = (Some(now - 3600.0), Some(now + 3600.0));
         assert_eq!((missed_starts(&flag, before), missed_starts(&flag, after)), (0, 1));
-        allow_auto_install(&dir, after).unwrap();
-        allow_auto_install(&dir, before).unwrap();
+        assert!(!std::fs::read_to_string(&flag).unwrap().starts_with(UPDATE_PREFIX));
+        allow_auto_install(&dir, after, true).unwrap();
+        assert!(std::fs::read_to_string(&flag).unwrap().starts_with("GU-TEXT-UPDATE\r\n"));
+        assert!(include_str!("../../boot_io.c").contains(&format!("\"{UPDATE_PREFIX}\"")));
+        allow_auto_install(&dir, before, false).unwrap();
+        assert!(!std::fs::read_to_string(&flag).unwrap().starts_with(UPDATE_PREFIX));
         assert_eq!((missed_starts(&flag, before), missed_starts(&flag, after)), (0, 2));
         // The menu has started: the file is gone, and so is the count. The file of v3.0.1 has no count.
         std::fs::write(&flag, "One installation without typing INSTALL, confirmed in Windows.\r\n").unwrap();

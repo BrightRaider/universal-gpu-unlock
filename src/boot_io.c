@@ -1385,7 +1385,8 @@ static EFI_STATUS GuConfirmNvramAction(CHAR16 action, BOOLEAN *confirmed) {
  * user confirmed the setup without a USB stick in Windows. It is deleted BEFORE it is used, and it
  * only counts when it is really gone afterwards, so a failed start can never repeat itself.
  * It never counts on a USB stick, because a stick can be plugged into another PC. */
-static BOOLEAN GuTakeAutoInstall(VOID) {
+static BOOLEAN GuTakeAutoInstall(BOOLEAN *text_update) {
+  *text_update = FALSE;
   if (OwnVolumeIsUsb || !Root || !Root->Open)
     return FALSE;
 
@@ -1394,6 +1395,13 @@ static BOOLEAN GuTakeAutoInstall(VOID) {
                             EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE, 0);
   if (s != EFI_SUCCESS || !f)
     return FALSE;
+  /* The prefix only chooses the console. It never grants permission. */
+  static const CHAR8 update[] = "GU-TEXT-UPDATE";
+  CHAR8 prefix[sizeof(update) - 1U];
+  UINTN bytes = sizeof(prefix);
+  EFI_STATUS read = f->Read ? f->Read(f, &bytes, prefix) : EFI_UNSUPPORTED;
+  *text_update = read != EFI_SUCCESS ||
+      (bytes == sizeof(prefix) && !memcmp(prefix, update, sizeof(prefix)));
   s = f->Delete(f);
 
   EFI_FILE_PROTOCOL *left = NULL;
@@ -1401,9 +1409,11 @@ static BOOLEAN GuTakeAutoInstall(VOID) {
   if (again == EFI_SUCCESS && left)
     (VOID)left->Close(left);
   BOOLEAN gone = s == EFI_SUCCESS && again == EFI_NOT_FOUND;
-  GuLog("Setup from Windows: AUTOINST.FLG used up (delete=%#llx, gone=%u)\n",
+  GuLog("Boot request: AUTOINST.FLG used up (delete=%#llx, gone=%u)\n",
         (unsigned long long)s, gone);
-  return gone;
+  if (read != EFI_SUCCESS)
+    GuLog("Boot request: could not read setup flag (status=%#llx)\n", (unsigned long long)read);
+  return gone && read == EFI_SUCCESS;
 }
 
 /* Waits one second. key becomes Enter or Esc if the user pressed one of them, other keys do nothing. */
@@ -1429,41 +1439,53 @@ static EFI_STATUS GuWaitSecond(CHAR16 *key) {
   return EFI_SUCCESS;
 }
 
-static VOID GuSayAutoCountdown(UINTN sec) {
+/* Do not proceed with an invisible automatic update if firmware text output fails. */
+static EFI_STATUS GuAutoLine(const CHAR16 *line) {
+  if (GopCon.enabled) {
+    GuBootSay(line);
+    return EFI_SUCCESS;
+  }
+  if (Silent || !Table || !Table->ConOut || !Table->ConOut->OutputString)
+    return EFI_UNSUPPORTED;
+  return Table->ConOut->OutputString(Table->ConOut, (CHAR16 *)line);
+}
+
+static EFI_STATUS GuSayAutoCountdown(UINTN sec) {
   CHAR16 line[128];
   UINTN pos = GuStrCopy(line, 126U, GuBootUiStr(GU_STR_AUTO_PFX));
   line[pos++] = (CHAR16)(L'0' + sec);
   (VOID)GuStrCopy(line + pos, 128U - pos,
                   GuBootUiStr(sec == 1U ? GU_STR_AUTO_SFX_ONE : GU_STR_AUTO_SFX));
-  GuBootSay(line);
+  return GuAutoLine(line);
 }
 
-static VOID GuAutoScreen(VOID) {
+static EFI_STATUS GuAutoScreen(VOID) {
   if (GopCon.enabled && GopCon.gop)
     GuGopConClear(&GopCon, Table);
-  GuBootSay(GuBootUiStr(GU_STR_AUTO_TITLE));
+  return GuAutoLine(GuBootUiStr(GU_STR_AUTO_TITLE));
 }
 
 /* Counts down, then the driver is installed and the card is unlocked in the same start.
  * Esc goes to the normal menu, Enter does not wait. */
 static EFI_STATUS GuAutoInstallCountdown(BOOLEAN *install) {
   *install = FALSE;
-  GuAutoScreen();
-  /* The same warnings as in the menu of the USB stick, but only if there is something to say. */
-  if (MenuCsmStatus == GU_CSM_LEGACY_BIOS)
-    GuBootSay(GuBootUiStr(GU_STR_CSM_LEGACY_BIOS));
-  else
-    GuBootSay(GuBootUiStr(GU_STR_AUTO_OK));
-  if (MenuRebarStatus == GU_REBAR_DISABLED)
-    GuBootSay(GuBootUiStr(GU_STR_REBAR_OFF));
-  GuBootSay(GuBootUiStr(GU_STR_AUTO_NO_KEY));
+  EFI_STATUS shown = GuAutoScreen();
+  if (shown == EFI_SUCCESS)
+    shown = GuAutoLine(GuBootUiStr(MenuCsmStatus == GU_CSM_LEGACY_BIOS ? GU_STR_CSM_LEGACY_BIOS : GU_STR_AUTO_OK));
+  if (shown == EFI_SUCCESS && MenuRebarStatus == GU_REBAR_DISABLED)
+    shown = GuAutoLine(GuBootUiStr(GU_STR_REBAR_OFF));
+  if (shown == EFI_SUCCESS) shown = GuAutoLine(GuBootUiStr(GU_STR_AUTO_NO_KEY));
 
   UINT32 row = GopCon.cur_row;
-  GuSayAutoCountdown(GU_AUTO_INSTALL_SEC);
-  GuBootSay(GuBootUiStr(GU_STR_AUTO_INFO));
+  if (shown == EFI_SUCCESS) shown = GuSayAutoCountdown(GU_AUTO_INSTALL_SEC);
+  if (shown == EFI_SUCCESS) shown = GuAutoLine(GuBootUiStr(GU_STR_AUTO_INFO));
+  if (shown != EFI_SUCCESS) return shown;
 
   for (UINTN sec = GU_AUTO_INSTALL_SEC; sec > 0; sec--) {
-    if (sec < GU_AUTO_INSTALL_SEC && GopCon.enabled && GopCon.gop) {
+    if (sec < GU_AUTO_INSTALL_SEC && !GopCon.enabled) {
+      shown = GuSayAutoCountdown(sec);
+      if (shown != EFI_SUCCESS) return shown;
+    } else if (sec < GU_AUTO_INSTALL_SEC && GopCon.gop) {
       /* Only the large console can go back to the line with the number. */
       UINT32 end_row = GopCon.cur_row;
       GopCon.cur_row = row;
@@ -1490,7 +1512,8 @@ static EFI_STATUS GuAutoInstallCountdown(BOOLEAN *install) {
  * (src/win/src/logs.rs) and says what to change in the BIOS. */
 static EFI_STATUS GuAutoStopForCsm(VOID) {
   GuLog("Setup from Windows: stopped, legacy CSM video is active in the BIOS; nothing was changed\n");
-  GuAutoScreen();
+  EFI_STATUS shown = GuAutoScreen();
+  if (shown != EFI_SUCCESS) return shown;
   GuBootSay(GuBootUiStr(GU_STR_AUTO_CSM));
   GuBootSay(GuBootUiStr(GU_STR_AUTO_NO_KEY));
   for (UINTN sec = 0; sec < GU_AUTO_CSM_SEC; sec++) {
@@ -1508,6 +1531,21 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
     return EFI_UNSUPPORTED;
 
   *choice = L'S';
+
+  /* Consume the one-shot request before trying any graphics operation (#117).
+   * Disable lazy attachment as well, including on Esc and after GuBootUnsilence. */
+  BOOLEAN text_update = FALSE;
+  BOOLEAN automatic = GuTakeAutoInstall(&text_update);
+  if (text_update) {
+    GopCon.enabled = FALSE;
+    GopConNeedsInit = FALSE;
+    GuGopConDetach(&GopCon);
+    if (!automatic) {
+      GuLog("Boot request: update flag read or deletion unconfirmed; skipping setup\n");
+      return EFI_ACCESS_DENIED;
+    }
+    GuLog("Boot update: starting UEFI text console (#117)\n");
+  }
 
   BOOLEAN hide_s3 = FALSE;
   if (Root && Root->Open) {
@@ -1543,13 +1581,15 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
   }
 
   BOOLEAN cancelled = FALSE;
-  if (GuTakeAutoInstall()) {
+  if (automatic) {
     BOOLEAN csm = MenuCsmStatus == GU_CSM_VIDEO_ACTIVE, install = FALSE;
     if (csm && GuCsmAutoOnSecondary(Table)) {
       GuLog("Setup from Windows: AUTOINST.FLG allowed, no legacy BIOS or VGA decode, active console on another GPU (#121)\n");
       csm = FALSE;
     }
+    if (text_update && !csm) GuLog("Boot update: starting text countdown (#117)\n");
     EFI_STATUS s = csm ? GuAutoStopForCsm() : GuAutoInstallCountdown(&install);
+    if (text_update) GuLog("Boot console: UEFI text update returned status=%#llx\n", (unsigned long long)s);
     if (s != EFI_SUCCESS || csm || install) {
       if (GopCon.enabled && GopCon.gop)
         GuGopConClear(&GopCon, Table);

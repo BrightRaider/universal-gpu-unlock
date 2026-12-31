@@ -56,6 +56,9 @@ pub fn snapshot(files: Option<&Path>) -> (Pc, gpu_unlock::preflight::PreflightRe
     let missed = internal_boot::menu_missed_unless_dxe_unlocked(raw_missed, run_logs);
     let board = board();
     let frozen_after = logs::frozen_menu(run_logs, missed, VERSION_TAG).and_then(|l| l.frozen_after);
+    // A hung update has used up the one-shot file. Only offer the removal
+    // retry if the installed binary really is older than our target.
+    let missed = update_misses(missed, frozen_after, &version);
     let mut diagnostics = format!("Windows app {}, firmware target {}",model::VERSION_TAG,VERSION_TAG);
     diagnostics += &report::power_diagnostics(report.root_port_d3cold_protected, report.root_port_count,
         report.ac_aspm, &report.adapter_guard, &report.device_power);
@@ -267,6 +270,14 @@ fn this_start(code: &'static str, number: &'static str, log: Option<&RunLogCandi
     if unclear && outdated { ("UNKNOWN", "E12", false) } else { (code, number, unclear) }
 }
 
+fn update_misses(missed: u32, step: Option<&str>, installed: &str) -> u32 {
+    if logs::interrupted_text_update(step) && is_newer(installed, VERSION_TAG) {
+        missed.max(1)
+    } else {
+        missed
+    }
+}
+
 fn decide_status<T: PartialOrd>(status: &str, installed: Option<T>, own: Option<T>) -> &str {
     match status {
         // This program is older than the unlock on the PC. It must never go back.
@@ -400,6 +411,17 @@ mod tests {
         assert!(is_ready("v99.0.0", None) && is_ready("v99.0.0", Some(false)));
         std::fs::remove_file(&file).unwrap();
         assert!(!is_prepared(&file, None));
+    }
+
+    #[test]
+    fn consumed_update_only_suggests_retry_for_an_older_driver() {
+        let step = Some("UEFI text countdown");
+        assert_eq!(update_misses(0, step, "v3.0.4"), 1);
+        assert_eq!(update_misses(2, step, "v3.0.4"), 2);
+        for version in [VERSION_TAG, "v99.0.0", ""] {
+            assert_eq!(update_misses(0, step, version), 0);
+        }
+        assert_eq!(update_misses(0, None, "v3.0.4"), 0);
     }
 
     #[test]

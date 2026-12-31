@@ -360,6 +360,12 @@
       "tflops": 146,
       "board": "ASUS ROG STRIX X670E-A GAMING WIFI",
       "source": "/discussions/134"
+    },
+    "RTX 3060 Ti": {
+      "tflops": 53,
+      "stock": 33,
+      "board": "ASUS ROG STRIX Z490-H GAMING",
+      "source": "/discussions/136"
     }
   }
 }
