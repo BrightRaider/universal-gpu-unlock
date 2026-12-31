@@ -136,6 +136,7 @@ Windows 应用 3.1.0 和两个已签名的启动文件版本均为 3.1.0。3.0.4
 | **RTX 3090 24GB** | Ampere (GA102) | ASUS TUF GAMING B850-PLUS WIFI（未提供版本、S3 或日志细节） | **108 TFLOPS**（未提供默认基准） | [@ninjadrummer88 in #91](https://github.com/BrightRaider/universal-gpu-unlock/discussions/91) |
 | **MSI RTX 3090 GAMING X TRIO 24G** | Ampere (GA102) | ASUS ROG STRIX B550-E GAMING（`5800X3D`） | **105.10 TFLOPS** | 社区实测验证 |
 | **Zotac RTX 3090 Trinity OC (`10DE:2204`)** | Ampere (GA102) | ASRock B650E Phantom Gaming WiFi（`v3.0.1` U 盘，Windows 11，驱动 `621.47`，纯 UEFI，`ReBAR 关闭 (256 MB)`，缺少 `EFI_ACPI_S3_SAVE_PROTOCOL` 下 Plan C S3 仍已就绪） | **104.0 TFLOPS**（`96%`；`RUN0001/2/4` 通过） | [@Richi4590 in #76](https://github.com/BrightRaider/universal-gpu-unlock/issues/76) |
+| **RTX 3090 (`10DE:2204`)** | Ampere (GA102) | MSI MEG X399 CREATION（MS-7B92，BIOS `1.46`，`v3.0.4` 免 U 盘，Windows 11 Pro `26H2 (26300)`，驱动 `621.47`，纯 UEFI，`ReBAR 32768 MiB`，Secure Boot 开启，`RUN0001.TXT`，S3 未报告） | **104 TFLOPS**（未提供默认基准） | [@liaoheping in #142](https://github.com/BrightRaider/universal-gpu-unlock/discussions/142) |
 | **EVGA RTX 3090 Ti 24GB** | Ampere (GA102-350) | ASUS PRIME Z490-P（`i7-10700`） | **132.4 TFLOPS FP16 / 136.6 TFLOPS BF16**（`+102%`） | [@m4ttfx in #495](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728) |
 | **RTX 3090 Ti (`10DE:2203`)** | Ampere (GA102) | MSI MPG Z790 CARBON WIFI（`MS-7D89`，BIOS `1.90`，`v3.0.3`，Windows 11 Pro `26H2`，驱动 `621.40`，Secure Boot 开启，免 U 盘，`RUN0003.TXT`，S3 Plan C 已就绪） | **124 TFLOPS**（未报告默认值，S3 唤醒未测） | [@rezakhan74 in #131](https://github.com/BrightRaider/universal-gpu-unlock/discussions/131) |
 | **双卡：HP RTX 3090 (`280 W`) + EVGA 3060** | Ampere (GA102 + GA106) | ASUS TUF GAMING Z590-PLUS WIFI | **86.0 TFLOPS BF16 (`3090`) / 49.6 TFLOPS BF16 (`3060`)** | [@speechsyndev in #19](https://github.com/BrightRaider/universal-gpu-unlock/issues/19) |
@@ -267,7 +268,7 @@ Windows 应用 3.1.0 和两个已签名的启动文件版本均为 3.1.0。3.0.4
 ### 安全启动与反作弊
 
 - **不玩内核反作弊游戏（最简单）：** 在 BIOS 中关闭 **Secure Boot**（设为 Disabled 或 Other OS）。
-- **保持开启 Secure Boot（Windows 11）：** 在 BIOS 的 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）**导入 `AdaUnlock_SecureBoot.cer`（程序会把该文件放到你的电脑或 U 盘上）并保存（`F10`）。如果 BIOS 先询问是否加载出厂密钥，请选择 **No**：**Yes** 只会加载出厂密钥。*（切勿删除原厂密钥。）*
+- **保持开启 Secure Boot（Windows 11）：** 在 BIOS 的 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）**导入 `AdaUnlock_SecureBoot.cer`（程序会把该文件放到你的电脑或 U 盘上）并保存（`F10`）。如果 BIOS 先询问是否加载出厂密钥，请选择 **No**：**Yes** 只会加载出厂密钥。如果你的 BIOS 没有密钥管理功能（例如某些笔记本电脑），则只有关闭 Secure Boot 才能解锁。MOK 密钥不起作用，因为电脑会直接启动我的文件。*（切勿删除原厂密钥。）*
 - **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 保持 Secure Boot 开启*（仅当被拦截时追加 `AdaUnlock_SecureBoot.cer`）*，设置一次解锁，然后不插 U 盘，通过 **Windows Boot Manager** 正常启动。无驱动补丁、内核 Hook 或运行时注入。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
 
 <details>

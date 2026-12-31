@@ -118,6 +118,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **RTX 3090 24GB** | ASUS TUF GAMING B850-PLUS WIFI (Details/Version/S3 nicht gemeldet) | **108 TFLOPS** |  | [@ninjadrummer88 in #91](https://github.com/BrightRaider/universal-gpu-unlock/discussions/91) |
 | **MSI RTX 3090 GAMING X TRIO** | ASUS ROG STRIX B550-E GAMING (`5800X3D`) | **105,10 TFLOPS** |  | Community-verifiziert |
 | **Zotac RTX 3090 Trinity OC (`10DE:2204`)** | ASRock B650E Phantom Gaming WiFi (`v3.0.1` USB, Pure UEFI, `ReBAR AUS`, S3 scharf) | **104,0 TFLOPS** (`96 %`) |  | [@Richi4590 in #76](https://github.com/BrightRaider/universal-gpu-unlock/issues/76) |
+| **RTX 3090 (`10DE:2204`)** | MSI MEG X399 CREATION (`v3.0.4`, **SB an**, `ReBAR 32768 MiB`, ohne Stick, `RUN0001.TXT`) | **104 TFLOPS** |  | [@liaoheping in #142](https://github.com/BrightRaider/universal-gpu-unlock/discussions/142) |
 | **EVGA RTX 3080 Ti 12GB** | ASUS PRIME Z690-A | **127,61 TFLOPS** |  | [@crdobbs in #16](https://github.com/BrightRaider/universal-gpu-unlock/issues/16) |
 | **EVGA RTX 3080 Ti 12GB** | MSI X570-A PRO | 64,5 -> **119,0 TFLOPS** | **+84,5 %** | [@Tank-99 in #12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
 | **RTX 3080 Ti 12GB** | ASUS TUF GAMING Z490-PLUS (Details/Version/S3 nicht gemeldet) | 65 -> **99 TFLOPS** (`14 -> 11 Min.` Clip) | **+52,3 %** (`~21 %` schneller) | [@SteveReno in #66](https://github.com/BrightRaider/universal-gpu-unlock/discussions/66), [#79](https://github.com/BrightRaider/universal-gpu-unlock/discussions/79) |

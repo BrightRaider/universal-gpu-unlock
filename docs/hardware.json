@@ -382,6 +382,11 @@
       "stock": 26,
       "board": "ASUS ROG G513QM",
       "source": "/discussions/137"
+    },
+    "RTX 3090": {
+      "tflops": 104,
+      "board": "MSI MEG X399 CREATION",
+      "source": "/discussions/142"
     }
   }
 }

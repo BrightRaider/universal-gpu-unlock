@@ -35,7 +35,8 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 - **RTX 3070 Laptop `10DE:24DD` confirmed (refs #121).** A Lenovo Legion 5 15ACH6H went from 30.7 to 48.5 TFLOPS (+58.0%) with 3.0.4, without a USB stick.
 - **Laptop hint (`texts.rs`, `verify.rs`, refs #121).** The hint before the setup no longer names only `Hybrid`. If the unlock does not work, it says to switch the graphics mode in the BIOS (Hybrid / Discrete). `gpu-unlock.exe verify` says the same.
 - **One advice when the key is missing (`view.rs`).** If Secure Boot does not know my key yet, the page shows only that step. The extra advice about Fast Boot is gone there, and stays on the pages where the key is not the reason.
-- **Help page (refs #121).** E01 now tells laptop users to try the other graphics mode, because the Legion 5 needed `Discrete` while other laptops needed `Hybrid`. E19 explains the question that some boards ask after **Append**: "Yes" only loads the factory keys, "No" lets you pick my file.
+- **Help page (refs #121).** E01 now tells laptop users to try the other graphics mode, because the Legion 5 needed `Discrete` while other laptops needed `Hybrid`. E19 explains the question that some boards ask after **Append**: "Yes" only loads the factory keys, "No" lets you pick my file. It also says what a BIOS without key management means: the unlock only works with Secure Boot off there, and MOK keys do not help (refs #138).
+- **RTX 3090 on an MSI MEG X399 CREATION (refs #142).** 104 TFLOPS with 3.0.4, Secure Boot on and no USB stick.
 - See the [Windows guide](docs/WINDOWS_3.1.md) and [hardware reference](docs/HARDWARE.md) for details.
 
 
