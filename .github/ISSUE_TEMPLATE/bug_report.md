@@ -7,7 +7,7 @@ assignees: []
 ---
 
 > [!NOTE]
-> **Quick New Year's note:** I'm taking a short break over New Year's and won't be around as much for the next 2–3 days. Please feel free to open your report as usual — I read every single one and will gladly get back to you as soon as I'm back at my desk. Wishing you a happy New Year!
+> **I'm off to celebrate New Year's Eve!** After some busy weeks it's time for a little break, so my answer will take a few days. Please send your report anyway. I read every single one and will gladly get back to you as soon as I'm back. Thank you so much for all your kind messages, enjoy the party tonight, and have a happy and healthy New Year!
 
 ## ⚠️ The easy way: let `Universal-GPU-Unlock.exe` write this report
 
