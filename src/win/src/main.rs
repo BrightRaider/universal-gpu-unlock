@@ -1025,10 +1025,11 @@ fn cmd_qr(text: &str, json_mode: bool) -> ExitCode {
 fn cmd_verify(raw_args: &[String], json_mode: bool) -> ExitCode {
     let want_bench = raw_args.iter().any(|a| a == "--bench");
     let want_no_bench = raw_args.iter().any(|a| a == "--no-bench");
-    if want_bench && want_no_bench {
-        return emit_err("Pass either --bench or --no-bench, not both.", json_mode, 2);
+    let builtin = raw_args.iter().any(|a| a == "--builtin");
+    if [want_bench,want_no_bench,builtin].into_iter().filter(|v|*v).count() > 1 {
+        return emit_err("Choose one of --bench, --builtin and --no-bench.",json_mode,2);
     }
-    let mode = if raw_args.iter().any(|a| a == "--builtin") {
+    let mode = if builtin {
         verify::VerifyMode::Builtin
     } else if want_bench {
         verify::VerifyMode::BenchRequired

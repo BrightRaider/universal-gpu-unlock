@@ -302,7 +302,7 @@ def snap_clock_mhz(target_mhz, supported_clocks, min_mhz, max_mhz):
 def resolve_clock_cap_presets(gpu_name, min_mhz, max_mhz, supported_clocks=None):
     """Compute universal VF-curve Max-Efficiency (78%) and Sweetspot (85%) SM clock caps."""
     low_name = (gpu_name or "").lower()
-    is_ada = any(tok in low_name for tok in ("rtx 40", "4090", "4080", "4070", "4060", "4050", "rtx 6000 ada", "rtx 5000 ada", "rtx 4000 ada", "l40"))
+    is_ada = any(tok in low_name for tok in ("rtx 40", "3050 a", "4090", "4080", "4070", "4060", "4050", "rtx 6000 ada", "rtx 5000 ada", "rtx 4000 ada", "l40"))
     eff_raw = int(round(max_mhz * 0.78))
     sweet_raw = int(round(max_mhz * 0.85))
     if is_ada:

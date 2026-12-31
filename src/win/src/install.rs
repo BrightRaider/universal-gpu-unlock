@@ -1,7 +1,7 @@
 use crate::disks;
 use crate::internal_boot;
 use crate::logs::{self, normalize_lang_code};
-use crate::model::{load_user_config, FIRMWARE_ASSETS, VERSION_TAG};
+use crate::model::{load_user_config, FIRMWARE_ASSETS, FIRMWARE_TAG, VERSION_TAG};
 use crate::older::Older;
 use crate::tweak;
 use crate::win32::{self, EFI_GLOBAL_VARIABLE_GUID};
@@ -205,7 +205,8 @@ impl TxJournal {
         if let Some(parent) = dest.parent() {
             self.ensure_dir(parent)?;
         }
-        let staged = PathBuf::from(format!("{}.gu-new", dest.to_string_lossy()));
+        // After a power loss or a pulled stick this file is still there. It is only a part of a copy.
+        let staged = PathBuf::from(format!("{}{STAGED}", dest.to_string_lossy()));
         self.staged_temps.push(staged.clone());
         fs::copy(src, &staged).map_err(|e| {
             format!(
@@ -251,7 +252,8 @@ impl TxJournal {
         if let Some(parent) = dest.parent() {
             self.ensure_dir(parent)?;
         }
-        let staged = PathBuf::from(format!("{}.gu-new", dest.to_string_lossy()));
+        // After a power loss or a pulled stick this file is still there. It is only a part of a copy.
+        let staged = PathBuf::from(format!("{}{STAGED}", dest.to_string_lossy()));
         self.staged_temps.push(staged.clone());
         fs::write(&staged, contents.as_bytes()).map_err(|e| {
             format!("Failed to write staged file {}: {e}", staged.display())
@@ -520,11 +522,14 @@ const TOOL_FILES: [&str; 14] = [
     "brightraider.ico",
 ];
 
-/// On sticks up to v2.6.0. Universal-GPU-Unlock.exe does all of this now.
-const OLD_STICK_FILES: [&str; 19] = [
+/// Older versions put these on the stick. The program with the window has replaced them.
+const OLD_STICK_FILES: [&str; 28] = [
     "Setup.bat",
     "Launch-Dashboard.bat",
     "Check-GPU-Unlock.bat",
+    "Toggle-Sleep-Button.bat",
+    "Toggle-Turing-GSP.bat",
+    "Universal-Control-Center.cmd",
     "tools\\Create-Unlock-Partition.bat",
     "tools\\Create-Unlock-Partition.ps1",
     "tools\\Deploy-UsbCommon.ps1",
@@ -540,8 +545,112 @@ const OLD_STICK_FILES: [&str; 19] = [
     "tools\\Toggle-Turing-GSP.bat",
     "tools\\Toggle-Turing-GSP.ps1",
     "tools\\Undo-Everything.ps1",
+    "tools\\Universal-Control-Center.cmd",
+    "tools\\Universal-Control-Center.ps1",
+    "tools\\Universal-Control-Center.xaml",
+    "tools\\Universal-Control-Center-Deployment.ps1",
+    "tools\\Universal-Control-Center-Detection.ps1",
+    "tools\\Universal-Control-Center-Diagnostics.ps1",
     "tools\\Update-USB.bat",
 ];
+
+/// End of the name while a file is being copied.
+const STAGED: &str = ".gu-new";
+
+// A legacy file name alone never establishes ownership. Store exactly what this
+// installation wrote, so even an update will leave a user's modified files intact.
+const USB_RECEIPT: &str = "GPU-UNLOCK-FILES.json";
+type Receipt = BTreeMap<String, String>;
+
+const MENU_FILE: &str = r"EFI\BOOT\BOOTX64.EFI";
+/// Every unlock menu since 1.0 is signed with this key, so it is in the file.
+const MY_KEY: &[u8] = include_bytes!("../../../AdaUnlock_SecureBoot.cer");
+
+/// A stick from a version that did not write a file list yet, or that such a version has updated since then.
+/// The menu on it has my signature, so it is not a stick of another program.
+fn is_older_stick(root: &Path) -> bool {
+    let Ok(menu) = fs::read(root.join(MENU_FILE)) else { return false };
+    let listed = fs::read(root.join(USB_RECEIPT)).ok().and_then(|b| serde_json::from_slice::<Receipt>(&b).ok())
+        .is_some_and(|known| known.get(MENU_FILE) == Some(&format!("{:x}", Sha256::digest(&menu))));
+    !listed && menu.windows(MY_KEY.len()).any(|part| part == MY_KEY)
+}
+
+/// One of the old scripts, and not a file of the user with the same name.
+fn is_own_script(path: &Path) -> bool {
+    // The short ones only start another file of this project.
+    let words = ["unlock", "gpu_dashboard", "Universal-Control-Center", "Toggle-Sleep-Button", "Toggle-Turing-GSP"];
+    fs::read(path).is_ok_and(|text| words.iter().any(|word| text.windows(word.len()).any(|part| part.eq_ignore_ascii_case(word.as_bytes()))))
+}
+
+fn usb_changes(root: &Path, manifest: &[ManifestEntry], hide: bool, lang: &str) -> Result<Receipt, String> {
+    let path = root.join(USB_RECEIPT);
+    let older = is_older_stick(root);
+    let known: Receipt = match fs::read(&path) {
+        Ok(_) if older => Receipt::new(),
+        Ok(b) => serde_json::from_slice(&b).map_err(|_| format!("Unreadable file list: {}", path.display()))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Receipt::new(),
+        Err(e) => return Err(e.to_string()),
+    };
+    let mut next = Receipt::new();
+    for item in manifest {
+        next.insert(item.destination.clone(), item.sha256.clone());
+    }
+    let extras = [
+        (r"EFI\BOOT\lang.cfg", Some(format!("{lang}\n"))),
+        ("README-USB.txt", Some(build_usb_readme(hide))),
+        (r"EFI\BOOT\hide_s3.cfg", hide.then(|| "HIDE_S3=1\r\n".to_string())),
+    ];
+    for (name, value) in extras {
+        if let Some(text) = value {
+            next.insert(name.into(), format!("{:x}", Sha256::digest(text.as_bytes())));
+        }
+    }
+    let mut names: Vec<_> = next.keys().map(String::as_str).collect();
+    if !hide { names.push(r"EFI\BOOT\hide_s3.cfg"); }
+    for name in names.into_iter().filter(|_| !older) {
+        let dest = safe_join_relative(root, name)?;
+        if !dest.try_exists().map_err(|e| e.to_string())? { continue; }
+        let (hash, _) = sha256_file(&dest)?;
+        if next.get(name) == Some(&hash) || known.get(name) == Some(&hash) { continue; }
+        return Err(format!("USB_CONFLICT {name}"));
+    }
+    Ok(next)
+}
+
+/// A language change may only update a file we recorded on our own stick.
+pub fn owns_boot_folder(root: &Path) -> bool {
+    if is_older_stick(root) { return true; }
+    let Some(known) = fs::read(root.join(USB_RECEIPT)).ok()
+        .and_then(|b| serde_json::from_slice::<Receipt>(&b).ok()) else { return false };
+    [r"EFI\BOOT\BOOTX64.EFI",r"EFI\BOOT\AdaUnlockDxe.efi"].iter().all(|&name| {
+        sha256_file(&root.join(name)).is_ok_and(|(hash,_)| known.get(name) == Some(&hash))
+    })
+}
+
+pub fn sync_owned_lang(root: &Path, code: &str) -> Result<(), String> {
+    if is_older_stick(root) {
+        // There is no file list to keep in step. The next update writes one.
+        let mut tx = TxJournal::new_with_root("language", Some(root.to_owned()))?;
+        tx.write_text_file(&root.join(r"EFI\BOOT\lang.cfg"), &format!("{code}\n"))?;
+        tx.commit();
+        return Ok(());
+    }
+    let receipt = root.join(USB_RECEIPT);
+    let mut known: Receipt = serde_json::from_slice(&fs::read(&receipt).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let name = r"EFI\BOOT\lang.cfg";
+    let dest = root.join(name);
+    if !owns_boot_folder(root) || known.get(name) != Some(&sha256_file(&dest)?.0) {
+        return Err("Language file changed outside the program.".into());
+    }
+    let mut tx = TxJournal::new_with_root("language", Some(root.to_owned()))?;
+    let text = format!("{code}\n");
+    known.insert(name.into(),format!("{:x}", Sha256::digest(text.as_bytes())));
+    tx.write_text_file(&dest, &text)?;
+    tx.write_text_file(&receipt, &serde_json::to_string(&known).map_err(|e| e.to_string())?)?;
+    tx.commit();
+    Ok(())
+}
 
 /// `older`: the boot files of that version instead of the ones of this version.
 pub fn build_usb_manifest(repo_root: &Path, older: Option<&Older>) -> Result<Vec<ManifestEntry>, String> {
@@ -552,6 +661,7 @@ pub fn build_usb_manifest(repo_root: &Path, older: Option<&Older>) -> Result<Vec
         (PROGRAM.into(), PROGRAM.into()),
         ("AdaUnlock_SecureBoot.cer".into(), "AdaUnlock_SecureBoot.cer".into()),
         ("src\\version.h".into(), "src\\version.h".into()),
+        ("src\\win\\Cargo.toml".into(), "src\\win\\Cargo.toml".into()),
         ("src\\gpu_device_ids.h".into(), "src\\gpu_device_ids.h".into()),
         ("src\\profile.c".into(), "src\\profile.c".into()),
     ];
@@ -603,9 +713,9 @@ pub fn build_usb_manifest(repo_root: &Path, older: Option<&Older>) -> Result<Vec
         if known_sha.is_none() && src_rel.to_ascii_lowercase().ends_with(".efi") {
             let raw = fs::read(&src_path)
                 .map_err(|e| format!("Failed to read EFI {}: {e}", src_path.display()))?;
-            if !bytes_contain_ascii(&raw, VERSION_TAG) {
+            if !bytes_contain_ascii(&raw, FIRMWARE_TAG) {
                 return Err(format!(
-                    "EFI version does not match {VERSION_TAG} in {}. Build the matching EFI files first.",
+                    "EFI version does not match {FIRMWARE_TAG} in {}. Build the matching EFI files first.",
                     src_path.display()
                 ));
             }
@@ -741,6 +851,7 @@ pub fn install_usb(
         win32::is_elevated(),
     )?;
 
+    if !format_fat32 { usb_changes(&pre_root, &manifest, hide_s3, &lang)?; }
     let live_target = if format_fat32 && !dry_run {
         format_usb_target(&target, total_bytes)?
     } else {
@@ -990,6 +1101,8 @@ pub fn deploy_manifest_transactional(
         }
     })?;
     let res: Result<(), String> = (|| {
+        let next = usb_changes(target_root, manifest, hide_s3, lang)?;
+        let old_scripts: &[&str] = if is_older_stick(target_root) { &OLD_STICK_FILES } else { &[] };
         for (idx, item) in manifest.iter().enumerate() {
             if let Some(limit) = fail_after_count {
                 if idx >= limit {
@@ -1027,12 +1140,20 @@ pub fn deploy_manifest_transactional(
         let readme = safe_join_relative(target_root, "README-USB.txt")?;
         tx.write_text_file(&readme, &build_usb_readme(hide_s3))?;
 
-        for old in OLD_STICK_FILES {
+        for old in old_scripts {
             let path = safe_join_relative(target_root, old)?;
-            if path.is_file() {
-                let _ = tx.remove_file_backed(&path)?;
+            if is_own_script(&path) {
+                tx.remove_file_backed(&path)?;
             }
         }
+
+        // A successful copy includes a read-back. Keep the journal until it passes.
+        for (name, expected) in &next {
+            if &sha256_file(&target_root.join(name))?.0 != expected {
+                return Err(format!("USB read-back failed: {name}"));
+            }
+        }
+        tx.write_text_file(&target_root.join(USB_RECEIPT), &serde_json::to_string(&next).map_err(|e| e.to_string())?)?;
         Ok(())
     })();
 
@@ -1359,7 +1480,7 @@ pub fn uninstall(
         log.windows_cleaned.len()
     );
     Ok(UninstallReport {
-        ok: true,
+        ok: log.warnings.is_empty(),
         dry_run,
         nvram_status,
         nvram_slots_removed: log.nvram_slots_removed,
@@ -1547,7 +1668,7 @@ fn uninstall_files(
     tx.commit();
 
     for dir in asset_dirs.iter().filter(|d| d.is_dir()) {
-        match fs::remove_dir_all(dir) {
+        match fs::remove_dir(dir) {
             Ok(()) => log.dirs_removed.push(text(dir)),
             Err(e) => log.warnings.push(format!(
                 "Failed to remove asset directory {}: {e}",
@@ -1560,9 +1681,19 @@ fn uninstall_files(
 
 /// The logs, and folders of the unlock that are empty now.
 fn remove_leftovers(root: &Path, dry_run: bool, log: &mut UninstallLog) {
-    let logs = root.join("GPU-UNLOCK");
-    if logs.is_dir() {
-        match if dry_run { Ok(()) } else { fs::remove_dir_all(&logs) } {
+    // Before 1.8.13 the logs were in the second folder.
+    for logs in ["GPU-UNLOCK", "AD102-UNLOCK"].map(|f| root.join(f)).iter().filter(|f| f.is_dir()) {
+        if !dry_run {
+            for entry in fs::read_dir(logs).into_iter().flatten().flatten() {
+                let name = entry.file_name().to_string_lossy().to_ascii_uppercase();
+                let run = name.strip_prefix("RUN").and_then(|n| n.strip_suffix(".TXT"))
+                    .is_some_and(|s| s.len()==4 && s.bytes().all(|b| b.is_ascii_digit()));
+                if run || matches!(name.as_str(), "DXE_PEND.CNT"|"ATTEMPT.FLG"|"DISABLE.FLG") {
+                    if let Err(e) = fs::remove_file(entry.path()) { log.warnings.push(e.to_string()); }
+                }
+            }
+        }
+        match if dry_run { Ok(()) } else { fs::remove_dir(logs) } {
             Ok(()) => log.dirs_removed.push(logs.to_string_lossy().into_owned()),
             Err(e) => log.warnings.push(format!("Failed to remove {}: {e}", logs.display())),
         }
@@ -1576,16 +1707,16 @@ fn remove_leftovers(root: &Path, dry_run: bool, log: &mut UninstallLog) {
 }
 
 fn uninstall_windows_settings(dry_run: bool, log: &mut UninstallLog) {
-    if let Ok(r) = tweak::tweak_wake_task("disable", None, None, None, None, dry_run) {
-        if r.changed || dry_run {
-            log.windows_cleaned.push(format!("wake-task: {}", r.message));
-        }
+    match tweak::tweak_wake_task("disable", None, None, None, None, dry_run) {
+        Ok(r) if r.changed || dry_run => log.windows_cleaned.push(format!("wake-task: {}",r.message)),
+        Ok(_) => (),
+        Err(e) => log.warnings.push(format!("wake-task cleanup: {e}")),
     }
     for (name, result) in [
         ("idle-guard", tweak::tweak_idle_guard("disable", dry_run)),
-        ("gsp", tweak::tweak_gsp("disable", dry_run)),
+        ("gsp", tweak::tweak_gsp("restore", dry_run)),
         // Sleep and Hibernate in the Start menu.
-        ("sleep-button", tweak::tweak_sleep_button("show", false, dry_run)),
+        ("sleep-button", tweak::tweak_sleep_button("restore", false, dry_run)),
         ("hibernate", tweak::tweak_hibernate("restore", dry_run)),
     ] {
         match result {
@@ -2158,6 +2289,12 @@ pub fn format_driver_order_summary(order: &DriverOrderStatus) -> String {
     }
 }
 
+/// Firmware files for RTX 20 that earlier versions copied under the same names.
+const OLDER_FIRMWARE: [(&str, &str); 2] = [
+    (r"TU102-ASSETS\booter_load_tu102.bin", "3ae2cccc2666e5de1fee0db68a41ba37086124425eaed4d90718e194d5d48276"),
+    (r"TU102-ASSETS\v67-tu102-610.43.03.bin", "2a0aa1f86d0b6afff5214d641d87d46dc98ef06ed908ff05d0ddbad5ffb7e197"),
+];
+
 fn collect_internal_uninstall_paths(
     root: &Path,
     files_out: &mut Vec<PathBuf>,
@@ -2194,9 +2331,22 @@ fn collect_internal_uninstall_paths(
     if auto_install.is_file() {
         files_out.push(auto_install);
     }
+    // Parts of a copy that was interrupted.
+    for folder in ["", "EFI\\BOOT", "EFI\\Drivers", "EFI\\GPU-UNLOCK", "AD102-ASSETS", "GA102-ASSETS", "TU102-ASSETS"] {
+        let entries = fs::read_dir(root.join(folder)).into_iter().flatten().flatten().map(|e| e.path());
+        files_out.extend(entries.filter(|p| p.is_file() && p.to_string_lossy().ends_with(STAGED)));
+    }
     for asset_dir in ["AD102-ASSETS", "GA102-ASSETS", "TU102-ASSETS"] {
         let full = root.join(asset_dir);
         if full.is_dir() {
+            for asset in FIRMWARE_ASSETS {
+                let file = root.join(asset.relative_path);
+                let own = dest_matches_entry(&file, asset.size_bytes, asset.sha256)
+                    || OLDER_FIRMWARE.iter().any(|(path, sha256)| *path == asset.relative_path && sha256_file(&file).is_ok_and(|(sum, _)| sum == *sha256));
+                if file.parent() == Some(full.as_path()) && own {
+                    files_out.push(file);
+                }
+            }
             dirs_out.push(full);
         }
     }
@@ -2284,6 +2434,118 @@ mod tests {
         let _ = fs::remove_dir_all(&tmp);
     }
 
+    /// A stick from 3.0.4 or older has no file list. It must still take an update.
+    #[test]
+    fn an_older_stick_takes_the_update_and_a_foreign_one_does_not() {
+        let root = env::temp_dir().join(format!("gu-test-stick-{}", std::process::id()));
+        let src = root.join("new.bin");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(&src, [b"new", MY_KEY].concat()).unwrap();
+        let (sha256, size_bytes) = sha256_file(&src).unwrap();
+        let entry = |to: &str| ManifestEntry { source_path: src.clone(), destination: to.into(), size_bytes, sha256: sha256.clone() };
+        let manifest = [entry("bin\\gpu-unlock.exe"), entry(MENU_FILE)];
+        let stick = |name: &str, menu: &[u8]| {
+            let stick = root.join(name);
+            for folder in ["EFI\\BOOT", "bin", "tools"] { fs::create_dir_all(stick.join(folder)).unwrap(); }
+            for (file, text) in [(MENU_FILE, menu), ("bin\\gpu-unlock.exe", b"3.0.4"), ("EFI\\BOOT\\lang.cfg", b"en\n"), ("README-USB.txt", b"old"),
+                ("Setup.bat", b"echo GPU Unlock"), ("tools\\Update-USB.bat", b"rem my own file"), ("photo.jpg", b"mine")] {
+                fs::write(stick.join(file), text).unwrap();
+            }
+            stick
+        };
+        let copy = |to: &Path| deploy_manifest_transactional(to, &manifest, false, "de", None, None).map_err(|e| e.message);
+
+        // The released boot files count as mine.
+        let released = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+        for file in ["bin\\BOOTX64.EFI", "older\\v2.6.0\\BOOTX64.EFI", "older\\v2.4.1\\BOOTX64.EFI"] {
+            let own = stick("own", &fs::read(released.join(file)).unwrap());
+            assert!(owns_boot_folder(&own), "{file}");
+            sync_owned_lang(&own, "zh").unwrap();
+            assert_eq!(fs::read(own.join("EFI\\BOOT\\lang.cfg")).unwrap(), b"zh\n");
+            copy(&own).unwrap();
+            assert_eq!(fs::read(own.join(MENU_FILE)).unwrap(), fs::read(&src).unwrap());
+            assert_eq!(fs::read(own.join("EFI\\BOOT\\lang.cfg")).unwrap(), b"de\n");
+            assert!(!own.join("Setup.bat").exists() && own.join("tools\\Update-USB.bat").exists() && own.join("photo.jpg").exists());
+            // From now on the file list protects what the user has changed.
+            assert!(own.join(USB_RECEIPT).is_file() && !is_older_stick(&own));
+            fs::write(own.join("bin\\gpu-unlock.exe"), b"edited").unwrap();
+            assert!(copy(&own).unwrap_err().contains("USB_CONFLICT"));
+            // 3.0.4 has updated the stick since then, or the list is broken.
+            fs::write(own.join(MENU_FILE), [b"3.0.4", MY_KEY].concat()).unwrap();
+            copy(&own).unwrap();
+            fs::write(own.join(USB_RECEIPT), b"").unwrap();
+            copy(&own).unwrap();
+        }
+
+        let foreign = stick("foreign", b"another boot program");
+        assert!(!owns_boot_folder(&foreign) && copy(&foreign).unwrap_err().contains("USB_CONFLICT"));
+        assert!(foreign.join("Setup.bat").exists());
+        assert_eq!(fs::read(foreign.join(MENU_FILE)).unwrap(), b"another boot program");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_logs_of_every_version_go_but_no_other_file() {
+        let root = env::temp_dir().join(format!("gu-test-logs-{}", std::process::id()));
+        for (file, text) in [("GPU-UNLOCK\\RUN0003.TXT", "log"), ("GPU-UNLOCK\\DXE_PEND.CNT", "1"), ("AD102-UNLOCK\\RUN0001.TXT", "log"), ("AD102-UNLOCK\\mine.txt", "mine")] {
+            fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+            fs::write(root.join(file), text).unwrap();
+        }
+        let mut log = UninstallLog::default();
+        remove_leftovers(&root, true, &mut log);
+        assert!(root.join("GPU-UNLOCK\\RUN0003.TXT").is_file(), "a dry run deletes nothing");
+        let mut log = UninstallLog::default();
+        remove_leftovers(&root, false, &mut log);
+        assert!(!root.join("GPU-UNLOCK").exists() && !root.join("AD102-UNLOCK\\RUN0001.TXT").exists());
+        assert!(root.join("AD102-UNLOCK\\mine.txt").is_file() && log.warnings.len() == 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// With GU_OLD_STICKS set to a folder of rebuilt sticks this updates every one of them (they are changed).
+    #[test]
+    #[ignore]
+    fn sticks_of_every_release_take_the_update() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+        let mut manifest = build_usb_manifest(&repo, None).unwrap();
+        // The three big firmware files would need 200 MB for each stick.
+        manifest.retain(|f| f.size_bytes < 20_000_000);
+        let mut sticks: Vec<_> = fs::read_dir(env::var_os("GU_OLD_STICKS").unwrap()).unwrap().map(|e| e.unwrap().path()).collect();
+        sticks.sort();
+        assert!(!sticks.is_empty());
+        for stick in sticks {
+            assert!(is_older_stick(&stick), "{}", stick.display());
+            deploy_manifest_transactional(&stick, &manifest, false, "de", None, None).map_err(|e| e.message).unwrap();
+            for file in &manifest {
+                assert_eq!(sha256_file(&stick.join(&file.destination)).unwrap().0, file.sha256, "{} {}", stick.display(), file.destination);
+            }
+            let left: Vec<_> = OLD_STICK_FILES.iter().filter(|f| stick.join(f).exists()).collect();
+            assert!(left.is_empty(), "{} {left:?}", stick.display());
+            assert_eq!(fs::read(stick.join("mine.txt")).unwrap(), b"mine");
+            assert!(!is_older_stick(&stick));
+        }
+    }
+
+    /// A pulled stick or a power loss leaves a part of a copy. The next try must not stop there.
+    #[test]
+    fn a_part_of_an_interrupted_copy_does_not_block_the_next_one() {
+        let root = env::temp_dir().join(format!("gu-test-part-{}", std::process::id()));
+        fs::create_dir_all(root.join("to\\EFI\\BOOT")).unwrap();
+        let src = root.join("driver.efi");
+        fs::write(&src, b"driver").unwrap();
+        let (sha256, size_bytes) = sha256_file(&src).unwrap();
+        let entry = ManifestEntry { source_path: src, destination: "EFI\\BOOT\\AdaUnlockDxe.efi".into(), size_bytes, sha256 };
+        let to = root.join("to");
+        for name in ["EFI\\BOOT\\AdaUnlockDxe.efi.gu-new", "EFI\\BOOT\\lang.cfg.gu-new"] { fs::write(to.join(name), b"dri").unwrap(); }
+        let (mut files, mut dirs) = (Vec::new(), Vec::new());
+        collect_internal_uninstall_paths(&to, &mut files, &mut dirs);
+        assert_eq!(files.len(), 2, "the removal takes them too");
+        assert!(OLDER_FIRMWARE.iter().all(|(path, _)| FIRMWARE_ASSETS.iter().any(|a| a.relative_path == *path)));
+        deploy_manifest_transactional(&to, &[entry], false, "de", None, None).unwrap();
+        assert_eq!(fs::read(to.join("EFI\\BOOT\\AdaUnlockDxe.efi")).unwrap(), b"driver");
+        assert!(!to.join("EFI\\BOOT\\AdaUnlockDxe.efi.gu-new").exists() && !to.join("EFI\\BOOT\\lang.cfg.gu-new").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn transactional_deploy_rolls_back_cleanly_on_failure() {
         let seq = TX_COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -2320,6 +2582,16 @@ mod tests {
             },
         ];
 
+        let boot = usb_dir.join(r"EFI\BOOT\BOOTX64.EFI");
+        fs::write(&boot, "other program").unwrap();
+        let other = ManifestEntry { destination: r"EFI\BOOT\BOOTX64.EFI".into(), ..manifest[0].clone() };
+        assert!(deploy_manifest_transactional(&usb_dir,&[other],false,"de",None,None).unwrap_err().message.contains("USB_CONFLICT"));
+        assert_eq!(fs::read_to_string(&boot).unwrap(), "other program");
+        let known = Receipt::from([
+            ("a.bin".to_string(),sha256_file(&usb_dir.join("a.bin")).unwrap().0),
+            (r"EFI\BOOT\hide_s3.cfg".to_string(),sha256_file(&usb_dir.join(r"EFI\BOOT\hide_s3.cfg")).unwrap().0),
+        ]);
+        fs::write(usb_dir.join(USB_RECEIPT), serde_json::to_vec(&known).unwrap()).unwrap();
         let err = deploy_manifest_transactional(&usb_dir, &manifest, false, "de", None, Some(1))
             .unwrap_err();
         assert!(err.rollback.ok, "expected clean rollback: {:?}", err.rollback.errors);
@@ -2334,7 +2606,7 @@ mod tests {
             fs::write(usb_dir.join(name), b"old").unwrap();
         }
         deploy_manifest_transactional(&usb_dir, &manifest, true, "de", None, None).unwrap();
-        assert!(!usb_dir.join("Setup.bat").exists() && !usb_dir.join("tools\\Update-USB.bat").exists());
+        assert!(usb_dir.join("Setup.bat").exists() && usb_dir.join("tools\\Update-USB.bat").exists());
         assert!(usb_dir.join("tools\\mine.bat").exists());
         assert_eq!(fs::read(usb_dir.join("a.bin")).unwrap(), b"new-content-a");
         assert_eq!(
@@ -2981,8 +3253,8 @@ mod tests {
         stale[0] = 0x5A;
         fs::write(&dst_file, &stale).unwrap();
         assert_eq!(compute_net_required_bytes(&dst_dir, std::slice::from_ref(&entry)), size);
-        deploy_manifest_transactional(&dst_dir, std::slice::from_ref(&entry), false, "en", None, None).unwrap();
-        assert_eq!(fs::read(&dst_file).unwrap(), payload);
+        assert!(deploy_manifest_transactional(&dst_dir, std::slice::from_ref(&entry), false, "en", None, None).is_err());
+        assert_eq!(fs::read(&dst_file).unwrap(), stale);
 
         let _ = fs::remove_dir_all(&base);
     }

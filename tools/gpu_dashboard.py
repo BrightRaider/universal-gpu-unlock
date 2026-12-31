@@ -26,7 +26,7 @@ from dashboard_i18n import (  # noqa: E402
     ui_font,
 )
 from gu_benchmark import get_torch_install_guidance, run_builtin_speed_test, run_tensor_benchmark  # noqa: E402
-from gu_boot_logs import export_latest_boot_logs, get_s3_armed_status, sync_boot_lang_cfg  # noqa: E402
+from gu_boot_logs import export_latest_boot_logs, get_s3_armed_status  # noqa: E402
 from gu_cli import cli_available, find_gpu_unlock_cli, is_windows_admin, run_elevated_exe  # noqa: E402
 from gu_config import load_benchmark_baseline, load_user_config, save_benchmark_baseline  # noqa: E402
 from gu_gpu import cuda_gpu_uuid, get_nvml_gpu_list, get_rebar_info  # noqa: E402
@@ -1062,8 +1062,6 @@ class GpuUnlockApp(tk.Tk):
 
     def set_language(self, lang_code):
         self.lang = save_saved_language(lang_code, sync_boot=False)
-        lang_copy = self.lang
-        threading.Thread(target=sync_boot_lang_cfg, args=(lang_copy,), daemon=True).start()
         self.apply_language_texts(initial=False)
         if not self.benchmark_running and not self._pl_busy:
             self.lbl_log.config(
@@ -1329,6 +1327,10 @@ class GpuUnlockApp(tk.Tk):
             cinfo.get("min_sm_mhz") or 210,
             cinfo.get("max_sm_mhz") or 3500,
         )
+        if self.benchmark_running:
+            return
+        if hasattr(self, "gpu_combo"):
+            self.gpu_combo.config(state="disabled")
         self._pl_busy = True
         self._set_tuning_controls_state("disabled")
         self.lbl_log.config(text=self._t("clk_applying", mhz=snapped), fg=self.c_yellow)
@@ -1363,6 +1365,10 @@ class GpuUnlockApp(tk.Tk):
     def reset_clock_cap_clicked(self):
         if self._pl_busy:
             return
+        if self.benchmark_running:
+            return
+        if hasattr(self, "gpu_combo"):
+            self.gpu_combo.config(state="disabled")
         self._pl_busy = True
         self._set_tuning_controls_state("disabled")
         self.lbl_log.config(text=self._t("clk_resetting"), fg=self.c_yellow)
@@ -1418,6 +1424,10 @@ class GpuUnlockApp(tk.Tk):
     def apply_power_limit_value(self, target_w, enable_wake_after=None):
         if self._pl_busy:
             return
+        if self.benchmark_running:
+            return
+        if hasattr(self, "gpu_combo"):
+            self.gpu_combo.config(state="disabled")
         self._pl_busy = True
         self._set_tuning_controls_state("disabled")
         self.lbl_log.config(text=self._t("pl_applying", w=int(target_w)), fg=self.c_yellow)
@@ -1455,6 +1465,10 @@ class GpuUnlockApp(tk.Tk):
     def on_wake_reapply_toggled(self):
         if self._pl_busy:
             return
+        if self.benchmark_running:
+            return
+        if hasattr(self, "gpu_combo"):
+            self.gpu_combo.config(state="disabled")
         self._pl_busy = True
         self._set_tuning_controls_state("disabled")
         enabled = bool(self.wake_reapply_var.get())
@@ -1514,6 +1528,10 @@ class GpuUnlockApp(tk.Tk):
             self.clk_var.set(target_clk)
             self.update_clk_preview(target_clk)
 
+        if self.benchmark_running:
+            return
+        if hasattr(self, "gpu_combo"):
+            self.gpu_combo.config(state="disabled")
         self._pl_busy = True
         self._set_tuning_controls_state("disabled")
         label = self._t("btn_ai_eff") if mode == "ai" else self._t("btn_gaming_stock")
@@ -1601,13 +1619,21 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_baseline_delta.config(text=self.baseline_summary_text(), fg="#00E676")
         self.lbl_log.config(text=self._t("log_baseline_saved"), fg=self.c_green)
 
+    def _clear_measurement(self):
+        self.last_metrics = self.last_benchmark_args = self.last_speed = None
+        self.btn_save_baseline.config(state="disabled")
+        self.btn_copy_result.config(state="disabled")
+        self.lbl_status_badge.config(text="—")
+        self.lbl_tflops_big.config(text="—")
+        self.lbl_tflops_subtitle.config(text=self._t("bench_tflops_default_sub"))
+        for widget in (self.lbl_m_fp16, self.lbl_m_bf16, self.lbl_m_tf32, self.lbl_m_fp32):
+            widget.config(text="—")
+
+
     def on_gpu_selected(self, event=None):
         self.selected_gpu_idx = self.gpu_combo.current()
         self.gpu_info = self.gpus[self.selected_gpu_idx]
-        self.last_metrics = None
-        self.last_benchmark_args = None
-        self.last_speed = None
-        self.btn_save_baseline.config(state="disabled")
+        self._clear_measurement()
         self.wake_reapply_var.set(self.wake_reapply_active())
         self._show_system_state()
         self.lbl_baseline_delta.config(text=self.baseline_summary_text())
@@ -1708,13 +1734,13 @@ class GpuUnlockApp(tk.Tk):
         self.lbl_fw_detail.config(text=self.firmware_detail_text())
 
     def toggle_idle_guard(self):
-        want_enable = not self.guard_status.get("active")
+        want_enable = not (self.guard_status.get("active") or guard_drains_battery(self.guard_status))
         self.lbl_log.config(text=self._t("log_guard_applying"), fg=self.c_yellow)
         self.btn_guard.config(state="disabled")
 
         def worker():
             ok, msg = set_idle_guard(want_enable, allow_uac=True)
-            active = get_idle_guard_active() if ok else None
+            active = get_idle_guard_status() if ok else None
             self._safe_after(0, lambda: self._finish_toggle_idle_guard(ok, msg, active))
 
         threading.Thread(target=worker, daemon=True).start()
@@ -1724,9 +1750,11 @@ class GpuUnlockApp(tk.Tk):
         if not ok:
             self.lbl_log.config(text=self._t("log_guard_failed", err=msg), fg=self.c_red)
             return
-        self.guard_status = {**self.guard_status, "active": active}
+        self.guard_status = active
         self.update_idle_guard_ui()
-        if active:
+        if active.get("partial"):
+            msg_key, msg_col = "guard_mobile_partial", "#FFAB00"
+        elif active.get("active"):
             mobile = self.guard_status.get("mobile_platform")
             msg_key = "log_guard_enabled_mobile" if mobile else "log_guard_enabled"
             msg_col = "#FFAB00" if guard_drains_battery(self.guard_status) else self.c_green
@@ -1766,11 +1794,20 @@ class GpuUnlockApp(tk.Tk):
         self.btn_refresh.config(state="normal")
         if state is None:
             return
-        old_selector = self.gpu_info["smi_id"]
+        if self._pl_busy or self.benchmark_running:
+            self._safe_after(300, lambda: self._apply_system_state(seq, state, log_key))
+            return
+        old_selector = self.gpu_info.get("smi_id")
         self.gpus = state["gpus"]
-        if self.selected_gpu_idx >= len(self.gpus):
-            self.selected_gpu_idx = 0
+        if not self.gpus:
+            self._clear_measurement()
+            return
+        self.selected_gpu_idx = next((i for i,g in enumerate(self.gpus)
+                                      if old_selector and g.get("smi_id") == old_selector), 0)
         self.gpu_info = self.gpus[self.selected_gpu_idx]
+        if not old_selector or self.gpu_info.get("smi_id") != old_selector:
+            self._clear_measurement()
+            self._set_tuning_controls_state("disabled")
         if hasattr(self, "gpu_combo"):
             self.gpu_combo["values"] = [
                 f"GPU {g['index']}: {g['name'] or self._t('gpu_not_detected')}" for g in self.gpus
@@ -1783,7 +1820,7 @@ class GpuUnlockApp(tk.Tk):
         self.guard_status = state["guard_status"]
         self._show_system_state()
         self.update_idle_guard_ui()
-        if self.gpu_info["smi_id"] != old_selector:
+        if not old_selector or self.gpu_info.get("smi_id") != old_selector:
             self.refresh_gpu_state()
         if log_key and not self.benchmark_running and not self._pl_busy:
             self.lbl_log.config(text=self._t(log_key), fg=self.c_green)
@@ -1846,12 +1883,14 @@ class GpuUnlockApp(tk.Tk):
     def _tuning_finished(self, msg, color):
         """Common end of every power/clock action, after the caller has synced its controls."""
         self._pl_busy = False
+        if hasattr(self, "gpu_combo") and not self.benchmark_running:
+            self.gpu_combo.config(state="readonly")
         self.lbl_log.config(text=msg, fg=color)
         if self._gpu_refresh_pending:
             self.refresh_gpu_state()
 
     def start_benchmark_thread(self):
-        if self.benchmark_running:
+        if self.benchmark_running or self._pl_busy:
             return
         self.benchmark_running = True
         if hasattr(self, "gpu_combo"):
@@ -1859,21 +1898,31 @@ class GpuUnlockApp(tk.Tk):
         self.btn_run.config(state="disabled", text=self._t("btn_running_bench"), bg="#555555")
         self.lbl_status_badge.config(text=self._t("badge_running"))
         self.lbl_log.config(text=self._t("log_bench_init"), fg=self.c_yellow)
-        threading.Thread(target=self.run_benchmark_worker, daemon=True).start()
+        threading.Thread(target=self.run_benchmark_worker, args=(dict(self.gpu_info),), daemon=True).start()
 
-    def run_benchmark_worker(self):
+    def run_benchmark_worker(self, gpu):
+        def deliver(callback):
+            def when_current():
+                if self.gpu_info != gpu:
+                    self.finish_benchmark_error(self._t("gpu_not_detected"))
+                else:
+                    callback()
+            self._safe_after(0, when_current)
+
         try:
             # Without a working PyTorch, gpu-unlock.exe measures.
-            if not self.gpu_info.get("torch_ok") and cli_available():
-                speed = run_builtin_speed_test(self.gpu_info.get("pci_bus_id"))
-                self._safe_after(0, lambda: self.display_builtin_speed(speed))
+            if not gpu.get("torch_ok") and cli_available():
+                if len(self.gpus) > 1 and not gpu.get("pci_bus_id"):
+                    raise RuntimeError(self._t("gpu_not_detected"))
+                speed = run_builtin_speed_test(gpu.get("pci_bus_id"))
+                deliver(lambda: self.display_builtin_speed(speed))
                 return
             import torch
             if not torch.cuda.is_available():
                 self._safe_after(0, lambda: self.finish_benchmark_error(self._t("log_cuda_unavail")))
                 return
 
-            dev_idx = self.gpu_info["index"]
+            dev_idx = gpu["index"]
 
             def show_step(name):
                 self._safe_after(0, lambda: self.lbl_log.config(text=self._t(f"bench_step_{name}", idx=dev_idx)))
@@ -1881,7 +1930,7 @@ class GpuUnlockApp(tk.Tk):
             bench = run_tensor_benchmark(torch, dev_idx, on_step=show_step)
             (ms_fp16, fp16), (ms_bf16, bf16) = bench["fp16"], bench["bf16"]
             (ms_tf32, tf32), (ms_fp32, fp32) = bench["tf32"], bench["fp32"]
-            self._safe_after(0, lambda: self.display_benchmark_results(
+            deliver(lambda: self.display_benchmark_results(
                 fp16, ms_fp16, bf16, ms_bf16, tf32, ms_tf32, fp32, ms_fp32,
                 bench["verdict"], bench["tensor_cuda_ratio"], bench["profile"],
             ))

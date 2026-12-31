@@ -3,6 +3,8 @@
 
 SPDX-License-Identifier: GPL-2.0-only
 """
+import json
+from pathlib import Path
 import os
 import re
 import sys
@@ -88,6 +90,44 @@ def main():
     index_path = os.path.join(repo_root, "docs", "index.html")
     with open(index_path, "r", encoding="utf-8") as f:
         index_text = f.read()
+    catalog = json.loads(Path(repo_root, "docs", "hardware.json").read_text(encoding="utf-8"))
+    rows = catalog["cards"]
+    notes = catalog["unconfirmed"]
+    additional = catalog["additional_results"]
+    for gpu, item in additional.items():
+        if gpu not in {r[0] for r in rows} or not re.fullmatch(r"/discussions/[0-9]+", item["source"]):
+            errors.append(f"Invalid additional hardware result for {gpu}")
+    encode = lambda x: json.dumps(x, ensure_ascii=False, separators=(",", ":"))
+    js_cards = "var CARDS=[\n" + ",\n".join(map(encode, rows)) + "\n];"
+    js_notes = "var UNCONFIRMED=" + encode(notes) + ";"
+    generated = re.sub(r"var CARDS=\[.*?\];", lambda _: js_cards, index_text, count=1, flags=re.S)
+    generated = re.sub(r"var UNCONFIRMED=\{.*?\};", lambda _: js_notes, generated, count=1, flags=re.S)
+    js_results = "var EXTRA_RESULTS=" + encode(additional) + ";"
+    generated = re.sub(r"var EXTRA_RESULTS=.*?;", lambda _: js_results, generated, count=1)
+    if js_results not in generated:
+        errors.append("Missing EXTRA_RESULTS on the project page")
+    lines = ["# Hardware reference", "",
+             "Generated from [hardware.json](hardware.json). Inclusion in the device list alone does not confirm a hardware test.",
+             "", "| GPU | PCI device IDs (10DE) | Community notes |", "| --- | --- | --- |"]
+    for name, family, mobile, devices, *extras in rows:
+        links = [s for s in extras if isinstance(s, str) and s.startswith(("/issues/", "/discussions/"))]
+        if name in additional:
+            links.append(additional[name]["source"])
+        if name in notes:
+            links.append(notes[name])
+        refs = " ".join(f"[#{s.split('/')[-1]}](https://github.com/BrightRaider/universal-gpu-unlock{s})" for s in links)
+        if name in notes:
+            refs = "Needs confirmation " + refs
+        lines.append(f"| {name} | {devices.upper()} | {refs} |")
+    md = Path(repo_root, "docs", "HARDWARE.md")
+    content = "\n".join(lines) + "\n"
+    if "--write" in sys.argv:
+        Path(index_path).write_text(generated, encoding="utf-8")
+        md.write_text(content, encoding="utf-8")
+        index_text = generated
+    if generated != index_text or not md.is_file() or md.read_text(encoding="utf-8") != content:
+        errors.append("Regenerate the page and hardware list with python tests/check_device_id_sync.py --write")
+
     m_cards = re.search(r"var\s+CARDS\s*=\s*\[(.*?)\];", index_text, re.DOTALL)
     if not m_cards:
         errors.append("docs\\index.html is missing `var CARDS = [...]`")
@@ -103,6 +143,8 @@ def main():
             wanted = NVIDIA_NAMES.get(dev_id, cards[0])
             if cards != [wanted]:
                 errors.append(f"docs\\index.html CARDS has {dev_id} under {', '.join(cards)} instead of {wanted}")
+        if set(index_ids) - all_ids:
+            errors.append(f"Hardware catalog has undocumented IDs {sorted(set(index_ids) - all_ids)}")
         missing_idx = sorted(all_ids - set(index_ids))
         if missing_idx:
             errors.append(f"docs\\index.html CARDS is missing {len(missing_idx)} device ID(s): {', '.join(missing_idx)}")

@@ -27,6 +27,9 @@ foreach ($command in 'Clear-Disk', 'Initialize-Disk', 'Remove-Partition', 'Resiz
     Set-Item -Path "function:script:$command" -Value ([scriptblock]::Create("throw 'No stand-in for $command'"))
 }
 . $diskScript
+# The record of the partition goes to a temporary folder instead of the profile of the user.
+$ownerFile = Join-Path ([IO.Path]::GetTempPath()) "gu-owner-$PID\partition-id.txt"
+function Get-GuOwnerPath { $ownerFile }
 
 function New-Part([int]$Number, [string]$Letter, [long]$Offset, [long]$Size, [string]$Type = $GuBasicData) {
     [pscustomobject]@{ DiskNumber = 0; PartitionNumber = $Number; DriveLetter = $Letter; Guid = "guid-$Number"; Offset = $Offset; Size = $Size; GptType = $Type; IsBoot = $false; IsSystem = $false }
@@ -228,6 +231,7 @@ function Get-Message([scriptblock]$Action) {
     Reset-Box 20GB 1MB
     $box.Parts += $existing
     $box.Label = 'GPU_UNLOCK'
+    Clear-GuOwner
     $folder = Join-Path ([IO.Path]::GetTempPath()) "gu-undo-$PID"
     $null = New-Item -ItemType Directory -Force "$folder\EFI\GPU-UNLOCK", "$folder\GPU-UNLOCK"
     try {
@@ -237,14 +241,54 @@ function Get-Message([scriptblock]$Action) {
             $plan = Get-GuCurrentUndoPlan
             Assert ($plan.Action -eq 'delete' -and $plan.Target.Guid -eq 'new' -and (Get-GuUndoIdentity $plan)) "The extra partition must be found with BitLocker $state, but the plan is: $($plan.Action) $($plan.Reason)"
             # Files of the user, or a volume that cannot be read: it stays.
+            $null = New-Item -ItemType Directory -Force "$folder\EFI\Drivers"
+            Set-Content -LiteralPath "$folder\EFI\Drivers\mine.txt" -Value 'keep'
+            Assert ((Get-GuCurrentUndoPlan).Reason -eq 'foreign') 'Nested file lost'
+            Remove-Item -LiteralPath "$folder\EFI\Drivers\mine.txt"
             Set-Content -LiteralPath "$folder\photo.jpg" -Value 'x'
             Assert ((Get-GuCurrentUndoPlan).Reason -eq 'foreign') "A file of the user must keep the partition with BitLocker $state."
             Remove-Item -LiteralPath "$folder\photo.jpg"
+
+            # Set up before 3.1 there is no record. What earlier versions and Windows put there does not keep it.
+            Assert (-not (Test-Path -LiteralPath $ownerFile)) 'This test needs a partition without a record.'
+            $null = New-Item -ItemType Directory -Force "$folder\EFI\BOOT", "$folder\AD102-ASSETS", "$folder\`$RECYCLE.BIN\S-1-5-21"
+            $env:GU_ASSET_FILES = 'AD102-ASSETS\gsp_ga10x.bin|AD102-ASSETS\booter_load_ad102.bin'
+            foreach ($name in 'EFI\GPU-UNLOCK\GpuUnlock.efi', 'EFI\BOOT\lang.cfg', 'EFI\Drivers\AdaUnlockDxe.efi', 'EFI\Drivers\AdaUnlockDxe2.efi',
+                'EFI\Drivers\AdaUnlockDxe.efi.gu-new', 'AdaUnlock_SecureBoot.cer', 'GPU-UNLOCK\RUN0042.TXT', 'GPU-UNLOCK\DXE_PEND.CNT',
+                'AD102-ASSETS\gsp_ga10x.bin', 'AD102-ASSETS\booter_load_ad102.bin.gu-new', '$RECYCLE.BIN\S-1-5-21\desktop.ini') {
+                Set-Content -LiteralPath "$folder\$name" -Value 'x'
+            }
+            $plan = Get-GuCurrentUndoPlan
+            Assert ($plan.Action -eq 'delete') "A partition from before 3.1 must go, but the plan is: $($plan.Action) $($plan.Reason)"
+            foreach ($name in '$RECYCLE.BIN\S-1-5-21\$R1.jpg', 'photo.gu-new', 'AD102-ASSETS\notes.txt') {
+                Set-Content -LiteralPath "$folder\$name" -Value 'x'
+                Assert ((Get-GuCurrentUndoPlan).Reason -eq 'foreign') "$name must keep the partition."
+                Remove-Item -LiteralPath "$folder\$name"
+            }
+            # The record of this program says that it was another partition, and that one is still there.
+            $other = New-Part 9 '' 30GB 512MB
+            $box.Parts += $other
+            Save-GuOwner $other
+            Assert ((Get-GuCurrentUndoPlan).Reason -eq 'strange') 'A partition that this program did not create must stay.'
+            $box.Parts = @($box.Parts | Where-Object Guid -ne $other.Guid)
+            Assert ((Get-GuCurrentUndoPlan).Action -eq 'delete') 'The record of a partition that is gone says nothing.'
+            # The one of the record itself, and after it is gone the record goes too.
+            Save-GuOwner $existing
+            $plan = Get-GuCurrentUndoPlan
+            Assert ($plan.Action -eq 'delete') 'The own partition must go.'
+            $grown = $existing.PSObject.Copy()
+            $grown.Size = 1GB
+            Assert (-not (Test-GuOwner $grown)) 'A partition with another size is not the one of the record.'
+            Remove-GuExtraPartition $plan (Get-GuUndoIdentity $plan)
+            Assert (-not (Test-Path -LiteralPath $ownerFile)) 'The record must go with the partition.'
+            $box.Parts += $existing
             $box.VolumePath = "$folder\missing\"
             Assert ((Get-GuCurrentUndoPlan).Reason -eq 'foreign') "An unreadable partition must stay with BitLocker $state."
         }
     } finally {
         Remove-Item -LiteralPath $folder -Recurse -Force
+        Remove-Item Env:GU_ASSET_FILES -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Split-Path $ownerFile) -Recurse -Force -ErrorAction SilentlyContinue
     }
 
     # Failure to hide the drive letter is returned as a warning instead of swallowed.
@@ -252,6 +296,8 @@ function Get-Message([scriptblock]$Action) {
     $box.HideFail = $true
     $warn = New-GuUnlockPartition 'D'
     Assert ($warn -like '*Could not hide drive letter*access denied*') "Expected hide warning, got: $warn"
+    Assert (Test-GuOwner ($box.Parts | Where-Object Guid -eq 'new')) 'A new partition must be recorded.'
+    Remove-Item -LiteralPath (Split-Path $ownerFile) -Recurse -Force
 }
 Assert ((Get-Content -LiteralPath (Join-Path $root 'src\win\src\install.rs') -Raw).Contains('(($source.Offset + $origSize) % 1MB)')) 'gpu-unlock.exe must align the new partition like disk.ps1.'
 
@@ -294,13 +340,15 @@ Assert ((Get-Content -LiteralPath (Join-Path $root 'src\win\src\install.rs') -Ra
     Assert ((Split-GuUsbStick 'F' 64GB) -eq 'G') 'The letter of the new boot partition is missing.'
     Assert (($box.Log -join ',') -eq 'clear 6,init GPT,new 1024,format FAT32 GPU_UNLOCK,new max,format exFAT USB_DATA') "Wrong split: $($box.Log)"
     $box.Log = @()
+    Assert ((Get-Message { Join-GuUsbStick 'F' 64GB }) -match 'layout changed') 'One volume must never be joined.'
+    function Get-Volume { param([Parameter(ValueFromPipeline)]$InputObject) process { [pscustomobject]@{ FileSystemLabel=$InputObject.Label } } }
+    $box.Parts = @([pscustomobject]@{ Type='Basic'; Label='GPU_UNLOCK' },[pscustomobject]@{ Type='Basic'; Label='USB_DATA' })
     Join-GuUsbStick 'F' 64GB
     Assert (($box.Log -join ',') -eq 'clear 6,init MBR,new max,format exFAT USB_DRIVE') "Wrong join: $($box.Log)"
-    $box.Log = @()
-    $box.Stick = New-Stick @{ Size = 3TB; PartitionStyle = 'RAW' }
-    Join-GuUsbStick 'F' 3TB
-    Assert (($box.Log -join ',') -eq 'init GPT,new max,format exFAT USB_DRIVE') "Wrong join of an empty 3 TB drive: $($box.Log)"
+    $box.Parts += $data
+    Assert ((Get-Message { Join-GuUsbStick 'F' 64GB }) -match 'layout changed') 'Three partitions must never be joined.'
 }
+
 
 # Nothing private in the archive. Only the checks are taken out of the script, it does not pack anything here.
 & {
@@ -336,13 +384,22 @@ Assert ((Get-Content -LiteralPath (Join-Path $root 'src\win\src\install.rs') -Ra
     }
 }
 
-$repoVer = if ((Get-Content -LiteralPath (Join-Path $root 'src\version.h') -Raw) -match 'GU_VERSION_TAG\s+"([^"]+)"') { $matches[1] } else { throw 'Unknown version.' }
+$repoVer = if ((Get-Content -LiteralPath (Join-Path $root 'src\win\Cargo.toml') -Raw) -match '(?m)^version\s*=\s*"([^"]+)"') { "v$($matches[1])" } else { throw 'Unknown version.' }
 $program = (Get-Item -LiteralPath (Join-Path $root 'Universal-GPU-Unlock.exe')).VersionInfo
 Assert ("v$($program.ProductVersion)" -eq $repoVer -and $program.OriginalFilename -eq 'Universal-GPU-Unlock.exe') "Universal-GPU-Unlock.exe has the wrong version: $($program.ProductVersion)"
 $cliExe = Join-Path $root 'bin\gpu-unlock.exe'
 Assert (Test-Path -LiteralPath $cliExe -PathType Leaf) 'Missing bin\gpu-unlock.exe companion CLI.'
 $cliVerOut = (& $cliExe --version) -join "`n"
 Assert ($LASTEXITCODE -eq 0 -and $cliVerOut.Contains($repoVer)) "gpu-unlock.exe version mismatch (expected $repoVer, got '$cliVerOut')."
+
+if ($env:GU_MOCK_TESTS_ONLY -eq '1') {
+    $helpOut = (& $cliExe --help) -join "`n"
+    Assert ($LASTEXITCODE -eq 0 -and $helpOut.Contains('verify')) 'Missing verify command.'
+    $badFlags = (& $cliExe verify --bench --builtin --json) -join "`n"
+    Assert ($LASTEXITCODE -eq 2) 'Conflicting benchmark options must stop before any hardware query.'
+    Write-Output 'MOCK_DISK_TESTS=PASS ARCHIVE_POLICY=PASS WINDOWS_BINARIES=PASS'
+    return
+}
 
 $preflightJson = (& $cliExe preflight --json) -join "`n" | ConvertFrom-Json
 Assert ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq 1) "Unexpected preflight exit code: $LASTEXITCODE"
@@ -366,7 +423,15 @@ $internalDry = (& $cliExe install internal --dry-run --json) -join "`n" | Conver
 Assert (($LASTEXITCODE -eq 0 -and $internalDry.dry_run -and -not $internalDry.boot_next_set) -or ($LASTEXITCODE -eq 1 -and $internalDry.error)) 'install internal --dry-run failed.'
 
 $uninstDry = (& $cliExe uninstall --dry-run --json) -join "`n" | ConvertFrom-Json
-Assert ($LASTEXITCODE -eq 0 -and $uninstDry.ok -and $uninstDry.dry_run) 'uninstall --dry-run failed.'
+Assert ($LASTEXITCODE -eq 0 -and $uninstDry.dry_run) 'uninstall --dry-run did not return a preview.'
+if (-not $preflightJson.elevated -and $uninstDry.nvram_status -eq 'privilege_required') {
+    # A standard user can preview files but must never see a successful NVRAM scan.
+    Assert ($uninstDry.ok -eq $false -and @($uninstDry.nvram_slots_removed).Count -eq 0) 'Incomplete NVRAM scan reported success.'
+    Assert (@($uninstDry.warnings).Count -eq 1 -and $uninstDry.warnings[0] -match 'SeSystemEnvironmentPrivilege') 'Unexpected uninstall warning.'
+    Write-Output 'UNINSTALL_PREVIEW=PARTIAL (standard user, NVRAM permission required)'
+} else {
+    Assert ($uninstDry.ok -and @($uninstDry.warnings).Count -eq 0) 'uninstall --dry-run failed.'
+}
 
 $gspDry = (& $cliExe tweak gsp --dry-run enable --json) -join "`n" | ConvertFrom-Json
 if ((@($preflightJson.display_adapters | Where-Object { $null -ne $_ })).Count -gt 0) {

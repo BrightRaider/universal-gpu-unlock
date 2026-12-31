@@ -85,6 +85,9 @@ texts! {
     OtherDrive: "Another drive", "Anderes Laufwerk", "其他驱动器";
     Unlocked: "Your card is unlocked", "Deine Karte ist entsperrt", "你的显卡已解锁";
     SpeedScopeTip: "Faster: image/video AI, training and long prompts; single chats barely.", "Schneller werden Bild- und Video-KI, Training und lange Prompts, einzelne Chats kaum.", "提速明显：图像/视频 AI、训练和长提示词；单轮聊天几乎不变。";
+    BootUnknown: "No log for this boot", "Kein Log für diesen Start", "本次启动没有日志";
+    CheckSpeed: "Test the speed to see how the card is running.", "Miss das Tempo, um den aktuellen Zustand zu prüfen.", "请测速检查当前显卡状态。";
+    PartialBoot: "The boot log reports a partial result. Check the individual cards below.", "Laut Startprotokoll war nur ein Teil der Karten erfolgreich. Prüfe jede Karte einzeln.", "启动日志显示仅部分显卡成功。请逐个检查。";
     NotUnlocked: "Your card is not unlocked", "Deine Karte ist nicht entsperrt", "你的显卡未解锁";
     ByStick: "The USB stick did that at this start. From now on it can happen by itself, without the stick.", "Das hat bei diesem Start der USB-Stick gemacht. Ab jetzt geht es auch von selbst, ohne Stick.", "这次启动由 U 盘完成解锁。以后也可以自动解锁，不需要 U 盘。";
     IsOlder: "An older version is set up on this PC", "Auf diesem PC ist eine ältere Version", "这台电脑上设置的是旧版本";
@@ -92,6 +95,7 @@ texts! {
     Refresh: "Update", "Aktualisieren", "更新";
     UpdateTo: "Update to {0}", "Auf {0} aktualisieren", "更新到 {0}";
     UpdateMissed: "The update did not work at the restart. Just try it again.", "Das Update hat beim Neustart nicht geklappt. Versuche es einfach noch einmal.", "重启时更新没有完成，请再试一次。";
+    UpdateFroze: "The update froze at the restart. The next try removes the old version first.", "Das Update ist beim Neustart hängen geblieben. Der nächste Versuch entfernt zuerst die alte Version.", "重启时更新卡住了。下次尝试会先移除旧版本。";
     UpdateStuck: "The update is still missing. Restart, tap {0} and choose \"GPU Unlock Setup\".", "Das Update fehlt noch. Starte neu, drücke mehrmals {0} und wähle „GPU Unlock Setup“.", "更新仍未完成。请重启并反复按 {0}，然后选择“GPU Unlock Setup”。";
     UpdateOptional: "Your card is already unlocked — updating is optional.", "Deine Karte ist schon entsperrt — das Update ist freiwillig.", "你的显卡已经解锁——更新是可选的。";
     PrepareAgain: "Prepare again", "Erneut vorbereiten", "重新准备";
@@ -122,12 +126,22 @@ texts! {
     TakeStick: "Use a USB stick", "USB-Stick nehmen", "使用 U 盘";
     NoCard: "No NVIDIA card found", "Keine NVIDIA-Karte gefunden", "未找到 NVIDIA 显卡";
     WrongCard: "This card is not supported", "Diese Karte wird nicht unterstützt", "不支持此显卡";
+    Blackwell: "RTX 50 series (Blackwell) is currently unsupported. No support request is needed.", "RTX 50 (Blackwell) wird derzeit nicht unterstützt. Eine Supportanfrage ist dafür nicht nötig.", "目前不支持 RTX 50 系列 (Blackwell)，无需提交支持请求。";
+    DriverBoot: "Check BIOS → Boot → Fast Boot / Ultra Fast → Disabled, even if Windows reports no Fast Boot.", "Prüfe im BIOS → Boot → Fast Boot / Ultra Fast → Disabled, auch wenn Windows keinen Schnellstart erkennt.", "请检查 BIOS → Boot → Fast Boot / Ultra Fast → Disabled，即使 Windows 未检测到快速启动。";
+    ProbeStopped: "The setup has stopped", "Die Einrichtung wurde angehalten", "安装已停止";
+    ProbeUnclear: "It was unclear at the start whether CSM is still on in the BIOS. A USB stick can unlock the card anyway.", "Beim Start war unklar, ob CSM im BIOS noch an ist. Mit einem USB-Stick kannst du die Karte trotzdem entsperren.", "启动时无法确定 BIOS 中的 CSM 是否仍然开启。使用 U 盘仍然可以解锁显卡。";
+    PlanChanged: "\"Keep the card awake\" only works in part, because the Windows power plan has changed.", "„Karte wach halten“ wirkt nur noch teilweise, weil sich der Energiesparplan geändert hat.", "“保持显卡唤醒”只有部分生效，因为 Windows 电源计划已更改。";
+    UndoAwake: "Restore power settings", "Energieeinstellungen zurücksetzen", "恢复电源设置";
+    PartialGuard: "\"Keep the card awake\" only works in part.", "„Karte wach halten“ wirkt nur teilweise.", "“保持显卡唤醒”只有部分生效。";
+    ConsoleGap: "The unlock froze at the restart before its menu was visible. Please report the problem to me, the log goes with it.", "Die Entsperrung ist beim Neustart hängen geblieben, bevor ihr Menü zu sehen war. Melde mir das Problem bitte, das Log geht mit.", "重启时解锁在菜单出现之前卡住了。请点击“反馈问题”告诉我，日志会一并附上。";
     NoTensor: "It has no Tensor cores, so there is nothing to unlock.", "Sie hat keine Tensor-Kerne, deshalb gibt es nichts zu entsperren.", "它没有 Tensor 核心，所以没有可解锁的内容。";
     OtherPc: "You can still prepare a USB stick for another PC.", "Du kannst trotzdem einen USB-Stick für einen anderen PC vorbereiten.", "你仍然可以为其他电脑制作 U 盘。";
     RequestSupport: "Request support", "Unterstützung anfragen", "申请支持";
     RequestSupportWhy: "Copies your card info for GitHub (no terminal needed).", "Kopiert deine Karteninfos für GitHub (ohne Terminal).", "将显卡信息复制到剪贴板，方便发到 GitHub（无需命令行）。";
+    EncryptionUnknown: "Encryption unknown. Check your recovery key.", "Verschlüsselung unbekannt. Prüfe deinen Recovery-Key.", "无法确认磁盘加密状态。请检查恢复密钥。";
     BitLocker: "Your drive is encrypted with BitLocker, and Windows may ask for the key. Write it down first: aka.ms/myrecoverykey", "Deine Festplatte ist mit BitLocker verschlüsselt, und Windows kann nach dem Schlüssel fragen. Schreib ihn dir vorher auf: aka.ms/myrecoverykey", "硬盘已用 BitLocker 加密，Windows 可能会要求输入密钥。请先记下它：aka.ms/myrecoverykey";
     ModernStandby: "If the card is slow after sleep, restart the PC.", "Ist die Karte nach dem Standby langsam, starte den PC neu.", "如果睡眠后显卡变慢，请重启电脑。";
+    VanguardNote: "Riot Vanguard is installed. Valorant may not start with the unlock, above all without Secure Boot.", "Riot Vanguard ist installiert. Valorant startet mit der Entsperrung vielleicht nicht, vor allem ohne Secure Boot.", "已安装 Riot Vanguard。解锁后《无畏契约》可能无法启动，尤其是在未开启 Secure Boot 时。";
     FastBootNote: "If the unlock does not work, turn off Fast Boot in the BIOS.", "Klappt die Entsperrung nicht, schalte Fast Boot im BIOS aus.", "如果解锁没有成功，请在 BIOS 中关闭 Fast Boot。";
     BoardB760mTip: "ASRock B760M: turn off Fast Boot and Ultra Fast Boot in the BIOS first.", "ASRock B760M: Schalte vorher Fast Boot und Ultra Fast Boot im BIOS aus.", "ASRock B760M：请先在 BIOS 中关闭 Fast Boot 和 Ultra Fast Boot。";
     LaptopMuxTip: "Laptop: if the unlock does not work, set the graphics to Hybrid in the BIOS.", "Laptop: Klappt die Entsperrung nicht, stelle im BIOS die Grafik auf Hybrid.", "笔记本：如果解锁没有成功，请在 BIOS 中把显卡模式设为 Hybrid。";
@@ -166,15 +180,17 @@ texts! {
     TryOlder: "Try an older version", "Ältere Version probieren", "试试旧版本";
 
     // Speed
+    Changes: "Since the last successful boot", "Seit dem letzten erfolgreichen Start", "自上次成功启动后";
     Measure: "Test the speed", "Tempo messen", "测速";
     Measuring: "Testing the speed...", "Ich messe das Tempo...", "正在测速...";
-    MeasuringWhy: "This takes a few seconds. Please close games and AI programs first.", "Das dauert ein paar Sekunden. Schließe bitte vorher Spiele und KI-Programme.", "需要几秒钟。请先关闭游戏和 AI 程序。";
+    MeasuringWhy: "Three runs per card. Close games and AI programs for a reliable result.", "Drei Durchläufe pro Karte. Schließe Spiele und KI-Programme für ein verlässliches Ergebnis.", "每张卡测试三次。请先关闭游戏和 AI 程序。";
     Before: "Before", "Vorher", "之前";
     Now: "Now", "Jetzt", "现在";
     Busy: "Another program is using the card, so the value is too low. Close it and test again.", "Ein anderes Programm nutzt gerade die Karte, deshalb ist der Wert zu niedrig. Schließe es und miss noch einmal.", "其他程序正在使用显卡，所以数值偏低。请关闭后重新测速。";
     Unsure: "The test gave no clear answer. Close other programs and test again.", "Der Test war nicht eindeutig. Schließe andere Programme und miss noch einmal.", "测速结果不明确。请关闭其他程序后重试。";
     StockSpeed: "The test shows the normal factory speed.", "Der Test zeigt das normale Werkstempo.", "测速显示为出厂速度。";
-    LaptopResetTip: "It unlocked at startup, but Windows put the card back to stock. Plug in the charger, turn on \"Keep the card awake\" below, restart once, and test again.", "Beim Start hat die Entsperrung geklappt, unter Windows fiel die Karte aber zurück. Steck das Netzteil an, schalte unten „Karte wach halten“ ein, starte einmal neu und miss noch einmal.", "启动时已成功解锁，但进入 Windows 后显卡又恢复了默认。请插上电源、在下方开启“保持显卡唤醒”，重启一次后再测速。";
+    LaptopResetTip: "It unlocked at startup, but Windows put the card back to stock. Plug in the charger first, and test again after the restart.", "Beim Start hat die Entsperrung geklappt, unter Windows fiel die Karte aber zurück. Steck zuerst das Netzteil an und miss nach dem Neustart noch einmal.", "启动时已解锁，但 Windows 又把显卡恢复到了原厂速度。请先接通电源，重启后再测速一次。";
+    AwakeRestart: "Keep awake and restart", "Wach halten und neu starten", "保持唤醒并重启";
     LaptopAwakeOn: "\"Keep the card awake\" is on. Restart once and test again. If that does not help, report the problem to me.", "„Karte wach halten“ ist an. Starte einmal neu und miss noch einmal. Hilft das nicht, melde mir das Problem.", "“保持显卡唤醒”已开启。请重启一次再测速。如果仍然不行，请向我反馈问题。";
     DefenderBlocked: "Windows Defender blocked a helper file (probably a false alarm). Open Windows Security -> Protection history, restore it, and try again.", "Windows Defender hat eine Hilfsdatei blockiert (wahrscheinlich ein Fehlalarm). Öffne Windows-Sicherheit -> Schutzverlauf, stelle sie wieder her und versuche es noch einmal.", "Windows Defender 拦截了一个辅助文件（很可能是误报）。请打开“Windows 安全中心 -> 保护历史记录”，将其恢复后再重试。";
     JustMeasured: "Just measured", "Gerade gemessen", "刚刚测得";
@@ -222,6 +238,8 @@ texts! {
     AskWindows: "Windows will ask for permission. Please click Yes.", "Windows fragt gleich nach einer Erlaubnis. Klicke bitte auf Ja.", "Windows 会请求权限，请点击“是”。";
     Working: "I am setting everything up...", "Ich richte alles ein...", "正在设置...";
     DoLoad: "Downloading {0} from GitHub...", "{0} wird von GitHub geladen...", "正在从 GitHub 下载 {0}...";
+    WaitForDrive: "Windows is preparing the drive. This can take several minutes. Leave it connected.", "Windows bereitet das Laufwerk vor. Das kann einige Minuten dauern. Lass es angeschlossen.", "Windows 正在准备驱动器，可能需要几分钟，请勿断开连接。";
+    ResumeCheck: "Files checked. Checking the destination before copying.", "Die Dateien sind geprüft. Jetzt prüfe ich das Ziel vor dem Kopieren.", "文件已检查，正在复制前检查目标。";
     DoCheck: "Checking the files...", "Ich prüfe die Dateien...", "正在检查文件...";
     DoPartition: "Making room for the small extra partition...", "Ich schaffe Platz für die kleine Extra-Partition...", "正在为小型额外分区腾出空间...";
     DoRemove: "Removing the older unlock...", "Ich entferne die ältere Entsperrung...", "正在移除旧版解锁...";
@@ -244,13 +262,18 @@ texts! {
     ChooseDriveWhy: "Your files stay where they are. The best one is at the top.", "Deine Dateien bleiben, wo sie sind. Das beste steht oben.", "你的文件不受影响。最合适的排在最前面。";
     DriveItem: "{0}: {1}   {2} GB of {3} GB free", "{0}: {1}   {2} GB von {3} GB frei", "{0}: {1}   可用 {2} GB，共 {3} GB";
     DrivesChanged: "The drives of this PC have changed. Please check again and click once more.", "Die Laufwerke dieses PCs haben sich geändert. Sieh bitte noch einmal nach und klicke dann erneut.", "这台电脑的驱动器发生了变化。请重新确认后再点击。";
-    NoShrink: "Drive {0} cannot give up 512 MB. Choose another drive or use a USB stick.", "Laufwerk {0} kann keine 512 MB abgeben. Nimm ein anderes Laufwerk oder einen USB-Stick.", "驱动器 {0} 无法让出 512 MB。请选择其他驱动器或使用 U 盘。";
+    NoShrink: "Drive {0} cannot give up 512 MB.", "Laufwerk {0} kann keine 512 MB abgeben.", "驱动器 {0} 无法让出 512 MB。";
+    DriveUntouched: "Nothing was changed on it.", "Daran wurde nichts geändert.", "该驱动器没有任何更改。";
+    OtherDriveWhy: "Choose which one gives up the 512 MB.", "Wähle, welches die 512 MB abgibt.", "选择由哪个驱动器让出 512 MB。";
     BitLockerPartition: "Windows encrypted the small extra partition with BitLocker, so the BIOS cannot read it. Remove the unlock here, switch Secure Boot off in the BIOS and then unlock your card again.", "Windows hat die kleine Extra-Partition mit BitLocker verschlüsselt, deshalb kann das BIOS sie nicht lesen. Entferne hier die Entsperrung, schalte im BIOS Secure Boot aus und entsperre deine Karte dann neu.", "Windows 用 BitLocker 加密了小型额外分区，所以 BIOS 无法读取它。请先在这里移除解锁，在 BIOS 中关闭安全启动（Secure Boot），然后重新解锁显卡。";
     TwoPartitions: "This PC has more than one small extra partition, and I delete none of them. Right-click the Start button of Windows and open Disk Management. Delete only the partitions named GPU_UNLOCK or UNLOCK_ESP there. Then unlock your card here again.", "Auf diesem PC gibt es mehr als eine kleine Extra-Partition, und ich lösche davon keine. Klicke mit rechts auf das Start-Symbol von Windows und öffne die Datenträgerverwaltung. Lösche dort nur die Partitionen mit dem Namen GPU_UNLOCK oder UNLOCK_ESP. Entsperre deine Karte dann hier neu.", "这台电脑上有不止一个小型额外分区，我不会删除其中任何一个。请右键点击 Windows 的“开始”按钮，打开“磁盘管理”，只删除其中名为 GPU_UNLOCK 或 UNLOCK_ESP 的分区，然后在这里重新解锁显卡。";
 
     // Files of this version
     NeedFiles: "I need the files of {0} for that", "Dafür brauche ich die Dateien von {0}", "这需要 {0} 的文件";
-    NeedFilesWhy: "I download them from GitHub and check them. The folder is placed next to this program.", "Ich lade sie von GitHub und prüfe sie. Der Ordner kommt neben dieses Programm.", "我会从 GitHub 下载并检查文件。文件夹会放在本程序旁边。";
+    NeedFilesWhy: "Keep the matching ZIP and .zip.sha256 next to the app for offline setup. Otherwise the app uses GitHub.", "Offline kannst du ZIP und .zip.sha256 neben die App legen. Sonst lädt die App die Dateien von GitHub.", "离线安装时请将对应的 ZIP 和 .zip.sha256 放在应用旁边，否则将从 GitHub 下载。";
+    Repair: "Check files again", "Dateien erneut prüfen", "重新检查文件";
+    TkMissing: "Python could not load Tkinter. Check the Python installation.", "Python konnte Tkinter nicht laden. Prüfe die Python-Installation.", "Python 无法加载 Tkinter，请检查安装。";
+    ReviewUndo: "Review remaining steps", "Offene Schritte prüfen", "检查剩余步骤";
     Download: "Download", "Herunterladen", "下载";
     NoDownload: "The files could not be downloaded from GitHub. Nothing was changed.", "Die Dateien ließen sich nicht von GitHub laden. Es wurde nichts geändert.", "无法从 GitHub 下载文件。没有任何改变。";
     NotDone: "I could not finish this.", "Ich konnte das nicht zu Ende bringen.", "我没能完成这一步。";
@@ -280,6 +303,7 @@ texts! {
     StickLooksBig: "This looks like an external hard drive. Please check that there is nothing important on it.", "Das sieht wie eine externe Festplatte aus. Prüfe bitte, dass nichts Wichtiges darauf ist.", "这看起来像外接硬盘。请确认里面没有重要数据。";
     StickErase: "Delete everything on {0}", "Alles auf {0} löschen", "删除 {0} 上的所有内容";
     StickMany: "This stick has more than one partition with data ({0}). To be safe, I leave it as it is.", "Dieser Stick hat mehr als eine Partition mit Daten ({0}). Zur Sicherheit lasse ich ihn, wie er ist.", "这个 U 盘有多个数据分区（{0}）。为了安全，我不会更改它。";
+    StickConflict: "A file on this USB stick belongs to another installation or has been edited. Use an empty stick or back up your files first.", "Auf dem Stick liegt eine fremde oder geänderte Datei. Nimm einen leeren Stick oder sichere zuerst deine Dateien.", "U 盘上已有其他安装的文件或文件已修改。请使用空白 U 盘或先备份文件。";
     StickSame: "This program runs from this stick. Copy it to your PC and start it there.", "Dieses Programm läuft von diesem Stick. Kopiere es auf deinen PC und starte es dort.", "本程序正在从这个 U 盘运行。请把它复制到电脑上再运行。";
     StickJoin: "Make it one full-size drive again", "Wieder ein ganzes Laufwerk daraus machen", "恢复为一个完整的驱动器";
     StickJoinWhy: "Afterwards it is a normal stick again, without the unlock.", "Danach ist es wieder ein normaler Stick, ohne die Entsperrung.", "之后它会恢复为普通 U 盘，不再包含解锁。";
@@ -365,7 +389,7 @@ texts! {
     // Remove
     UndoTitle: "Remove the unlock from this PC?", "Entsperrung von diesem PC entfernen?", "从这台电脑移除解锁？";
     UndoUnlock: "• Your card is no longer unlocked at the start.", "• Deine Karte wird beim Start nicht mehr entsperrt.", "• 启动时不再解锁显卡。";
-    UndoWindows: "• The Windows settings that this program has changed are as before.", "• Die Windows-Einstellungen, die dieses Programm geändert hat, sind wieder wie vorher.", "• 本程序更改过的 Windows 设置会恢复原样。";
+    UndoWindows: "• Saved settings are restored unless you changed them later.", "• Gesicherte Einstellungen werden wiederhergestellt. Spätere Änderungen bleiben erhalten.", "• 仅恢复已备份且之后未更改的设置。";
     UndoPart: "• The small extra partition ({0} MB) with its logs is deleted.", "• Die kleine Extra-Partition ({0} MB) mit ihren Logs wird gelöscht.", "• 删除小型额外分区（{0} MB）及其中的日志。";
     UndoGrow: "• Drive {0}: gets its space back.", "• Laufwerk {0}: bekommt seinen Platz zurück.", "• 把空间还给驱动器 {0}:。";
     UndoFree: "• Its space stays free. You can use it in Windows Disk Management.", "• Ihr Platz bleibt frei. Du kannst ihn in der Windows-Datenträgerverwaltung nutzen.", "• 这部分空间会保持空闲，你可以在 Windows 磁盘管理中使用它。";

@@ -26,6 +26,7 @@ const FIRST_ID: usize = 100;
 const TIMER_BAR: usize = 1;
 const TIMER_HOVER: usize = 2;
 const TIMER_STICKS: usize = 3;
+const TIMER_GUARD: usize = 4;
 
 struct Ui {
     app: App,
@@ -42,6 +43,8 @@ struct Ui {
     /// The window must stay open until this work is done.
     critical: bool,
     searching: bool,
+    reading_guard: bool,
+    discard_guard: bool,
     brush: HBRUSH,
 }
 
@@ -117,6 +120,8 @@ pub fn run(app: App, position: Option<(i32, i32)>) {
             tick: 0,
             critical: false,
             searching: false,
+            reading_guard: false,
+            discard_guard: false,
             brush,
         };
         UI.with(|cell| *cell.borrow_mut() = Some(ui));
@@ -128,6 +133,7 @@ pub fn run(app: App, position: Option<(i32, i32)>) {
         SetForegroundWindow(window);
         start(window, Job::LookAtPc);
         start(window, Job::LookForRelease);
+        SetTimer(window, TIMER_GUARD, 15_000, None);
 
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
@@ -340,10 +346,22 @@ unsafe fn arguments(window: HWND, word: Option<&str>) -> Vec<String> {
     args
 }
 
+unsafe fn refresh_guard(window: HWND) {
+    if with(|ui| !ui.reading_guard && ui.app.can_read_guard()) == Some(true) {
+        start(window, Job::ReadGuard);
+    }
+}
+
 unsafe fn start(window: HWND, job: Job) {
     let word = with(|ui| ui.app.word_for(&job)).flatten();
     let arguments = arguments(window, word.as_deref());
     let Some(ctx) = with(|ui| {
+        if job == Job::ReadGuard {
+            ui.reading_guard = true;
+            ui.discard_guard = false;
+        } else if ui.reading_guard && (job.is_critical() || job == Job::LookAtPc) {
+            ui.discard_guard = true;
+        }
         ui.critical |= job.is_critical();
         ui.searching |= job == Job::Sticks;
         Context { lang: ui.app.lang, files: ui.app.files.clone(), arguments }
@@ -368,6 +386,13 @@ unsafe fn receive(window: HWND, event: Event) {
     // The search for sticks repeats, so only a change is painted.
     let Some((action, changed)) = with(|ui| {
         match event {
+            Event::Guard {active,partial,aspm,background:true} => {
+                ui.reading_guard = false;
+                if ui.discard_guard || !ui.app.can_read_guard() || ui.app.pc.as_ref().is_some_and(|p|
+                    p.guard_partial==partial && p.guard_aspm==aspm && p.switches.contains(&(crate::plan::Switch::Awake,active))) {
+                    return (Action::None,false);
+                }
+            }
             Event::Sticks(_) => ui.searching = false,
             Event::Progress(..) | Event::Files(_) | Event::Release(_) => (),
             _ => ui.critical = false,
@@ -437,6 +462,10 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             ReleaseDC(window, dc);
             return 0;
         }
+        WM_TIMER if w == TIMER_GUARD => {
+            if IsIconic(window) == 0 { refresh_guard(window); }
+            return 0;
+        }
         WM_TIMER if w == TIMER_STICKS => {
             if with(|ui| !ui.searching && matches!(ui.app.page, Page::Sticks(_))) == Some(true) {
                 start(window, Job::Sticks);
@@ -465,6 +494,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
                 }
                 return 0;
             }
+            refresh_guard(window);
         }
         WM_SETFOCUS => {
             let focus = with(|ui| ui.focus).unwrap_or(null_mut());

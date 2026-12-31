@@ -5,6 +5,7 @@
 
 #define GU_UEFI_LANG_IMPLEMENTATION
 #include "boot_io.h"
+#include "unlock_release.h"
 #include "version.h"
 
 #include "compat/compat.h"
@@ -1527,7 +1528,9 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
   if (GopCon.enabled) {
     if (!GopCon.gop && GopConNeedsInit) {
       GopConNeedsInit = FALSE;
-      (VOID)GuGopConAttach(&GopCon, Table, TRUE);
+      GuLog("Boot graphics: starting GOP console attachment\n");
+      if (!GuGopConAttach(&GopCon, Table, TRUE))
+        GuLog("Boot console: text fallback (GOP attachment declined)\n");
     }
     if (GopCon.gop) {
       if (!MenuLangExplicit)
@@ -1542,6 +1545,10 @@ EFI_STATUS GuBootChoose(CHAR16 *choice) {
   BOOLEAN cancelled = FALSE;
   if (GuTakeAutoInstall()) {
     BOOLEAN csm = MenuCsmStatus == GU_CSM_VIDEO_ACTIVE, install = FALSE;
+    if (csm && GuCsmAutoOnSecondary(Table)) {
+      GuLog("Setup from Windows: AUTOINST.FLG allowed, no legacy BIOS or VGA decode, active console on another GPU (#121)\n");
+      csm = FALSE;
+    }
     EFI_STATUS s = csm ? GuAutoStopForCsm() : GuAutoInstallCountdown(&install);
     if (s != EFI_SUCCESS || csm || install) {
       if (GopCon.enabled && GopCon.gop)

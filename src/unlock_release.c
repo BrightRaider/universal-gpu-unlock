@@ -1269,24 +1269,76 @@ BOOLEAN GuUnlockIsCsmVideo(EFI_HANDLE pci) {
   return FALSE;
 }
 
+/* #121: Only the one-shot Windows setup can use this evidence. The normal
+ * CSM detector and display handover must still see the original result. */
+static EFI_HANDLE AutoCsmCandidate;
+
+BOOLEAN GuCsmAutoOnSecondary(EFI_SYSTEM_TABLE *t) {
+  if (!t || !t->BootServices || !t->ConsoleOutHandle || !AutoCsmCandidate ||
+      AutoCsmCandidate != Gu.handle || !Gu.pci) return FALSE;
+  EFI_BOOT_SERVICES *b = t->BootServices;
+  if (!b->LocateHandleBuffer || !b->HandleProtocol || !b->LocateDevicePath || !b->FreePool)
+    return FALSE;
+
+  EFI_HANDLE *handles = NULL;
+  UINTN count = 0;
+  if (b->LocateHandleBuffer(ByProtocol, &GopGuid, NULL, &count, &handles) != EFI_SUCCESS || !handles)
+    return FALSE;
+  BOOLEAN other = FALSE, known = TRUE;
+  for (UINTN i = 0; i < count; ++i) {
+    EFI_GRAPHICS_OUTPUT_PROTOCOL *gop = NULL;
+    if (InterfaceOf(b, handles[i], &GopGuid, (VOID **)&gop) != EFI_SUCCESS ||
+        !gop->Mode || !gop->Mode->Info) {
+      known = FALSE;
+      break;
+    }
+    /* ConSplitter can export a virtual GOP with no framebuffer. Its tagged
+     * physical output, not the virtual handle, must establish ownership. */
+    if (!gop->Mode->FrameBufferBase && !gop->Mode->FrameBufferSize &&
+        handles[i] == t->ConsoleOutHandle) continue;
+    EFI_DEVICE_PATH_PROTOCOL *path = NULL;
+    EFI_HANDLE parent = NULL;
+    if (!gop->Mode->FrameBufferBase || !gop->Mode->FrameBufferSize ||
+        InterfaceOf(b, handles[i], &PathGuid, (VOID **)&path) != EFI_SUCCESS ||
+        b->LocateDevicePath(&PciGuid, &path, &parent) != EFI_SUCCESS || !parent ||
+        parent == Gu.handle || GopOnDevice(b, handles[i], Gu.handle)) {
+      known = FALSE;
+      break;
+    }
+    /* A different handle alone could be a bridge. Require a display
+     * controller and a console association, not just another GOP. */
+    EFI_PCI_IO_PROTOCOL *owner = NULL;
+    UINT8 base_class = 0;
+    if (InterfaceOf(b, parent, &PciGuid, (VOID **)&owner) != EFI_SUCCESS ||
+        owner == Gu.pci || !owner->Pci.Read ||
+        owner->Pci.Read(owner, EfiPciIoWidthUint8, 0x0b, 1, &base_class) != EFI_SUCCESS ||
+        base_class != 0x03) {
+      known = FALSE;
+      break;
+    }
+    if (ConsoleRank(t, handles[i]) >= 2) other = TRUE;
+  }
+  if (b->FreePool(handles) != EFI_SUCCESS) return FALSE;
+  return known && other;
+}
+
 UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {
+  AutoCsmCandidate = NULL;
   if (!t || !t->BootServices) return GU_CSM_DISABLED;
   EFI_BOOT_SERVICES *b = t->BootServices;
 
-  BOOLEAN legacy_bios_present = FALSE;
+  BOOLEAN legacy_bios_present = FALSE, legacy_absent = FALSE;
   if (b->LocateProtocol) {
     VOID *legacy_if = NULL;
-    if (b->LocateProtocol(&LegacyBiosGuid, NULL, &legacy_if) == EFI_SUCCESS && legacy_if) {
-      legacy_bios_present = TRUE;
-    }
+    EFI_STATUS result = b->LocateProtocol(&LegacyBiosGuid, NULL, &legacy_if);
+    legacy_bios_present = result == EFI_SUCCESS && legacy_if != NULL;
+    legacy_absent = result == EFI_NOT_FOUND;
   }
 
   UINT64 attrs = 0;
-  if (Gu.pci && Gu.pci->Attributes) {
-    if (Gu.pci->Attributes(Gu.pci, EfiPciIoAttributeOperationGet, 0, &attrs) != EFI_SUCCESS) {
-      attrs = 0;
-    }
-  }
+  BOOLEAN attrs_known = Gu.pci && Gu.pci->Attributes &&
+      Gu.pci->Attributes(Gu.pci, EfiPciIoAttributeOperationGet, 0, &attrs) == EFI_SUCCESS;
+  if (!attrs_known) attrs = 0;
 
   BOOLEAN has_nv_agent = FALSE;
   UINT32 driver_ver = 0;
@@ -1319,6 +1371,9 @@ UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {
   }
 
   if (GuDetectCsmVideoDriver(attrs, has_nv_agent, driver_ver, driver_size)) {
+    if (legacy_absent && attrs_known && has_nv_agent &&
+        !(attrs & (EFI_PCI_IO_ATTRIBUTE_VGA_MEMORY | EFI_PCI_IO_ATTRIBUTE_VGA_IO)))
+      AutoCsmCandidate = Gu.handle;
     NOTE("Pre-menu CSM probe: LEGACY CSM VIDEO ACTIVE (legacy_bios=%u attrs=%#llx nv_agent=%u ver=%#x size=%zu)\n",
          (unsigned)legacy_bios_present, (unsigned long long)attrs,
          (unsigned)has_nv_agent, (unsigned)driver_ver, (size_t)driver_size);

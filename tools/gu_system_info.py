@@ -138,6 +138,13 @@ def get_local_version():
     import re
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    try:
+        with open(os.path.join(root, "src", "win", "Cargo.toml"), encoding="utf-8") as f:
+            match = re.search(r'^version\s*=\s*"([^"]+)"', f.read(), re.M)
+            if match:
+                return match.group(1)
+    except OSError:
+        pass
     for rel in (os.path.join("src", "version.h"), os.path.join("bin", "version.h")):
         path = os.path.join(root, rel)
         try:

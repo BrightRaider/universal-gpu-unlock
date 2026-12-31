@@ -4,6 +4,8 @@
 
 Neu hier? Dann fang mit der **[Projektseite](https://brightraider.github.io/universal-gpu-unlock/)** oder der **[README](README.de.md)** an. Hier stehen alle Optionen, Messwerte und technischen Hinweise zum Nachschlagen.
 
+Windows 3.1.0 und beide signierten Startdateien haben die Version 3.1.0. Der Updater aus 3.0.4 öffnet die App in einem neuen Ordner. Verwende künftig diese Kopie.
+
 ---
 
 Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lokale KI-Workloads ausführt. NVIDIA drosselt in regulären GeForce-Karten die KI-Matrixrechnung (`FP16/BF16 -> FP32`), während normale Gaming-Performance komplett unberührt bleibt. Dieser UEFI-Pre-Boot-Unlocker schaltet die volle KI-Leistung frei — mit **null VBIOS-Flash**, **automatischem Start ohne USB-Stick (`[I]`)**, **Windows-Standby-Schutz (`[P]` / `[I]`)** sowie **Secure-Boot- und Riot-Vanguard-Kompatibilität** (`0` permanente Änderungen, `0 %` Unterschied beim Spielen).
@@ -41,6 +43,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 
 3. **Unter Windows prüfen & optimieren:** Das Programm noch einmal öffnen. Dort steht, ob deine Karte entsperrt ist. **Tempo messen** misst sie, und **Dashboard** öffnet das große Werkzeug (Speed-Tests, Sleep-Status, 1-W-Power-Limit und Boost-Taktgrenzen).
    - *Optionales KI-Benchmark-Setup:* Das Programm misst die Geschwindigkeit auch ohne Python. Für weitere Werte (BF16, TF32) im Dashboard **64-Bit-Python (`3.10–3.13`)** + CUDA-PyTorch per `pip install torch --index-url https://download.pytorch.org/whl/cu128` installieren *(veraltetes `cu121` meiden)*.
+   - **Tempo vergleichen.** Klicke vor der Einrichtung und nach dem Neustart jeweils auf **Tempo messen**. Die App misst dreimal pro Karte, ordnet die Ergebnisse über den PCI-Bus zu und vergleicht stabile Messungen desselben Tests.
 
 > [!IMPORTANT]
 > **BIOS- & RTX-20-Checkliste vor dem ersten Start:**
@@ -59,7 +62,8 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **RTX 20 Serie** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile & Max-Q, CMP 50HX / 40HX, Quadro RTX | ~28 MB ESP *(passt auf `100 MB`-ESP; erfordert GSP; kein ACPI-S3-Sleep — nach Standby neu starten, Ruhezustand opt.)* |
 
 - **Plattformen & Multi-GPU:** Läuft mit Founders Edition und Custom-Karten auf Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive-/VeraCrypt-Systemen sowie **Multi-GPU / Headless Compute** (Bild über iGPU, dedizierte GPU für KI, inkl. Single- und Multi-GPU-Sleep auf allen unterstützten RTX-30/40-Karten).
-- **Hardware-Grenzen & Notebooks:** **RTX 50 (Blackwell)**, **GTX 16xx** und **USB4-/Thunderbolt-eGPUs** werden nicht unterstützt. Auf **Notebooks** nur dann im BIOS auf **Hybrid** stellen, wenn die Entsperrung nicht klappt. Im Hybrid-Modus im Dashboard den **Idle Guard** oder im Programm **Karte wach halten** einschalten (derselbe Schalter), damit das Stromsparen die Karte im Leerlauf nicht zurücksetzt.
+- **Hardwaregrenzen.** RTX 50 (Blackwell), GTX 16 und USB4-/Thunderbolt-eGPUs werden nicht unterstützt.
+- **Laptop mit Werkstempo (E11).** Steck das Netzteil an, miss das Tempo in der Windows-App und klicke auf **Wach halten und neu starten**. Miss danach noch einmal. Wirkt der Schutz nach einem Wechsel des Energiesparplans nur teilweise, bietet die App denselben Knopf an. Einzeln geht es mit dem Schalter **Karte wach halten**, im Dashboard heißt er **Idle Guard**. In der Windows-App brauchst du dafür kein Python.
 
 <details>
 <summary><b>Alle PCI-Device-IDs &amp; technische Hardware-Grenzen</b></summary>
@@ -69,16 +73,19 @@ Vollständige Definitionen stehen in [src/gpu_device_ids.h](../src/gpu_device_id
 
 | Generation | Unterstützte PCI-Device-IDs (`10DE`) |
 | :--- | :--- |
-| **Ada (RTX 40)** | `0x2684`, `0x2685`, `0x2689`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2709`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x2788`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2808`, `0x2820`, `0x2860`, `0x2882`, `0x28a0`, `0x28a1`, `0x28e0`, `0x28e1` |
+| **Ada (RTX 40)** | `0x2684`, `0x2685`, `0x2689`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2709`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x2788`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2808`, `0x2820`, `0x2822`, `0x2860`, `0x2882`, `0x28a0`, `0x28a1`, `0x28e0`, `0x28e1` |
 | **Ampere (RTX 30)** | `0x2203`, `0x2204`, `0x2205`, `0x2206`, `0x2207`, `0x2208`, `0x220a`, `0x220b`, `0x2216`, `0x2414`, `0x2420`, `0x2460`, `0x2482`, `0x2484`, `0x2486`, `0x2487`, `0x2488`, `0x2489`, `0x249c`, `0x249d`, `0x24a0`, `0x24dc`, `0x24dd`, `0x24e0`, `0x2501`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2520`, `0x2544`, `0x2560`, `0x2582`, `0x2584`, `0x25a0`, `0x25a2`, `0x25a5`, `0x25ad`, `0x25e0`, `0x25e2`, `0x25ec`, `0x25ed` |
 | **Turing (RTX 20)** | `0x1E04`, `0x1E07`, `0x1E02`, `0x1E81`, `0x1E82`, `0x1E87`, `0x1E84`, `0x1E90`, `0x1E91`, `0x1ED0`, `0x1E89`, `0x1F02`, `0x1F07`, `0x1F06`, `0x1F0B`, `0x1F47`, `0x1F03`, `0x1F08`, `0x1F10`, `0x1F11`, `0x1F12`, `0x1F14`, `0x1F15`, `0x1F36`, `0x1F50`, `0x1F51`, `0x1E09`, `0x1EB0`, `0x1EB1`, `0x1E30`, `0x1E35` |
 
-**Noch nicht auf echter Hardware bestätigt:** RTX 3070 Ti Laptop (`0x24E0` [#67](https://github.com/BrightRaider/universal-gpu-unlock/issues/67)), RTX 3070 Laptop (`0x24DD`), RTX 2080 Laptop (`0x1E90`, `0x1ED0`), RTX 2070 Laptop (`0x1F10`, `0x1F14` [#65](https://github.com/BrightRaider/universal-gpu-unlock/issues/65), `0x1F50`) und RTX 2060 Laptop (`0x1F51`). Schreib mir bitte in einem Issue oder einer Diskussion, ob es geklappt hat.
+**Noch nicht auf echter Hardware bestätigt:** RTX 3050 A Laptop (AD106M, `0x2822` [#125](https://github.com/BrightRaider/universal-gpu-unlock/issues/125)), RTX 3070 Ti Laptop (`0x24E0` [#67](https://github.com/BrightRaider/universal-gpu-unlock/issues/67)), RTX 3070 Laptop (`0x24DD`), RTX 2080 Laptop (`0x1E90`, `0x1ED0`), RTX 2070 Laptop (`0x1F10`, `0x1F14` [#65](https://github.com/BrightRaider/universal-gpu-unlock/issues/65), `0x1F50`) und RTX 2060 Laptop (`0x1F51`). Schreib mir bitte in einem Issue oder einer Diskussion, ob es geklappt hat.
 
 - **RTX 50 (Blackwell, z. B. `GB202`/`GB206` `0x2d04`):** Besitzt denselben `FUSE_SS_FMLA32`-Limiter (`FEAT_OVR_PLM = 0xfffffb8f`, nur PL3), hat aber keinen bekannten SEC2-Falcon-Pfad (`0xbadf5720`), weshalb aktuell kein Unlock existiert.
 - **GTX 16xx (`TU116`/`TU117`):** Besitzt keine Tensor Cores; selbst nach erfolgreichen UEFI-Writes bricht Windows `nvlddmkm` in `RmInitAdapter` mit **Error Code 43** ab.
 - **USB4- / Thunderbolt-eGPUs (z. B. `ASM2464PD`):** Für interne PCIe-Slots entwickelt; getunnelte eGPUs bergen Risiken durch `ConnectController` / ACPI-`_PR0`/D3Cold-Ketten vor `ExitBootServices` sowie Tunnel-Resets (`Usb4DeviceRouter` / Linux `thunderbolt`).
-- **Laptop-MUX, `RTD3` & Root-Port-`D3cold`:** Nur wenn die Entsperrung auf einem MUX-Notebook nicht klappt, im BIOS auf **Hybrid** stellen. Im Hybrid-/Optimus-Modus reicht auf manchen Geräten `RMDisableRtd3=1` allein (z. B. `25a2` auf ASUS TUF A15), während Systeme mit `_PR3`/`PMCSR=D3` auf dem Parent PCIe Root Port zusätzlich `D3cold`-Schutz benötigen (`Idle Guard` aktiviert beides auf Mobile-Plattformen automatisch; Thunderbolt/USB4 bei Boot-Logo-Freeze im BIOS testweise deaktivieren). Auf **Lenovo-Legion**-Modellen deutet ein Boot-Logo-Freeze nach FLR mit voll drehenden Lüftern bei weiter funktionierender CapsLock-LED / `Strg+Alt+Entf` / Power-Taste auf ein EC-/FLR-Soft-Lockup hin.
+- **Energieeinstellungen auf Laptops (#115).** Die App sichert die bisherigen Werte jedes NVIDIA-Grafikadapters und setzt `RMDisableRtd3=1` und `EnableRuntimePowerManagement=0`. Sie prüft auf Laptops auch die übergeordneten PCIe-Root-Ports und setzt im aktiven Plan für den Netzbetrieb `ASPM=0`. Bei aktivem oder teilweisem Schutz prüft sie die Werte beim Zurückkehren zum Fenster und alle 15 Sekunden auf der sichtbaren Startseite. Wechselt ein Herstellerprogramm den Plan, kann eine Warnung erscheinen. Aktiviere den Schalter dann erneut. Beim Ausschalten stellt die App gesicherte Werte wieder her und lässt spätere Änderungen bestehen.
+- **Kein Log für diesen Start (E12).** Gibt es einen Eintrag in `DriverOrder`, prüfe bei allen Mainboards **BIOS → Boot → Fast Boot / Ultra Fast → Disabled**, auch wenn Windows keinen Schnellstart erkennt. Aus einem fehlenden Log allein lässt sich kein Fehlschlag ableiten.
+- **Grafiktest (refs #121).** Das automatische Setup kann fortfahren, wenn die Konsole nachweislich auf einer anderen GPU liegt, kein Legacy-BIOS vorhanden ist und die Zielkarte weder VGA-Speicher noch VGA-I/O einblendet. Bei fehlenden Nachweisen hält das Setup weiterhin an. Sichere dann das Log. Der Test auf dem betroffenen Lenovo steht noch aus.
+- Auf **Lenovo-Legion**-Modellen deutet ein Boot-Logo-Freeze nach FLR mit voll drehenden Lüftern bei weiter funktionierender CapsLock-LED / `Strg+Alt+Entf` / Power-Taste auf ein EC-/FLR-Soft-Lockup hin.
 - **Custom-PCB-Mobile-ReBAR & `bcdedit /application BOOTAPP`:** Bei `GA106M`-Mobile-Dies (`0x2520` / `0x2560`) auf Custom-Desktop-PCBs booten `2 GiB` / `16 GiB` ReBAR oft normal, während `32 GiB` noch vor dem OS-Kernel hängt. `BOOTX64.EFI` (`Subsystem = 10`, `EFI_APPLICATION`) lässt sich unter Windows nicht über `bcdedit /application BOOTAPP` (`Subsystem = 16`) einbinden (`0xc000007b`); stattdessen UEFI-Boot-Order oder Stickless `[I]` nutzen.
 - **MSI Z390 / Z790 & DXE-Diagnose:** Siehe [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27) (inkl. hardware-verifiziertem Workaround per interner ESP UEFI-Shell / `startup.nsh`, falls die Firmware `DriverOrder` überspringt).
 
@@ -255,7 +262,7 @@ Steht bei der Quelle ein Projektname, wurde die Karte mit einem anderen Unlock e
 
 - **Ohne Kernel-Anti-Cheat (am einfachsten):** **Secure Boot** im BIOS auf **Disabled** (bzw. *Other OS*) stellen.
 - **Mit aktivem Secure Boot (Windows 11):** Im BIOS unter **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** `AdaUnlock_SecureBoot.cer` **anhängen (Append)** (das Programm legt die Datei auf deinen PC oder Stick) und speichern (`F10`). *(Niemals Werksschlüssel löschen.)*
-- **Riot Vanguard (*Valorant* / *League of Legends*):** Secure Boot aktiviert lassen *(nur falls blockiert `AdaUnlock_SecureBoot.cer` anhängen)*, den Unlock einmal einrichten und Windows normal über **Windows Boot Manager** starten, ohne USB-Stick. Keine Treiber-Patches, Kernel-Hooks oder Runtime-Injection. *(EAC, BattlEye und Ricochet wurden nicht systematisch getestet.)*
+- **Riot Vanguard (Valorant / League of Legends).** Frühere Tests mit aktiviertem Secure Boot garantieren keine Kompatibilität auf anderen PCs. Beachte den Bericht zu eigenen Secure-Boot-Zertifikaten in [#127](https://github.com/BrightRaider/universal-gpu-unlock/issues/127). EAC, BattlEye und Ricochet wurden nicht systematisch getestet.
 
 <details>
 <summary><b>Verifizierte Vanguard-, S3- &amp; Technik-Details</b></summary>

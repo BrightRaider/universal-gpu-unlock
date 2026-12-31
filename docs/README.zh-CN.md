@@ -13,7 +13,7 @@
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20Me%20A%20Coffee-ff5e5b?style=flat&logo=kofi&logoColor=white)](https://ko-fi.com/brightraider)
 
 <p>
-  Windows 睡眠（S3）后仍保持解锁 · 免 U 盘自动解锁 · 已测试 Secure Boot 与 Vanguard · 适配 PyTorch、CUDA 与 WSL2
+  Windows 睡眠（S3）后仍保持解锁 · 免 U 盘自动解锁 · Secure Boot 与 Vanguard 说明 · 适配 PyTorch、CUDA 与 WSL2
 </p>
 
 <a id="demo-video"></a>
@@ -50,6 +50,7 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 
 3. **在 Windows 中验证与调优：** 再次打开程序，它会告诉你显卡是否已解锁，可以测速，也可以打开控制面板，查看睡眠状态、功耗上限与频率限制。
    - *Python：* 只有控制面板需要 64 位 Python（`3.10–3.13`）。测速不需要 Python。
+   - **比较速度。** 安装前和重启后各点击一次**测速**。每次对每张显卡测量三次，应用通过 PCI 总线区分显卡，并比较相同测试的稳定结果。
 
 > [!IMPORTANT]
 > **首次启动检查项：**
@@ -68,7 +69,9 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 | **RTX 20 系列** | **Turing** | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile、Quadro RTX、CMP 50HX / 40HX | 重启（可选休眠） |
 
 - **平台与多卡支持：** Founders Edition 与非公卡，Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)，一台电脑多张显卡，以及由核显输出画面的无头计算系统。
-- **笔记本：** 只有解锁没有成功时，才在 BIOS 中切换到 **Hybrid** 混合显卡模式。在 Hybrid 模式下，请在控制面板中开启 **Idle Guard**，这样空闲时也能保持解锁。
+- **笔记本恢复出厂速度（E11）。** 接通电源，在 Windows 应用中测速，然后点击**保持唤醒并重启**，重启后再次测速。如果切换电源计划后保护仅部分生效，应用会再次显示该按钮。也可以单独使用开关**保持显卡唤醒**，控制面板中对应的功能是 **Idle Guard**。Windows 应用中的开关无需 Python。
+- **RTX 3050 A Laptop (10DE:2822, Ada AD106M)** · 已加入设备识别，尚未通过真机验证。 [#125](https://github.com/BrightRaider/universal-gpu-unlock/issues/125)
+- **本次启动没有日志（E12）。** 若 `DriverOrder` 中有条目，请在任意品牌主板上检查 **BIOS → Boot → Fast Boot / Ultra Fast → Disabled**，即使 Windows 没有检测到快速启动。仅凭缺少日志无法判断解锁是否成功。
 - **不支持：** RTX 50（Blackwell）、GTX 16 系列与 USB4 / 雷电外置显卡。全部 PCI 设备 ID 见[技术细节](DETAILS.zh-CN.md#支持的硬件)。
 
 <details>
@@ -173,14 +176,14 @@ https://github.com/user-attachments/assets/3f2f4c48-d358-4044-a3ef-714d7bb2072e
 - **纯内存修改（0 VBIOS 刷写）：** 不会向显卡写入任何永久数据，关机后 100% 恢复出厂状态。
 - **启动保护：** 如果启动被中断，下一次会跳过一次解锁。使用自动解锁（`[I]`）时，开机按 `ESC` 可跳过一次，连续 3 次未完成会自动关闭，也可在 Windows 中暂停或恢复（程序中的**每次启动都解锁**开关）。运行 `bin\gpu-unlock.exe status` 可查看完整只读状态清单。
 - **官方原版驱动：** 使用未修改的 NVIDIA Game Ready / Studio 驱动。
-- **笔记本使用电池时：** 在控制面板中关闭 **Idle Guard**，可获得最长续航。
+- **使用电池时。** 关闭**保持显卡唤醒**可延长续航。
 
 ### 安全启动与反作弊
 
 - **最简单的方法：** 在 BIOS 中将 **Secure Boot** 设为 **Disabled**。
 - **保持开启 Secure Boot：** 在 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）** `AdaUnlock_SecureBoot.cer` 并保存（`F10`）。请始终选择追加，这样微软和厂商的密钥会保留。程序会把这个文件放到你的电脑或 U 盘上，并一步步告诉你怎么做。
 - **BitLocker 自动加密与 `E02` 提示（[#53](https://github.com/BrightRaider/universal-gpu-unlock/issues/53)）：** 如果开启 Secure Boot 时 Windows 会自动用 BitLocker 加密新建的 `GPU_UNLOCK` 分区，请在程序中点击**移除解锁**，**关闭 Secure Boot** 后重新安装，之后再**重新开启**（保留 `db` 中的 `AdaUnlock_SecureBoot.cer`）。如果 Windows 重启后出现 `E02`，请尝试**彻底关机后再重新开机**。
-- **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 已测试。保持 Secure Boot 开启，添加我的密钥，完成一次设置，然后正常启动 Windows。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
+- **Riot Vanguard (Valorant / League of Legends).** 之前开启安全启动时的测试结果不能保证其他电脑也兼容。有关自定义安全启动证书的报告，请参阅 [#127](https://github.com/BrightRaider/universal-gpu-unlock/issues/127)。EAC、BattlEye 和 Ricochet 尚未经过系统测试。
 
 ---
 

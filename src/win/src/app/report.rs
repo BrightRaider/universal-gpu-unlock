@@ -42,6 +42,7 @@ pub struct Facts {
     pub hybrid: bool,
     /// True when Windows resumed via Fast Startup (Kernel-Boot `BootType == 1`).
     pub fast_startup: bool,
+    pub diagnostics: String,
 }
 
 /// Without the menu there is no log, so this is all that says why.
@@ -162,6 +163,26 @@ fn table(rows: &[(&str, String)]) -> String {
     rows.iter().filter(|(_, value)| !value.is_empty()).map(|(name, value)| format!("{:<13}{value}\n", format!("{name}:"))).collect()
 }
 
+pub fn power_diagnostics(
+    protected: Option<bool>, count: usize, ac: Option<u32>,
+    adapters: &[gpu_unlock::tweak::AdapterGuard], devices: &[gpu_unlock::win32::GpuDevicePowerSummary],
+) -> String {
+    let value = |v: Option<u32>| v.map_or("unknown".into(), |n| n.to_string());
+    let protected = protected.map_or("unknown".into(), |b| b.to_string());
+    let mut out = format!(", root_port_d3cold_protected={protected}, root_port_count={count}, AC ASPM={}", value(ac));
+    for (i, a) in adapters.iter().enumerate() {
+        let id = a.device_id.map_or("?".into(), |id| format!("{id:04X}"));
+        out += &format!(", GPU {} ({id}) RMDisableRtd3={} EnableRuntimePowerManagement={}",
+            i+1, value(a.rm_disable_rtd3), value(a.enable_runtime_power_management));
+    }
+    for p in devices {
+        out += &format!(", {} {} / root port {}", p.gpu_display_name(), p.gpu_power.as_ref().map_or("unknown",|d|d.current_state.as_str()),
+            p.root_port_power.as_ref().map_or("unknown",|d|d.current_state.as_str()));
+    }
+    if devices.is_empty() { out += ", GPU power unknown"; }
+    out
+}
+
 fn about_pc(facts: &Facts, from_here: bool) -> String {
     let mut out = String::new();
     for (name, id) in facts.cards.iter().filter(|_| from_here) {
@@ -182,7 +203,7 @@ fn about_pc(facts: &Facts, from_here: bool) -> String {
         settings += if awake { ", awake on" } else { ", awake off" };
     }
     if facts.hybrid {
-        settings += ", hybrid";
+        settings += ", display on other GPU";
     }
     if facts.fast_startup {
         settings += ", Fast Startup";
@@ -193,6 +214,7 @@ fn about_pc(facts: &Facts, from_here: bool) -> String {
         ("Windows", facts.windows.clone()),
         ("Driver", facts.driver.clone()),
         ("Settings", settings),
+        ("Diagnostics", facts.diagnostics.clone()),
     ])
 }
 
@@ -238,7 +260,7 @@ fn log_part(title: &str, log: Option<&Log>) -> String {
         Some(note) if !note.is_empty() => format!("{} — {note}", log.name),
         _ => log.name.clone(),
     };
-    format!("<details><summary>{title} ({label})</summary>\n\n{}\n</details>\n", block(&shorten(&log.text)))
+    format!("<details><summary>{title} ({label})</summary>\n\n{}\n</details>\n", block(&shorten(&without_name(&log.text))))
 }
 
 /// What a problem report is about.
@@ -266,14 +288,14 @@ pub fn speed_summary(speed: &SpeedReport) -> Option<String> {
         .gpus
         .iter()
         .map(|g| {
-            let v = g.matmul_tflops.unwrap_or(g.tensor_tflops);
+            let v = g.matmul_tflops.map(|v|format!("{v:.1} TFLOPS")).unwrap_or_else(|| "matrix speed unavailable".into());
             let pct = g.percent_of_peak.map(|p| format!(", {p:.0}%")).unwrap_or_default();
             let verdict = g.verdict.to_ascii_lowercase();
             let tail = if verdict.is_empty() { String::new() } else { format!(", {verdict}") };
             if speed.gpus.len() > 1 {
-                format!("{v:.1} TFLOPS{pct}{tail} ({})", short_card(&g.name))
+                format!("{v}{pct}{tail} ({}, PCI {})", short_card(&g.name),g.pci_bus)
             } else {
-                format!("{v:.1} TFLOPS{pct}{tail}")
+                format!("{v}{pct}{tail}")
             }
         })
         .collect();
@@ -423,8 +445,8 @@ pub fn support_request(facts: &Facts, speed: Option<&SpeedReport>, version: &str
             .gpus
             .iter()
             .map(|g| {
-                let v = g.matmul_tflops.unwrap_or(g.tensor_tflops);
-                if speed.gpus.len() > 1 { format!("{v:.1} TFLOPS ({})", short_card(&g.name)) } else { format!("{v:.1} TFLOPS") }
+            let v = g.matmul_tflops.map(|v|format!("{v:.1} TFLOPS")).unwrap_or_else(|| gpu_unlock::verify::speed_text(g,"en"));
+            if speed.gpus.len() > 1 { format!("{v} ({}, PCI {})", short_card(&g.name),g.pci_bus) } else { v }
             })
             .collect();
         text += &table(&[("Stock speed", values.join(" + "))]);
@@ -446,11 +468,13 @@ pub fn extract_subsys(matching_id: &str) -> Option<String> {
 
 /// `ran`: the version in the log of this start, and if there is such a log. Without it `log` is the newest one.
 pub fn result(facts: &Facts, speed: &SpeedReport, before: Option<f64>, ran: (&str, bool), log: Option<&Log>) -> Report {
-    let value = |g: &gpu_unlock::gpu_speed::GpuSpeed| g.matmul_tflops.unwrap_or(g.tensor_tflops);
-    let now: Vec<String> = speed.gpus.iter().map(|g| format!("{:.0}", value(g))).collect();
-    let before = before.filter(|_| speed.gpus.len() == 1).map(|b| format!("{b:.0}"));
+    let comparable = speed.gpus.iter().all(|g| g.matmul_tflops.is_some() && !g.busy);
+    let now: Vec<String> = speed.gpus.iter().map(|g| if comparable { format!("{:.0}",g.matmul_tflops.unwrap()) }
+        else { gpu_unlock::verify::speed_text(g,"en") }).collect();
+    let before = before.filter(|_| comparable && speed.gpus.len() == 1).map(|b| format!("{b:.0}"));
+    let unit = if comparable { " TFLOPS" } else { "" };
     let change = before.as_ref().map(|b| format!("{b} -> ")).unwrap_or_default();
-    let title = format!("{}: {change}{} TFLOPS", subject(facts, true), now.join(" + "));
+    let title = format!("{}: {change}{}{unit}", subject(facts, true), now.join(" + "));
     let way = if facts.on_pc { "without USB stick" } else { "with USB stick" };
     // The log knows best what ran, for example from a stick.
     let version = [ran.0, &facts.version, "version not found"].into_iter().find(|v| !v.is_empty()).unwrap_or_default();
@@ -459,7 +483,7 @@ pub fn result(facts: &Facts, speed: &SpeedReport, before: Option<f64>, ran: (&st
     text += &table(&[("Before", before.map(|b| format!("{b} TFLOPS")).unwrap_or_default())]);
     for (gpu, value) in speed.gpus.iter().zip(&now) {
         let name = if speed.gpus.len() > 1 { format!(" ({})", short_card(&gpu.name)) } else { String::new() };
-        text += &table(&[("Now", format!("{value} TFLOPS{name}"))]);
+        text += &table(&[("Now", format!("{value}{unit}{name}"))]);
     }
     let body = format!("{}\n{}\n", block(&text), log_part(if ran.1 { "Log of this start" } else { "No log of this start, this is the newest one" }, log));
     // GitHub only promises for issues that it takes over a text from the address.
@@ -512,6 +536,7 @@ mod tests {
             awake: None,
             hybrid: false,
             fast_startup: false,
+            diagnostics: String::new(),
         }
     }
 
@@ -789,6 +814,39 @@ mod tests {
     }
 
     #[test]
+    fn laptop_details_survive_clipboard_fallback_and_missing_matrix_results() {
+        let mut f = facts();
+        f.laptop = true;
+        let gpu = gpu_unlock::tweak::AdapterGuard {
+            device_id:Some(0x25a0), rm_disable_rtd3:Some(1), enable_runtime_power_management:None,
+        };
+        let state = |v| {
+            let mut raw = [0u8; 64];
+            raw[0] = 64;
+            raw[4] = v;
+            gpu_unlock::win32::parse_cm_power_data(&raw)
+        };
+        let power = gpu_unlock::win32::GpuDevicePowerSummary {
+            gpu_driver_subkey:"0001".into(), gpu_label:"RTX 3050 Ti Laptop".into(), gpu_instance_id:"private".into(),
+            pci_device_id:Some(0x25a0), gpu_power:state(4), root_port_power:state(1),
+            root_port_instance_id:None, root_port_desc:None,
+        };
+        f.diagnostics=power_diagnostics(Some(false),1,Some(2),&[gpu],&[power]);
+        for item in ["root_port_d3cold_protected=false","root_port_count=1","AC ASPM=2","RMDisableRtd3=1",
+                     "EnableRuntimePowerManagement=unknown","D3 / root port D0"] {
+            assert!(f.diagnostics.contains(item),"{item}");
+        }
+        assert!(!f.diagnostics.contains("private"));
+        let r = problem(&f,&about("v3.0.4","E11"),None,None,Some(&log("x")));
+        assert!(page(&r).contains(&f.diagnostics) && r.url.len()<=ADDRESS_LIMIT);
+        let mut m=speed(100.0,"UNLOCKED");
+        m.gpus[0].matmul_tflops=None;
+        assert!(!speed_summary(&m).unwrap().contains("TFLOPS"));
+        assert!(!result(&f,&m,Some(50.0),("v3.0.4",true),None).whole.contains("TFLOPS"));
+        assert!(!support_request(&f,Some(&m),"v3.1.0").whole.contains("TFLOPS"));
+    }
+
+    #[test]
     fn e11_and_log_reminder_preserve_diagnostics_without_breaking_url_limits() {
         let mut f = facts();
         f.laptop = true;
@@ -809,7 +867,7 @@ mod tests {
         assert!(r.filled_in && r.url.len() <= ADDRESS_LIMIT, "{}", r.url.len());
         let body = page(&r);
         for part in [
-            "laptop, awake off, hybrid, Fast Startup",
+            "laptop, awake off, display on other GPU, Fast Startup",
             "Check:       boot UNLOCKED, 31.4 TFLOPS, 50%, stock",
             "Log: RUN0042.TXT (older start) - press Ctrl+V below.",
         ] {
@@ -819,12 +877,12 @@ mod tests {
         // awake=Some(true) prints "awake on".
         let mut f_on = f.clone();
         f_on.awake = Some(true);
-        assert!(page(&problem(&f_on, &a, None, None, Some(&old))).contains("laptop, awake on, hybrid, Fast Startup"));
+        assert!(page(&problem(&f_on, &a, None, None, Some(&old))).contains("laptop, awake on, display on other GPU, Fast Startup"));
 
         // Another PC's log must never inherit this PC's laptop/awake/hybrid/Fast Startup/boot/speed details.
         let other = Log { is_from_here: false, ..log("x") };
         let other_body = page(&problem(&f, &a, None, None, Some(&other)));
-        for forbidden in ["laptop", "awake", "hybrid", "Fast Startup", "UNLOCKED", "31.4 TFLOPS"] {
+        for forbidden in ["laptop", "awake", "display on other GPU", "Fast Startup", "UNLOCKED", "31.4 TFLOPS"] {
             assert!(!other_body.contains(forbidden), "{forbidden}\n{other_body}");
         }
         assert!(other_body.contains("Log: RUN0042.TXT (current boot) - press Ctrl+V below."), "{other_body}");
@@ -846,7 +904,7 @@ mod tests {
         two.gpus.push(two.gpus[0].clone());
         assert_eq!(
             speed_summary(&two).as_deref(),
-            Some("75.0 TFLOPS, unlocked (RTX 4090) + 75.0 TFLOPS, unlocked (RTX 4090)")
+            Some("75.0 TFLOPS, unlocked (RTX 4090, PCI 1) + 75.0 TFLOPS, unlocked (RTX 4090, PCI 1)")
         );
         assert_eq!(speed_summary(&SpeedReport { ok: false, gpus: Vec::new(), error: Some("err".into()) }), None);
         assert_eq!(speed_summary(&SpeedReport::default()), None);

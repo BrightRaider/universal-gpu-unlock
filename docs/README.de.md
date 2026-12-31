@@ -13,7 +13,7 @@ Pre-Boot-UEFI-Tensor-Core-Unlocker für NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & R
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20Me%20A%20Coffee-ff5e5b?style=flat&logo=kofi&logoColor=white)](https://ko-fi.com/brightraider)
 
 <p>
-  Übersteht den Windows-Standby (S3) · Auto-Boot ohne USB-Stick · Secure Boot &amp; Vanguard getestet · PyTorch, CUDA &amp; WSL2
+  Übersteht den Windows-Standby (S3) · Auto-Boot ohne USB-Stick · Hinweise zu Secure Boot und Vanguard · PyTorch, CUDA &amp; WSL2
 </p>
 
 <a id="demo-video"></a>
@@ -50,6 +50,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 
 3. **Unter Windows prüfen & optimieren:** Das Programm noch einmal öffnen. Es sagt dir, ob deine Karte entsperrt ist, misst das Tempo und öffnet das Dashboard mit Standby-Status, Power-Limit und Taktgrenzen.
    - *Python:* Nur das Dashboard braucht 64-Bit-Python (`3.10–3.13`). Der Tempo-Test läuft ohne.
+   - **Tempo vergleichen.** Klicke vor der Einrichtung und nach dem Neustart jeweils auf **Tempo messen**. Die App misst dreimal pro Karte, ordnet die Ergebnisse über den PCI-Bus zu und vergleicht stabile Messungen desselben Tests.
 
 > [!IMPORTANT]
 > **Checkliste vor dem ersten Start:**
@@ -68,7 +69,9 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **RTX 20 Serie** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Neustart (Ruhezustand opt.) |
 
 - **Plattformen & Multi-GPU:** Founders Edition und Custom-Karten, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), mehrere GPUs in einem PC und Headless-Systeme mit Bild über die iGPU.
-- **Laptops:** Nur wenn die Entsperrung nicht klappt, stelle im BIOS auf den **Hybrid**-Grafikmodus. Schalte im Hybrid-Modus im Dashboard den **Idle Guard** ein, damit die Karte auch im Leerlauf entsperrt bleibt.
+- **Laptop mit Werkstempo (E11).** Steck das Netzteil an, miss das Tempo in der Windows-App und klicke auf **Wach halten und neu starten**. Miss danach noch einmal. Wirkt der Schutz nach einem Wechsel des Energiesparplans nur teilweise, bietet die App denselben Knopf an. Einzeln geht es mit dem Schalter **Karte wach halten**, im Dashboard heißt er **Idle Guard**. In der Windows-App brauchst du dafür kein Python.
+- **RTX 3050 A Laptop (10DE:2822, Ada AD106M)** · Die Geräte-ID wird erkannt. Der Hardwaretest steht noch aus. [#125](https://github.com/BrightRaider/universal-gpu-unlock/issues/125)
+- **Kein Log für diesen Start (E12).** Gibt es einen Eintrag in `DriverOrder`, prüfe bei allen Mainboards **BIOS → Boot → Fast Boot / Ultra Fast → Disabled**, auch wenn Windows keinen Schnellstart erkennt. Aus einem fehlenden Log allein lässt sich kein Fehlschlag ableiten.
 - **Nicht unterstützt:** RTX 50 (Blackwell), GTX 16xx und USB4-/Thunderbolt-eGPUs. Alle PCI-Device-IDs stehen in den [Details](DETAILS.de.md#unterstützte-hardware).
 
 <details>
@@ -173,14 +176,14 @@ In fertigen Programmen ist es meist etwas weniger. Spiele laufen gleich schnell 
 - **Nur im RAM (0 VBIOS-Schreibzugriffe):** Auf die Grafikkarte wird nie etwas dauerhaft geschrieben. Nach dem Ausschalten ist sie zu 100 % im Werkszustand.
 - **Boot-Schutz:** Wird ein Start unterbrochen, überspringt der nächste den Unlock einmal. Beim automatischen Unlock (`[I]`) überspringt `ESC` beim Start einmalig, 3 abgebrochene Starts schalten ihn selbst ab, und unter Windows kannst du ihn pausieren (Schalter **Bei jedem Start entsperren** im Programm). Eine Komplett-Übersicht liefert `bin\gpu-unlock.exe status`.
 - **Offizielle NVIDIA-Treiber:** Läuft mit unveränderten Game-Ready- und Studio-Treibern.
-- **Laptop im Akkubetrieb:** Für maximale Laufzeit **Idle Guard** im Dashboard ausschalten.
+- **Laptop im Akkubetrieb.** Schalte **Karte wach halten** für längere Akkulaufzeit aus.
 
 ### Secure Boot & Anti-Cheat
 
 - **Am einfachsten:** **Secure Boot** im BIOS auf **Disabled** stellen.
 - **Secure Boot anlassen:** `AdaUnlock_SecureBoot.cer` unter **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** **anhängen (Append)** und speichern (`F10`). Immer anhängen, dann bleiben die Schlüssel von Microsoft und dem Hersteller erhalten. Das Programm legt die Datei auf deinen PC oder Stick und zeigt dir den Weg.
 - **BitLocker & `E02`-Tipp ([#53](https://github.com/BrightRaider/universal-gpu-unlock/issues/53)):** Verschlüsselt Windows die neue `GPU_UNLOCK`-Partition bei eingeschaltetem Secure Boot automatisch mit BitLocker, klicke im Programm auf **Entsperrung entfernen**, richte alles mit **ausgeschaltetem Secure Boot** neu ein und schalte es danach **wieder an** (mit `AdaUnlock_SecureBoot.cer` in `db`). Meldet ein Windows-Neustart `E02`, probiere einmal **komplett herunterfahren und frisch einschalten**.
-- **Riot Vanguard (*Valorant* / *League of Legends*):** Getestet. Secure Boot anlassen, meinen Schlüssel hinzufügen, einmal einrichten und Windows normal starten. *(EAC, BattlEye und Ricochet wurden nicht systematisch getestet.)*
+- **Riot Vanguard (Valorant / League of Legends).** Frühere Tests mit aktiviertem Secure Boot garantieren keine Kompatibilität auf anderen PCs. Beachte den Bericht zu eigenen Secure-Boot-Zertifikaten in [#127](https://github.com/BrightRaider/universal-gpu-unlock/issues/127). EAC, BattlEye und Ricochet wurden nicht systematisch getestet.
 
 ---
 

@@ -78,13 +78,14 @@ def get_nvml_gpu_list():
     try:
         exe = gu_cli.find_nvidia_smi()
         if exe:
-            out = gu_cli.run_hidden([exe, "--query-gpu=index,name,memory.total,uuid", "--format=csv,noheader"])
+            out = gu_cli.run_hidden([exe, "--query-gpu=index,name,memory.total,uuid,pci.bus_id", "--format=csv,noheader"])
             for line in out.strip().splitlines():
                 parts = [p.strip() for p in line.split(",")]
-                if len(parts) == 4:
+                if len(parts) == 5:
                     gpus.append({
                         "index": int(parts[0]),
                         "smi_id": parts[3],
+                        "pci_bus_id": parts[4],
                         "name": parts[1],
                         "arch": "NVIDIA",
                         "sm": 0,

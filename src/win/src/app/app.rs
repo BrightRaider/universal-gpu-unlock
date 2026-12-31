@@ -39,6 +39,7 @@ pub struct Stick {
     pub looks_external: bool,
     /// Made by this program: a small partition for the start and a large one for files.
     pub is_split: bool,
+    pub sibling: Option<String>,
     /// The partition and the size of the disk that were shown. Checked again right before a change.
     pub identity: String,
     pub disk_bytes: u64,
@@ -65,6 +66,7 @@ pub struct UndoPlan {
 pub enum Lock {
     None,
     Paused,
+    Unknown,
     Failed,
 }
 
@@ -102,6 +104,8 @@ pub enum Cmd {
     Undo,
     UndoNow,
     Toggle(Switch, bool),
+    /// Keep the card awake, and restart if that has worked.
+    AwakeRestart,
     Restart,
     RestartToStick,
     Drives,
@@ -129,6 +133,7 @@ impl Cmd {
             Cmd::OlderPc(tag, true) => format!("older-report-{tag}"),
             Cmd::OlderStick(Some(tag)) => format!("older-stick-{tag}"),
             Cmd::Stick => "stick".into(),
+            Cmd::AwakeRestart => "awake-restart".into(),
             Cmd::Undo => "undo".into(),
             Cmd::SaveLog => "log".into(),
             Cmd::Update => "update".into(),
@@ -140,7 +145,7 @@ impl Cmd {
     }
 
     pub fn from_word(word: &str) -> Option<Cmd> {
-        let fixed = [Cmd::Setup, Cmd::Again, Cmd::Prepare, Cmd::Newest, Cmd::Report, Cmd::Share, Cmd::Stick, Cmd::Undo, Cmd::SaveLog, Cmd::Update, Cmd::Dashboard, Cmd::BiosNow];
+        let fixed = [Cmd::Setup, Cmd::Again, Cmd::Prepare, Cmd::Newest, Cmd::Report, Cmd::Share, Cmd::Stick, Cmd::Undo, Cmd::SaveLog, Cmd::Update, Cmd::Dashboard, Cmd::BiosNow, Cmd::AwakeRestart];
         let toggles = Switch::ALL.iter().flat_map(|&s| [Cmd::Toggle(s, true), Cmd::Toggle(s, false)]);
         let older = VERSIONS.iter().flat_map(|v| {
             let on_pc = [false, true].map(|report| v.on_pc.then_some(Cmd::OlderPc(v.tag, report)));
@@ -152,7 +157,7 @@ impl Cmd {
     /// These change something on the PC. SaveLog only needs it if the log is on a protected partition.
     fn needs_admin(&self) -> bool {
         use Cmd::*;
-        matches!(self, Setup | Again | Prepare | Newest | Stick | OlderPc(..) | OlderStick(_) | Undo | BiosNow | Toggle(..))
+        matches!(self, Setup | Again | Prepare | Newest | Stick | OlderPc(..) | OlderStick(_) | Undo | BiosNow | Toggle(..) | AwakeRestart)
     }
 
     fn needs_files(&self) -> bool {
@@ -172,6 +177,7 @@ pub enum How {
 /// Work that runs in the background.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Job {
+    ReadGuard,
     LookAtPc,
     LookForRelease,
     Setup { drive: Option<String>, release: Option<Release>, how: How },
@@ -223,6 +229,7 @@ pub enum Action {
 /// Messages from the background.
 #[derive(Debug, Clone)]
 pub enum Event {
+    Guard { active: bool, partial: bool, aspm: Option<u32>, background: bool },
     Pc(Box<Pc>),
     Release(Option<Release>),
     Progress(T, Option<f32>),
@@ -309,6 +316,8 @@ pub struct App {
     pub pending: Option<Cmd>,
     /// A click on this page is still being worked on.
     waiting: bool,
+    /// The green button has tried to keep the card awake, and it only worked in part. A second try would not help.
+    pub(crate) awake_tried: bool,
     /// The older version for the stick.
     pub stick_version: Option<&'static str>,
     /// The restart follows right after the setup.
@@ -320,7 +329,7 @@ pub struct App {
     /// The user knows that Windows may ask for the key of the drive.
     knows_key: bool,
     /// The last click that can need a download, and the page it was on.
-    tried: Option<(Page, Cmd)>,
+    pub(crate) tried: Option<(Page, Cmd)>,
 }
 
 impl App {
@@ -338,6 +347,7 @@ impl App {
             note: None,
             pending: None,
             waiting: false,
+            awake_tried: false,
             stick_version: None,
             restart_after: false,
             sharing: false,
@@ -363,7 +373,8 @@ impl App {
 
     /// BitLocker pauses right before the restart into the BIOS.
     fn lock_ahead(&self) -> Lock {
-        if self.pc.as_ref().is_some_and(|p| p.bitlocker) { Lock::Paused } else { Lock::None }
+        if self.pc.as_ref().is_some_and(|p| p.lock_unknown) { Lock::Unknown }
+        else if self.pc.as_ref().is_some_and(|p| p.bitlocker) { Lock::Paused } else { Lock::None }
     }
 
     /// How another program goes on with this work.
@@ -565,7 +576,13 @@ impl App {
             Cmd::Toggle(switch, on) => {
                 let known = self.pc.as_ref().is_some_and(|p| p.switches.iter().any(|(s, _)| *s == switch));
                 self.waiting = known;
+                self.restart_after = false;
                 if known { Action::Run(Job::Toggle(switch, on)) } else { Action::None }
+            }
+            Cmd::AwakeRestart => {
+                let action = self.press(Cmd::Toggle(Switch::Awake, true));
+                self.restart_after = action != Action::None;
+                action
             }
             Cmd::Restart => Action::Restart { to_stick: false },
             Cmd::RestartToStick => Action::Restart { to_stick: true },
@@ -587,6 +604,7 @@ impl App {
                 _ => Action::None,
             },
             Cmd::Update => {
+                self.pending=None;
                 let release = self.newer().cloned();
                 self.working(T::Working, None, Job::Load { release, then: None })
             }
@@ -625,9 +643,14 @@ impl App {
         }
     }
 
+    pub fn can_read_guard(&self) -> bool {
+        !self.waiting && matches!(self.page, Page::Start) && self.pc.as_ref().is_some_and(|p|
+            p.guard_partial || p.switches.contains(&(Switch::Awake,true)))
+    }
+
     pub fn receive(&mut self, event: Event) -> Action {
-        // These two come from searches that run next to everything else.
-        if !matches!(event, Event::Release(_) | Event::Sticks(_)) {
+        // Background reads must never complete an unrelated job.
+        if !matches!(event, Event::Release(_) | Event::Sticks(_) | Event::Guard {background:true,..}) {
             self.waiting = false;
         }
         match event {
@@ -661,7 +684,14 @@ impl App {
                 self.release = release;
                 self.asked = true;
             }
-            Event::Progress(head, percent) => self.page = Page::Working(head, None, percent),
+            Event::Progress(head, percent) => {
+                let why = match head {
+                    T::DoPartition | T::DoFormat => Some(T::WaitForDrive),
+                    T::DoCheck if percent==Some(0.50) => Some(T::ResumeCheck),
+                    _ => None,
+                };
+                self.page = Page::Working(head,why,percent);
+            },
             Event::SetupDone { installed, by_itself, needs, gsp_failed, letter_stays, bitlocker } => {
                 let restart = std::mem::take(&mut self.restart_after);
                 self.note = letter_stays.then_some(T::LetterStays);
@@ -671,7 +701,7 @@ impl App {
                     None => Page::SwitchedOn,
                 };
                 // Anything that the user has to read comes first.
-                if restart && needs.is_none() && by_itself && !gsp_failed && bitlocker != Lock::Failed {
+                if restart && needs.is_none() && by_itself && !gsp_failed && matches!(bitlocker, Lock::None | Lock::Paused) {
                     return Action::Restart { to_stick: false };
                 }
             }
@@ -686,6 +716,11 @@ impl App {
             }
             Event::Speed(report) => {
                 let share = std::mem::take(&mut self.share_after) && report.unlocked() == Some(true);
+                if let (Some(pc),[gpu]) = (&mut self.pc,report.gpus.as_slice()) {
+                    if let Some(own) = pc.baselines.get(&crate::history::key(gpu)) {
+                        pc.before = Some(*own);
+                    }
+                }
                 self.speed = Some(report);
                 self.page = Page::Start;
                 if share {
@@ -705,9 +740,25 @@ impl App {
             Event::NeedsAdmin(cmd) => return Action::Elevate(cmd.word().unwrap_or_default()),
             Event::UndoPlan(plan) => self.page = Page::Undo(plan),
             Event::UndoDone(bitlocker) => self.page = Page::UndoDone(bitlocker),
+            Event::Guard {active, partial, aspm, background} => {
+                if !background || self.can_read_guard() {
+                    if let Some(pc) = &mut self.pc {
+                        pc.guard_partial = partial;
+                        pc.guard_aspm = aspm;
+                        for (s, on) in &mut pc.switches {
+                            if *s == Switch::Awake { *on = active; }
+                        }
+                    }
+                }
+                if !background && std::mem::take(&mut self.restart_after) {
+                    self.awake_tried = true;
+                    if active { return Action::Restart { to_stick: false }; }
+                }
+            }
             Event::Toggled(switch, states) => {
                 if let Some(pc) = &mut self.pc {
                     pc.paused = states.iter().any(|(s, on)| *s == Switch::Unlock && !on);
+                    if switch == Switch::Awake { pc.guard_partial=false; }
                     pc.switches = states;
                 }
                 self.note = match switch {
@@ -736,6 +787,11 @@ impl App {
                 self.page = Page::Failed { message: text(key, self.lang).into(), number: "", hint: None }
             }
             Event::Failed { message, number, hint } => {
+                let stage = match self.page {
+                    Page::Working(head,_,_) if matches!(head,T::DoPartition|T::DoCheck|T::DoCopy|T::DoRemove|T::DoFormat|T::DoStick) => Some(head),
+                    _ => None
+                };
+                let message = if let Some(head)=stage { format!("{}\n{}",text(head,self.lang),message) } else {message};
                 self.pending = None;
                 self.page = Page::Failed { message, number, hint }
             }
@@ -796,7 +852,7 @@ pub mod tests {
             is_own: false,
             partitions: None,
             looks_external: false,
-            is_split: false,
+            is_split: false, sibling: None,
             identity: "disk-3".into(),
             disk_bytes: 58 << 30,
         }
@@ -814,7 +870,7 @@ pub mod tests {
         pc.status = "up_to_date".into();
         pc.installed = true;
         pc.has_partition = true;
-        pc.version = VERSION_TAG.into();
+        pc.version = gpu_unlock::model::FIRMWARE_TAG.into();
         pc.has_log = true;
         pc.boot = "UNLOCKED";
         pc.boot_number = "";
@@ -832,7 +888,7 @@ pub mod tests {
     pub fn went_back(pc: &mut Pc) {
         installed(pc);
         (pc.version, pc.status) = ("v2.6.0".into(), "in_place_ok".into());
-        pc.older = Some(Choice { version: "v2.6.0".into(), instead_of: VERSION_TAG.into(), reported: false });
+        pc.older = Some(Choice { version: "v2.6.0".into(), instead_of: gpu_unlock::model::FIRMWARE_TAG.into(), reported: false });
     }
 
     fn report_of(app: &App) -> Report {
@@ -1074,7 +1130,7 @@ pub mod tests {
         // Nothing is deleted on this one, so one click is enough. A single stick is shown too.
         a.page = Page::Sticks(Vec::new());
         a.receive(Event::Sticks(vec![stick(StickAction::Copy)]));
-        assert_eq!((look_of(&a, &Cmd::PickStick(0)), foot(&a)), (Some(Look::StickRow), format!("Auf den Stick kommt die neueste Version, {}.", &VERSION_TAG[1..])));
+        assert_eq!((look_of(&a, &Cmd::PickStick(0)), foot(&a)), (Some(Look::StickRow), format!("Auf den Stick kommt die neueste Version, {}.", &gpu_unlock::model::FIRMWARE_TAG[1..])));
         assert_eq!(a.press(Cmd::PickStick(0)), Action::Run(Job::WriteStick(stick(StickAction::Copy), None)));
         // One that was split can also become a whole drive again, so it asks.
         let split = Stick { is_split: true, ..stick(StickAction::Copy) };
@@ -1134,7 +1190,7 @@ pub mod tests {
         let pair: Vec<_> = v.card.pair.iter().map(|(b, why)| (b.text.as_str(), why.as_str(), b.look)).collect();
         assert_eq!(pair, [
             ("Zurück zur 2.6 und melden", "Die 2.6 lief hier zuletzt am 21.12.", Look::Main),
-            ("Problem melden", &*format!("Bei der {} bleiben und mir Bescheid geben.", crate::plan::short(VERSION_TAG)), Look::Second),
+            ("Problem melden", &*format!("Bei der {} bleiben und mir Bescheid geben.", crate::plan::short(gpu_unlock::model::FIRMWARE_TAG)), Look::Second),
         ]);
         let small = [Cmd::Setup, Cmd::OlderPc("v2.6.0", false)];
         assert!(small.iter().all(|cmd| look_of(&a, cmd) == Some(Look::SmallLink)));
@@ -1191,7 +1247,7 @@ pub mod tests {
         let mut a = app(true, went_back);
         let v = a.view();
         let beside = |a: &App| a.view().card.beside.iter().map(|b| b.text.clone()).collect::<Vec<_>>();
-        assert_eq!(beside(&a), ["Tempo messen".to_string(), format!("Problem mit {} melden", crate::plan::short(VERSION_TAG))]);
+        assert_eq!(beside(&a), ["Tempo messen".to_string(), format!("Problem mit {} melden", crate::plan::short(gpu_unlock::model::FIRMWARE_TAG))]);
         // It ran here, so the way back was a free choice.
         assert_eq!(beside(&app(true, |p| (went_back(p), p.instead_ran = true).1)), ["Tempo messen"]);
         assert_eq!((v.by.as_str(), v.by_link.unwrap().cmd), ("Du nutzt die 2.6.0", Cmd::Newest));
@@ -1226,9 +1282,9 @@ pub mod tests {
             })
         };
         let update = |text: &str, cmd: Cmd| Some((text.to_string(), cmd));
-        assert_eq!(update_of(&old("v2.6.0")), ("Du nutzt die 2.6.0".into(), update(&format!("Auf {} aktualisieren", crate::plan::short(VERSION_TAG)), Cmd::Setup)));
+        assert_eq!(update_of(&old("v2.6.0")), ("Du nutzt die 2.6.0".into(), update(&format!("Auf {} aktualisieren", crate::plan::short(gpu_unlock::model::FIRMWARE_TAG)), Cmd::Setup)));
         // An earlier build of the same version, or a version that is not known.
-        for version in [VERSION_TAG, ""] {
+        for version in [gpu_unlock::model::FIRMWARE_TAG, ""] {
             assert_eq!(update_of(&old(version)), (VERSION_TAG.into(), update("Aktualisieren", Cmd::Setup)));
         }
         // GitHub has something newer than this program, which goes first.
@@ -1406,6 +1462,77 @@ pub mod tests {
         assert_eq!(a.receive(setup_done(None, Lock::None)), Action::None);
     }
 
+    /// The green button turns the switch on and restarts, but only if that has worked.
+    #[test]
+    fn a_laptop_that_falls_back_needs_one_click() {
+        let laptop = |admin| {
+            let mut a = app(admin, |p| {
+                installed(p);
+                (p.boot, p.boot_number, p.laptop) = ("UNLOCKED", "", true);
+            });
+            a.receive(Event::Speed(speed(31.0, "STOCK")));
+            a
+        };
+        let guard = |active, background| Event::Guard { active, partial: !active, aspm: Some(2), background };
+        let on = Action::Run(Job::Toggle(Switch::Awake, true));
+
+        let mut a = laptop(true);
+        assert_eq!(a.view().card.pair[0].0.cmd, Cmd::AwakeRestart);
+        assert_eq!(a.press(Cmd::AwakeRestart), on);
+        assert_eq!(a.receive(guard(true, true)), Action::None, "only a reading in between");
+        assert_eq!(a.receive(guard(true, false)), Action::Restart { to_stick: false });
+
+        // Only in part: no restart by itself, and the button does not ask for the same again.
+        let mut a = laptop(true);
+        a.press(Cmd::AwakeRestart);
+        assert_eq!(a.receive(guard(false, false)), Action::None);
+        let v = a.view();
+        assert_eq!(v.card.pair[0].0.cmd, Cmd::Restart);
+        assert!(v.card.lines.iter().any(|(_, l)| l == text(T::PlanChanged, Lang::De)));
+
+        // After an error the switch itself does not restart the PC.
+        let mut a = laptop(true);
+        a.press(Cmd::AwakeRestart);
+        assert_eq!(a.receive(Event::Failed { message: "no".into(), number: "", hint: None }), Action::None);
+        a.press(Cmd::Back);
+        let pc = a.pc.clone().unwrap();
+        a.receive(Event::LookAgain(Box::new(pc)));
+        assert_eq!(a.press(Cmd::Toggle(Switch::Awake, true)), on);
+        assert_eq!(a.receive(guard(true, false)), Action::None);
+
+        // As administrator the program goes on with the same button.
+        assert_eq!(laptop(false).press(Cmd::AwakeRestart), Action::Elevate("awake-restart".into()));
+        assert_eq!(Cmd::from_word("awake-restart"), Some(Cmd::AwakeRestart));
+    }
+
+    /// Nothing is broken then, and a report would not help (#129).
+    #[test]
+    fn a_full_drive_leads_to_a_stick_or_another_drive() {
+        for (drives, buttons) in [(1, vec![Cmd::Stick]), (2, vec![Cmd::Stick, Cmd::Drives])] {
+            let mut a = app(true, |p| p.drives.truncate(drives));
+            a.receive(Event::Failed { message: "C:".into(), number: "E20", hint: Some(T::DriveUntouched) });
+            assert_eq!(a.view().card.pair.iter().map(|(b, _)| b.cmd.clone()).collect::<Vec<_>>(), buttons);
+            assert!(!has(&a, &Cmd::Report));
+        }
+    }
+
+    #[test]
+    fn valorant_players_are_told_before_the_first_setup() {
+        let hint = |change: fn(&mut Pc)| {
+            let a = app(true, |p| {
+                p.vanguard = true;
+                change(p);
+            });
+            a.view().card.hints.contains(&text(T::VanguardNote, Lang::De).to_string())
+        };
+        assert!(hint(|_| ()) && !hint(|p| p.vanguard = false));
+        // They know it already, and an update changes nothing about it.
+        assert!(!hint(|p| {
+            installed(p);
+            p.status = "in_place_ok".into();
+        }));
+    }
+
     /// The page before the restart promises that the program shows how to go on, also if the old version still works.
     #[test]
     fn an_update_that_did_not_start_is_not_silent() {
@@ -1419,6 +1546,10 @@ pub mod tests {
         assert_eq!(line(0), [text(T::UpdateOptional, Lang::De)]);
         assert_eq!(line(1), [text(T::UpdateMissed, Lang::De)]);
         assert!(line(2).len() == 1 && line(2)[0].contains("GPU Unlock Setup") && !line(2)[0].contains("{0}"));
+        // It froze (#117). The next try takes the older driver away first, so one sentence is enough.
+        let mut frozen = at(1);
+        frozen.pc.as_mut().unwrap().console_gap = true;
+        assert_eq!(frozen.view().card.lines, [(crate::view::Line::Normal, text(T::UpdateFroze, Lang::De).to_string())]);
         for missed in 0..3 {
             assert!(has(&at(missed), &Cmd::Setup) && has(&at(missed), &Cmd::Measure));
         }
@@ -1577,7 +1708,7 @@ pub mod tests {
         let foot = card.foot.unwrap();
         assert_eq!(foot.right.unwrap().text, "Zurück zur 2.6");
         let update = foot.left.unwrap();
-        assert_eq!(update.text, format!("Auf {} aktualisieren", crate::plan::short(VERSION_TAG)));
+        assert_eq!(update.text, format!("Auf {} aktualisieren", crate::plan::short(gpu_unlock::model::FIRMWARE_TAG)));
         assert!(matches!(older.press(update.cmd), Action::Run(Job::Setup { .. })));
     }
 
@@ -1604,6 +1735,81 @@ pub mod tests {
         let mut a = app(false, |_| ());
         a.press(Cmd::PickDrive("C".into()));
         assert_eq!(a.arguments(Some("setup")), ["--lang", "de", "--do", "setup", "--drive", "C"]);
+    }
+
+    #[test]
+    fn repair_and_resume_always_recheck_the_current_state() {
+        let mut a=app(true,|_|{});
+        assert!(matches!(a.press(Cmd::Setup),Action::Run(Job::Setup{..})));
+        a.receive(Event::Progress(T::DoCopy,Some(0.75)));
+        a.receive(Event::Failed{message:"copy".into(),number:"E14",hint:None});
+        assert!(has(&a,&Cmd::Retry));
+        assert!(matches!(a.press(Cmd::Retry),Action::Run(Job::Setup{..})));
+        a.receive(Event::Failed{message:"file".into(),number:"E15",hint:None});
+        assert!(has(&a,&Cmd::Update));
+        assert!(matches!(a.press(Cmd::Update),Action::Run(Job::Load{then:None,..})));
+        assert_eq!(a.receive(Event::Loaded("local-package".into())),Action::None);
+        a.receive(Event::Failed{message:"undo".into(),number:"E22",hint:None});
+        assert_eq!(a.press(Cmd::Undo),Action::Run(Job::UndoPlan));
+    }
+
+    #[test]
+    fn power_plan_refresh_keeps_the_speed_result_and_respects_pending_changes() {
+        let mut a = app(true,|p| {installed(p);p.laptop=true;});
+        let update = |active,background| Event::Guard {active,partial:!active,aspm:Some(if active {0} else {2}),background};
+        a.receive(update(true,false));
+        a.receive(Event::Speed(speed(15.5,"STOCK")));
+        assert!(a.can_read_guard());
+        a.receive(update(false,true));
+        assert!(a.view().card.lines.iter().any(|(_,t)| t==text(T::PlanChanged,Lang::De)));
+        assert_eq!(a.speed.as_ref().unwrap().unlocked(),Some(false));
+        a.press(Cmd::Toggle(Switch::Awake,true));
+        a.receive(update(true,true));
+        assert!(a.waiting && a.pc.as_ref().unwrap().guard_partial);
+        a.receive(update(true,false));
+        assert!(!a.waiting && !a.pc.as_ref().unwrap().guard_partial);
+        assert!(a.pc.as_ref().unwrap().switches.contains(&(Switch::Awake,true)));
+    }
+
+    #[test]
+    fn stock_measurement_does_not_hide_driver_order_hint_and_ambiguous_probe_is_not_a_bios_instruction() {
+        let mut a=app(true,|p| {installed(p);p.driver_without_log=true;p.boot="UNKNOWN";p.boot_number="E12";});
+        a.receive(Event::Speed(speed(35.5,"STOCK")));
+        assert!(a.view().card.lines.iter().any(|(_,t)| t.contains("Ultra Fast")));
+        let a=app(true,|p| {installed(p);p.uncertain_csm=true;p.boot="CSM_STOPPED";});
+        let v=a.view();
+        assert_eq!(v.card.head,text(T::ProbeStopped,Lang::De));
+        assert_eq!(v.card.pair.iter().map(|(b,_)| b.cmd.clone()).collect::<Vec<_>>(),[Cmd::Stick,Cmd::Report]);
+        assert!(v.tools.iter().any(|b| b.cmd==Cmd::SaveLog) && !v.card.lines.iter().any(|(_,t)| t.contains('#')));
+        assert!(!has(&a,&Cmd::Bios(Topic::Csm)));
+    }
+
+    #[test]
+    fn after_the_stop_of_an_older_menu_the_card_can_be_set_up_at_once() {
+        // `pc::this_start` turns that stop into an unknown start with a log (#121).
+        let new = |p: &mut Pc| (p.installed, p.status, p.has_log, p.boot, p.boot_number) = (false, "not_installed".into(), true, "UNKNOWN", "E12");
+        let a = app(true, new);
+        assert!(has(&a, &Cmd::Setup) && !has(&a, &Cmd::Bios(Topic::Csm)));
+        assert_ne!(a.view().card.head, text(T::ProbeStopped, Lang::De));
+        // The partition of that try is still there and is used again.
+        let a = app(true, |p| { new(p); p.has_partition = true; });
+        assert!(has(&a, &Cmd::Setup));
+        // An older setup that still unlocks gets the normal update.
+        let a = app(true, |p| { new(p); installed(p); p.status = "in_place_ok".into(); });
+        assert!(has(&a, &Cmd::Setup));
+    }
+
+    #[test]
+    fn blackwell_and_missing_boot_log_have_targeted_advice() {
+        let black = app(true,|p| {p.cards[0].supported=false; p.blackwell_only=true;});
+        let v = black.view();
+        assert!(!v.card.all_buttons().any(|b| b.cmd==Cmd::Report));
+        assert!(v.card.lines.iter().any(|(_,t)| t.contains("Blackwell")));
+        for driver in [true,false] {
+            let a = app(true,|p| {installed(p);p.boot="UNKNOWN";p.boot_number="E12";p.driver_without_log=driver;p.fast_boot=false;});
+            assert_eq!(a.view().card.lines.iter().any(|(_,t)| t.contains("Ultra Fast")),driver);
+            assert_eq!(a.view().card.head,text(T::BootUnknown,Lang::De));
+        }
     }
 
     #[test]

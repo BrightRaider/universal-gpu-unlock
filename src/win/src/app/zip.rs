@@ -75,13 +75,20 @@ fn read_index(data: &[u8]) -> Option<Vec<Result<Entry, String>>> {
 }
 
 /// Unpacks into a new folder. All paths are checked before the first file is written.
-pub fn unpack(data: &[u8], folder: &Path) -> Result<(), String> {
+#[cfg(test)]
+pub fn unpack(data:&[u8],folder:&Path)->Result<(),String> {
+    fs::create_dir(folder).map_err(|e|e.to_string())?;
+    let result=unpack_into(data,folder);
+    if result.is_err() {let _=fs::remove_dir_all(folder);}
+    result
+}
+
+pub fn unpack_into(data: &[u8], folder: &Path) -> Result<(), String> {
     const BROKEN: &str = "The ZIP file is damaged.";
     let entries: Vec<Entry> = read_index(data).ok_or(BROKEN)?.into_iter().collect::<Result<_, _>>()?;
     if entries.iter().map(|e| e.size).sum::<usize>() > MAX_TOTAL {
         return Err("The ZIP file is unexpectedly large.".into());
     }
-    fs::create_dir(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     for entry in entries {
         let target = folder.join(&entry.path);
         let failed = |e: std::io::Error| format!("{}: {e}", target.display());

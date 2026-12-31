@@ -30,6 +30,7 @@ BOOLEAN GuDetectCsmVideoDriver(UINT64 pci_attributes, BOOLEAN has_nv_agent,
 #define GU_REBAR_UNSUPPORTED 3U
 #endif
 UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t);
+BOOLEAN GuCsmAutoOnSecondary(EFI_SYSTEM_TABLE *t);
 UINT32 GuDetectRebarState(UINT64 bar1_bytes, BOOLEAN has_pcie_cap, BOOLEAN has_rebar_cap,
                           UINT32 rebar_size_code, BOOLEAN is_turing);
 UINT32 GuProbePreMenuRebarStatus(EFI_SYSTEM_TABLE *t);

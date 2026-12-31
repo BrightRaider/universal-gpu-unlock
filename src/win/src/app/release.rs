@@ -122,13 +122,50 @@ pub fn load(release: &Release, beside: Option<&Path>, progress: &mut dyn FnMut(T
     progress(T::DoLoad, Some(0.0));
     let mut shown = 0;
     let size = release.size as usize;
-    let data = get(&release.url, size, 30_000, &mut |got| {
+    let mut fetch = || get(&release.url, size, 30_000, &mut |got| {
         let percent = got * 100 / size;
         if percent > shown {
             shown = percent;
             progress(T::DoLoad, Some(percent as f32 / 100.0));
         }
-    })?;
+    });
+    let data = match fetch() {
+        Err(LoadError::NoConnection(408|500|502|503|504|12002|12030)) => fetch()?,
+        Ok(data) if data.len()<size => fetch()?,
+        other => other?,
+    };
+    unpack_checked(release,beside,data,None,progress)
+}
+
+/// An offline package is an explicit pair of files beside the running application.
+/// The sidecar detects corruption. It only has independent authority when obtained separately.
+pub fn offline(folder:&Path,progress:&mut dyn FnMut(T,Option<f32>)) -> Result<Option<PathBuf>,LoadError> {
+    let exe=std::env::current_exe().map_err(|e|e.to_string())?;
+    offline_for(folder,&exe,progress)
+}
+
+fn offline_for(folder:&Path,exe:&Path,progress:&mut dyn FnMut(T,Option<f32>))->Result<Option<PathBuf>,LoadError> {
+    let name = format!("Universal_GPU_Unlock_{VERSION_TAG}.zip");
+    let file = folder.join(&name);
+    let digest = folder.join(format!("{name}.sha256"));
+    if !file.is_file() || !digest.is_file() { return Ok(None); }
+    progress(T::DoCheck,None);
+    let size = fs::metadata(&file).map_err(|e|e.to_string())?.len();
+    if !(1..=MAX_SIZE).contains(&size) || fs::metadata(&digest).map_err(|e|e.to_string())?.len()>1024 {
+        return Err("Invalid local ZIP or checksum size.".to_string().into());
+    }
+    let raw = fs::read_to_string(&digest).map_err(|e|e.to_string())?;
+    let hash = raw.split_whitespace().next().unwrap_or_default();
+    if hash.len()!=64 || !hash.bytes().all(|b|b.is_ascii_hexdigit()) {
+        return Err("Invalid SHA-256 file.".to_string().into());
+    }
+    let release = Release {tag:VERSION_TAG.into(),size,sha256:hash.to_ascii_lowercase(),url:String::new()};
+    let data = fs::read(file).map_err(|e|e.to_string())?;
+    unpack_checked(&release,Some(folder),data,Some(exe),progress).map(Some)
+}
+
+fn unpack_checked(release:&Release,beside:Option<&Path>,data:Vec<u8>,local_exe:Option<&Path>,progress:&mut dyn FnMut(T,Option<f32>)) -> Result<PathBuf,LoadError> {
+    let size = release.size as usize;
     progress(T::DoCheck, None);
     if data.len() != size {
         return Err(format!("The download is incomplete ({} of {size} bytes).", data.len()).into());
@@ -140,12 +177,19 @@ pub fn load(release: &Release, beside: Option<&Path>, progress: &mut dyn FnMut(T
     let place = beside.filter(|p| sys::is_good_place(p)).map(Path::to_path_buf).or_else(sys::downloads);
     let folder = free_folder(&place.ok_or("There is no folder for the download.".to_string())?, &release.tag);
     // Under a temporary name until everything is checked, so that nobody starts a broken folder.
-    let temporary = PathBuf::from(format!("{}.new", folder.display()));
-    if temporary.exists() {
-        return Err(format!("{} already exists.", temporary.display()).into());
-    }
-    let result = zip::unpack(&data, &temporary)
+    let temporary = folder.with_file_name(format!("{}.{}.new",folder.file_name().unwrap_or_default().to_string_lossy(),std::process::id()));
+    fs::create_dir(&temporary).map_err(|e|format!("{}: {e}",temporary.display()))?;
+    let result = zip::unpack_into(&data, &temporary)
         .and_then(|()| check_folder(&temporary, &release.tag))
+        .and_then(|()| {
+            if let Some(exe)=local_exe {
+                if gpu_unlock::install::sha256_file(exe)? != gpu_unlock::install::sha256_file(&temporary.join(EXE))? {
+                    return Err("Local ZIP does not match this program.".into());
+                }
+            }
+            if release.tag==VERSION_TAG { gpu_unlock::install::build_usb_manifest(&temporary,None)?; }
+            Ok(())
+        })
         .and_then(|()| fs::rename(&temporary, &folder).map_err(|e| format!("{}: {e}", folder.display())));
     if let Err(text) = result {
         // Only the folder that this run created itself.
@@ -164,18 +208,24 @@ fn free_folder(place: &Path, tag: &str) -> PathBuf {
 
 /// The files of exactly this version.
 fn has_files(folder: &Path, tag: &str) -> bool {
-    let version = fs::read_to_string(folder.join(r"src\version.h")).unwrap_or_default();
+    let version = fs::read_to_string(folder.join(r"src\win\Cargo.toml")).unwrap_or_default();
     let needed = ["src\\profile.c", "bin\\BOOTX64.EFI", "bin\\AdaUnlockDxe.efi", "bin\\gpu-unlock.exe"];
-    let own = version.lines().find_map(|l| l.strip_prefix("#define GU_VERSION_TAG ")).map(|v| v.trim().trim_matches('"'));
-    own == Some(tag) && needed.iter().all(|f| folder.join(f).is_file())
+    let own = version.lines().find_map(|l| l.strip_prefix("version = ")).map(|v| v.trim().trim_matches('"'));
+    own.is_some() && own == tag.strip_prefix('v') && needed.iter().all(|f| folder.join(f).is_file())
 }
 
 /// The version must fit, and the boot files must carry my signature.
-fn check_folder(folder: &Path, tag: &str) -> Result<(), String> {
+pub fn check_folder(folder: &Path, tag: &str) -> Result<(), String> {
     if !has_files(folder, tag) || !folder.join(EXE).is_file() {
         return Err(format!("Files of {tag} are missing in the download."));
     }
     ["bin\\BOOTX64.EFI", "bin\\AdaUnlockDxe.efi"].iter().try_for_each(|f| check_signature(&folder.join(f)))
+}
+
+/// Verify only the files beside this executable. Do not fetch anything or run setup.
+pub fn check_package(folder: &Path) -> Result<(), String> {
+    check_folder(folder, VERSION_TAG)?;
+    gpu_unlock::install::build_usb_manifest(folder, None).map(|_| ())
 }
 
 /// Looks for the files of this version: next to the program, then where a download puts them.
@@ -275,6 +325,37 @@ mod tests {
         fs::remove_file(&file).unwrap();
         assert!(check_signature(&bin.join("gpu-unlock.exe")).is_err());
         assert!(check_signature(&gpu_unlock::win32::trusted_windows_exe("ntdll.dll").unwrap()).is_err());
+    }
+
+    /// Optional local integration test of the two artifacts created by the release build.
+    #[test]
+    #[ignore]
+    fn built_zip_works_offline() {
+        let dir = PathBuf::from(std::env::var_os("GU_PACKAGE_TEST_DIR").expect("temporary staging directory"));
+        let exe=dir.join(EXE);
+        let mut steps=Vec::new();
+        let package=offline_for(&dir,&exe,&mut |t,_|steps.push(t)).unwrap().unwrap();
+        assert_eq!(package.parent(),Some(dir.as_path()));
+        assert!(has_files(&package,VERSION_TAG));
+        assert!(steps.contains(&T::DoCheck));
+        assert!(package.join("tools/gpu_dashboard.py").is_file());
+        assert_eq!(find_files(&dir),Some(package.clone()));
+        assert!(gpu_unlock::install::build_usb_manifest(&package,None).is_ok());
+    }
+
+    #[test]
+    fn offline_rejects_missing_or_wrong_digest_before_unpacking() {
+        let dir = std::env::temp_dir().join(format!("gu-offline-{}",std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let name=format!("Universal_GPU_Unlock_{VERSION_TAG}.zip");
+        fs::write(dir.join(&name),b"broken").unwrap();
+        assert_eq!(offline(&dir,&mut |_,_|{}),Ok(None));
+        for hash in ["bad".to_string(),"0".repeat(64)] {
+            fs::write(dir.join(format!("{name}.sha256")),hash).unwrap();
+            assert!(offline(&dir,&mut |_,_|{}).is_err());
+        }
+        assert_eq!(fs::read_dir(&dir).unwrap().count(),2);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

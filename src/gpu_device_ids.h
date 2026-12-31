@@ -23,6 +23,7 @@
   X(0x2807U) /* RTX 4060 Ti Variant (AD106) */ \
   X(0x2808U) /* RTX 4060 (AD106) */ \
   X(0x2820U) /* RTX 4070 Laptop (AD106) */ \
+  X(0x2822U) /* RTX 3050 A Laptop (AD106) */ \
   X(0x2860U) /* RTX 4070 Laptop (AD106) */ \
   X(0x2882U) /* RTX 4060 Desktop (AD107) */ \
   X(0x28a0U) /* RTX 4060 Laptop (AD107) */ \

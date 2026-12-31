@@ -2,6 +2,7 @@
 #![windows_subsystem = "windows"]
 mod app;
 mod draw;
+mod history;
 mod jobs;
 mod pc;
 mod plan;
@@ -49,6 +50,23 @@ impl Options {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Offline validation of a handoff, before single-instance handling, hardware
+    // checks, networking or any pending action. Never run --do in this mode.
+    if args.iter().any(|arg| arg == "--check-package") {
+        let options = Options::parse(&args);
+        let result = release::check_package(&jobs::exe_folder());
+        let reply = serde_json::json!({
+            "ok": result.is_ok(),
+            "version_tag": gpu_unlock::model::VERSION_TAG,
+            "firmware_tag": gpu_unlock::model::FIRMWARE_TAG,
+            "language": options.lang.map(Lang::code),
+            "position": options.position,
+            "action": options.cmd.as_ref().and_then(Cmd::word),
+            "error": result.as_ref().err(),
+        });
+        println!("{reply}");
+        std::process::exit(i32::from(result.is_err()));
+    }
     // The speed test runs in its own process, so that a crash in a driver cannot close the window.
     if args == ["speed", "--json"] {
         println!("{}", serde_json::to_string(&gpu_speed::measure_all()).unwrap_or_default());
@@ -105,6 +123,9 @@ mod pictures {
                 if let (Page::Failed { message, number: "E21", .. }, false) = (&mut app.page, name.contains("defender")) {
                     *message = crate::texts::fill(T::NoGitHub, lang, &["12007"]);
                 }
+                if let (Page::Failed { message, .. }, true) = (&mut app.page, name.contains("voll")) {
+                    *message = crate::texts::fill(T::NoShrink, lang, &["C:"]);
+                }
                 crate::draw::save_png(&app.view(), lang, 1.5, &folder.join(format!("{name}_{}.png", lang.code())));
             }
         }
@@ -123,6 +144,11 @@ mod pictures {
         };
         let start = |change: &dyn Fn(&mut Pc)| at(change, Page::Start);
         let new = |_: &mut Pc| ();
+        let no_room = || Page::Failed {
+            message: String::new(),
+            number: "E20",
+            hint: Some(T::DriveUntouched),
+        };
         let after = |mut a: App, event: Event| {
             a.receive(event);
             a
@@ -358,6 +384,65 @@ mod pictures {
             ("19b_kopieren_fehlt", at(&new, copy_failed)),
             ("20_laden", at(&new, Page::Working(T::DoLoad, None, Some(0.4)))),
             ("21_python", at(&installed, Page::PythonMissing)),
+            ("22_asus", start(&|p| {
+                installed(p);
+                p.boot="UNKNOWN";
+                p.boot_number="E12";
+                p.driver_without_log=true;
+                p.changes="NVIDIA 570.1 → 590.1, BIOS 1805 → 1900".into();
+            })),
+            ("23_blackwell", start(&|p| {
+                p.cards[0].name="NVIDIA GeForce RTX 5090".into();
+                p.cards[0].supported=false;
+                p.blackwell_only=true;
+            })),
+            ("24_guard", after(start(&|p| {
+                installed(p);
+                p.laptop=true;
+                p.guard_partial=true;
+                p.guard_aspm=Some(2);
+                p.cards[0].name="NVIDIA GeForce RTX 3050 Ti Laptop GPU".into();
+            }),Event::Speed(speed(15.5,"STOCK")))),
+            ("25_partial", {
+                let mut m=speed(232.0,"UNLOCKED");
+                let mut second=speed(119.0,"STOCK").gpus.remove(0);
+                second.pci_bus=45;
+                m.gpus.push(second);
+                after(start(&|p| {
+                    installed(p);
+                    p.cards.push(p.cards[0].clone());
+                    p.boot="PARTIAL";
+                    p.partial=Some((1,2));
+                }),Event::Speed(m))
+            }),
+            ("28_csm_probe",start(&|p| {
+                installed(p);
+                p.boot="CSM_STOPPED";
+                p.uncertain_csm=true;
+                p.laptop=true;
+                p.cards[0].name="NVIDIA GeForce RTX 3060 Laptop GPU".into();
+            })),
+            ("29_gigabyte",after(start(&|p| {
+                installed(p);p.boot="UNKNOWN";p.boot_number="E12";p.driver_without_log=true;
+                p.board=Board::new("Gigabyte","X870 AORUS STEALTH");
+                p.cards[0].name="NVIDIA GeForce RTX 2080".into();
+            }),Event::Speed(speed(35.5,"STOCK")))),
+            ("26_console", start(&|p| {failed(p);p.console_gap=true;})),
+            ("26b_update_haengt", start(&|p| {
+                quiet_update(p);
+                (p.version, p.missed, p.console_gap) = ("v3.0.3".into(), 1, true);
+            })),
+            ("30_voll", at(&|p| p.drives.truncate(1), no_room())),
+            ("30b_voll_zwei", at(&new, no_room())),
+            ("31_vanguard", start(&|p| p.vanguard = true)),
+            ("27_long_labels", {
+                let mut m=speed(232.0,"UNLOCKED");
+                m.gpus[0].name="NVIDIA GeForce RTX 4090 Laptop GPU with a very long model name".into();
+                let mut second=m.gpus[0].clone();
+                second.pci_bus=45;
+                m.gpus.push(second);
+                after(start(&installed), Event::Speed(m))
+            }),
         ]
     }
 }

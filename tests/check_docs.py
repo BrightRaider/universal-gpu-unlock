@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Checks the documents: local links and anchors, old project names, and the error numbers.
 
-Only files that git tracks are checked. Links to other sites are not opened.
+Checks the repository and extracted packages offline. Links to other sites are not opened.
 """
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -149,10 +150,52 @@ def check_bios_ways():
             if program.get((number, board)) != page.get((number, board))]
 
 
+def check_release_docs(check_bin):
+    problems = []
+    version = re.search(r'^version\s*=\s*"([^"]+)"', read("src/win/Cargo.toml"), re.M).group(1)
+    firmware = re.search(r'^#define GU_VERSION_TAG\s+"([^"]+)"', read("bin/version.h"), re.M).group(1)
+    if firmware != "v" + version or read("src/version.h") != read("bin/version.h"):
+        problems.append("Release version mismatch between Windows and the firmware headers")
+    guide = "docs/WINDOWS_" + version.rsplit(".", 1)[0] + ".md"
+    checks = {
+        "DOCUMENTATION.md": [f"**Windows version** v{version}", f"**Signed firmware** {firmware}"],
+        "CHANGELOG.md": [f"## [v{version}]"],
+        "docs/index.html": [f'var VERSION="{version}"'],
+        guide: [f"# Windows {version}", firmware],
+    }
+    # The READMEs show the version in the release badge.
+    for path in ("docs/DETAILS.md", "docs/DETAILS.de.md", "docs/DETAILS.zh-CN.md", "docs/technical.html"):
+        label = "Windows 应用" if path.endswith(".zh-CN.md") else "Windows"
+        checks[path] = [f"{label} {version}", firmware.lstrip("v")]
+    for path, markers in checks.items():
+        doc = read(path) if os.path.isfile(os.path.join(ROOT, path)) else ""
+        for marker in markers:
+            if marker not in doc:
+                problems.append(f"{path} lacks the current release reference {marker}")
+    if check_bin:
+        for name in ("README.md", "DOCUMENTATION.md", "CHANGELOG.md"):
+            original = Path(ROOT, name)
+            copy = Path(ROOT, "bin", name)
+            if not copy.is_file() or original.read_bytes() != copy.read_bytes():
+                problems.append(f"bin/{name} is missing or out of date")
+    return problems
+
+
 def main():
-    tracked = subprocess.run(["git", "ls-files", "*.md", "*.html"], cwd=ROOT, capture_output=True, text=True, check=True)
-    paths = [p for p in tracked.stdout.split() if not p.startswith(SKIPPED) and os.path.isfile(os.path.join(ROOT, p))]
+    if os.path.exists(os.path.join(ROOT, ".git")):
+        tracked = subprocess.run(["git", "ls-files", "-z", "*.md", "*.html"], cwd=ROOT, capture_output=True, check=True)
+        files = set(tracked.stdout.decode("utf-8").split("\0"))
+        files.update(("docs/HARDWARE.md", "docs/WINDOWS_3.1.md"))
+    else:
+        files = set()
+        for folder, dirs, names in os.walk(ROOT):
+            dirs[:] = [d for d in dirs if d not in (".git", "bin", "target", "scratch", "__pycache__")]
+            for name in names:
+                if name.endswith((".md", ".html")):
+                    files.add(os.path.relpath(os.path.join(folder, name), ROOT).replace(os.sep, "/"))
+    paths = sorted(p for p in files if p and not p.startswith(SKIPPED) and os.path.isfile(os.path.join(ROOT, p)))
     problems = check_links(paths) + check_error_numbers() + check_bios_ways()
+    problems += check_release_docs("--check-bin" in sys.argv or not os.path.exists(os.path.join(ROOT, ".git")))
     problems += [f"{p}: old name {name}" for p in paths for name in OLD_NAMES if name in read(p)]
     for problem in problems:
         print(problem)

@@ -722,15 +722,24 @@ impl Builder<'_> {
         let largest = card.bars.iter().map(|b| b.value).fold(1.0, f64::max);
         let label = card.bars.iter().map(|b| self.pen.width(&b.label, NORMAL)).max().unwrap_or(0).max(self.px(72.0));
         let (value, gap) = (self.px(100.0), self.px(14.0));
+        // Long PCI / model labels go above the bars so they cannot collapse the scale.
+        let stacked = width - label - value - 2 * gap < self.px(130.0);
+        let inset = if stacked { 0 } else { label + gap };
         for bar in &card.bars {
             self.y += self.px(12.0);
+            if stacked {
+                let height = self.text(x, width, &bar.label, NORMAL, TEXT);
+                self.y += height + self.px(4.0);
+            }
             let h = self.px(20.0);
             let row = |x: i32, w: i32| Rect { x, y: self.y, w, h };
-            let track = Rect { x: x + label + gap, y: self.y + self.px(2.0), w: width - label - value - 2 * gap, h: self.px(16.0) };
+            let track = Rect { x: x + inset, y: self.y + self.px(2.0), w: (width - inset - value - gap).max(0), h: self.px(16.0) };
             let full = Rect { w: (track.w as f64 * bar.value / largest) as i32, ..track };
             let text = |rect, text: String, font, align| Shape::Text { rect, text, font, color: TEXT, align };
+            if !stacked {
+                self.out.shapes.push(text(row(x, label), bar.label.clone(), NORMAL, Align::Left));
+            }
             let shapes = [
-                text(row(x, label), bar.label.clone(), NORMAL, Align::Left),
                 Shape::Fill(track, TRACK),
                 Shape::Fill(full, if bar.good { GREEN } else { 0x757575 }),
                 text(row(x + width - value, value), format!("{:.0} TFLOPS", bar.value), if bar.good { bold(15) } else { NORMAL }, Align::Right),

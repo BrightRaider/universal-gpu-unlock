@@ -99,6 +99,7 @@ function New-GuUnlockPartition([string]$Letter) {
         if ($shrunk) { try { Resize-Partition -InputObject $shrunk -Size $source.Size } catch {} }
         throw
     }
+    Save-GuOwner $new
     # The partition works with a drive letter too, so report any hide failure instead of rolling back.
     $hideWarning = ''
     try {
@@ -125,7 +126,7 @@ function Get-GuForeignEntries([string[]]$Entries) {
 # What happens with the extra partition. Action: 'none' (there is none), 'keep' (it must stay,
 # Reason says why) or 'delete'. Grow is the drive that gets the space back, if there is one.
 # $Found are all extra partitions of this PC, $OnDisk are all partitions of the same disk.
-function Get-GuUndoPlan($Found, $OnDisk, [string[]]$Entries) {
+function Get-GuUndoPlan($Found, $OnDisk, [string[]]$Entries, [bool]$Own = $true) {
     function New-Plan([string]$Action, [string]$Reason = '', $Target = $null, $Grow = $null, [long]$GrowTo = 0) {
         [pscustomobject]@{ Action = $Action; Reason = $Reason; Target = $Target; Grow = $Grow; GrowTo = $GrowTo }
     }
@@ -133,7 +134,7 @@ function Get-GuUndoPlan($Found, $OnDisk, [string[]]$Entries) {
     if (-not $found.Count) { return New-Plan 'none' }
     if ($found.Count -gt 1) { return New-Plan 'keep' 'many' }
     $target = $found[0].Partition
-    if ($target.IsBoot -or $target.IsSystem -or $target.GptType -ne $GuBasicData -or $target.Size -gt 2GB -or -not $target.Guid) {
+    if (-not $Own -or $target.IsBoot -or $target.IsSystem -or $target.GptType -ne $GuBasicData -or $target.Size -gt 2GB -or -not $target.Guid) {
         return New-Plan 'keep' 'strange'
     }
     if (@(Get-GuForeignEntries $Entries).Count) { return New-Plan 'keep' 'foreign' }
@@ -146,22 +147,72 @@ function Get-GuUndoPlan($Found, $OnDisk, [string[]]$Entries) {
     New-Plan 'delete' '' $target
 }
 
+function Get-GuOwnerPath {
+    Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'UniversalGpuUnlock\partition-id.txt'
+}
+
+function Save-GuOwner($Part) {
+    $file = Get-GuOwnerPath
+    $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+    [IO.File]::WriteAllText($file, "$($Part.Guid)|$($Part.Offset)|$($Part.Size)")
+}
+
+# False if this program has created another partition than this one. Versions before 3.1 wrote no record,
+# and the record of a partition that is gone says nothing. Then the name, the size and the files decide.
+function Test-GuOwner($Part) {
+    $file = Get-GuOwnerPath
+    if (-not [IO.File]::Exists($file)) { return $true }
+    $record = [IO.File]::ReadAllText($file).Trim()
+    if ($record -eq "$($Part.Guid)|$($Part.Offset)|$($Part.Size)") { return $true }
+    $all = @(Get-Partition | ForEach-Object Guid)
+    $all -contains $Part.Guid -and $all -notcontains $record.Split('|')[0]
+}
+
+function Clear-GuOwner {
+    try { [IO.File]::Delete((Get-GuOwnerPath)) } catch {}
+}
+
+# Enumerate only known directories. An unknown child or an unreadable directory keeps the volume.
+function Get-GuUnknownFiles([string]$Root, [string]$Prefix) {
+    $dirs = 'EFI','EFI\BOOT','EFI\Drivers','EFI\GPU-UNLOCK','GPU-UNLOCK','AD102-UNLOCK','AD102-ASSETS','GA102-ASSETS','TU102-ASSETS'
+    foreach ($path in [IO.Directory]::GetFileSystemEntries($Root + $Prefix)) {
+        $name = $Prefix + [IO.Path]::GetFileName($path)
+        # A part of an interrupted copy has the name of its file and this ending.
+        $file = $name -replace '\.gu-new$', ''
+        if ([IO.Directory]::Exists($path)) {
+            if ($name -eq 'System Volume Information') { continue }
+            # Windows creates it on every drive with a letter. Only a deleted file in it belongs to somebody.
+            if ($name -eq '$RECYCLE.BIN' -and -not @([IO.Directory]::GetFiles($path, '*', 'AllDirectories') | Where-Object { [IO.Path]::GetFileName($_) -ne 'desktop.ini' }).Count) { continue }
+            if ($name -in $dirs -and -not ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint)) {
+                Get-GuUnknownFiles $Root ($name + '\')
+                continue
+            }
+        } elseif ($file -in 'AdaUnlock_SecureBoot.cer','EFI\BOOT\lang.cfg','EFI\BOOT\AdaUnlockDxe.efi','EFI\GPU-UNLOCK\GpuUnlock.efi' -or
+                  $file -match '^EFI\\Drivers\\AdaUnlockDxe?[1-9]?\.efi$' -or
+                  $file -match '^(GPU-UNLOCK|AD102-UNLOCK)\\(RUN[0-9]{4}\.TXT|AUTOINST\.FLG|ATTEMPT\.FLG|DISABLE\.FLG|DXE_PEND\.CNT)$' -or
+                  ($file -in ($env:GU_ASSET_FILES -split '\|'))) { continue }
+        '?' # Never feed an unknown name back through the shallow legacy allowlist.
+        return
+    }
+}
+
 function Get-GuCurrentUndoPlan {
     # Encrypted by Windows it is of no use for the unlock, but it must go too. A locked one has no name
     # and is not found, so nothing is deleted that cannot be read.
     $found = @(Get-GuExtraPartition)
     $entries = @()
     $onDisk = @()
+    $own = $true
     if ($found.Count -eq 1) {
         $root = ([string]$found[0].Volume.Path).TrimEnd('\') + '\'
         # A folder that cannot be read counts as foreign, so the partition stays.
         try {
-            $entries = @([IO.Directory]::GetFileSystemEntries($root) | ForEach-Object { [IO.Path]::GetFileName($_) })
-            if ($entries -contains 'EFI') { $entries += [IO.Directory]::GetFileSystemEntries("${root}EFI") | ForEach-Object { 'EFI\' + [IO.Path]::GetFileName($_) } }
+            $entries = @(Get-GuUnknownFiles $root '')
+            $own = Test-GuOwner $found[0].Partition
         } catch { $entries = @('?') }
         $onDisk = @(Get-Partition -DiskNumber $found[0].Partition.DiskNumber -ErrorAction SilentlyContinue)
     }
-    Get-GuUndoPlan $found $onDisk $entries
+    Get-GuUndoPlan $found $onDisk $entries $own
 }
 
 # Everything that must be the same before and after the question.
@@ -175,6 +226,7 @@ function Get-GuUndoIdentity($Plan) {
 function Remove-GuExtraPartition($Plan, [string]$Identity) {
     if ($Plan.Action -ne 'delete' -or -not $Identity -or (Get-GuUndoIdentity $Plan) -ne $Identity) { throw 'The drives have changed.' }
     Remove-Partition -InputObject $Plan.Target -Confirm:$false
+    Clear-GuOwner
     if (-not $Plan.Grow) { return }
     $grow = Get-Partition -DiskNumber $Plan.Grow.DiskNumber -PartitionNumber $Plan.Grow.PartitionNumber
     if ($grow.Guid -ne $Plan.Grow.Guid) { throw 'The drives have changed.' }
@@ -199,7 +251,9 @@ function Get-GuDataPartitions($Partitions) {
 
 # The disk of a stick. $Bytes is the size that the user has seen.
 function Get-GuStickDisk([string]$Letter, [long]$Bytes) {
-    $disk = Get-Disk -Number (Get-Partition -DriveLetter $Letter).DiskNumber
+    $part = Get-Partition -DriveLetter $Letter
+    $disk = Get-Disk -Number $part.DiskNumber
+    if ($env:GU_DISK_ACTION -and $env:GU_DISK_IDENTITY -ne "disk-$($disk.Number)|$($part.Offset)|$($part.Size)") { throw 'The USB stick changed.' }
     if (-not (Test-GuSafeRemovableDisk $disk) -or $disk.Size -ne $Bytes) { throw 'The USB stick changed.' }
     $disk
 }
@@ -224,6 +278,10 @@ function Split-GuUsbStick([string]$Letter, [long]$Bytes) {
 # Makes one full-size drive out of a stick again.
 function Join-GuUsbStick([string]$Letter, [long]$Bytes) {
     $disk = Get-GuStickDisk $Letter $Bytes
+    $parts = @(Get-GuDataPartitions @(Get-Partition -DiskNumber $disk.Number))
+    if ($parts.Count -ne 2) { throw 'The USB layout changed.' }
+    $volumes = @($parts | Get-Volume)
+    if ($volumes.Count -ne 2 -or 'GPU_UNLOCK' -notin $volumes.FileSystemLabel -or 'USB_DATA' -notin $volumes.FileSystemLabel) { throw 'The USB volumes changed.' }
     if ($disk.PartitionStyle -ne 'RAW') { Clear-Disk -Number $disk.Number -RemoveData -RemoveOEM -Confirm:$false }
     Initialize-Disk -Number $disk.Number -PartitionStyle $(if ($disk.Size -gt 2TB) { 'GPT' } else { 'MBR' })
     $part = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter

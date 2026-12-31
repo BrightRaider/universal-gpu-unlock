@@ -31,6 +31,10 @@ pub struct RunLogCandidate {
     pub attempt_flag_present: bool,
     pub s3_tier1: bool,
     pub s3_tier2: bool,
+    pub uncertain_csm: bool,
+    /// The unlock menu froze before it could be seen, and this was its last step (#117).
+    pub frozen_after: Option<&'static str>,
+    pub partial: Option<(u32,u32)>,
     pub unlock_ok: bool,
     pub stock_mode: bool,
     /// The boot-loop safeguard skipped the unlock because the start before was interrupted.
@@ -378,6 +382,7 @@ pub fn classify_boot_result(
             ("DXE_BYPASSED", "dxe_bypassed")
         }
         Some(l) if l.safeguard_skipped => ("SKIPPED_ONCE", "skipped"),
+        Some(l) if l.partial.is_some() => ("PARTIAL", "partial"),
         Some(l) if l.unlock_ok => {
             // Firmware and Windows clocks can differ a little, and waking takes time after the log.
             let slept = last_wake_unix.is_some_and(|wake| wake > l.mtime_unix + 180.0);
@@ -387,6 +392,7 @@ pub fn classify_boot_result(
                 ("UNLOCKED", "unlocked")
             }
         }
+        Some(l) if l.uncertain_csm => ("CSM_STOPPED", "probe_unclear"),
         Some(l) if l.csm_stopped => ("CSM_STOPPED", "csm"),
         Some(l) if l.fast_boot_race => ("FAST_BOOT_RACE", "fast_boot_race"),
         Some(l) if l.stock_mode => ("NOT_UNLOCKED", "stock"),
@@ -405,7 +411,7 @@ pub fn error_number(key: &str) -> &'static str {
         "auto_disabled" => "E08",
         "dxe_bypassed" => "E09",
         "fast_boot" | "stock_fast_boot" | "fast_boot_race" => "E10",
-        "csm" => "E01",
+        "csm" | "probe_unclear" => "E01",
         "unfinished" => "E02",
         "stock" | "stock_speed" => "E11",
         "no_log" => "E12",
@@ -419,6 +425,9 @@ pub fn error_number(key: &str) -> &'static str {
 /// so that a result pasted into an issue can be understood by everyone.
 pub fn result_text(key: &str, lang: &str) -> &'static str {
     match (key, lang) {
+        ("partial", "de") => "PARTIAL. Nur ein Teil der GPUs war erfolgreich. Prüfe jede Karte einzeln.",
+        ("partial", "zh") => "PARTIAL. 仅部分显卡成功。请逐个检查。",
+        ("partial", _) => "PARTIAL. Only some GPUs succeeded. Check each card separately.",
         ("no_log", "de") => "NOT SURE. Es gibt kein Log von diesem Start. Nutzt du den USB-Stick, lass ihn stecken und prüfe noch einmal.",
         ("no_log", "zh") => "NOT SURE. 没有这次启动的日志。如果你使用 U 盘，请保持插入并重新检查。",
         ("no_log", _) => "NOT SURE. There is no log from this start. If you use the USB stick, leave it plugged in and check again.",
@@ -455,6 +464,9 @@ pub fn result_text(key: &str, lang: &str) -> &'static str {
         ("menu_not_started", "de") => "NOT UNLOCKED. Das Unlock-Menü hat sich beim Neustart nicht geöffnet. Starte neu, drücke dabei mehrmals F8, F11 oder F12 und wähle „GPU Unlock Setup“.",
         ("menu_not_started", "zh") => "NOT UNLOCKED. 重启时没有打开解锁菜单。请重新启动，反复按 F8、F11 或 F12，然后选择“GPU Unlock Setup”。",
         ("menu_not_started", _) => "NOT UNLOCKED. The unlock menu did not open at the restart. Restart, tap F8, F11 or F12 and choose \"GPU Unlock Setup\".",
+        ("probe_unclear", "de") => "NOT UNLOCKED. Das automatische Setup stoppte beim Grafiktest. Das Log bestätigt keinen aktiven CSM-Modus (#121).",
+        ("probe_unclear", "zh") => "NOT UNLOCKED. 自动安装在显卡检查时停止，日志无法确认已启用 CSM (#121)。",
+        ("probe_unclear", _) => "NOT UNLOCKED. Automatic setup stopped at the video check. The log does not confirm legacy CSM (#121).",
         ("csm", "de") => "NOT UNLOCKED. Im BIOS ist CSM an, deshalb wurde nichts entsperrt. Öffne Universal-GPU-Unlock.exe, dort steht, was du umstellen musst.",
         ("csm", "zh") => "NOT UNLOCKED. BIOS 中的 CSM 已开启，因此没有解锁。请打开 Universal-GPU-Unlock.exe，它会告诉你需要更改什么。",
         ("csm", _) => "NOT UNLOCKED. CSM is on in the BIOS, so nothing was unlocked. Open Universal-GPU-Unlock.exe, it shows what to change.",
@@ -547,6 +559,9 @@ fn logs_on(
                 attempt_flag_present,
                 s3_tier1: parsed.s3_tier1,
                 s3_tier2: parsed.s3_tier2,
+        uncertain_csm: parsed.uncertain_csm,
+        frozen_after: parsed.frozen_after,
+        partial: parsed.partial,
                 unlock_ok: parsed.unlock_ok,
                 stock_mode: parsed.stock_mode,
                 safeguard_skipped: parsed.safeguard_skipped,
@@ -578,6 +593,9 @@ fn logs_on(
 struct ParsedLogFields {
     s3_tier1: bool,
     s3_tier2: bool,
+    uncertain_csm: bool,
+    frozen_after: Option<&'static str>,
+    partial: Option<(u32,u32)>,
     unlock_ok: bool,
     stock_mode: bool,
     safeguard_skipped: bool,
@@ -612,14 +630,65 @@ fn log_cards(txt: &str) -> Vec<u16> {
     numbers.collect::<std::collections::BTreeSet<_>>().into_iter().collect()
 }
 
+const CSM_STOP: &str = "Setup from Windows: stopped, legacy CSM video is active";
+
+/// #121 is a Windows diagnostic. Keep the firmware stop and E01 classification.
+/// Only the last probe preceding the stop is relevant. Driver version and size vary.
+fn ambiguous_video_stop(txt: &str) -> bool {
+    let Some((before, _)) = txt.rsplit_once(CSM_STOP) else { return false };
+    let Some(probe) = before.lines().rev().find(|line| line.contains("LEGACY CSM VIDEO ACTIVE")) else {
+        return false;
+    };
+    let Some((_, fields)) = probe.split_once("LEGACY CSM VIDEO ACTIVE") else { return false };
+    let fields = fields.trim().trim_start_matches('(').trim_end_matches(')');
+    [("legacy_bios", "0"), ("attrs", "0"), ("nv_agent", "1")].iter().all(|&(key, expected)| {
+        let mut values = fields.split_whitespace().filter_map(|s| s.split_once('='))
+            .filter_map(|(name, value)| (name == key).then_some(value));
+        values.next() == Some(expected) && values.next().is_none()
+    })
+}
+
+/// What the unlock menu writes on the way to its first picture. "Boot console:" comes after all of them.
+const MENU_STEPS: [(&str, &str); 4] = [
+    ("Boot graphics: first GOP frame returned", "first picture drawn"),
+    ("Boot graphics: starting first GOP frame", "drawing the first picture"),
+    ("Boot graphics: GOP selected", "screen found"),
+    ("Boot graphics: starting GOP console attachment", "looking for the screen"),
+];
+
+fn frozen_after(txt: &str) -> Option<&'static str> {
+    let (_, tail) = txt.rsplit_once("Pre-menu ReBAR probe")?;
+    let went_on = ["Boot console:", "TRANSACTION", "Stock Windows", "Operator ", "Setup from Windows:"];
+    if went_on.iter().any(|text| tail.contains(text)) {
+        return None;
+    }
+    Some(MENU_STEPS.iter().find(|(text, _)| tail.contains(text)).map_or("ReBAR probe", |(_, step)| *step))
+}
+
+/// The log of a menu that froze, newest log first. If the setup is still missing, that can be an earlier start:
+/// the driver from before has unlocked the card since then and written a newer log (#117). A log of
+/// another version than `firmware` says nothing about this setup.
+pub fn frozen_menu<'a>(logs: &'a [RunLogCandidate], missed: u32, firmware: &str) -> Option<&'a RunLogCandidate> {
+    let menu = logs.iter().find(|l| !l.dxe_run && (l.from_current_boot || l.internal))?;
+    let counts = menu.from_current_boot || (missed > 0 && menu.version.as_deref() == Some(firmware));
+    (counts && menu.frozen_after.is_some()).then_some(menu)
+}
+
 fn parse_run_log_text(txt: &str) -> ParsedLogFields {
     let s3_tier1 = txt.contains("Registered via UEFI Boot Script Protocol");
     let s3_tier2 = txt.contains("Universal ACPI FACS Trampoline armed successfully")
         || txt.contains("GuAcpiRefreshShadowChain")
         || txt.contains("ShadowFACS=");
-    let unlock_ok = txt.contains("100% UNLOCKED")
-        || txt.contains("Fully Unlocked")
-        || txt.contains("TRANSACTION OK");
+    let counts = txt.lines().rev().find_map(|line| {
+        let (_, tail) = line.split_once("TRANSACTION OK: ")?;
+        let mut parts = tail.split_whitespace();
+        let done = parts.next()?.parse::<u32>().ok()?;
+        if parts.next()? != "of" { return None; }
+        Some((done, parts.next()?.parse::<u32>().ok()?))
+    });
+    let partial = counts.filter(|(done,total)| done != total || *total == 0);
+    let unlock_ok = partial.is_none() && (txt.contains("100% UNLOCKED")
+        || txt.contains("Fully Unlocked") || txt.contains("TRANSACTION OK"));
     let low = txt.to_ascii_lowercase();
     let stock_mode = txt.contains("Stock Windows") || low.contains("skipping unlock");
     let safeguard_skipped = txt.contains("[SAFEGUARD ACTIVE]");
@@ -651,6 +720,9 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
     ParsedLogFields {
         s3_tier1,
         s3_tier2,
+        uncertain_csm: ambiguous_video_stop(txt),
+        frozen_after: frozen_after(txt),
+        partial,
         unlock_ok,
         stock_mode,
         safeguard_skipped,
@@ -667,7 +739,7 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         plm_summary,
         relock_detected,
         version: log_version(txt),
-        csm_stopped: txt.contains("Setup from Windows: stopped, legacy CSM video is active")
+        csm_stopped: txt.contains(CSM_STOP)
             // Without the legacy BIOS module there is no CSM that could be switched off, so that is another problem.
             || (txt.contains("LEGACY CSM VIDEO ACTIVE (legacy_bios=1") && txt.contains("STOP: stage=stage-windows-image")),
         cards: log_cards(txt),
@@ -1001,7 +1073,7 @@ pub fn sync_boot_lang_cfg(lang: &str, dry_run: bool) -> LangSyncReport {
             continue;
         }
         let boot_dir = Path::new(&vol.root_path).join("EFI").join("BOOT");
-        if !boot_dir.join("BOOTX64.EFI").is_file() {
+        if !crate::install::owns_boot_folder(Path::new(&vol.root_path)) {
             continue;
         }
         let cfg_path = boot_dir.join("lang.cfg");
@@ -1009,7 +1081,7 @@ pub fn sync_boot_lang_cfg(lang: &str, dry_run: bool) -> LangSyncReport {
             updated.push(cfg_path.to_string_lossy().into_owned());
             continue;
         }
-        match fs::write(&cfg_path, format!("{code}\n")) {
+        match crate::install::sync_owned_lang(Path::new(&vol.root_path), code) {
             Ok(()) => updated.push(cfg_path.to_string_lossy().into_owned()),
             Err(e) => errors.push(format!("{}: {e}", cfg_path.display())),
         }
@@ -1211,21 +1283,11 @@ fn copy_candidates(
     }
 
     for item in candidates.iter().take(limit) {
-        let mut target = dest_dir.join(&item.name);
-        if target.exists() {
-            let src_meta = fs::metadata(&item.path).ok();
-            let dst_meta = fs::metadata(&target).ok();
-            let differs = match (src_meta, dst_meta) {
-                (Some(s), Some(d)) => s.len() != d.len(),
-                _ => true,
-            };
-            if differs {
-                let p = Path::new(&item.name);
-                let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("RUN");
-                let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("TXT");
-                target = dest_dir.join(format!("{}_{}.{}", stem, item.mtime_unix as u64, ext));
-            }
-        }
+        let target_name = Path::new(&item.name);
+        let stem = target_name.file_stem().and_then(|s| s.to_str()).unwrap_or("RUN");
+        let target = (0..).map(|i| dest_dir.join(if i == 0 { format!("{stem}.TXT") } else { format!("{stem}_{i}.TXT") }))
+            .find(|p| !p.exists() && !exported.iter().any(|e: &String| p.to_string_lossy().eq_ignore_ascii_case(e)))
+            .expect("unbounded file numbers");
         if item.attempt_flag_present {
             attempt_found = true;
         }
@@ -1233,7 +1295,17 @@ fn copy_candidates(
             exported.push(target.to_string_lossy().into_owned());
             continue;
         }
-        if let Err(e) = fs::copy(&item.path, &target) {
+        let copy = || -> std::io::Result<()> {
+            let mut src = fs::File::open(&item.path)?;
+            let mut file = fs::File::create_new(&target)?;
+            if let Err(e) = std::io::copy(&mut src, &mut file).and_then(|_| file.sync_all()) {
+                drop(file);
+                let _ = fs::remove_file(&target);
+                return Err(e);
+            }
+            Ok(())
+        };
+        if let Err(e) = copy() {
             return LogExportReport {
                 ok: false,
                 dry_run,
@@ -1301,7 +1373,21 @@ fn copy_candidates(
             last_start,
             &internal_boot::entry_state(),
         );
-        let _ = fs::write(dest_dir.join("BOOT_LOG_INFO.txt"), info);
+        if let Some((log, step)) = frozen_menu(&candidates, missed, crate::model::FIRMWARE_TAG).and_then(|l| Some((l, l.frozen_after?))) {
+            info.push_str(&format!("\nThe unlock menu froze before it was visible (#117). Log: {}. Last step: {step}. Cause unconfirmed.\n", log.name));
+        }
+        if let [new,old,..] = candidates.iter().take(limit).collect::<Vec<_>>().as_slice() {
+            let describe = |l: &RunLogCandidate| format!("{} | {} | {} | {}",
+                l.name, l.version.as_deref().unwrap_or("?"), if l.internal { "internal" } else { "USB" },
+                if let Some((n,m)) = l.partial { format!("partial {n}/{m}") }
+                else if l.unlock_ok { "success".into() } else if l.stock_mode { "stock".into() } else { "no success recorded".into() });
+            info.push_str(&format!("\nPrevious log: {}\nLatest log: {}\n",describe(old),describe(new)));
+        }
+        let path = dest_dir.join("BOOT_LOG_INFO.txt");
+        if let Err(e) = fs::write(&path, info) {
+            return LogExportReport { ok:false, dry_run, destination:dest_dir.to_string_lossy().into_owned(), source_tag:None,
+                attempt_flag_present:attempt_found, exported_files:exported, message:format!("{}: {e}",path.display()) };
+        }
     }
 
     let mut msg = if dry_run {
@@ -1408,6 +1494,9 @@ mod tests {
             attempt_flag_present: false,
             s3_tier1: p.s3_tier1,
             s3_tier2: p.s3_tier2,
+            uncertain_csm: p.uncertain_csm,
+            frozen_after: p.frozen_after,
+            partial: p.partial,
             unlock_ok: p.unlock_ok,
             stock_mode: p.stock_mode,
             safeguard_skipped: p.safeguard_skipped,
@@ -1430,6 +1519,90 @@ mod tests {
             cards: p.cards,
             internal: true,
         }
+    }
+
+    #[test]
+    fn csm_diagnostic_matches_probe_fields_independently_of_driver_version() {
+        let log = |s: &str| format!("Pre-menu CSM probe: LEGACY CSM VIDEO ACTIVE ({s})\n{CSM_STOP}");
+        for fields in [
+            "legacy_bios=0 attrs=0 nv_agent=1 ver=0x20 size=8128",
+            "legacy_bios=0 attrs=0 nv_agent=1 ver=0x24 size=12288",
+            "nv_agent=1  attrs=0\tlegacy_bios=0",
+        ] {
+            let item = boot_log(&log(fields), true);
+            assert!(item.uncertain_csm && item.csm_stopped);
+            let result = classify_boot_result(Some(&item), "NOT_ARMED", None, false);
+            assert_eq!((result.code,result.number), ("CSM_STOPPED","E01"));
+            assert!(result.text.contains("#121"));
+        }
+        for fields in [
+            "legacy_bios=1 attrs=0 nv_agent=1", "legacy_bios=0 attrs=0x718 nv_agent=1",
+            "legacy_bios=0 attrs=0 nv_agent=0", "legacy_bios=0 attrs=0 nv_agent=10",
+            "legacy_bios=0 nv_agent=1", "legacy_bios=0 attrs=0 attrs=1 nv_agent=1",
+        ] {
+            let item = boot_log(&log(fields), true);
+            assert!(!item.uncertain_csm && item.csm_stopped, "{fields}");
+        }
+        let good = "LEGACY CSM VIDEO ACTIVE (legacy_bios=0 attrs=0 nv_agent=1 ver=0x24)";
+        assert!(!ambiguous_video_stop(good));
+        assert!(!ambiguous_video_stop(&format!("{CSM_STOP}\n{good}")));
+        assert!(!ambiguous_video_stop(&format!("{good}\n{}",log("legacy_bios=1 attrs=0 nv_agent=1"))));
+    }
+
+    #[test]
+    fn a_frozen_menu_names_its_last_step() {
+        let probe = "Pre-menu ReBAR probe: OK\n";
+        assert_eq!(frozen_after(probe), Some("ReBAR probe"));
+        let mut text = probe.to_string();
+        for (marker, step) in MENU_STEPS.iter().rev() {
+            text.push_str(marker);
+            text.push('\n');
+            assert_eq!(frozen_after(&text), Some(*step));
+        }
+        for more in ["Boot console: GOP", "TRANSACTION OK", "Operator I: Requesting", CSM_STOP] {
+            assert_eq!(frozen_after(&format!("{text}{more}")), None, "{more}");
+        }
+        assert_eq!(frozen_after("No markers"), None);
+    }
+
+    /// Issue #117: RUN0015 froze, then the driver of 3.0.3 unlocked the card at the next start and wrote RUN0016.
+    #[test]
+    fn a_frozen_menu_is_found_behind_the_log_of_the_older_driver() {
+        let head = |v: &str, file: &str| format!("=== Universal Multi-Gen GPU Unlock {v} ({file}) ===\n");
+        let newer = boot_log(&(head("v3.0.3", "AdaUnlockDxe.efi") + "DXE-DRIVER: start\nTRANSACTION OK: 20 of 20"), true);
+        let frozen = |now| boot_log(&(head("v3.0.4", "BOOTX64.EFI") + "Pre-menu ReBAR probe: ON"), now);
+        let logs = [newer.clone(), RunLogCandidate { name: "RUN0015.TXT".into(), internal: true, ..frozen(false) }];
+        assert_eq!(frozen_menu(&logs, 1, "v3.0.4").map(|l| l.name.as_str()), Some("RUN0015.TXT"));
+        assert!(frozen_menu(&logs, 0, "v3.0.4").is_none(), "the setup has worked since then");
+        assert!(frozen_menu(&logs, 1, "v3.0.5").is_none(), "an earlier version");
+        // Right after it, before any other log.
+        assert!(frozen_menu(&[frozen(true)], 0, "v3.0.5").is_some());
+        assert!(frozen_menu(&[newer], 1, "v3.0.4").is_none());
+    }
+
+    #[test]
+    fn partial_transaction_is_never_global_success() {
+        let l = boot_log("100% UNLOCKED\nDXE-DRIVER: TRANSACTION OK: 1 of 2 GPU(s) unlocked",true);
+        assert_eq!(l.partial,Some((1,2)));
+        assert!(!l.unlock_ok);
+        assert_eq!(classify_boot_result(Some(&l),"NOT_ARMED",None,false).code,"PARTIAL");
+        assert!(boot_log("TRANSACTION OK: 2 of 2 GPU(s) unlocked",true).unlock_ok);
+    }
+
+    #[test]
+    fn equally_sized_logs_never_replace_existing_files() {
+        let mut log = boot_log("TRANSACTION OK",true);
+        let folder = std::env::temp_dir().join(format!("gu-collision-{}",std::process::id()));
+        fs::create_dir(&folder).unwrap();
+        log.name = "RUN0001.TXT".into();
+        log.path = folder.join("source").to_string_lossy().into_owned();
+        fs::write(&log.path,"new").unwrap();
+        fs::write(folder.join(&log.name),"old").unwrap();
+        let result=copy_candidates(&folder,&[log.clone(), log],2,false,None);
+        assert!(result.ok);
+        assert_eq!(fs::read_to_string(folder.join("RUN0001.TXT")).unwrap(),"old");
+        assert_ne!(result.exported_files[0],result.exported_files[1]);
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
@@ -1549,6 +1722,9 @@ TRANSACTION OK PLM=0xffffffff\n";
             attempt_flag_present: false,
             s3_tier1: false,
             s3_tier2: true,
+            uncertain_csm: false,
+            frozen_after: None,
+            partial: None,
             unlock_ok: true,
             stock_mode: false,
             safeguard_skipped: false,
@@ -1748,6 +1924,14 @@ TRANSACTION OK PLM=0xffffffff\n";
         let probe = |legacy_bios: u8, stage: &str| {
             boot_log(&format!("Pre-menu CSM probe: LEGACY CSM VIDEO ACTIVE (legacy_bios={legacy_bios} attrs=0x718 nv_agent=1 ver=0x10000 size=65536)\nSTOP: stage={stage} status=0x800000000000000e"), true)
         };
+        let marker = "Pre-menu CSM probe: LEGACY CSM VIDEO ACTIVE (legacy_bios=0 attrs=0 nv_agent=1 ver=0x20 size=8128)\nSetup from Windows: stopped, legacy CSM video is active";
+        let ambiguous = boot_log(marker,true);
+        assert!(ambiguous.uncertain_csm && ambiguous.csm_stopped);
+        let stop = classify_boot_result(Some(&ambiguous), "NOT_ARMED", None, false);
+        assert_eq!((stop.code, stop.number), ("CSM_STOPPED","E01"));
+        assert!(stop.text.contains("#121"));
+        assert!(!boot_log(&marker.replace("attrs=0","attrs=0x718"),true).uncertain_csm);
+        assert!(!boot_log(&marker.replace("legacy_bios=0","legacy_bios=1"),true).uncertain_csm);
         let csm70 = probe(1, "stage-windows-image");
         assert!(csm70.csm_stopped);
         assert!(!probe(0, "stage-windows-image").csm_stopped && !probe(1, "gsp-boot").csm_stopped);

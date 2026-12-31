@@ -4,6 +4,11 @@
  * Run with tests/Run-MsvcHostTests.ps1. */
 #include "../src/boot_io.c"
 
+static BOOLEAN MockProvenOtherConsole;
+BOOLEAN GuCsmAutoOnSecondary(EFI_SYSTEM_TABLE *t) {
+  return t == Table && MockProvenOtherConsole;
+}
+
 int printf(const char *, ...);
 
 GU_PLATFORM Gu;
@@ -822,6 +827,17 @@ int main(void) {
       picked = 0;
       CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == L'S' && MockGopStallTicks == 120U);
       CHECK(!HasAliveEntry(L"AUTOINST.FLG"));
+      /* The probe in test_csm_handover supplies this evidence for a headless target.
+       * Keep the original menu status, normal confirmation timer and one-shot flag. */
+      InitMockLogFs(); Root = &MockRootDir; Table = &gm_st;
+      SeedRunEntry(L"AUTOINST.FLG");
+      MockProvenOtherConsole = TRUE;
+      MockGopKeyPos = 0; MockGopStallTicks = 0;
+      picked = 0;
+      CHECK(GuBootChoose(&picked) == EFI_SUCCESS && picked == GU_CHOICE_AUTOMATIC);
+      CHECK(MockGopStallTicks == 50U && !HasAliveEntry(L"AUTOINST.FLG"));
+      CHECK(MenuCsmStatus == GU_CSM_VIDEO_ACTIVE);
+      MockProvenOtherConsole = FALSE;
       GuBootSetCsmStatus(GU_CSM_DISABLED);
       GuBootSetRebarStatus(GU_REBAR_UNKNOWN);
     }

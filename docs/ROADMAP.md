@@ -4,7 +4,7 @@
 
 Tracked notes for changes I deliberately held back until active issues settle or real hardware reports arrive.
 
-## Status: `v3.0.4` released (`2026-12-30`)
+## Firmware and Windows 3.1.0 are in local testing
 - **`v3.0.4`** is a regular release (`latest`), with `Universal-GPU-Unlock.exe` and `Universal_GPU_Unlock_v3.0.4.zip`. The only C source change since `v3.0.3` is the device ID list (`src/gpu_device_ids.h`, now `100` IDs); both EFI files were rebuilt and signed with the existing certificate.
 - **Closed issues (since `v3.0.3`):** `#65` (`RTX 2070 Max-Q` `10DE:1F14`), `#67` (`RTX 3070 Ti Laptop` `10DE:24E0`), and `#70` (`RTX 2070 SUPER`, `Gigabyte Z97-D3H-CF`) closed `NOT_PLANNED` after 48 h without reply; `#110` (`RTX 3070 Ti Laptop` `10DE:24A0`) and `#111` (`RTX 4070 Laptop` `10DE:2820`, `Dell 0PHRDD`, resolved via `v3.0.4` + `#113`) closed `COMPLETED` / `verified-hardware`. Verified hardware discussions added across all 7 tables: `#97` (`RTX 3070`), `#98`, `#100`, `#101` (`RTX 4090`), `#103` (`RTX 2080`), `#106` (`RTX 4050 Laptop`), `#107` (`RTX 3070 Laptop`), `#108` (`RTX 3050`), `#112` (`RTX 2080 SUPER`), `#113` (`RTX 4070 Laptop`), and `#114` (`RTX 3070`, Secure Boot ON).
 - **Active open issues:** **`#82`** (`RTX 3090`, `X570 AORUS XTREME`, awaiting the `v3.0.3-test.1` result, not part of `v3.0.4`), **`#85`** (`RTX 3060`, `ASUS TUF GAMING B660M-PLUS WIFI D4`, `v3.0.2` did not unlock, log missing), **`#89`** (`RTX 3080 Ti`, `ASUS PRIME B550M-A AC`, Windows Defender `os error 225`), **`#93`** (`RTX 4060`, `MSI B760M GAMING PLUS WIFI DDR4`, `E17`, BIOS dropped boot entry), **`#96`** (duplicate/stale NVIDIA registry entries), **`#99`**, **`#102`**, **`#104`**, **`#105`** (laptop `E11` / report diagnostics), and **`#109`** (`RTX 3070 Ti Laptop` `10DE:24A0`, awaiting `v3.0.4-test.1` / `v3.0.4` result).
@@ -29,14 +29,15 @@ Tracked notes for changes I deliberately held back until active issues settle or
   - A line on the start page if an update did not start at the restart, and `E17` that stays until a log proves the new version (`refs #83`).
   - Right card names on the project page (NVIDIA's own list), before and after for four more cards, and no CMP 90HX in the lists, because its ID `10DE:220D` is not supported.
 
-## Next After `v3.0.4`
-- **Prepared locally on `feat/v3.0.5` (unreleased):**
-  - **Microsoft Store Python App Execution Aliases (`refs #116`):** `verify::is_real_executable()` (shared with `jobs::find_python()`) allows `FILE_ATTRIBUTE_REPARSE_POINT` (`0x0400`) entries reporting `0` bytes so Store Python installs reach the `import tkinter` / Store-stub check.
-  - **Problem reports show `awake on/off` and `hybrid` (`refs #111`):** `Settings:` adds `awake on` / `awake off` (on laptops, or `awake on` if enabled on a desktop) and `hybrid` when the current-boot `RUN*.TXT` reports `active console on secondary/iGPU GOP`. Wait until enough real changes accumulate before cutting `v3.0.5`.
-- **Open points:**
+## Windows 3.1.0 on `feat/v3.0.5` (local, unreleased)
+
+- The [Windows guide](WINDOWS_3.1.md) covers the 3.0.4 update, offline package checks, safer USB handling, comparable benchmarks, power diagnostics and setup recovery. #111, #115, #116, #118, #119 and #120 are included in this work.
+- The [MSI report](https://github.com/BrightRaider/universal-gpu-unlock/issues/115) measured 15.5 to 25 TFLOPS with the added runtime power setting. Confirm the packaged switch on the affected laptop and check the same symptom on the Lenovo. A successful boot log alone cannot confirm Windows speed.
+- **Hardware confirmation.** Test the conditional setup change on the Lenovo (refs #121) and collect the last GOP marker on the Z790 (refs #117). The freeze is still open. The RTX 3050 A Laptop (refs #125) is recognized as Ada and needs a real measurement.
+- **Open points from earlier work**
   - Merge `test/issue-82-handoff-memmap` (`v3.0.3-test.1`, `#82`) once somebody has confirmed it. It changes the boot part for everyone, so the EFI files have to be built and signed again.
   - Flip `10DE:1F14` (`#65`), `10DE:24E0` (`#67`), and the remaining six `v3.0.4` laptop IDs (`10DE:24DD`, `1E90`, `1ED0`, `1F10`, `1F50`, `1F51`) from "unconfirmed" to verified in docs/`index.html` once real-hardware logs arrive. (`10DE:24A0` is now **verified** via `#110`, `MSI MS-1544`, `35.6 -> 53 TFLOPS`, `+48.9%` on `v3.0.4` stickless!)
-  - Check replies from `#58` (`RUN0016` `[7]` repeat hit `0x10E` without `ShadowFACS`; `v3.0.3-test.8` live; full log in [TURING_S3_INVESTIGATION.md](TURING_S3_INVESTIGATION.md)), `#82`, `#85`, `#89`, `#93`, `#96`, `#99`, `#102` (closed `COMPLETED`), `#104`, `#105`, `#109`, and `#111`. (`#65`, `#67`, `#70` closed `NOT_PLANNED` after 48 h without reply; `#110` closed `COMPLETED` / `verified-hardware`.)
+  - The [Turing investigation](TURING_S3_INVESTIGATION.md) remains paused. The reported Video8 association is specific to the observed boot. The 3.1.0 Windows package leaves this path unchanged.
   - Send `Universal-GPU-Unlock.exe` / `bin\gpu-unlock.exe` to Microsoft as a false positive when releasing (`refs #89`).
   - Clean up superseded remote test tags `v3.0.2-test.1` / `v3.0.2-test.2` only if desired.
 - **Log files and Hibernate / Fast Startup (deferred past `v3.0.4`, planned for a later release):**

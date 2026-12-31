@@ -15,7 +15,6 @@ from gu_benchmark import (  # noqa: E402
     build_quick_check_summary_badge,
     get_quick_check_badge_tag,
     get_torch_install_guidance,
-    run_builtin_speed_test,
     run_tensor_benchmark,
 )
 from gu_boot_logs import get_boot_result, get_s3_armed_status  # noqa: E402
@@ -461,7 +460,7 @@ def _print_system_header(fw_str, s3_status, pl_info, clk_info, wake_time):
         print(f"  * Last Wake (S3/S4)  : {wake_time}")
 
 
-BOOT_NOT_UNLOCKED_CODES = ("SKIPPED_ONCE", "NOT_UNLOCKED", "FAILED", "FAST_BOOT_RACE", "CSM_STOPPED", "AUTO_DISABLED", "DXE_BYPASSED", "MENU_NOT_STARTED")
+BOOT_NOT_UNLOCKED_CODES = ("PARTIAL", "SKIPPED_ONCE", "NOT_UNLOCKED", "FAILED", "FAST_BOOT_RACE", "CSM_STOPPED", "AUTO_DISABLED", "DXE_BYPASSED", "MENU_NOT_STARTED")
 
 
 def build_result_sentence(status_codes, boot, lang="en"):
@@ -511,7 +510,11 @@ def _run_builtin_check():
     cli = find_gpu_unlock_cli()
     if cli:
         sys.stdout.flush()
-        sys.exit(subprocess.call([cli, "verify", "--builtin"]))
+        args = [cli, "verify", "--builtin"]
+        gpu = _flag_value(sys.argv[1:], "--gpu")
+        if gpu is not None:
+            args.extend(["--gpu", gpu])
+        sys.exit(subprocess.call(args))
 
 
 def main():
@@ -579,12 +582,7 @@ def main():
         sys.exit(0)
 
     if not torch.cuda.is_available():
-        try:
-            run_builtin_speed_test()
-        except RuntimeError:
-            pass  # The driver does not work either, so explain that below.
-        else:
-            _run_builtin_check()
+        _run_builtin_check()
         guide = get_torch_install_guidance(force_reinstall=True)
         print("=" * 72)
         print("  [ERROR] CUDA is not available. NVIDIA driver could not be contacted.")

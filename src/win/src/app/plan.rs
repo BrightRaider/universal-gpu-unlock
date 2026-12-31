@@ -187,7 +187,17 @@ pub struct Pc {
     /// The setup was done since this start of Windows, so the next start installs it.
     pub prepared: bool,
     /// Code of logs::BootResult for this start.
+    pub partial: Option<(u32,u32)>,
     pub boot: &'static str,
+    pub driver_without_log: bool,
+    pub uncertain_csm: bool,
+    pub guard_aspm: Option<u32>,
+    pub blackwell_only: bool,
+    pub console_gap: bool,
+    /// The anti-cheat program of Valorant.
+    pub vanguard: bool,
+    pub guard_partial: bool,
+    pub diagnostics: String,
     pub boot_number: &'static str,
     /// The start with the log came from a USB stick. Only looked at if CSM has stopped it.
     pub from_stick: bool,
@@ -206,6 +216,7 @@ pub struct Pc {
     pub out_of_sight: bool,
     pub fast_boot: bool,
     pub bitlocker: bool,
+    pub lock_unknown: bool,
     pub modern_standby: bool,
     pub laptop: bool,
     pub has_partition: bool,
@@ -222,6 +233,8 @@ pub struct Pc {
     pub board: Board,
     /// A measured value of the locked card from an earlier test, in TFLOPS.
     pub before: Option<f64>,
+    pub baselines: crate::history::Baselines,
+    pub changes: String,
 }
 
 impl Pc {
@@ -268,7 +281,7 @@ impl Pc {
             // Many people have Hibernate in the Start menu anyway. That says nothing about the unlock.
             Switch::Hibernate => in_use,
             // Idle Guard is mainly for laptops (costs battery); keep it visible if already on so anyone can disable it.
-            Switch::Awake => on || (self.laptop && in_use),
+            Switch::Awake => on || self.guard_partial || (self.laptop && in_use),
             _ => on || in_use,
         })
     }
@@ -387,7 +400,9 @@ pub fn make_plan(pc: &Pc) -> Plan {
         (Step::Gsp, pc.cards.iter().any(|c| c.supported && c.needs_gsp)),
         (Step::Unpause, pc.paused),
         (Step::Partition, !has_room),
-        (Step::Remove, pc.status == "reinstall_via_remove_recommended" && pc.older.is_none()),
+        // If the menu froze during an update, the next try goes without the older driver (#117).
+        (Step::Remove, pc.older.is_none()
+            && (pc.status == "reinstall_via_remove_recommended" || pc.installed && pc.console_gap && pc.missed > 0)),
         (Step::Install, true),
     ];
     Plan { offer, steps: steps.into_iter().filter(|(_, needed)| *needed).map(|(step, _)| step).collect() }
@@ -477,6 +492,9 @@ mod tests {
         };
         assert_eq!(installed("in_place_ok", false), Plan { offer: Offer::Older, steps: vec![Step::Install] });
         assert_eq!(installed("in_place_ok", true).steps, vec![Step::Unpause, Step::Install]);
+        // The older driver may have made the menu freeze (#117).
+        let frozen = |missed: u32| with(|p| (p.installed, p.has_partition, p.console_gap, p.missed, p.status) = (true, true, true, missed, "in_place_ok".into())).steps;
+        assert_eq!((frozen(1), frozen(0)), (vec![Step::Remove, Step::Install], vec![Step::Install]));
         assert_eq!(installed("installed_not_in_driver_order", false).offer, Offer::SwitchedOff);
         assert_eq!(
             installed("reinstall_via_remove_recommended", false),

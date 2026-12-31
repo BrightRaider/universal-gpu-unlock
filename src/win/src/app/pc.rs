@@ -3,7 +3,7 @@ use crate::plan::{is_newer, version_order, Board, Card, Choice, Drive, Pc, Switc
 use crate::report::{self, Facts, MissedMenu};
 use crate::sys;
 use gpu_unlock::logs::RunLogCandidate;
-use gpu_unlock::model::{self, VERSION_TAG};
+use gpu_unlock::model::{self, FIRMWARE_TAG as VERSION_TAG};
 use gpu_unlock::older::Older;
 use gpu_unlock::preflight::{collect_preflight_report, turing_only};
 use gpu_unlock::{disks, install, internal_boot, logs, tweak, win32};
@@ -15,14 +15,26 @@ const BIOS: &str = r"HARDWARE\DESCRIPTION\System\BIOS";
 /// The name in config.json.
 const CHOICE: &str = "older_version";
 
+fn is_blackwell(name: &str, id: Option<u16>) -> bool {
+    id == Some(0x2c05) || name.to_ascii_uppercase().contains("BLACKWELL")
+        || name.to_ascii_uppercase().replace(' ', "").split_once("RTX50")
+            .is_some_and(|(_,tail)| tail.as_bytes().get(..2).is_some_and(|s|s.iter().all(u8::is_ascii_digit)) && !tail.starts_with("00"))
+}
+
 pub fn look(files: Option<&Path>) -> Pc {
+    snapshot(files).0
+}
+
+pub fn snapshot(files: Option<&Path>) -> (Pc, gpu_unlock::preflight::PreflightReport) {
     let report = collect_preflight_report(files);
     let turing = |a: &win32::DisplayAdapterInfo| a.arch_family.as_deref() == Some("Turing");
     let cards: Vec<Card> = report
         .display_adapters
         .iter()
         .map(|a| Card {
-            name: a.driver_desc.clone(),
+            name: if a.driver_desc.trim().is_empty() {
+                a.pci_device_id.and_then(model::catalog_name).unwrap_or("NVIDIA GPU").into()
+            } else { a.driver_desc.clone() },
             supported: a.arch_family.is_some(),
             no_tensor: a.arch_family.is_none() && model::has_no_tensor_cores(&a.driver_desc, a.pci_device_id),
             needs_gsp: turing(a) && a.enable_gpu_firmware != Some(1),
@@ -37,11 +49,40 @@ pub fn look(files: Option<&Path>) -> Pc {
     let failed = matches!(report.boot_result.code, "FAILED" | "AUTO_DISABLED" | "FAST_BOOT_RACE");
     // A newer program than the one that was replaced may offer itself again.
     let older = choice().filter(|c| c.version == version && !is_newer(&c.instead_of, VERSION_TAG));
-    let csm = report.boot_result.code == "CSM_STOPPED";
+    let start_log = report.latest_boot_log.as_ref().filter(|l| l.from_current_boot);
+    let (boot, boot_number, uncertain_csm) = this_start(report.boot_result.code, report.boot_result.number, start_log);
     let raw_missed = internal_boot::menu_missed(win32::last_start_unix());
-    let run_logs = if failed || csm || older.is_some() || raw_missed > 0 { logs::scan_run_logs(&report.acpi_s3).logs } else { Vec::new() };
-    let missed = internal_boot::menu_missed_unless_dxe_unlocked(raw_missed, &run_logs);
-    Pc {
+    let run_logs = report.run_logs.as_slice();
+    let missed = internal_boot::menu_missed_unless_dxe_unlocked(raw_missed, run_logs);
+    let board = board();
+    let frozen_after = logs::frozen_menu(run_logs, missed, VERSION_TAG).and_then(|l| l.frozen_after);
+    let mut diagnostics = format!("Windows app {}, firmware target {}",model::VERSION_TAG,VERSION_TAG);
+    diagnostics += &report::power_diagnostics(report.root_port_d3cold_protected, report.root_port_count,
+        report.ac_aspm, &report.adapter_guard, &report.device_power);
+    if report.idle_guard_partial { diagnostics += ", awake partial"; }
+    if start_log.is_some_and(|l| l.uncertain_csm) { diagnostics += ", automatic setup stopped on ambiguous video probe (legacy_bios=0, attrs=0, nv_agent=1, #121)"; }
+    if let Some(step) = frozen_after { diagnostics += &format!(", menu froze before it was visible, last step: {step} (#117)"); }
+    let mut ids: Vec<_> = report.display_adapters.iter().filter_map(|a| a.pci_device_id.map(|id|format!("{id:04X}"))).collect();
+    ids.sort();
+    let (changes,baselines) = crate::history::compare(crate::history::Facts::from([
+        ("GPU".into(),ids.join("+")), ("BIOS".into(),from_bios("BIOSVersion")),
+        ("Windows".into(),win32::reg_read_hklm_sz(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion","CurrentBuild").unwrap_or_default()),
+        ("NVIDIA".into(),report.nvml.driver_version.clone().unwrap_or_default()),
+        ("Firmware".into(),version.clone()),
+    ]),report.boot_result.code=="UNLOCKED" && !ids.is_empty());
+    if !changes.is_empty() { diagnostics += &format!(", since last successful boot: {changes}"); }
+    let pc = Pc {
+        changes,baselines,
+        console_gap: frozen_after.is_some(),
+        vanguard: win32::reg_hklm_key_exists(r"SYSTEM\CurrentControlSet\Services\vgk"),
+        driver_without_log: found.adaunlock_in_driver_order
+            && !run_logs.iter().any(|log| log.from_current_boot),
+        uncertain_csm,
+        guard_aspm: report.ac_aspm,
+        blackwell_only: report.display_adapters.iter().any(|a| is_blackwell(&a.driver_desc,a.pci_device_id))
+            && report.display_adapters.iter().all(|a| is_blackwell(&a.driver_desc,a.pci_device_id) || model::has_no_tensor_cores(&a.driver_desc,a.pci_device_id)),
+        guard_partial: report.idle_guard_partial,
+        diagnostics,
         before: before(&cards),
         uefi: report.firmware.is_uefi,
         to_uefi: if report.firmware.is_uefi { ToUefi::default() } else { to_uefi() },
@@ -51,21 +92,23 @@ pub fn look(files: Option<&Path>) -> Pc {
         installed: found.installed_on_disk || found.adaunlock_in_driver_order,
         paused: report.dxe_safety.disable_flag_present,
         prepared: internal_boot::waiting_driver().is_some_and(|d| is_prepared(&d, found.target_sha256.as_deref())),
-        worked: worked(&run_logs, &version).filter(|_| failed),
-        instead_ran: older.as_ref().is_some_and(|c| ran(&run_logs, &c.instead_of)),
+        worked: worked(run_logs, &version).filter(|_| failed),
+        instead_ran: older.as_ref().is_some_and(|c| ran(run_logs, &c.instead_of)),
         older,
         version,
-        boot: report.boot_result.code,
-        boot_number: report.boot_result.number,
-        from_stick: csm && run_logs.iter().find(|l| !l.menu_action_only).is_some_and(|l| !l.internal),
+        partial: report.latest_boot_log.as_ref().and_then(|l| l.partial),
+        boot,
+        boot_number,
+        from_stick: boot == "CSM_STOPPED" && run_logs.iter().find(|l| !l.menu_action_only).is_some_and(|l| !l.internal),
         missed,
         two_partitions: internal_boot::partition_count() > 1,
         encrypted: has_partition && internal_boot::partition_encrypted() == Some(true),
-        no_display_at_boot: failed && no_display(&run_logs),
+        no_display_at_boot: failed && no_display(run_logs),
         has_log: report.firmware_boot.has_current_boot_log_proof,
         out_of_sight: !report.elevated && !has_partition && !found.installed_on_disk && turing_only(&report.display_adapters),
         fast_boot: report.firmware_boot.fast_boot_suspected,
         bitlocker: report.bitlocker_c.active == Some(true),
+        lock_unknown: report.bitlocker_c.active.is_none(),
         modern_standby: report.acpi_s3.s0ix_active,
         laptop: report.mobile_platform,
         has_partition,
@@ -74,10 +117,11 @@ pub fn look(files: Option<&Path>) -> Pc {
             .into_iter()
             .map(|d| Drive { letter: d.letter.into(), label: d.label, free_gb: gb(d.free_bytes), total_gb: gb(d.total_bytes) })
             .collect(),
-        switches: switches(report.display_adapters.iter().any(turing)),
-        board: board(),
+        switches: switches_with(report.display_adapters.iter().any(turing), Some(report.idle_guard_active)),
+        board,
         cards,
-    }
+    };
+    (pc,report)
 }
 
 fn from_bios(name: &str) -> String {
@@ -128,12 +172,11 @@ fn nvml_bus(place: &str) -> Option<u32> {
 }
 
 /// What a report says about this PC. No names, serial numbers or addresses.
-pub fn facts(pc: &Pc) -> Facts {
+pub fn facts(pc: &Pc, snapshot: &gpu_unlock::preflight::PreflightReport) -> Facts {
     let windows = |name| win32::reg_read_hklm_sz(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", name).unwrap_or_default();
-    let adapters = win32::enumerate_nvidia_display_adapters();
-    let nvml = gpu_unlock::nvml::NvmlSession::open().ok();
-    let driver = nvml.as_ref().and_then(|s| s.driver_version()).unwrap_or_default();
-    let telemetry = nvml.as_ref().map(|s| s.query_all(None).gpus).unwrap_or_default();
+    let adapters = &snapshot.display_adapters;
+    let driver = snapshot.nvml.driver_version.clone().unwrap_or_default();
+    let telemetry = &snapshot.nvml.gpus;
     let card_details = adapters
         .iter()
         .map(|a| {
@@ -162,13 +205,13 @@ pub fn facts(pc: &Pc) -> Facts {
         encrypted,
     });
     Facts {
-        cards: adapters.into_iter().map(|a| (a.driver_desc, a.pci_device_id)).collect(),
+        cards: adapters.iter().map(|a| (a.driver_desc.clone(), a.pci_device_id)).collect(),
         card_details,
         board: report::board_name(pc.board.maker, &from_bios("BaseBoardManufacturer"), &from_bios("BaseBoardProduct")),
         bios: report::bios_name(&from_bios("BIOSVersion"), &from_bios("BIOSReleaseDate")),
         windows: report::windows_name(&windows("ProductName"), &windows("DisplayVersion"), &windows("CurrentBuild")),
         driver,
-        secure_boot: win32::get_secure_boot_enabled(),
+        secure_boot: snapshot.secure_boot_enabled,
         fast_boot: pc.fast_boot,
         version: pc.version.clone(),
         on_pc: pc.installed,
@@ -178,7 +221,8 @@ pub fn facts(pc: &Pc) -> Facts {
         laptop: pc.laptop,
         awake: pc.switches.iter().find(|&&(s, _)| s == Switch::Awake).filter(|&&(_, on)| pc.laptop || on).map(|&(_, on)| on),
         hybrid: false,
-        fast_startup: false,
+        fast_startup: snapshot.fast_startup_resume,
+        diagnostics: pc.diagnostics.clone(),
     }
 }
 
@@ -214,6 +258,15 @@ pub fn save_choice(choice: Option<&Choice>) {
     let _ = model::save_user_config_to(&folder, &config);
 }
 
+/// Result and error number of this start, and whether it stopped because the check for CSM was unclear.
+/// Up to v3.0.4 the menu always stopped there. Since v3.1.0 it can go on, so a stop of an older menu
+/// must not keep anybody from the setup that solves it (#121).
+fn this_start(code: &'static str, number: &'static str, log: Option<&RunLogCandidate>) -> (&'static str, &'static str, bool) {
+    let unclear = code == "CSM_STOPPED" && log.is_some_and(|l| l.uncertain_csm);
+    let outdated = log.and_then(|l| version_order(l.version.as_deref()?)).is_some_and(|v| v < ([3, 1, 0], false));
+    if unclear && outdated { ("UNKNOWN", "E12", false) } else { (code, number, unclear) }
+}
+
 fn decide_status<T: PartialOrd>(status: &str, installed: Option<T>, own: Option<T>) -> &str {
     match status {
         // This program is older than the unlock on the PC. It must never go back.
@@ -237,19 +290,24 @@ fn is_prepared(waiting: &Path, own_sha256: Option<&str>) -> bool {
 }
 
 pub fn switches(turing: bool) -> Vec<(Switch, bool)> {
+    switches_with(turing,tweak::tweak_idle_guard("status",true).ok().and_then(|r|r.active))
+}
+
+fn switches_with(turing: bool, guard: Option<bool>) -> Vec<(Switch, bool)> {
     let unlock = logs::auto_unlock();
     let active = |report: Result<tweak::TweakReport, String>| report.ok().and_then(|r| r.active);
     let found = [
         (Switch::Unlock, (!unlock.folders.is_empty()).then_some(!unlock.paused)),
         (Switch::Hibernate, active(tweak::tweak_hibernate("status", true))),
-        (Switch::Awake, active(tweak::tweak_idle_guard("status", true))),
+        (Switch::Awake, guard),
         (Switch::Sleep, active(tweak::tweak_sleep_button("status", false, true))),
         (Switch::Gsp, if turing { active(tweak::tweak_gsp("status", true)) } else { None }),
     ];
     found.into_iter().filter_map(|(switch, on)| Some((switch, on?))).collect()
 }
 
-/// A value of the locked card that the Dashboard has saved. Only with one card, because the entry has no clear owner otherwise.
+/// A value of the locked card that the Dashboard has saved. Only with one card, because the entry has no clear
+/// owner otherwise. A value that this program has measured itself goes first.
 fn before(cards: &[Card]) -> Option<f64> {
     let [card] = cards else { return None };
     let config = model::load_user_config();
@@ -265,6 +323,31 @@ fn saved_speed(entry: &serde_json::Value, card: &str) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_unclear_stop_of_an_older_menu_does_not_block_the_setup() {
+        let log = |version: Option<&str>, unclear| RunLogCandidate { version: version.map(Into::into), uncertain_csm: unclear, csm_stopped: true, ..Default::default() };
+        let start = |version, unclear| this_start("CSM_STOPPED", "E01", Some(&log(version, unclear)));
+        for old in ["v3.0.0", "v3.0.4-test.1", "v3.0.4"] {
+            assert_eq!(start(Some(old), true), ("UNKNOWN", "E12", false), "{old}");
+            // CSM that is really on has to be turned off for every version.
+            assert_eq!(start(Some(old), false), ("CSM_STOPPED", "E01", false), "{old}");
+        }
+        for stays in [Some("v3.1.0-test.1"), Some("v3.1.0"), Some("v3.2.0"), Some(VERSION_TAG), None] {
+            assert_eq!(start(stays, true), ("CSM_STOPPED", "E01", true), "{stays:?}");
+        }
+        assert_eq!(this_start("UNLOCKED", "", Some(&log(Some("v3.0.4"), true))), ("UNLOCKED", "", false));
+        assert_eq!(this_start("UNKNOWN", "E12", None), ("UNKNOWN", "E12", false));
+    }
+
+    #[test]
+    fn consumer_blackwell_does_not_match_workstation_rtx_5000() {
+        assert!(is_blackwell("NVIDIA GeForce RTX 5090 Laptop GPU",None));
+        assert!(is_blackwell("Video",Some(0x2c05)));
+        assert_eq!(model::catalog_name(0x2684),Some("RTX 4090"));
+        assert_eq!(model::catalog_name(0x2c05),None);
+        assert!(!is_blackwell("RTX 5000 Ada",None));
+        assert!(!is_blackwell("RTX 4090",None));
+    }
     use super::*;
 
     #[test]
@@ -362,6 +445,7 @@ mod tests {
         assert!(no_display(&[menu, log(true, false)]));
     }
 
+
     #[test]
     fn only_a_value_of_the_locked_card_is_a_before() {
         let entry = |stock: bool, test: &str| serde_json::json!({"gpu_name": "NVIDIA GeForce RTX 4090", "fp16": 149.2, "stock": stock, "test": test});
@@ -376,7 +460,7 @@ mod tests {
     #[ignore]
     fn this_pc() {
         println!("{:#?}", look(Some(&Path::new(env!("CARGO_MANIFEST_DIR")).join(r"..\.."))));
-        let pc = look(None);
-        println!("without files: {}\n{:#?}", pc.status, facts(&pc));
+        let (pc,scan) = snapshot(None);
+        println!("without files: {}\n{:#?}", pc.status, facts(&pc,&scan));
     }
 }

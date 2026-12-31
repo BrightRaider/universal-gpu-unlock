@@ -328,7 +328,7 @@ impl App {
         let link = |cmd: Cmd, text: String| Some(Button::new(cmd, text, Look::Inline(true)));
         let on_start = plan.zip(self.pc.as_ref());
         let chosen = on_start.and_then(|(_, pc)| pc.older.as_ref()).map(|o| &o.version);
-        let old = on_start.filter(|(plan, pc)| self.is_quiet_update(pc, plan) && is_newer(&pc.version, VERSION_TAG)).map(|(_, pc)| &pc.version);
+        let old = on_start.filter(|(plan, pc)| self.is_quiet_update(pc, plan) && is_newer(&pc.version, gpu_unlock::model::FIRMWARE_TAG)).map(|(_, pc)| &pc.version);
         let by = match chosen.or(old) {
             Some(version) => self.f(T::ByOlder, &[version.trim_start_matches('v')]),
             None if self.release.is_some() && self.newer().is_none() => self.f(T::ByCurrent, &[VERSION_TAG]),
@@ -360,8 +360,8 @@ impl App {
             Some(r) if quiet || (plan.offer == Offer::Done && self.is_unlocked(pc)) => {
                 to(Cmd::Update, if pc.older.is_some() { T::TryNew } else { T::UpdateTo }, &r.tag)
             }
-            None if quiet && is_newer(&pc.version, VERSION_TAG) => to(Cmd::Setup, T::UpdateTo, VERSION_TAG),
-            None if quiet => to(Cmd::Setup, T::Refresh, VERSION_TAG),
+            None if quiet && is_newer(&pc.version, gpu_unlock::model::FIRMWARE_TAG) => to(Cmd::Setup, T::UpdateTo, gpu_unlock::model::FIRMWARE_TAG),
+            None if quiet => to(Cmd::Setup, T::Refresh, gpu_unlock::model::FIRMWARE_TAG),
             _ => None,
         }
     }
@@ -517,8 +517,9 @@ impl App {
             Page::Stick(stick) => self.stick_card(stick),
             Page::JoinStick(stick) => {
                 let mut card = self.page_card(T::StickFormat, Tone::Bad, vec![(Line::Normal, self.t(T::StickJoinWhy))]);
-                card.kicker = self.title(stick);
-                let erase = self.f(T::StickErase, &[&stick.letter]);
+                let both = format!("{} + {}", stick.letter, stick.sibling.as_deref().unwrap_or("USB_DATA"));
+                card.kicker = format!("{both} · {:.1} GB", stick.disk_bytes as f64 / (1_u64<<30) as f64);
+                let erase = self.f(T::StickErase, &[&both]);
                 card.buttons = vec![self.button(Cmd::Back, T::Cancel, Look::Plain), Button::new(Cmd::JoinStickNow, erase, Look::Danger)];
                 card
             }
@@ -593,7 +594,9 @@ impl App {
                 let no_files = *hint == Some(T::LoadFailed);
                 let technical = matches!(*number, "E14" | "E15" | "E22") || *hint == Some(T::LookAtDrive);
                 let blocked = is_blocked(message);
-                let plain = if blocked {
+                let plain = if message.contains("USB_CONFLICT") {
+                    Some(T::StickConflict)
+                } else if blocked {
                     Some(T::DefenderBlocked)
                 } else if no_files {
                     Some(T::NoDownload)
@@ -611,7 +614,18 @@ impl App {
                         (self.button(Cmd::Retry, T::TryAgain, Look::Main), if blocked { String::new() } else { self.t(T::RetryWhy) }),
                         (self.button(Cmd::Link(RELEASES.into()), T::OpenDownload, Look::Second), self.t(T::LoadFailed)),
                     ];
+                } else if *hint == Some(T::DriveUntouched) {
+                    // Nothing is broken, so a report would not help.
+                    card.pair = vec![(self.button(Cmd::Stick, T::TakeStick, Look::Main), self.t(T::StickInstead))];
+                    if self.pc.as_ref().is_some_and(|p| p.drives.len() > 1) {
+                        card.pair.push((self.button(Cmd::Drives, T::OtherDrive, Look::Second), self.t(T::OtherDriveWhy)));
+                    }
                 } else if !number.is_empty() {
+                    if *number == "E14" && matches!(self.tried,Some((_,Cmd::Setup|Cmd::Prepare|Cmd::Again|Cmd::Newest))) {
+                        card.buttons.push(self.button(Cmd::Retry,T::TryAgain,Look::Main));
+                    }
+                    if *number == "E15" { card.buttons.push(self.button(Cmd::Update,T::Repair,Look::Main)); }
+                    if *number == "E22" { card.buttons.push(self.button(Cmd::Undo,T::ReviewUndo,Look::Main)); }
                     card.buttons.push(self.button(Cmd::Report, T::Report, Look::Blue));
                 }
                 card
@@ -636,12 +650,13 @@ impl App {
         match bitlocker {
             Lock::None => (),
             Lock::Paused => card.under.push(self.t(T::LockPaused)),
+            Lock::Unknown => card.lines.push((Line::Warn, self.t(T::EncryptionUnknown))),
             Lock::Failed => card.lines.push((Line::Warn, self.t(T::BitLocker))),
         }
     }
 
     fn older_card(&self) -> CardView {
-        let line = self.f(T::OlderWhy, &[short(VERSION_TAG)]);
+        let line = self.f(T::OlderWhy, &[short(gpu_unlock::model::FIRMWARE_TAG)]);
         let mut card = self.page_card(T::OlderTitle, Tone::Plain, vec![(Line::Normal, line)]);
         // An older version only takes the place of an unlock that is set up already.
         let on_pc = |v: &Older| v.on_pc && self.pc.as_ref().is_some_and(|p| p.installed && p.version != v.tag);
@@ -667,7 +682,7 @@ impl App {
     fn sticks_card(&self, list: &[Stick]) -> CardView {
         let mut card = self.page_card(T::WhichStick, Tone::Plain, vec![(Line::Normal, self.t(T::StickKeeps))]);
         card.rows = list.iter().enumerate().map(|(i, s)| Button::new(Cmd::PickStick(i), self.title(s), Look::StickRow)).collect();
-        let number = self.stick_version.unwrap_or(VERSION_TAG).trim_start_matches('v');
+        let number = self.stick_version.unwrap_or(gpu_unlock::model::FIRMWARE_TAG).trim_start_matches('v');
         let newest = self.stick_version.is_none() && self.newer().is_none();
         let text = self.f(if newest { T::StickNewest } else { T::StickVersion }, &[number]);
         let right = self.stick_version.map(|_| self.button(Cmd::Stick, T::TakeNewest, Look::SmallLink));
@@ -795,6 +810,31 @@ impl App {
             Offer::Done if !unlocked => self.locked_card(pc),
             _ => self.offer_card(pc, &plan, unlocked),
         };
+        if let Some((n,m)) = pc.partial.filter(|_| pc.boot == "PARTIAL") {
+            card.tone = Tone::Warn;
+            card.head = format!("{} / {} GPUs",n,m);
+            card.lines.retain(|(_,t)| *t!=self.t(T::StockSpeed) && *t!=self.t(T::WhyRestart));
+            card.lines.insert(0,(Line::Warn,self.t(T::PartialBoot)));
+        }
+        let measured = self.speed.as_ref().and_then(|s| s.unlocked());
+        if plan.offer == Offer::Done && pc.number(measured) == "E12" && measured.is_none() {
+            card.head = self.t(T::BootUnknown);
+            card.tone = Tone::Warn;
+            card.lines.retain(|(_,t)| *t!=self.t(T::WhyRestart));
+            card.lines.push((Line::Normal,self.t(T::CheckSpeed)));
+        }
+        if pc.driver_without_log && measured != Some(true) && matches!(pc.boot, "UNKNOWN" | "MENU_NOT_STARTED" | "FAST_BOOT") && plan.offer != Offer::FastBoot {
+            card.lines.push((Line::Warn,self.t(T::DriverBoot)));
+        }
+        if !pc.changes.is_empty() {
+            card.lines.push((Line::Dim, format!("{} · {}",self.t(T::Changes),pc.changes)));
+        }
+        if pc.console_gap && !self.is_quiet_update(pc, &plan) { card.lines.push((Line::Warn,self.t(T::ConsoleGap))); }
+        if pc.guard_partial && pc.switches.contains(&(Switch::Awake,false)) {
+            let hint = if pc.guard_aspm.is_some_and(|v| v != 0) { T::PlanChanged } else { T::PartialGuard };
+            card.lines.push((Line::Warn,self.t(hint)));
+            card.buttons.push(self.button(Cmd::Toggle(Switch::Awake,false),T::UndoAwake,Look::SmallLink));
+        }
         card.kicker = pc.cards.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");
         if plan.steps.contains(&Step::Install) && !self.is_quiet_update(pc, &plan) && !self.from_somewhere(pc) {
             self.before_the_setup(&mut card, pc, &plan);
@@ -804,7 +844,7 @@ impl App {
             card.under_bars = Some(self.t(T::SpeedScopeTip));
         }
         // Beside the head as soon as there is something to measure, so that the row below stays short.
-        let measurable = (unlocked || pc.installed || pc.has_partition || pc.out_of_sight) && pc.cards.iter().any(|c| c.supported);
+        let measurable = (plan.offer == Offer::Ready || unlocked || pc.installed || pc.has_partition || pc.out_of_sight) && pc.cards.iter().any(|c| c.supported);
         if measurable && !self.restart_first(pc, &plan) && !card.all_buttons().any(|b| b.cmd == Cmd::Measure) {
             card.beside.push(self.button(Cmd::Measure, T::Measure, Look::Blue));
         }
@@ -853,6 +893,7 @@ impl App {
                 // The older version still unlocks the card, so nothing else says that the update is missing (E17).
                 let line = match pc.missed {
                     0 => self.t(T::UpdateOptional),
+                    1.. if pc.console_gap => self.t(T::UpdateFroze),
                     1 => self.t(T::UpdateMissed),
                     _ => self.f(T::UpdateStuck, &[pc.board.keys()]),
                 };
@@ -860,7 +901,7 @@ impl App {
             }
             Offer::Older | Offer::Replace => {
                 let (head, tone) = if unlocked { (T::Unlocked, Tone::Good) } else { (T::IsOlder, Tone::Plain) };
-                let line = self.f(T::ToThis, &[short(VERSION_TAG)]);
+                let line = self.f(T::ToThis, &[short(gpu_unlock::model::FIRMWARE_TAG)]);
                 with(self.page_card(head, tone, vec![(Line::Normal, line)]), Cmd::Setup, T::Refresh, T::ThenRestart)
             }
             Offer::SwitchedOff => with(page(T::IsOff, Tone::Warn, T::IsOffWhy), Cmd::Setup, T::SwitchOn, T::ThenRestart),
@@ -889,13 +930,24 @@ impl App {
                 card.under.push(self.f(T::OpenMenu, &[pc.board.keys()]));
                 card
             }
+            Offer::Csm if pc.uncertain_csm => {
+                let mut card = page(T::ProbeStopped, Tone::Warn, T::ProbeUnclear);
+                card.pair = vec![
+                    (self.button(Cmd::Stick, T::TakeStick, Look::Main), self.t(T::StickInstead)),
+                    (self.button(Cmd::Report, T::Report, Look::Second), self.t(T::ReportWhy)),
+                ];
+                card
+            }
             Offer::Csm => show_me(page(T::OneStep, Tone::Plain, T::CsmIsOn), Topic::Csm, "E01"),
             Offer::SecureBoot => show_me(page(T::OneStep, Tone::Plain, T::KeyMissing), Topic::SecureBoot, "E19"),
-            Offer::FastBoot => show_me(page(T::OneStep, Tone::Plain, T::FastBoot), Topic::FastBoot, "E10"),
+            Offer::FastBoot => {
+                let reason = if pc.driver_without_log { T::DriverBoot } else { T::FastBoot };
+                show_me(page(T::OneStep, Tone::Plain, reason), Topic::FastBoot, "E10")
+            }
             Offer::Prepared => {
                 let mut card = self.restart_card(true);
                 // The setup has paused it. If it is on again, Windows will ask for its key.
-                self.lock(&mut card, if pc.bitlocker { Lock::Failed } else { Lock::None });
+                self.lock(&mut card, if pc.lock_unknown { Lock::Unknown } else if pc.bitlocker { Lock::Failed } else { Lock::None });
                 card.foot = Some(Foot { left: Some(self.button(Cmd::Prepare, T::PrepareAgain, Look::SmallLink)), ..Foot::default() });
                 card
             }
@@ -934,6 +986,11 @@ impl App {
             }
             Offer::NoCard => stick(page(T::NoCard, Tone::Warn, T::OtherPc), T::PrepareStick),
             // There is nothing to unlock on it, so a request would only raise hopes.
+            Offer::WrongCard if pc.blackwell_only => {
+                let mut card=stick(page(T::WrongCard,Tone::Warn,T::Blackwell),T::PrepareStick);
+                card.lines.push((Line::Normal,self.t(T::OtherPc)));
+                card
+            },
             Offer::WrongCard if pc.cards.iter().all(|c| c.no_tensor) => {
                 let mut card = stick(page(T::WrongCard, Tone::Warn, T::NoTensor), T::PrepareStick);
                 card.lines.push((Line::Normal, self.t(T::OtherPc)));
@@ -980,12 +1037,12 @@ impl App {
                 None => self.button(Cmd::Older, T::TryOlder, Look::SmallLink),
             };
             // It was an older version that did not work.
-            let update = plan.steps.contains(&Step::Install) && is_newer(&pc.version, VERSION_TAG);
-            let left = update.then(|| Button::new(Cmd::Setup, self.f(T::UpdateTo, &[short(VERSION_TAG)]), Look::SmallLink));
+            let update = plan.steps.contains(&Step::Install) && is_newer(&pc.version, gpu_unlock::model::FIRMWARE_TAG);
+            let left = update.then(|| Button::new(Cmd::Setup, self.f(T::UpdateTo, &[short(gpu_unlock::model::FIRMWARE_TAG)]), Look::SmallLink));
             card.foot = Some(Foot { left, right: Some(right), ..Foot::default() });
         } else if let Some((worked, older)) = way_back {
             let old = short(older.tag);
-            let now = if pc.version.is_empty() { VERSION_TAG } else { &pc.version };
+            let now = if pc.version.is_empty() { gpu_unlock::model::FIRMWARE_TAG } else { &pc.version };
             card.pair = vec![
                 (Button::new(Cmd::OlderPc(older.tag, true), self.f(T::BackAndReport, &[old]), Look::Main), self.f(T::WorkedOn, &[old, &self.day(worked)])),
                 (self.button(Cmd::Report, T::Report, Look::Second), self.f(T::StayAndReport, &[short(now)])),
@@ -1037,8 +1094,9 @@ impl App {
                     None => T::WhyRestart,
                 };
                 card.lines.push((Line::Normal, self.t(why)));
+                let (cmd, name) = if awake == Some(false) && !self.awake_tried { (Cmd::AwakeRestart, T::AwakeRestart) } else { (Cmd::Restart, T::RestartNow) };
                 card.pair = vec![
-                    (self.button(Cmd::Restart, T::RestartNow, Look::Main), self.t(T::SaveFirst)),
+                    (self.button(cmd, name, Look::Main), self.t(T::SaveFirst)),
                     (self.button(Cmd::Report, T::Report, Look::Second), self.t(T::ReportWhy)),
                 ];
             }
@@ -1080,7 +1138,9 @@ impl App {
         let unlocked = self.is_unlocked(pc);
         let board_fast_boot = pc.board.fast_boot_risk && !unlocked && !is_fast_boot_race;
         let notes = [
+            (pc.lock_unknown, T::EncryptionUnknown),
             (pc.bitlocker, T::LockPaused),
+            (pc.vanguard && !pc.installed, T::VanguardNote),
             (board_fast_boot, T::BoardB760mTip),
             (pc.fast_boot && !board_fast_boot && !is_fast_boot_race, T::FastBootNote),
             (pc.laptop && !unlocked && !is_fast_boot_race, T::LaptopMuxTip),
@@ -1111,12 +1171,16 @@ impl App {
         }
         let several = report.gpus.len() > 1;
         for gpu in &report.gpus {
-            let value = gpu.matmul_tflops.unwrap_or(gpu.tensor_tflops);
+            let Some(value) = gpu.matmul_tflops else {
+                card.lines.push((Line::Normal, format!("PCI {} · {} · {}",gpu.pci_bus,gpu.verdict,gpu_unlock::verify::speed_text(gpu,self.lang.code()))));
+                continue;
+            };
             let unlocked = gpu.verdict == "UNLOCKED";
-            if let Some(before) = pc.before.filter(|_| !several && unlocked) {
-                card.bars.push(Bar { label: self.t(T::Before), value: before, good: false });
+            let previous = pc.baselines.get(&crate::history::key(gpu)).copied().or(pc.before.filter(|_| !several));
+            if let Some(before) = previous.filter(|_| unlocked && !gpu.busy) {
+                card.bars.push(Bar { label: if several {format!("{} · PCI {}",self.t(T::Before),gpu.pci_bus)} else {self.t(T::Before)}, value: before, good: false });
             }
-            let label = if several { gpu.name.replace("NVIDIA GeForce ", "") } else { self.t(T::Now) };
+            let label = if several { format!("{} · PCI {} · {}",gpu.name.replace("NVIDIA GeForce ", ""),gpu.pci_bus,gpu.verdict) } else { self.t(T::Now) };
             card.bars.push(Bar { label, value, good: unlocked });
         }
         if report.gpus.iter().any(|g| g.busy) {

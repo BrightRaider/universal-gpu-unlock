@@ -344,6 +344,8 @@ static BOOLEAN GuGopConAttach(GU_GOP_CON *c, EFI_SYSTEM_TABLE *t, BOOLEAN clear_
   c->origin_x = (h_res - box_w) / 2U;
   c->origin_y = (v_res - box_h) / 2U;
 
+  if (clear_text) GuLog("Boot graphics: GOP selected %ux%u, preparing cursor\n",
+                        (unsigned)h_res, (unsigned)v_res);
   if (t->ConOut && t->ConOut->EnableCursor)
     (VOID)t->ConOut->EnableCursor(t->ConOut, FALSE);
 
@@ -352,7 +354,9 @@ static BOOLEAN GuGopConAttach(GU_GOP_CON *c, EFI_SYSTEM_TABLE *t, BOOLEAN clear_
     c->cur_row = 0U;
     c->cur_col = 0U;
   }
+  if (clear_text) GuLog("Boot graphics: starting first GOP frame\n");
   GuGopConPaintFrameAndScreen(c, !clear_text);
+  if (clear_text) GuLog("Boot graphics: first GOP frame returned\n");
   return TRUE;
 }
 

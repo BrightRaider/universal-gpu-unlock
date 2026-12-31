@@ -66,7 +66,7 @@ def load_saved_language():
     return detect_system_language()
 
 
-def save_saved_language(lang, sync_boot=True):
+def save_saved_language(lang, sync_boot=False):
     """Persist selected UI language into config.json under ui.language."""
     norm = normalize_language(lang)
     try:
@@ -110,6 +110,7 @@ STRINGS = {
         "boot_yes": "Unlocked at this start: Yes",
         "boot_no": "Unlocked at this start: No",
         "boot_slept": "Unlocked at this start, but the PC slept since then. Restart to be safe",
+        "boot_partial": "Only some GPUs succeeded at startup. Check each card.",
         "boot_unknown": "Unlocked at this start: Unknown (no log found)",
         "boot_fast_boot": "Unlocked at this start: Unknown. Fast Boot in the BIOS may skip the unlock",
         # Last line of the speed test. The first words stay English, see result_text() in logs.rs.
@@ -265,7 +266,7 @@ STRINGS = {
         "btn_guard_default": "Idle Guard: OFF",
         "guard_mobile_protected": "Idle Guard is on: the card stays unlocked when idle. Switch it off on battery (it blocks 0 W power saving)",
         "guard_mobile_battery_warn": "⚠ On battery ({pwr}): Idle Guard uses extra power (blocks 0 W). Better switch it off",
-        "guard_mobile_partial": "Idle Guard is on, but one setting is missing. Switch it off and on again",
+        "guard_mobile_partial": "Idle Guard is partially active. Check the power plan and apply again.",
         "guard_mobile_unprotected": "Laptop: switch on Idle Guard when plugged in, so the card stays unlocked when idle",
         "btn_devmgmt": "Device Manager",
         "btn_msinfo": "System Info",
@@ -299,6 +300,7 @@ STRINGS = {
         "boot_yes": "本次启动已解锁: 是",
         "boot_no": "本次启动已解锁: 否",
         "boot_slept": "本次启动已解锁，但之后电脑睡眠过，建议重启",
+        "boot_partial": "仅部分显卡启动成功。请逐个检查。",
         "boot_unknown": "本次启动已解锁: 未知 (未找到日志)",
         "boot_fast_boot": "本次启动已解锁: 未知。BIOS 中的 Fast Boot 可能跳过了解锁",
         "result_no_cli": "NOT SURE. bin\\gpu-unlock.exe 缺失或被阻止。请重新解压 ZIP。",
@@ -453,7 +455,7 @@ STRINGS = {
         "btn_guard_default": "Idle Guard: 已关闭",
         "guard_mobile_protected": "Idle Guard 已开启: 空闲时保持解锁。使用电池时请关闭 (会阻止 0 W 省电)",
         "guard_mobile_battery_warn": "⚠ 使用电池 ({pwr}): Idle Guard 会更耗电 (阻止 0 W)，建议关闭",
-        "guard_mobile_partial": "Idle Guard 已开启，但缺少一项设置。请关闭后重新开启",
+        "guard_mobile_partial": "Idle Guard 仅部分生效，请检查电源计划并重新启用。",
         "guard_mobile_unprotected": "笔记本: 插电时请开启 Idle Guard，空闲时才能保持解锁",
         "btn_devmgmt": "设备管理器",
         "btn_msinfo": "系统信息",
@@ -487,6 +489,7 @@ STRINGS = {
         "boot_yes": "Bei diesem Start entsperrt: Ja",
         "boot_no": "Bei diesem Start entsperrt: Nein",
         "boot_slept": "Entsperrt, aber der PC war seitdem im Standby. Starte sicherheitshalber neu",
+        "boot_partial": "Nur ein Teil der GPUs war beim Start erfolgreich. Prüfe jede Karte.",
         "boot_unknown": "Bei diesem Start entsperrt: Unbekannt (kein Log)",
         "boot_fast_boot": "Entsperrt: Unbekannt. Vielleicht überspringt Fast Boot im BIOS den Unlock",
         "result_no_cli": "NOT SURE. bin\\gpu-unlock.exe fehlt oder ist blockiert. Bitte entpacke das ZIP noch einmal.",
@@ -641,7 +644,7 @@ STRINGS = {
         "btn_guard_default": "Idle Guard: AUS",
         "guard_mobile_protected": "Idle Guard ist an: Die Karte bleibt im Leerlauf entsperrt. Im Akkubetrieb ausschalten (verhindert 0 W Sparmodus)",
         "guard_mobile_battery_warn": "⚠ Akkubetrieb ({pwr}): Idle Guard kostet extra Strom (verhindert 0 W). Schalte es besser aus",
-        "guard_mobile_partial": "Idle Guard ist an, aber eine Einstellung fehlt. Schalte es aus und wieder ein",
+        "guard_mobile_partial": "Idle Guard wirkt nur teilweise. Prüfe den Energiesparplan und schalte es erneut ein.",
         "guard_mobile_unprotected": "Laptop: Schalte am Netzteil Idle Guard ein, damit die Karte im Leerlauf entsperrt bleibt",
         "btn_devmgmt": "Geräte-Manager",
         "btn_msinfo": "Systeminfo",
@@ -724,6 +727,7 @@ def translate_boot_result(lang, s3_status):
     code = ((s3_status or {}).get("boot_result") or {}).get("code")
     key, color = {
         "UNLOCKED": ("boot_yes", "green"),
+        "PARTIAL": ("boot_partial", "yellow"),
         "UNLOCKED_BEFORE_SLEEP": ("boot_slept", "yellow"),
         "SKIPPED_ONCE": ("boot_no", "red"),
         "NOT_UNLOCKED": ("boot_no", "red"),
@@ -752,9 +756,13 @@ def translate_idle_guard_ui(lang, guard_status):
     else:
         button = t(lang, "btn_guard_default"), ("#FF9100" if mobile else "#2A2A2A")
 
-    if not mobile:
+    if gs.get("partial") and not drains_battery:
+        detail = t(lang, "guard_mobile_partial")
+        if gs.get("ac_aspm") in (1, 2):
+            detail += f" (AC ASPM={gs['ac_aspm']})"
+    elif not mobile:
         detail = ""
-    elif not active:
+    elif not active and not drains_battery:
         detail = t(lang, "guard_mobile_unprotected")
     elif drains_battery:
         pct = gs.get("battery_percent")

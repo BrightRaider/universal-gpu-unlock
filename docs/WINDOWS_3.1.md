@@ -1,0 +1,44 @@
+# Windows 3.1.0
+
+The signed boot files, Windows app and CLI all use **v3.1.0**. S3 behavior is unchanged. The 3.0.4 updater opens 3.1.0 in a new folder. Start the new EXE from that folder on later runs. A boot log still showing 3.0.4 came from older boot files.
+
+## Setup and repairs
+
+The standalone app checks for Universal_GPU_Unlock_v3.1.0.zip and Universal_GPU_Unlock_v3.1.0.zip.sha256 in its own folder when it needs this version's files. Use the EXE, ZIP and checksum from a trusted source. The checksum detects damage. A checksum supplied with a file cannot prove who made it. The app also checks the bundled EXE against the one running, the signatures on both boot files and the required assets. You can also extract the entire ZIP and run the app from there.
+
+If a setup step stops, check the last step shown. Retry checks the current state and available partitions again. E15 lets you fetch fresh files. E22 lets you review remaining removal steps. Back up your data before formatting or joining drives. Joining a split USB drive erases **both** volumes.
+
+On an existing FAT32 volume the app records files in GPU-UNLOCK-FILES.json. It stops on files that belong to another installation or that you have edited. A stick from 3.0.4 or older has no such list. The app recognizes the signature of my unlock menu on it, replaces the old files and writes the list. Your own files stay. A Windows language change only writes to sticks with my unlock menu.
+
+Removing the unlock also works for a setup made with 3.0.4 or older. The extra partition goes if it has the expected name and size and holds nothing but files of the unlock. It stays if there are other files on it, or if the record of this app names a different partition. If something else cannot be removed, the app continues and shows what is left at the end.
+
+## Measure and compare
+
+Close other GPU workloads and choose the speed test before setup. Run it again after restarting. Both tests are user initiated. The app automatically stores stable factory results and compares the same matrix workload on the same GPU model, device ID and PCI bus. Identical replacement cards in the same slot cannot be distinguished. The built-in test takes the middle of three samples. Busy cards, conflicting verdicts and a spread above 15% are flagged as uncertain. A peak percentage alone is never shown as matrix TFLOPS.
+
+The last successful boot log supplies the reference for changes in GPU IDs, driver, Windows build, BIOS or firmware. It is not proof of measured GPU speed. The local comparison file is %LOCALAPPDATA%\\UniversalGpuUnlock\\comparisons.json. Deleting just this file resets this history. Reports and ZIPs should be reviewed before sharing. A saved ZIP includes only this export and its summary.
+
+## Diagnostics
+
+- **Laptop E11 (#115)**. **Keep awake and restart** turns on the switch and restarts only if the protection is active. Check the awake status, root port count, D0–D3 readings and current AC ASPM value in the problem report. Keep the card awake sets RMDisableRtd3 to 1 and EnableRuntimePowerManagement to 0 on each NVIDIA display adapter. A Windows power plan change can make the protection partial. The app checks live values again when the window regains focus and every 15 seconds while the start page is visible and the guard is active or partial. Plug in and reapply the switch to adjust the current plan. Turning it off restores saved values unless another tool has changed them since then. The [#115 report](https://github.com/BrightRaider/universal-gpu-unlock/issues/115) measured 15.5 to 25 TFLOPS on an MSI MS-17L2. The app records previous AC values separately for each plan it changes. There is no background process, no automatic change to every OEM plan and no new GPU device setting. A backup from 3.0.4 does not say which plan it belongs to. Turning the switch off applies it to the active plan, and only if power saving is off there. A plan that was deleted in the meantime is skipped.
+- **Missing boot console marker (refs #117, open).** The boot log now distinguishes GOP attachment, cursor preparation, drawing the first frame and returning to text mode. After a freeze choose **Report the problem** in the app. It finds the log of the frozen start, also behind a newer one of the older driver. The new messages are diagnostic only. The next click on **Update** removes the older version first. If that start freezes too, the card runs at stock speed until the next setup.
+- **A drive without room (#129)**. If Windows cannot take 512 MB from a drive, nothing is changed on it. Use a USB stick or choose another drive.
+- **Riot Vanguard (#127)**. If it is installed, the app says before the first setup that Valorant may not start with the unlock.
+- **RTX 50 (#118)**. These GPUs are unsupported. See the [device list](HARDWARE.md).
+- **Missing log (#119 and #120)**. If DriverOrder has an entry and the current boot has no log, check BIOS → Boot → Fast Boot / Ultra Fast → Disabled on any board. Windows may show no sign of Fast Boot. A stock speed measurement can change E12 to E11. The hint still applies.
+- **Video probe (refs #121).** On a machine with a separate display GPU, automatic setup can now continue despite a small video agent on the headless target. The firmware must confirm the other console owner, absence of the legacy BIOS protocol and both VGA decoding bits clear. Otherwise it keeps the stop. If the probe is unclear, the app offers a USB stick. A stop by 3.0.4 or older no longer counts, so **Unlock my card** is there right away. Confirmation on the Lenovo is pending.
+- **RTX 3050 A Laptop (refs #125).** The Ada device `10DE:2822` is recognized. Its low-power benchmark profile is provisional. No hardware verification is claimed.
+
+A standard user can preview removal with the CLI. If NVRAM cannot be read, the result contains the privilege_required status and a warning. A partial preview is not a successful removal.
+
+## Checking an update locally
+
+Run Universal-GPU-Unlock.exe --check-package from an extracted package to check the local version, boot signatures and required assets. This returns JSON and exits without opening the window, contacting GitHub or applying pending actions.
+
+The 3.0.4 updater reads the first GU_VERSION_TAG line as the ZIP release version. Both headers contain the same 3.1.0 firmware tag.
+
+The release asset must be named Universal_GPU_Unlock_v3.1.0.zip, with files at the archive root. An automatic update uses the digest from the release API. The .zip.sha256 file is for the separate offline workflow. For a local check from the repository with commit 7a670345 present, run python tests/check_legacy_update.py PATH_TO_ZIP. The test substitutes local release metadata and file bytes for the network calls, checks both versions and starts the bundled app in package-check mode.
+
+## Local build
+
+Build the Windows programs with src/Build-Gpu-Unlock-Cli.ps1. Run src/Build-Release-Zip.ps1 with -WorkingTree for local testing, or without it to archive a clean committed version. Use a fresh output directory. Both produce the ZIP and its SHA-256 file. Regenerate the hardware list with python tests/check_device_id_sync.py --write after editing [hardware.json](hardware.json). Build and sign both EFI files from the same version before packaging. The firmware support list is checked separately.

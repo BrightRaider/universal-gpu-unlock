@@ -5,12 +5,7 @@ SPDX-License-Identifier: GPL-2.0-only
 import ctypes
 import os
 import subprocess
-import tempfile
-import threading
 from ctypes import wintypes
-
-_LANG_SYNC_LOCK = threading.Lock()
-_LANG_SYNC_SEQ = 0
 
 import gu_cli
 
@@ -108,53 +103,12 @@ def _list_log_search_roots():
 
 
 def sync_boot_lang_cfg(lang):
-    """Best-effort sync of EFI\\BOOT\\lang.cfg ('en'/'zh'/'de') across USB & hidden FAT32 boot volumes."""
-    global _LANG_SYNC_SEQ
-    raw = str(lang or "en").strip().lower()
-    if raw.startswith("zh"):
-        code = "zh"
-    elif raw.startswith("de"):
-        code = "de"
-    else:
+    """Only the Windows CLI can verify the USB installation receipt."""
+    code = str(lang or "en").lower()[:2]
+    if code not in ("zh", "de", "en"):
         code = "en"
-    with _LANG_SYNC_LOCK:
-        _LANG_SYNC_SEQ += 1
-        my_seq = _LANG_SYNC_SEQ
-    updated = []
-    seen = set()
-    for root, _label, _hidden in _list_log_search_roots():
-        with _LANG_SYNC_LOCK:
-            if my_seq != _LANG_SYNC_SEQ:
-                return updated
-        norm_root = os.path.normcase(os.path.normpath(root))
-        if norm_root in seen:
-            continue
-        seen.add(norm_root)
-        boot_dir = os.path.join(root, "EFI", "BOOT")
-        boot_efi = os.path.join(boot_dir, "BOOTX64.EFI")
-        tmp_path = None
-        try:
-            if not os.path.isfile(boot_efi):
-                continue
-            cfg_path = os.path.join(boot_dir, "lang.cfg")
-            with _LANG_SYNC_LOCK:
-                if my_seq != _LANG_SYNC_SEQ:
-                    return updated
-                with tempfile.NamedTemporaryFile(
-                    mode="w", encoding="ascii", newline="\n", dir=boot_dir, delete=False
-                ) as f:
-                    tmp_path = f.name
-                    f.write(code + "\n")
-                os.replace(tmp_path, cfg_path)
-                tmp_path = None
-            updated.append(cfg_path)
-        except Exception:
-            if tmp_path and os.path.exists(tmp_path):
-                try:
-                    os.unlink(tmp_path)
-                except OSError:
-                    pass
-    return updated
+    rc, report = gu_cli.run_cli_json(["logs", "sync-lang", "--lang", code])
+    return (report or {}).get("updated_paths", []) if rc == 0 else []
 
 
 def get_boot_log_export_dir(repo_dir=None):
@@ -176,19 +130,6 @@ def get_boot_log_export_dir(repo_dir=None):
     return cand
 
 
-def _newest_exported_log(dest_dir):
-    """(newest RUN*.TXT path, number of logs) in dest_dir, or (None, 0)."""
-    found = []
-    try:
-        for fn in os.listdir(dest_dir):
-            if fn.upper().startswith("RUN") and fn.upper().endswith(".TXT"):
-                full = os.path.join(dest_dir, fn)
-                found.append((os.stat(full).st_mtime, full))
-    except OSError:
-        pass
-    return (max(found)[1], len(found)) if found else (None, 0)
-
-
 def export_latest_boot_logs(repo_dir=None, max_files=10, allow_uac=True):
     """Copy newest RUN*.TXT logs from USB / hidden GPU_UNLOCK (or elevated ESP) into Boot-Logs.
 
@@ -203,6 +144,8 @@ def export_latest_boot_logs(repo_dir=None, max_files=10, allow_uac=True):
         files = data["exported_files"]
         return True, files[0], data.get("message") or f"Exported {len(files)} log(s) to Boot-Logs."
 
+    if isinstance(data, dict) and data.get("message") and not data["message"].startswith("No RUN"):
+        return False, None, data["message"]
     not_found = "No RUN*.TXT logs were found on USB, hidden GPU_UNLOCK, or the Windows ESP."
     if not allow_uac or gu_cli.is_windows_admin():
         return False, None, not_found
@@ -234,11 +177,15 @@ def export_latest_boot_logs(repo_dir=None, max_files=10, allow_uac=True):
     except OSError:
         pass
     if fresh:
-        latest_path = max(fresh)[1]
+        latest_path = min(fresh)[1]
+        try:
+            with open(os.path.join(dest_dir, "BOOT_LOG_INFO.txt"), encoding="utf-8") as report:
+                name = next((line[12:].strip() for line in report if line.startswith("LatestFile: ")), None)
+            latest_path = next((p for _,p in fresh if os.path.basename(p) == name), latest_path)
+        except OSError:
+            pass
         count = len(fresh)
     else:
-        latest_path, count = _newest_exported_log(dest_dir)
-    if not latest_path:
         return False, None, not_found
     return True, latest_path, f"Exported {count} log(s) from EFI System Partition to Boot-Logs ({os.path.basename(latest_path)})."
 

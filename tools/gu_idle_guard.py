@@ -10,7 +10,7 @@ import gu_system_info
 
 def guard_drains_battery(status):
     """True when an active Idle Guard keeps a laptop's dGPU powered while on battery."""
-    return bool(status.get("active") and status.get("mobile_platform") and status.get("ac_online") is False)
+    return bool((status.get("active") or status.get("partial")) and status.get("mobile_platform") and status.get("ac_online") is False)
 
 
 def get_idle_guard_status(preflight=None):
@@ -27,6 +27,10 @@ def get_idle_guard_status(preflight=None):
         status["active"] = bool(data["idle_guard_active"])
         status["mobile_platform"] = bool(data.get("mobile_platform"))
         status["root_port_d3cold_protected"] = data.get("root_port_d3cold_protected")
+        status["partial"] = bool(data.get("idle_guard_partial"))
+        status["ac_aspm"] = data.get("ac_aspm")
+        status["adapter_guard"] = data.get("adapter_guard", [])
+        status["root_port_count"] = data.get("root_port_count")
     else:
         status["active"] = get_idle_guard_active()
     status["battery_drain_warning"] = guard_drains_battery(status)
@@ -34,13 +38,13 @@ def get_idle_guard_status(preflight=None):
 
 
 def get_idle_guard_active():
-    """True when the guard is on (RMDisableRtd3=1 on an NVIDIA adapter). Faster than the full status."""
+    """True when the guard settings match the current plan and hardware. Faster than the full status."""
     _, data = gu_cli.run_cli_json(["tweak", "idle-guard", "status"])
     return bool(isinstance(data, dict) and data.get("active"))
 
 
 def set_idle_guard(enable, allow_uac=True):
-    """Toggle Idle Relock Guard (ASPM AC off + RMDisableRtd3=1 + mobile Root-Port D3cold guard) via gpu-unlock.exe."""
+    """Toggle Idle Relock Guard (ASPM AC off + RMDisableRtd3=1 + EnableRuntimePowerManagement=0 + mobile Root-Port D3cold guard) via gpu-unlock.exe."""
     if os.name != "nt":
         return False, "Idle Relock Guard requires Windows."
     cli_exe = gu_cli.find_gpu_unlock_cli()

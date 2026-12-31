@@ -152,6 +152,10 @@ pub struct VerifyReport {
     pub nvml: TelemetryReport,
     pub turing_gsp_enabled: Option<bool>,
     pub idle_guard_active: bool,
+    pub idle_guard_partial: bool,
+    pub ac_aspm: Option<u32>,
+    pub root_port_count: usize,
+    pub adapter_guard: Vec<tweak::AdapterGuard>,
     pub mobile_platform: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub root_port_d3cold_protected: Option<bool>,
@@ -223,7 +227,7 @@ pub fn run_verify(
     let mobile_platform = guard_summary.mobile_platform;
     let root_port_d3cold_protected = guard_summary.root_port_d3cold_protected;
 
-    let selector_missed = selector.is_some() && nvml.nvml_available && nvml.gpus.is_empty();
+    let selector_missed = selector.is_some() && nvml.gpus.is_empty() && (nvml.nvml_available || mode==VerifyMode::Builtin);
 
     let exec = match mode {
         VerifyMode::NoBench | VerifyMode::Builtin => BenchExecution {
@@ -244,10 +248,15 @@ pub fn run_verify(
 
     let (mut ok, mut exit_code) = evaluate_verify_exit(mode, selector_missed, &exec, unlocked);
     let bench_ok = exec.bench.as_ref().is_some_and(|b| b.ok);
-    let speed = (mode != VerifyMode::NoBench && !selector_missed && !bench_ok).then(|| {
+    let speed = (matches!(mode, VerifyMode::Auto | VerifyMode::Builtin) && !selector_missed && !bench_ok).then(|| {
         let mut speed = gpu_speed::run_isolated();
         if selector.is_some() {
-            speed.gpus.retain(|g| nvml.gpus.iter().any(|n| pci_bus_number(&n.pci_bus_id) == Some(g.pci_bus)));
+            speed.gpus.retain(|g| nvml.gpus.iter().any(|n| pci_bus_number(&n.pci_bus_id) == Some(g.pci_bus) && u32::from(n.pci_device_id)==g.pci_device_id));
+            if speed.gpus.len()!=1 {
+                speed.gpus.clear();
+                speed.ok=false;
+                speed.error=Some("The selected GPU could not be matched uniquely.".into());
+            }
         }
         speed
     });
@@ -255,6 +264,9 @@ pub fn run_verify(
     if let Some(is_unlocked) = speed_unlocked {
         ok = is_unlocked || mode != VerifyMode::BenchRequired;
         exit_code = u8::from(!is_unlocked);
+    } else if selector.is_some() && speed.is_some() {
+        ok=false;
+        exit_code=2;
     } else if mode == VerifyMode::Builtin && !selector_missed {
         exit_code = match log_scan.boot_result.code {
             "UNLOCKED" => 0,
@@ -310,6 +322,10 @@ pub fn run_verify(
         nvml,
         turing_gsp_enabled,
         idle_guard_active,
+        idle_guard_partial: guard_summary.partial,
+        ac_aspm: guard_summary.ac_aspm,
+        root_port_count: guard_summary.root_port_count,
+        adapter_guard: guard_summary.adapters,
         mobile_platform,
         root_port_d3cold_protected,
         python_exe: exec.python_exe,
@@ -608,10 +624,16 @@ pub fn discover_python_candidates_with(
     out
 }
 
+#[cfg(windows)]
+fn executable_attributes(length:u64, flags:u32) -> bool {
+    const FILE_ATTRIBUTE_REPARSE_POINT:u32 = 0x0400;
+    length>0 || flags & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+
 /// True for non-empty regular files and NTFS reparse points (Microsoft Store
 /// Python App Execution Aliases report `len() == 0` with `FILE_ATTRIBUTE_REPARSE_POINT`, refs #116).
 pub fn is_real_executable(path: &Path) -> bool {
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
     let Ok(m) = path.metadata() else {
         return false;
     };
@@ -621,7 +643,7 @@ pub fn is_real_executable(path: &Path) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        return m.len() > 0 || (m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+        executable_attributes(m.len(),m.file_attributes())
     }
     #[cfg(not(windows))]
     {
@@ -632,6 +654,14 @@ pub fn is_real_executable(path: &Path) -> bool {
 #[cfg(test)]
 mod executable_tests {
     use super::is_real_executable;
+
+    #[test]
+    #[cfg(windows)]
+    fn store_alias_does_not_depend_on_the_machine() {
+        assert!(super::executable_attributes(0,0x420));
+        assert!(!super::executable_attributes(0,0x20));
+        assert!(super::executable_attributes(300,0x20));
+    }
 
     #[test]
     fn rejects_empty_regular_file_and_allows_non_empty_and_app_alias() {
@@ -689,7 +719,8 @@ pub fn build_verify_summary_badge(
             (Some(gen), Some(w)) => format!("Gen{gen} x{w}"),
             _ => "N/A".to_string(),
         };
-        let speed_gpu = speed.and_then(|s| s.gpus.first());
+        let speed_gpu = speed.and_then(|s|s.gpus.iter().find(|m|
+            m.pci_device_id == u32::from(g.pci_device_id) && pci_bus_number(&g.pci_bus_id)==Some(m.pci_bus)));
         let speed_str = speed_gpu
             .and_then(|s| match (s.matmul_tflops, s.percent_of_peak) {
                 (Some(tflops), _) => Some(format!(" {tflops:.1} TFLOPS (built-in test) |")),
@@ -698,6 +729,7 @@ pub fn build_verify_summary_badge(
             .unwrap_or_default();
         let boot_tag = match &log_scan.latest {
             _ if speed_gpu.is_some_and(|s| s.verdict != "UNSURE") => speed_gpu.map_or("", |s| s.verdict.as_str()),
+            Some(log) if log.from_current_boot && log.partial.is_some() => "LOG_PARTIAL",
             Some(log) if log.from_current_boot && log.unlock_ok => "LOG_UNLOCK_OK",
             Some(log) if log.from_current_boot && log.safeguard_skipped => "LOG_SKIPPED_ONCE",
             Some(log) if log.from_current_boot && log.stock_mode => "LOG_STOCK",
@@ -940,7 +972,7 @@ pub fn print_verify_human(rep: &VerifyReport) {
             Some(false) => "OFF",
             None => "N/A",
         },
-        if rep.idle_guard_active { "ON" } else { "OFF" }
+        if rep.idle_guard_active { "ON" } else if rep.idle_guard_partial { "PARTIAL" } else { "OFF" }
     );
     for g in &rep.nvml.gpus {
         let bar_txt = g

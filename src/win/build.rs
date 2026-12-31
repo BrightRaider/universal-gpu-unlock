@@ -17,14 +17,11 @@ fn main() {
     println!("cargo:rerun-if-changed={}", ids_path.display());
     println!("cargo:rerun-if-changed={}", profile_path.display());
 
-    // 1. Parse src/version.h
+    // The Windows companion and the signed firmware have independent versions.
     let version_txt = fs::read_to_string(&version_path).expect("read src/version.h");
-    let ver_str = parse_c_define_str(&version_txt, "GU_VERSION_STRING")
-        .expect("GU_VERSION_STRING in src/version.h");
-    let ver_tag = parse_c_define_str(&version_txt, "GU_VERSION_TAG")
-        .expect("GU_VERSION_TAG in src/version.h");
-    println!("cargo:rustc-env=GU_VERSION_STRING={ver_str}");
-    println!("cargo:rustc-env=GU_VERSION_TAG={ver_tag}");
+    let firmware = parse_c_define_str(&version_txt, "GU_VERSION_TAG").expect("firmware tag");
+    let ver_str = env::var("CARGO_PKG_VERSION").unwrap();
+    println!("cargo:rustc-env=GU_FIRMWARE_TAG={firmware}");
 
     // 2. Parse src/gpu_device_ids.h -> generated_ids.rs
     let ids_txt = fs::read_to_string(&ids_path).expect("read src/gpu_device_ids.h");

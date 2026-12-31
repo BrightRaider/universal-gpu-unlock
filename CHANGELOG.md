@@ -6,6 +6,30 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v3.1.0] Firmware, Windows and dashboard
+
+- **Updating from 3.0.4.** Windows, the CLI and both signed boot files now use 3.1.0. The previous updater opens the app in a new folder. Use the new EXE for subsequent starts. Run `Universal-GPU-Unlock.exe --check-package` to verify local files. The S3 implementation is unchanged.
+- **Laptop power (#115).** Keep the card awake saves and sets `RMDisableRtd3=1` and `EnableRuntimePowerManagement=0` per NVIDIA adapter. The app checks the active AC plan and root ports, warns if protection is partial and lets users reapply settings for the current plan.
+- **Setup and removal.** Earlier checks, USB identity checks, file ownership records and read-back verification protect existing data. The app explains incomplete steps and can check the package again.
+- **USB sticks from every earlier version (`install.rs`).** They have no file list yet, so 3.1.0 called my own files foreign and refused the update. A stick whose boot menu carries my signature now takes the update as before, also if an older version has updated it since then, and the replaced batch files and scripts go again. A stick with another `BOOTX64.EFI` is still refused. A change of the language reaches older sticks again too.
+- **Interrupted copies (`install.rs`, `disk.ps1`).** A pulled stick or a power loss left a `.gu-new` file, and every later try stopped at it. Now it is replaced, and the removal deletes it.
+- **Removal for everyone who set up the unlock before 3.1.0 (`disk.ps1`, `tweak.rs`, `jobs.rs`).** The extra partition from before had no ownership record and stayed. Without a record the name, the size and a strict list of my files decide now. If the record names another partition that is still there, it stays. *Sleep* in the Start menu and the RTX 20 GSP setting also go back to the Windows default without a record. A leftover file, a PC without an NVIDIA card or a deleted power plan no longer stops the removal half-way. What is still there at the end is shown.
+- **Settings from 3.0.4 (`tweak.rs`).** Turning off *Keep the card awake* brings back the PCIe power saving from a 3.0.4 backup. A value that my program has set itself no longer counts as the value from before. If 1.8.25 to 2.2.1 switched it on, there is no backup at all, and it can be turned off again too.
+- **A button for the next step (`view.rs`, `app.rs`, `plan.rs`).** Five pages now lead on instead of ending in a report:
+  - A drive that cannot give up 512 MB offers the USB stick and, if there is one, another drive (#129).
+  - A laptop that falls back to stock speed gets **Keep awake and restart**. It restarts only if the protection is really on (#99, #104, #105).
+  - After an update that froze at the restart, the next try removes the older driver first (refs #117).
+  - A setup that was stopped by an unclear CSM check offers the USB stick (refs #121). If v3.0.4 or older stopped it, the app offers **Unlock my card** right away, because the new boot files decide that check themselves.
+  - A quiet line tells players before the first setup that Valorant may not start with the unlock, if Riot Vanguard is installed (#127).
+- **Measurement and reporting.** Three samples per GPU, automatic comparison of compatible results and separate per-card status make mixed outcomes visible. Reports include live power settings and the display location (#111). Support ZIPs exclude unrelated files.
+- **Windows guidance.** Improved Python alias handling (#116), a clear unsupported message for RTX 50 (#118) and Fast Boot / Ultra Fast guidance across board brands when DriverOrder has an entry but the current boot log is missing (#119, #120).
+- **Automatic setup (refs #121).** A small graphics driver on a headless target no longer stops setup when the firmware confirms that the active console is on another display adapter, no legacy BIOS protocol is present and neither VGA decoding flag is set. Uncertain cases retain the stop. The existing display handover and the countdown are unchanged. Tested with simulated firmware. Confirmation on the affected Lenovo is pending.
+- **Update freeze (refs #117, open).** Added log markers for console attachment, cursor setup, the first frame and text fallback. These diagnostics narrow down the last completed step. The app also finds the log of the frozen start if the older driver has written a newer one since then, names the last step and puts that log into the report. The freeze remains unresolved.
+- **Smaller fixes.** The Fast Boot hint only counts my own driver entry. The speed test has more time for several cards. A value saved in the Dashboard appears again as *Before* until the app has its own. A damaged ZIP beside the app no longer blocks the download. The removal deletes the old desktop button *Fast-Unlock-Sleep* again, and the `AD102-UNLOCK` log folder from before 1.8.13.
+- **RTX 3050 A Laptop (refs #125).** Added the Ada AD106M device `10DE:2822` and a provisional low-power benchmark profile. Real hardware confirmation is pending. The device list now has 101 IDs.
+- See the [Windows guide](docs/WINDOWS_3.1.md) and [hardware reference](docs/HARDWARE.md) for details.
+
+
 ## [v3.0.4] - 2026-12-30
 
 Helps when a laptop loses the unlock in Windows, makes problem reports more useful, explains Windows Defender blocks in plain words, adds seven unconfirmed GeForce laptop device IDs, and stops stale registry entries from listing a card twice. The only C source change since `v3.0.3` is the device ID list (`src/gpu_device_ids.h`, now `100` IDs); the change for `#82` is still waiting on real-hardware confirmation and is not included.

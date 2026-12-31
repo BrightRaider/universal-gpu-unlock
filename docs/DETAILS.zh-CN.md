@@ -4,6 +4,8 @@
 
 第一次使用？请先看**[项目主页](https://brightraider.github.io/universal-gpu-unlock/)**或 **[README](README.zh-CN.md)**。本页收录全部选项、测试数据和技术说明，供查阅。
 
+Windows 应用 3.1.0 和两个已签名的启动文件版本均为 3.1.0。3.0.4 更新程序会在新文件夹中启动新版应用，以后请使用该副本。
+
 ---
 
 我是一名 PC 玩家，同时也在同一台主力机上跑本地 AI 任务。NVIDIA 在消费级 GeForce 固件中限制了 AI 矩阵计算性能（`FP16/BF16 -> FP32`），但游戏相关的性能完全保持原样。通过这个 UEFI 预引导解锁工具，你可以恢复完整的 AI 算力——而且**不刷写 VBIOS**、**安装后无需插 U 盘开机（`[I]`）**、**支持 Windows 睡眠保持（`[P]` / `[I]`）**，并兼容 **Secure Boot 与 Riot Vanguard**（零永久写入、游戏性能 `0%` 变化）。
@@ -41,6 +43,7 @@
 
 3. **在 Windows 中验证与调优：** 再次打开程序，它会告诉你显卡是否已解锁。点击**测速**可以测量速度，点击 **Dashboard** 打开控制面板（实时算力测速、睡眠状态、1 W 功耗上限与锁频节能）。
    - *可选 AI 跑分环境准备：* 程序不需要 Python 也能测速。如需在控制面板中查看更多数值（BF16、TF32），请安装 **64 位 Python（`3.10–3.13`）** + CUDA 版 PyTorch（`pip install torch --index-url https://download.pytorch.org/whl/cu128`，避开旧版 `cu121`）。
+   - **比较速度。** 安装前和重启后各点击一次**测速**。每次对每张显卡测量三次，应用通过 PCI 总线区分显卡，并比较相同测试的稳定结果。
 
 > [!IMPORTANT]
 > **首次启动 BIOS 与 RTX 20（Turing）检查项：**
@@ -59,7 +62,8 @@
 | **RTX 20 系列** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti、TITAN RTX、RTX 2080 / SUPER、RTX 2070 / SUPER、RTX 2060 / SUPER / Mobile & Max-Q、CMP 50HX / 40HX、Quadro RTX | 约 28 MB ESP *（可放入 `100 MB` ESP；需开启 GSP；不支持 ACPI S3 睡眠——睡眠后重启，可选休眠）* |
 
 - **平台与多卡支持：** 适配 Founders Edition 与非公卡、Intel (`Z390`–`Z890`) 与 AMD (`AM4`/`AM5`)、多硬盘 / VeraCrypt 系统，以及**无头计算与多 GPU 混插**（核显输出画面，独显专注 AI 计算，支持全系 RTX 30/40 单卡与多卡 S3 睡眠保持）。
-- **硬件限制与笔记本提示：** 不支持 **RTX 50（Blackwell）**、**GTX 16 系列** 与 **USB4 / 雷电外置显卡坞**。**笔记本电脑**只有解锁没有成功时，才在 BIOS 中切换到 **Hybrid**。在 Hybrid 模式下，请在控制面板中开启 **Idle Guard**，或在程序中开启**保持显卡唤醒**（同一个开关），避免空闲节能重置解锁状态。
+- **硬件限制。** 不支持 RTX 50（Blackwell）、GTX 16 系列和 USB4 / 雷电外置显卡。
+- **笔记本恢复出厂速度（E11）。** 接通电源，在 Windows 应用中测速，然后点击**保持唤醒并重启**，重启后再次测速。如果切换电源计划后保护仅部分生效，应用会再次显示该按钮。也可以单独使用开关**保持显卡唤醒**，控制面板中对应的功能是 **Idle Guard**。Windows 应用中的开关无需 Python。
 
 <details>
 <summary><b>完整 PCI 设备 ID 列表与技术限制说明</b></summary>
@@ -69,16 +73,19 @@
 
 | 世代 | 支持的 PCI 设备 ID（`10DE`） |
 | :--- | :--- |
-| **Ada (RTX 40)** | `0x2684`, `0x2685`, `0x2689`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2709`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x2788`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2808`, `0x2820`, `0x2860`, `0x2882`, `0x28a0`, `0x28a1`, `0x28e0`, `0x28e1` |
+| **Ada (RTX 40)** | `0x2684`, `0x2685`, `0x2689`, `0x2702`, `0x2703`, `0x2704`, `0x2705`, `0x2709`, `0x2717`, `0x2757`, `0x2782`, `0x2783`, `0x2786`, `0x2788`, `0x27a0`, `0x27e0`, `0x2803`, `0x2805`, `0x2807`, `0x2808`, `0x2820`, `0x2822`, `0x2860`, `0x2882`, `0x28a0`, `0x28a1`, `0x28e0`, `0x28e1` |
 | **Ampere (RTX 30)** | `0x2203`, `0x2204`, `0x2205`, `0x2206`, `0x2207`, `0x2208`, `0x220a`, `0x220b`, `0x2216`, `0x2414`, `0x2420`, `0x2460`, `0x2482`, `0x2484`, `0x2486`, `0x2487`, `0x2488`, `0x2489`, `0x249c`, `0x249d`, `0x24a0`, `0x24dc`, `0x24dd`, `0x24e0`, `0x2501`, `0x2503`, `0x2504`, `0x2507`, `0x2508`, `0x2520`, `0x2544`, `0x2560`, `0x2582`, `0x2584`, `0x25a0`, `0x25a2`, `0x25a5`, `0x25ad`, `0x25e0`, `0x25e2`, `0x25ec`, `0x25ed` |
 | **Turing (RTX 20)** | `0x1E04`, `0x1E07`, `0x1E02`, `0x1E81`, `0x1E82`, `0x1E87`, `0x1E84`, `0x1E90`, `0x1E91`, `0x1ED0`, `0x1E89`, `0x1F02`, `0x1F07`, `0x1F06`, `0x1F0B`, `0x1F47`, `0x1F03`, `0x1F08`, `0x1F10`, `0x1F11`, `0x1F12`, `0x1F14`, `0x1F15`, `0x1F36`, `0x1F50`, `0x1F51`, `0x1E09`, `0x1EB0`, `0x1EB1`, `0x1E30`, `0x1E35` |
 
-**尚未在真实硬件上确认：** RTX 3070 Ti Laptop（`0x24E0` [#67](https://github.com/BrightRaider/universal-gpu-unlock/issues/67)）、RTX 3070 Laptop（`0x24DD`）、RTX 2080 Laptop（`0x1E90`、`0x1ED0`）、RTX 2070 Laptop（`0x1F10`、`0x1F14` [#65](https://github.com/BrightRaider/universal-gpu-unlock/issues/65)、`0x1F50`）和 RTX 2060 Laptop（`0x1F51`）。欢迎在 Issue 或讨论中告诉我是否成功。
+**尚未在真实硬件上确认：** RTX 3050 A Laptop (AD106M, `0x2822` [#125](https://github.com/BrightRaider/universal-gpu-unlock/issues/125)), RTX 3070 Ti Laptop（`0x24E0` [#67](https://github.com/BrightRaider/universal-gpu-unlock/issues/67)）、RTX 3070 Laptop（`0x24DD`）、RTX 2080 Laptop（`0x1E90`、`0x1ED0`）、RTX 2070 Laptop（`0x1F10`、`0x1F14` [#65](https://github.com/BrightRaider/universal-gpu-unlock/issues/65)、`0x1F50`）和 RTX 2060 Laptop（`0x1F51`）。欢迎在 Issue 或讨论中告诉我是否成功。
 
 - **RTX 50（Blackwell，如 `GB202`/`GB206` `0x2d04`）：** 虽存在类似 `FUSE_SS_FMLA32` 限速（`FEAT_OVR_PLM = 0xfffffb8f`，仅限 PL3），但无已知 SEC2 Falcon 访问路径（`0xbadf5720`），当前无法解锁。
 - **GTX 16xx（`TU116`/`TU117`）：** 硬件无 Tensor Core，即使预引导寄存器写入成功，Windows `nvlddmkm` 仍会在 `RmInitAdapter` 报错 **Error Code 43**。
 - **USB4 / 雷电外置显卡坞（如 `ASM2464PD`）：** 面向直连主板 PCIe 插槽，隧道显卡坞存在 `ExitBootServices` 前 `ConnectController` / ACPI（`_PR0`/D3Cold）卡死风险，以及系统连接管理器（`Usb4DeviceRouter` / Linux `thunderbolt`）隧道重建重置寄存器的情况。
-- **笔记本独显直连（MUX）、`RTD3` 与 Root Port `D3cold`：** 只有解锁没有成功时，才在 BIOS 中切换到 **Hybrid**。在混合模式下，部分机型仅 `RMDisableRtd3=1` 即可保持（如 ASUS TUF A15 `25a2`），而触发母 PCIe Root Port `_PR3`/`PMCSR=D3` 断电的笔记本还需禁用 Root Port `D3cold`（`Idle Guard` 在移动端会自动完成两项防护；若启动卡死在开机 Logo，可在 BIOS 中尝试关闭 Thunderbolt/USB4）。**联想拯救者（Lenovo Legion）** 笔记本若在 FLR 后卡死在开机 Logo 且风扇满转，但 CapsLock、`Ctrl+Alt+Del` 与电源键仍有响应，多属于 EC/FLR 软锁死。
+- **笔记本电源设置（#115）。** 应用先备份每张 NVIDIA 显卡的原始设置，再设置 `RMDisableRtd3=1` 和 `EnableRuntimePowerManagement=0`。在笔记本上还会检查上级 PCIe 根端口，并为当前电源计划的接通电源模式设置 `ASPM=0`。保护全部或部分生效时，应用在窗口重新获得焦点时检查一次，并在主页可见时每 15 秒检查一次。如果厂商工具切换了电源计划，应用会提示保护不完整。请为当前计划重新开启开关。关闭时只恢复有备份且之后未被改动的值。
+- **本次启动没有日志（E12）。** 若 `DriverOrder` 中有条目，请在任意品牌主板上检查 **BIOS → Boot → Fast Boot / Ultra Fast → Disabled**，即使 Windows 没有检测到快速启动。仅凭缺少日志无法判断解锁是否成功。
+- **显卡检查（refs #121）。** 仅当确认启动控制台位于另一张显卡上、不存在传统 BIOS 且目标显卡未启用 VGA 显存及 I/O 解码时，自动安装才可继续。证据不足时仍会停止，请保存日志。尚待受影响的联想设备实测。
+- **联想拯救者（Lenovo Legion）** 笔记本若在 FLR 后卡死在开机 Logo 且风扇满转，但 CapsLock、`Ctrl+Alt+Del` 与电源键仍有响应，多属于 EC/FLR 软锁死。
 - **魔改桌面 PCB 移动核心 ReBAR 上限与 `bcdedit /application BOOTAPP`：** 搭载 `GA106M`（`0x2520` / `0x2560`）移动芯片的魔改桌面显卡在 `2 GiB` / `16 GiB` ReBAR 下通常可正常启动，而开启 `32 GiB` 可能在系统内核加载前卡死。`BOOTX64.EFI` 属于 `Subsystem = 10`（`EFI_APPLICATION`），不能通过 `bcdedit /application BOOTAPP`（`Subsystem = 16`）添加引导（会报 `0xc000007b`），请改用 UEFI 启动项或免 U 盘 `[I]`。
 - **MSI Z390 / Z790 与 DXE 诊断：** 详见 [OPERATIONS_AND_PERSISTENCE.md](OPERATIONS_AND_PERSISTENCE.md#dxe-dispatch-diagnostics-issue-27)（包含固件跳过 `DriverOrder` 时经硬件验证的内建 ESP UEFI Shell `startup.nsh` 链式引导方案）。
 
@@ -255,7 +262,7 @@
 
 - **不玩内核反作弊游戏（最简单）：** 在 BIOS 中关闭 **Secure Boot**（设为 Disabled 或 Other OS）。
 - **保持开启 Secure Boot（Windows 11）：** 在 BIOS 的 **Secure Boot ➔ Key Management ➔ Authorized Signatures (`db`)** 中**追加（Append）**导入 `AdaUnlock_SecureBoot.cer`（程序会把该文件放到你的电脑或 U 盘上）并保存（`F10`）。*（切勿删除原厂密钥。）*
-- **Riot Vanguard（《无畏契约》/《英雄联盟》）：** 保持 Secure Boot 开启*（仅当被拦截时追加 `AdaUnlock_SecureBoot.cer`）*，设置一次解锁，然后不插 U 盘，通过 **Windows Boot Manager** 正常启动。无驱动补丁、内核 Hook 或运行时注入。*（EAC、BattlEye 与 Ricochet 尚未做系统性测试。）*
+- **Riot Vanguard (Valorant / League of Legends).** 之前开启安全启动时的测试结果不能保证其他电脑也兼容。有关自定义安全启动证书的报告，请参阅 [#127](https://github.com/BrightRaider/universal-gpu-unlock/issues/127)。EAC、BattlEye 和 Ricochet 尚未经过系统测试。
 
 <details>
 <summary><b>Vanguard、睡眠底层与架构补充说明</b></summary>

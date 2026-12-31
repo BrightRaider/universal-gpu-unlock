@@ -45,6 +45,9 @@ CARD_PROFILES = {
     "3050 ti max-q": {"min_unlocked": 24.0, "threshold": 19.0, "stock_typical": 13.5},
     "3050 6gb laptop": {"min_unlocked": 24.0, "threshold": 20.0, "stock_typical": 13.5},
     "3050 4gb laptop": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 12.5},
+    # #125, AD106M at 30 W. Provisional laptop thresholds pending a paired measurement.
+    "3050 a laptop": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 13.6},
+    "3050 a mobile": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 13.6},
     "3050 laptop": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 12.5},
     "3050 mobile": {"min_unlocked": 22.0, "threshold": 18.0, "stock_typical": 12.5},
     "3090 ti": {"min_unlocked": 125.0, "threshold": 105.0, "stock_typical": 78.0},
@@ -433,9 +436,17 @@ def run_builtin_speed_test(pci_bus_id=None):
     """
     _, report = gu_cli.run_cli_json(["speed"], timeout=90)
     report = report or {}
-    for gpu in report.get("gpus") or []:
-        if not pci_bus_id or int(pci_bus_id.split(":")[1], 16) == gpu["pci_bus"]:
-            return gpu
+    gpus = report.get("gpus") or []
+    if pci_bus_id:
+        try:
+            bus = int(str(pci_bus_id).split(":")[-2], 16)
+        except (IndexError, ValueError):
+            raise RuntimeError("The PCI bus could not be identified.") from None
+        gpus = [g for g in gpus if g.get("pci_bus") == bus]
+    if len(gpus) == 1:
+        return gpus[0]
+    if len(gpus) > 1:
+        raise RuntimeError("Ambiguous GPU selection. Refresh the device list.")
     raise RuntimeError(report.get("error") or "gpu-unlock.exe could not measure this card.")
 
 

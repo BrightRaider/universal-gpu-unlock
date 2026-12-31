@@ -87,6 +87,14 @@ class ClockCapTests(unittest.TestCase):
         self.assertEqual(gu_tuning.snap_clock_mhz(100, clocks, 210, 3105), 210)
         self.assertEqual(gu_tuning.snap_clock_mhz(4000, clocks, 210, 3105), 3105)
 
+    def test_3050_a_laptop_takes_ada_profile_before_generic_3050(self):
+        for suffix in ("Laptop GPU", "Mobile"):
+            name = "NVIDIA GeForce RTX 3050 A " + suffix
+            profile = gu_benchmark.resolve_card_profile(name, 8, 9, 14)
+            self.assertEqual(profile["stock_typical"], 13.6)
+            self.assertTrue(gu_tuning.resolve_clock_cap_presets(name, 210, 2355, [])["is_ada"])
+        self.assertFalse(gu_tuning.resolve_clock_cap_presets("RTX 3050 Laptop", 210, 2355, [])["is_ada"])
+
     def test_architecture_presets(self):
         ada_clocks = list(range(210, 3120, 15))
         ada = gu_tuning.resolve_clock_cap_presets("NVIDIA GeForce RTX 4090", 210, 3105, ada_clocks)
@@ -348,7 +356,7 @@ class ClockCapTests(unittest.TestCase):
                 h_tu_arm, _ = di18n.translate_s3_status(lang, {"code": "ARMED", "log_name": "RUN0001.TXT"}, True, gpu_arch=arch)
                 self.assertEqual(h_tu_arm, h_arm)
 
-    def test_sync_boot_lang_cfg_writes_only_existing_boot_volumes(self):
+    def test_language_change_leaves_foreign_boot_volumes_alone(self):
         with tempfile.TemporaryDirectory() as tmp:
             vol_boot = os.path.join(tmp, "vol_boot")
             vol_empty = os.path.join(tmp, "vol_empty")
@@ -358,19 +366,14 @@ class ClockCapTests(unittest.TestCase):
             with open(os.path.join(boot_dir, "BOOTX64.EFI"), "wb") as f:
                 f.write(b"MZ")
 
-            mock_roots = [(vol_boot, "USB", False), (vol_empty, "OTHER", True)]
-            with mock.patch.object(gu_boot_logs, "_list_log_search_roots", return_value=mock_roots):
-                updated = gu_boot_logs.sync_boot_lang_cfg("de-DE")
-                cfg_file = os.path.join(boot_dir, "lang.cfg")
-                self.assertEqual(updated, [cfg_file])
-                with open(cfg_file, "r", encoding="ascii") as f:
-                    self.assertEqual(f.read(), "de\n")
-                self.assertFalse(os.path.exists(os.path.join(vol_empty, "EFI", "BOOT", "lang.cfg")))
-
-                saved = di18n.save_saved_language("zh-CN")
-                self.assertEqual(saved, "zh")
-                with open(cfg_file, "r", encoding="ascii") as f:
-                    self.assertEqual(f.read(), "zh\n")
+            cfg_file = os.path.join(boot_dir, "lang.cfg")
+            with mock.patch.object(gu_cli, "run_cli_json", return_value=(0, {"updated_paths": []})) as cli:
+                self.assertEqual(gu_boot_logs.sync_boot_lang_cfg("de-DE"), [])
+                cli.assert_called_once_with(["logs", "sync-lang", "--lang", "de"])
+                self.assertEqual(di18n.save_saved_language("zh-CN"), "zh")
+                self.assertEqual(cli.call_count, 1)
+            self.assertFalse(os.path.exists(cfg_file))
+            self.assertFalse(os.path.exists(os.path.join(vol_empty, "EFI", "BOOT", "lang.cfg")))
 
     def test_multigpu_benchmark_stream_and_gtx16_classification(self):
         events = []
@@ -922,9 +925,10 @@ class ClockCapTests(unittest.TestCase):
                 os.utime(os.path.join(dest, name), (mtime, mtime))
             elevated.return_value = (True, 0, False, "")
             ok, path, msg = export(repo_dir=self._tmp.name)
-            self.assertTrue(ok)
-            self.assertEqual(os.path.basename(path), "RUN0002.TXT")
-            self.assertIn("Exported 2 log(s)", msg)
+            self.assertFalse(ok)
+            self.assertIsNone(path)
+            cli.return_value = (1, {"ok": False, "message": "Failed to copy RUN0003.TXT"})
+            self.assertIn("Failed to copy", export(repo_dir=self._tmp.name)[2])
             self.assertIn("--include-esp", elevated.call_args.args[1])
 
     def test_dxe_phase_output(self):
@@ -1168,17 +1172,57 @@ class ClockCapTests(unittest.TestCase):
                 quick_check._run_builtin_check()
         self.assertEqual(cm.exception.code, 2)
         call.assert_called_once_with(["gpu-unlock.exe", "verify", "--builtin"])
+        with mock.patch.object(quick_check, "find_gpu_unlock_cli", return_value="gpu-unlock.exe"), mock.patch.object(quick_check.subprocess, "call", return_value=2) as call, mock.patch.object(sys, "argv", ["quick_check.py","--gpu","1"]), self.assertRaises(SystemExit):
+            quick_check._run_builtin_check()
+        call.assert_called_with(["gpu-unlock.exe","verify","--builtin","--gpu","1"])
 
     def test_builtin_speed_test_picks_the_selected_card(self):
         gpus = [{"pci_bus": 1, "verdict": "STOCK"}, {"pci_bus": 0x2D, "verdict": "UNLOCKED"}]
         with mock.patch.object(gu_cli, "run_cli_json", return_value=(1, {"ok": True, "gpus": gpus})):
             self.assertEqual(gu_benchmark.run_builtin_speed_test("00000000:2D:00.0")["verdict"], "UNLOCKED")
-            self.assertEqual(gu_benchmark.run_builtin_speed_test()["verdict"], "STOCK")
+            with self.assertRaisesRegex(RuntimeError, "Ambiguous"):
+                gu_benchmark.run_builtin_speed_test()
+            self.assertEqual(gu_benchmark.run_builtin_speed_test("2D:00.0")["verdict"], "UNLOCKED")
             with self.assertRaises(RuntimeError):
                 gu_benchmark.run_builtin_speed_test("00000000:05:00.0")
         with mock.patch.object(gu_cli, "run_cli_json", return_value=(2, {"ok": False, "gpus": [], "error": "driver too old"})):
             with self.assertRaisesRegex(RuntimeError, "driver too old"):
                 gu_benchmark.run_builtin_speed_test()
+
+    def test_partial_boot_and_guard_do_not_show_green(self):
+        for lang in di18n.SUPPORTED_LANGUAGES:
+            self.assertEqual(di18n.translate_boot_result(lang, {"boot_result": {"code": "PARTIAL"}})[1], "yellow")
+            gs = {"mobile_platform": True, "partial": True, "active": False, "ac_online": True}
+            _, color, detail = di18n.translate_idle_guard_ui(lang, gs)
+            self.assertNotEqual(color, "#00C853")
+            self.assertEqual(detail, di18n.STRINGS[lang]["guard_mobile_partial"])
+            gs["ac_aspm"] = 2
+            self.assertIn("AC ASPM=2", di18n.translate_idle_guard_ui(lang, gs)[2])
+            gs.update(ac_online=False, battery_percent=55)
+            self.assertIn("55%", di18n.translate_idle_guard_ui(lang, gs)[2])
+
+    def test_refresh_matches_uuid_and_discards_measurements_when_the_card_leaves(self):
+        import gpu_dashboard
+        a = dict(index=0, name="RTX", smi_id="GPU-A")
+        b = dict(index=1, name="RTX", smi_id="GPU-B")
+        app = mock.MagicMock(gpu_info=b, selected_gpu_idx=1, _system_refresh_seq=3, _pl_busy=False, benchmark_running=False)
+        state = dict(gpus=[b,a], firmware=("UEFI", True), s3_wake=None, s3_status={}, guard_status={})
+        update = gpu_dashboard.GpuUnlockApp._apply_system_state
+        update(app, 3, state, None)
+        self.assertEqual(app.selected_gpu_idx, 0)
+        self.assertEqual(app.gpu_info, b)
+        app._clear_measurement.assert_not_called()
+        update(app, 3, dict(state,gpus=[a]), None)
+        app._clear_measurement.assert_called_once()
+        self.assertEqual(app.gpu_info, a)
+
+    def test_smi_fallback_provides_pci_bus(self):
+        row = "1, NVIDIA, 8192 MiB, GPU-1234, 00000000:2D:00.0"
+        with mock.patch.object(gu_cli, "cli_available", return_value=False), \
+             mock.patch.object(gu_cli, "find_nvidia_smi", return_value="smi"), \
+             mock.patch.object(gu_cli, "run_hidden", return_value=row):
+            self.assertEqual(gu_gpu.get_nvml_gpu_list()[0]["pci_bus_id"], "00000000:2D:00.0")
+
 
     def test_results_of_different_speed_tests_are_never_compared(self):
         import gpu_dashboard

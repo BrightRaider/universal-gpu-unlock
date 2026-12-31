@@ -127,6 +127,8 @@ int main(void) {
   CHECK(GuIsAdaDeviceId(0x27a0U), "RTX 4080 Laptop (27a0) must match Ada");
   CHECK(GuIsAdaDeviceId(0x27e0U), "RTX 4080 Laptop (27e0) must match Ada");
   CHECK(GuIsAdaDeviceId(0x2820U), "RTX 4070 Laptop (2820) must match Ada");
+  CHECK(GuIsAdaDeviceId(0x2822U), "RTX 3050 A Laptop (AD106M) must match Ada");
+  CHECK(!GuIsAmpereDeviceId(0x2822U) && !GuIsTuringDeviceId(0x2822U), "3050 A is not Ampere/Turing");
   CHECK(GuIsAdaDeviceId(0x2860U), "RTX 4070 Laptop (2860) must match Ada");
   CHECK(GuIsAdaDeviceId(0x28a0U), "RTX 4060 Laptop (28a0) must match Ada");
   CHECK(GuIsAdaDeviceId(0x28e0U), "RTX 4060 Laptop (28e0) must match Ada");
@@ -156,6 +158,7 @@ int main(void) {
   CHECK(GuIsSupportedPciId(0x27a010deU), "RTX 4080 Laptop 0x27a010de must be supported");
   CHECK(GuIsSupportedPciId(0x27e010deU), "RTX 4080 Laptop 0x27e010de must be supported");
   CHECK(GuIsSupportedPciId(0x282010deU), "RTX 4070 Laptop 0x282010de must be supported");
+  CHECK(GuIsSupportedPciId(0x282210deU), "RTX 3050 A Laptop must be recognized");
   CHECK(GuIsSupportedPciId(0x28e010deU), "RTX 4060 Laptop 0x28e010de must be supported");
   CHECK(GuIsSupportedPciId(0x280310deU), "RTX 4060 Ti 8GB 0x280310de must be supported");
   CHECK(GuIsSupportedPciId(0x278810deU), "RTX 4060 Ti AD104 0x278810de must be supported");

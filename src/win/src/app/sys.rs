@@ -207,7 +207,7 @@ pub fn is_good_place(folder: &Path) -> bool {
 
 pub fn can_write(folder: &Path) -> bool {
     let probe = folder.join(format!("gu-{}.tmp", std::process::id()));
-    std::fs::write(&probe, b"").is_ok() && std::fs::remove_file(&probe).is_ok()
+    std::fs::File::create_new(&probe).map(drop).is_ok() && std::fs::remove_file(&probe).is_ok()
 }
 
 /// Year, month and day on the clock of the user.
@@ -310,13 +310,22 @@ mod tests {
         let rundll = trusted_windows_exe("rundll32.exe").unwrap();
         let length = quote(&rundll.to_string_lossy()).len() + " url.dll,FileProtocolHandler ".len() + crate::report::ADDRESS_LIMIT;
         assert!(length <= 1_010, "{length}");
+        fn check_launch(exe:&Path,args:&str,_:Option<&Path>)->Option<OwnedHandle>{
+            assert!(exe.ends_with("rundll32.exe"));
+            assert!(args.starts_with("url.dll,FileProtocolHandler https://"));
+            assert!(quote(&exe.to_string_lossy()).len()+1+args.len()<=1010);
+            None
+        }
+        let url=format!("https://{}", "x".repeat(crate::report::ADDRESS_LIMIT-8));
+        assert!(!open_with(&url,true,check_launch,|_|panic!("elevated fallback")));
         if is_elevated() && !has_standard_user_shell() {
             return;
         }
         let cmd = trusted_windows_exe("cmd.exe").unwrap();
         let args = "/c exit 7 & rem ";
         let args = format!("{args}{}", "x".repeat(1_010 - args.len() - 1 - quote(&cmd.to_string_lossy()).len()));
-        let process = start_with_shell_token(&cmd, &args, None).expect("started");
+        // A normal desktop session starts directly. Only elevated launches use the shell.
+        let process = start_as_user(&cmd, &args, None).expect("started");
         assert_eq!(wait(&process, 20_000), Some(7));
     }
 

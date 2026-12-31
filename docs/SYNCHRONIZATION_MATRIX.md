@@ -3,6 +3,9 @@
 
 This document serves as the central reference and checklist for all development, testing, and release steps. It defines which components are interconnected so that every change keeps dependent modules, GUIs, tests, and documentation in sync.
 
+Update the affected documentation in the same change as the behavior. Keep the three README and DETAILS languages, both web pages, the Windows guide and changelog consistent. Keep reported measurements tied to the version that produced them. Distinguish an improved diagnostic from a confirmed fix.
+
+
 ---
 
 ## 1. Component Overview & Dependency Graph
@@ -12,7 +15,8 @@ Release images are built under `src/build` and `src/build_dxe`. The maintained `
 ```mermaid
 flowchart TD
     subgraph SOT["Single Sources of Truth"]
-        VH["src/version.h<br/>(Version Number)"]
+        VH["src/version.h<br/>(Firmware version)"]
+        CW["src/win/Cargo.toml<br/>(Windows release)"]
         DEV["src/gpu_device_ids.h<br/>(Supported GPU IDs)"]
     end
 
@@ -47,7 +51,8 @@ flowchart TD
         ZIP["Universal_GPU_Unlock_vX.X.X.zip<br/>(Unified Release Package + bin/*.md)"]
     end
 
-    VH --> APP & NVRAM & RUST_WIN & README & CHANGELOG & ZIP
+    VH --> APP & NVRAM & RUST_WIN
+    CW --> RUST_WIN & README & CHANGELOG & ZIP
     DEV --> RUST_WIN & TESTS
     NVRAM & APP --> BIN_BOOT & BIN_DXE
     REL & S3 --> BIN_BOOT & BIN_DXE
@@ -75,9 +80,11 @@ flowchart TD
 | **One-time installation (`AUTOINST.FLG`)** | 1. `src/boot_io.c` (`GU_AUTO_INSTALL_FLAG`, `GuTakeAutoInstall`)<br/>2. `src/win/src/internal_boot.rs` (`AUTO_INSTALL_FLAG`) and `src/win/src/install.rs` (removal)<br/>3. Both EFI files and `bin/gpu-unlock.exe` (rebuild) | `tests/Run-MsvcHostTests.ps1`<br/>`cargo test --locked` |
 | **Built-in speed test (`speed`, `verify --builtin`)** | 1. `src/win/src/verify.rs` (`speed_text`) and `tools/gpu_dashboard.py` (`display_builtin_speed`): TFLOPS only from `matmul_tflops`, never from `tensor_tflops`<br/>2. `tools/gu_benchmark.py` (`benchmark_gemm`): same matrix size as `SIZE` in `src/win/src/spirv.rs`<br/>3. `tools/dashboard_i18n.py` (`speed_*`, `baseline_*`)<br/>4. `bin/gpu-unlock.exe` (rebuild) | `cargo test --locked`<br/>`python -m unittest tests.test_clock_cap` |
 | **Files on the `GPU_UNLOCK` partition** | 1. `src/win/src/internal_boot.rs` (`internal_manifest`)<br/>2. `src/win/src/install.rs` (`collect_internal_uninstall_paths`)<br/>3. `src/win/src/app/disk.ps1` (`Get-GuForeignEntries`; an unknown name keeps the partition) | `tests/Run-WindowsHostTests.ps1` |
-| **Name or layout of the release ZIP, signing certificate** | `src/win/src/app/release.rs` (older versions check the new release with their own rules). A release needs two files: the ZIP and `Universal-GPU-Unlock.exe` from it | `cargo test --locked` |
+| **Release ZIP and updater** | Keep the EXE, ZIP and `.zip.sha256` together for offline use. The 3.0.4 client expects the exact ZIP name, an unprefixed archive and the matching firmware tag in the archived `src/version.h`. | `python tests/check_legacy_update.py PATH_TO_ZIP` and `Universal-GPU-Unlock.exe --check-package` |
 | **New C source file for `BOOTX64.EFI` / `AdaUnlockDxe.efi`** | 1. `src/Build-EfiCommon.ps1` (`$GuEfiSharedSources`, used by both images)<br/>2. `tests/Run-MsvcHostTests.ps1` (only if a host test links the file) | Run `src\Build-Experimental-MSVC.ps1` and `src\Build-Dxe-Driver.ps1`. |
-| **Version number (e.g., bump from v2.0.0 to v2.0.1)** | 1. `src/version.h` & `bin/version.h` (`GU_VERSION_STRING`, `GU_VERSION_TAG`, etc.)<br/>2. `CHANGELOG.md` (single file holding full history `v1.5` to current)<br/>3. `docs/index.html` (`VERSION` and `SIZE_MB` at the top of the script)<br/>4. `src/win/Cargo.toml` & `src/win/Cargo.lock`<br/>5. `bin/BOOTX64.EFI`, `bin/AdaUnlockDxe.efi` (recompile & sign), `bin/gpu-unlock.exe` and `Universal-GPU-Unlock.exe` (rebuild)<br/>6. `Universal_GPU_Unlock_v<VERSION>.zip` (`src/Build-Release-Zip.ps1`, packs the last commit and copies `README.md`/`DOCUMENTATION.md`/`CHANGELOG.md` into `bin/`) | `Select-String -Path "bin\*.EFI" -Pattern "vX.X.X"`<br/>`powershell tests/Run-MsvcHostTests.ps1` |
+| **Windows release** | Update `src/win/Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `DOCUMENTATION.md`, the Windows guide and `docs/index.html`. Build both programs with `src/Build-Gpu-Unlock-Cli.ps1`. Build and sign the matching EFI pair. | `python tests/check_docs.py` and `src/Build-Release-Zip.ps1 -WorkingTree` for a local package |
+| **Laptop power and boot diagnostics** | Keep the native app, CLI, Dashboard, README and DETAILS translations, troubleshooting pages and operational notes consistent. | Check partial protection after plan changes, E11/E12 and ambiguous CSM reports. |
+| **Hardware reports** | Update the seven results tables. Keep `docs/hardware.json` and the generated card data on the project page in sync. | `python tests/check_device_id_sync.py --write` followed by the same command without `--write` |
 | **ESP capacity, partitioning, or cold-boot persistence** | 1. `src/driver_nvram.c` (`OpenOrCreateDirRecursive`, `StageArchAssetsToVolume`, `CopyFileBetweenVolumes`, `EFI_VOLUME_FULL` handling)<br/>2. `src/app.c` (`RunInstall`, screen message)<br/>3. `src/win/src/preflight.rs` (BitLocker, Secure Boot, ESP size, S0ix) & `src/win/src/app/disk.ps1` (hidden FAT32 partition)<br/>4. `src/win/src/logs.rs` (`logs export --include-esp`)<br/>5. `README.md`, `DOCUMENTATION.md`, `docs/OPERATIONS_AND_PERSISTENCE.md` & `bin/` copies | `tests/Run-WindowsHostTests.ps1`<br/>`tests/test_driver_nvram.c`<br/>`tests/test_s3_resume.c` |
 | **S3 Sleep Persistence (`[P]` / `[I]` mode & telemetry)** | 1. `src/s3_resume.c` / `src/s3_resume.h` / `src/s3_facs.c` / `src/s3_save.h`<br/>2. `src/port.h` / `src/port.c` / `src/vendor/unlock_610.c` (S3 Arena & IOMMU non-identity repack)<br/>3. `src/app.c` / `src/dxe_main.c` (`[P]` / `[I]` / `GuAcpiRefreshShadowChain`)<br/>4. `src/win/src/install.rs` (`hide_s3.cfg`, `TOOL_FILES`)<br/>5. Switches in `src/win/src/app/` (`plan.rs`, `pc.rs`, `jobs.rs`)<br/>6. `tools/gu_boot_logs.py`, `tools/gu_idle_guard.py`, `tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, `tools/quick_check.py`, `src/win/` (`S3-ARMED` telemetry, trilingual UI, `--reapply-pl` & `-lgc` Clock Cap)<br/>7. `DOCUMENTATION.md` & `docs/OPERATIONS_AND_PERSISTENCE.md` | `tests/test_s3_resume.c`<br/>`tests/test_s3_non_identity.c`<br/>`tests/test_dxe_main.c`<br/>`tests/test_clock_cap.py`<br/>`cargo test --locked` (`src/win`)<br/>`python tools/quick_check.py --no-pause` |
 | **Silicon detection for already-unlocked GPUs (`already_unlocked`)** | 1. `src/port.h` (`already_unlocked` in `GU_PLATFORM`)<br/>2. `src/profile.h` & `src/profile.c` (`GuIsUnlocked()`, `Registers()`, `GuPrepare()` handover)<br/>3. `src/multi_gpu.c` (`GuUnlockAllGpus` bypass of redundant transactions & S3 registration)<br/>4. `src/app.c` (`RunUnlock` status monitor, `RunFailure` freeze protection via Windows boot)<br/>5. `src/boot_io.c` (live silicon status banner in menu)<br/>6. `DOCUMENTATION.md` (Section 11)<br/>7. `tests/test_already_unlocked.c` | `tests/test_already_unlocked.c` (MSVC Host Test Suite) |
@@ -89,12 +96,12 @@ flowchart TD
 
 ## 3. Standard Checklist Before Every Release / Push
 
-- [ ] **1. Single Source of Truth:** Are `src/version.h` and `bin/version.h` up to date & synchronized?
-- [ ] **2. Binaries:** Are `bin/BOOTX64.EFI` and `bin/AdaUnlockDxe.efi` compiled with the current version and Authenticode-signed, and are `bin/gpu-unlock.exe` and `Universal-GPU-Unlock.exe` rebuilt via `src/Build-Gpu-Unlock-Cli.ps1`?
+- [ ] **1. Versions.** Do the Windows programs match `src/win/Cargo.toml` and the signed boot files match `bin/version.h`? In the repository, both firmware headers are identical. Both headers in the ZIP must match the release tag.
+- [ ] **2. Binaries.** Verify that both EFI files carry the project signature and release version. Rebuild both Windows programs with the project script.
 - [ ] **3. Toolchain in Sync:**
   - Are both native programs (`src/win/` -> `Universal-GPU-Unlock.exe` and `bin/gpu-unlock.exe`) and the Dashboard (`tools/gpu_dashboard.py`, `tools/dashboard_i18n.py`, `tools/gu_system_info.py`) on the same revision, and are all tools listed in `TOOL_FILES`?
-- [ ] **4. Test Suite:** Do all 15 MSVC host test suites (`tests/Run-MsvcHostTests.ps1`), Rust tests (`cargo test --locked`), Python tests (`python -m unittest tests.test_clock_cap -v`), and Windows host checks (`tests/Run-WindowsHostTests.ps1`) pass? Does `python tests/check_docs.py` report 0 problems?
-- [ ] **5. Co-Located Doc Copies:** Are `README.md`, `DOCUMENTATION.md`, and `CHANGELOG.md` synced into `bin/` and the release ZIP by `src/Build-Release-Zip.ps1` (single tracked source in Git)?
+- [ ] **4. Tests.** Run the relevant Rust, Python and Windows host tests, `python tests/check_device_id_sync.py` and `python tests/check_docs.py`. Check the update path using the packaged ZIP.
+- [ ] **5. Document copies.** The packer refreshes `bin/README.md`, `bin/DOCUMENTATION.md` and `bin/CHANGELOG.md` from the repository root and checks the corresponding archive entries. Run `python tests/check_docs.py --check-bin` to verify local copies.
 - [ ] **6. Release Package:** Was the all-in-one archive `Universal_GPU_Unlock_v<VERSION>.zip` packaged cleanly from `HEAD` via `src/Build-Release-Zip.ps1` (`git archive` + `.gitattributes` `export-ignore`, excluding `.github/`, `.gitignore`, `.gitattributes`, `REDDIT_POST.md`, `HANDOFF.md`, `scratch/`, `*.obj`)? Is `Universal-GPU-Unlock.exe` from the same commit attached to the release as a second file? The README and the project page link to it.
 - [ ] **7. Privacy & Security:** No local usernames, local paths, or private details in commit messages or files?
 - [ ] **8. Git Rules:** No auto-closing keywords (`fixes #X`), only non-closing references (`refs #X`)?

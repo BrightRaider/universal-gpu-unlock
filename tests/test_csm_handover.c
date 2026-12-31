@@ -272,7 +272,22 @@ static EFI_STATUS EFIAPI MockPciAttributes(
   return EFI_UNSUPPORTED;
 }
 
-static EFI_PCI_IO_PROTOCOL MockPreMenuPciIo;
+static EFI_PCI_IO_PROTOCOL MockPreMenuPciIo, MockIgpu;
+static EFI_HANDLE MockIgpuHandle = (EFI_HANDLE)(UINTN)0x9200;
+static BOOLEAN MockIgpuTagged;
+static EFI_STATUS EFIAPI MockLocatePciParent(EFI_GUID *guid, EFI_DEVICE_PATH_PROTOCOL **path, EFI_HANDLE *handle) {
+  if (!Guid(guid, &PciGuid)) return EFI_NOT_FOUND;
+  if ((VOID *)*path == OtherGopDpBytes) *handle = MockIgpuHandle;
+  else if ((VOID *)*path == ChildGopDpBytes) *handle = MockPciHandle;
+  else return EFI_NOT_FOUND;
+  return EFI_SUCCESS;
+}
+static EFI_STATUS EFIAPI MockIgpuRead(EFI_PCI_IO_PROTOCOL *io, EFI_PCI_IO_PROTOCOL_WIDTH width,
+                                      UINT32 offset, UINTN count, VOID *value) {
+  if (io != &MockIgpu || width != EfiPciIoWidthUint8 || offset != 0x0b || count != 1) return EFI_UNSUPPORTED;
+  *(UINT8 *)value = 3;
+  return EFI_SUCCESS;
+}
 
 static EFI_DRIVER_BINDING_PROTOCOL MockPreMenuBinding = {
   NULL, NULL, NULL, 0x6000aU, NULL, NULL
@@ -328,11 +343,15 @@ static EFI_STATUS EFIAPI MockHandleProtocol(EFI_HANDLE Handle, EFI_GUID *Protoco
   }
 
   if (Guid(Protocol, &PciGuid)) {
+    if (Handle == MockIgpuHandle) { *ProtocolInterface = &MockIgpu; return EFI_SUCCESS; }
     if (Handle == MockPciHandle) { *ProtocolInterface = (VOID *)0x1234; return EFI_SUCCESS; }
     return EFI_UNSUPPORTED;
   }
 
+  if (Guid(Protocol, &ConsoleOutDevGuid) && Handle == MockOtherGopHandle && MockIgpuTagged)
+    return EFI_SUCCESS;
   if (Guid(Protocol, &GopGuid)) {
+    if (Handle == MockOtherGopHandle) { *ProtocolInterface = &MockChildGop; return EFI_SUCCESS; }
     if (Handle == MockChildGopHandle) { *ProtocolInterface = &MockChildGop; return EFI_SUCCESS; }
     return EFI_UNSUPPORTED;
   }
@@ -778,8 +797,52 @@ static void TestProbePreMenuCsmStatus(void) {
   MockPreMenuPciAttrs = EFI_PCI_IO_ATTRIBUTE_VGA_MEMORY;
   CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
 
-  /* 5. NULL guards */
+  /* #121. The legacy detector must keep its result. Only the auto-setup
+   * decision may use proof that the console belongs to a different GPU. */
+  MockPreMenuHasNvAgent = TRUE;
+  MockPreMenuDriverVer = 0x20U;
+  MockPreMenuDriverSize = 8128U;
+  MockPreMenuPciAttrs = 0;
+  MockSystemTable.ConsoleOutHandle = MockOtherGopHandle;
+  MockGopHandlesBuffer[0] = MockOtherGopHandle;
+  MockBootServices.LocateDevicePath = MockLocatePciParent;
+  MockIgpu.Pci.Read = MockIgpuRead;
+  CHECK(GuDetectCsmVideoDriver(0, TRUE, 0x20U, 8128U));
+  CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
+  CHECK(GuCsmAutoOnSecondary(&MockSystemTable));
+  MockSystemTable.ConsoleOutHandle = (EFI_HANDLE)(UINTN)0x8000;
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  MockIgpuTagged = TRUE;
+  CHECK(GuCsmAutoOnSecondary(&MockSystemTable));
+  MockGopHandlesBuffer[1] = MockChildGopHandle;
+  MockGopCount = 2;
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  MockGopCount = 1;
+  MockBootServices.LocateDevicePath = NULL;
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  MockBootServices.LocateDevicePath = MockLocatePciParent;
+  MockLegacyBiosPresent = TRUE;
+  CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  MockLegacyBiosPresent = FALSE;
+  MockPreMenuPciAttrs = EFI_PCI_IO_ATTRIBUTE_VGA_MEMORY;
+  CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  MockPreMenuPciAttrs = EFI_PCI_IO_ATTRIBUTE_VGA_IO;
+  CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  MockPreMenuPciAttrs = 0;
+  MockPreMenuPciIo.Attributes = NULL;
+  CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  MockPreMenuPciIo.Attributes = MockPciAttributes;
+  MockBootServices.LocateProtocol = NULL;
+  CHECK(GuProbePreMenuCsmStatus(&MockSystemTable) == GU_CSM_VIDEO_ACTIVE);
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
+  MockBootServices.LocateProtocol = MockLocateProtocol;
+  MockIgpuTagged = FALSE;
   CHECK(GuProbePreMenuCsmStatus(NULL) == GU_CSM_DISABLED);
+  CHECK(!GuCsmAutoOnSecondary(&MockSystemTable));
 
   MockLegacyBiosPresent = FALSE;
   MockPreMenuHasNvAgent = FALSE;

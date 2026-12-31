@@ -1,0 +1,53 @@
+# Hardware reference
+
+Generated from [hardware.json](hardware.json). Inclusion in the device list alone does not confirm a hardware test.
+
+| GPU | PCI device IDs (10DE) | Community notes |
+| --- | --- | --- |
+| RTX 4090 | 2684 | [#8](https://github.com/BrightRaider/universal-gpu-unlock/issues/8) [#43](https://github.com/BrightRaider/universal-gpu-unlock/discussions/43) |
+| RTX 4090 D | 2685 |  |
+| RTX 4080 SUPER | 2702 2703 | [#59](https://github.com/BrightRaider/universal-gpu-unlock/discussions/59) |
+| RTX 4080 | 2704 |  |
+| RTX 4070 Ti SUPER | 2705 2689 |  |
+| RTX 4070 Ti | 2782 |  |
+| RTX 4070 SUPER | 2783 |  |
+| RTX 4070 | 2786 2709 | [#47](https://github.com/BrightRaider/universal-gpu-unlock/issues/47) [#123](https://github.com/BrightRaider/universal-gpu-unlock/discussions/123) |
+| RTX 4060 Ti | 2803 2805 2807 2788 |  |
+| RTX 4060 | 2808 2882 | [#80](https://github.com/BrightRaider/universal-gpu-unlock/discussions/80) |
+| RTX 4090 Laptop | 2717 2757 |  |
+| RTX 4080 Laptop | 27A0 27E0 |  |
+| RTX 4070 Laptop | 2820 2860 |  |
+| RTX 3050 A Laptop | 2822 | Needs confirmation [#125](https://github.com/BrightRaider/universal-gpu-unlock/issues/125) |
+| RTX 4060 Laptop | 28A0 28E0 | [#39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
+| RTX 4050 Laptop | 28A1 28E1 | [#106](https://github.com/BrightRaider/universal-gpu-unlock/discussions/106) |
+| RTX 3090 Ti | 2203 |  |
+| RTX 3090 | 2204 |  |
+| RTX 3080 Ti | 2208 2205 | [#12](https://github.com/BrightRaider/universal-gpu-unlock/issues/12) |
+| RTX 3080 | 2206 220A 220B 2216 | [#17](https://github.com/BrightRaider/universal-gpu-unlock/issues/17) [#122](https://github.com/BrightRaider/universal-gpu-unlock/discussions/122) |
+| RTX 3070 Ti | 2482 2207 |  |
+| RTX 3070 | 2484 2488 | [#37](https://github.com/BrightRaider/universal-gpu-unlock/issues/37) |
+| RTX 3060 Ti | 2486 2489 2414 | [#22](https://github.com/BrightRaider/universal-gpu-unlock/issues/22) |
+| RTX 3060 | 2503 2504 2487 2544 | [#24](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
+| RTX 3050 | 2501 2507 2508 2582 2584 | [#84](https://github.com/BrightRaider/universal-gpu-unlock/discussions/84) |
+| RTX 3080 Ti Laptop | 2420 2460 |  |
+| RTX 3080 Laptop | 249C 24DC |  |
+| RTX 3070 Ti Laptop | 24A0 24E0 | [#110](https://github.com/BrightRaider/universal-gpu-unlock/issues/110) |
+| RTX 3070 Laptop | 249D 24DD |  |
+| RTX 3060 Laptop | 2520 2560 |  |
+| RTX 3050 Ti Laptop | 25A0 25E0 | [#115](https://github.com/BrightRaider/universal-gpu-unlock/issues/115) |
+| RTX 3050 Laptop | 25A2 25A5 25E2 25EC |  |
+| RTX 2050 Laptop | 25AD 25ED | [#40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
+| TITAN RTX | 1E02 |  |
+| RTX 2080 Ti | 1E04 1E07 |  |
+| RTX 2080 SUPER | 1E81 |  |
+| RTX 2080 | 1E82 1E87 |  |
+| RTX 2070 SUPER | 1E84 |  |
+| RTX 2070 | 1F02 1F07 |  |
+| RTX 2060 SUPER | 1F06 1F47 |  |
+| RTX 2060 | 1E89 1F03 1F08 | [#38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
+| RTX 2080 Laptop | 1E90 1ED0 | Needs confirmation [#109](https://github.com/BrightRaider/universal-gpu-unlock/issues/109) |
+| RTX 2070 SUPER Laptop | 1E91 |  |
+| RTX 2070 Laptop | 1F10 1F14 1F50 | Needs confirmation [#65](https://github.com/BrightRaider/universal-gpu-unlock/issues/65) |
+| RTX 2060 Laptop | 1F11 1F12 1F15 1F51 |  |
+| Quadro RTX | 1E30 1E35 1EB0 1EB1 1F36 |  |
+| CMP 40HX / 50HX | 1F0B 1E09 |  |

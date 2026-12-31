@@ -99,6 +99,39 @@ fn is_busy(matmul: Option<f64>, tensor: f64) -> bool {
 /// Measure every NVIDIA RTX card. Vulkan can load overlays of other programs into this process, so
 /// callers start `gpu-unlock speed` as a separate process, see `run_isolated`.
 pub fn measure_all() -> SpeedReport {
+    let first = sample();
+    if !first.ok { return first; }
+    median_report([first, sample(), sample()])
+}
+
+/// Keep all metrics from the same run. Never compare different devices by list position.
+fn median_report(runs: [SpeedReport;3]) -> SpeedReport {
+    if let Some(bad) = runs.iter().find(|r|!r.ok) { return bad.clone(); }
+    let mut result = runs[0].clone();
+    let fail = || SpeedReport {error: Some("GPU list changed during the test.".into()), ..Default::default()};
+    if runs.iter().any(|r|r.gpus.len()!=result.gpus.len()) { return fail(); }
+    for gpu in &mut result.gpus {
+        let mut group = Vec::new();
+        for r in &runs {
+            let mut matching = r.gpus.iter().filter(|g| (g.pci_device_id,g.pci_bus)==(gpu.pci_device_id,gpu.pci_bus));
+            let (Some(g),None) = (matching.next(),matching.next()) else { return fail() };
+            group.push(g);
+        }
+        let matrix = group.iter().all(|g|g.matmul_tflops.is_some());
+        let metric = |g: &GpuSpeed| if matrix {g.matmul_tflops.unwrap()} else {g.percent_of_peak.unwrap_or_default()};
+        group.sort_by(|a,b|metric(a).total_cmp(&metric(b)));
+        *gpu = group[1].clone();
+        if !matrix { gpu.matmul_tflops=None; }
+        gpu.busy = group.iter().any(|g|g.busy);
+        if gpu.busy || group.iter().any(|g|g.verdict != gpu.verdict)
+            || metric(group[2]) > 1.15 * metric(group[0]) {
+            gpu.verdict="UNSURE".into();
+        }
+    }
+    result
+}
+
+fn sample() -> SpeedReport {
     let nvml = NvmlSession::open().ok();
     match unsafe { measure(nvml.as_ref()) } {
         Ok(gpus) if gpus.is_empty() => SpeedReport {
@@ -119,7 +152,8 @@ pub fn run_isolated() -> SpeedReport {
     };
     let mut cmd = std::process::Command::new(exe);
     cmd.args(["speed", "--json"]);
-    match crate::win32::run_command_with_timeout(&mut cmd, 60_000) {
+    // Three runs on every card. One run on a slow or busy PC can take most of a minute.
+    match crate::win32::run_command_with_timeout(&mut cmd, 180_000) {
         Ok(out) => serde_json::from_slice(&out.stdout)
             .unwrap_or_else(|_| fail(format!("The speed test stopped (exit code {:?}).", out.status.code()))),
         Err(e) => fail(e),
@@ -678,6 +712,14 @@ mod tests {
             tensor_fp16_sum_tflops: None, shader_fp32_tflops: 63.0, percent_of_peak: Some(99.0), verdict: verdict.into(),
         };
         let report = |v: &[&str]| SpeedReport { ok: true, gpus: v.iter().map(|x| gpu(x)).collect(), error: None };
+        let mut runs = std::array::from_fn(|_| report(&["UNLOCKED"]));
+        runs[0].gpus[0].matmul_tflops=Some(245.0);
+        runs[2].gpus[0].matmul_tflops=Some(237.0);
+        assert_eq!(median_report(runs.clone()).gpus[0].matmul_tflops,Some(237.0));
+        runs[0].gpus[0].busy=true;
+        assert_eq!(median_report(runs.clone()).unlocked(),None);
+        runs[1].gpus[0].pci_bus=12;
+        assert!(!median_report(runs).ok);
         assert_eq!(report(&["UNLOCKED", "UNLOCKED"]).unlocked(), Some(true));
         assert_eq!(report(&["UNLOCKED", "STOCK"]).unlocked(), Some(false));
         assert_eq!(report(&["UNLOCKED", "UNSURE"]).unlocked(), None);

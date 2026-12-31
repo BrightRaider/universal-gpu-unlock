@@ -31,12 +31,73 @@ pub struct TweakReport {
     pub message: String,
 }
 
+// Values only. The writable registry paths always come from live devices or constants.
+type Original = (Option<u32>, Option<u32>);
+
+fn first_value(old: Option<Original>, now: Option<u32>) -> Option<u32> {
+    old.filter(|(_, applied)| *applied == now).map_or(now, |(first,_)| first)
+}
+
+/// What goes back when the unlock is removed. `None` leaves the value alone, `Some(None)` deletes it, which is
+/// the default of Windows. Before 3.1 nothing was recorded, so the value of this program is all there is to see.
+/// For the same reason that value never counts as the one from before.
+fn value_from_before(record: Option<Original>, now: Option<u32>, own: u32) -> Option<Option<u32>> {
+    let value = match record {
+        Some((first, last)) if last == now => first.filter(|v| *v != own),
+        None if now == Some(own) => None,
+        _ => return None,
+    };
+    (value != now).then_some(value)
+}
+
+/// `own` is the value that this program sets, and nothing else deletes it again.
+fn change_settings(changes: &[(String, Option<u32>)], name: &str, own: u32, on: bool, restore: bool) -> Result<bool, String> {
+    let applied = on.then_some(own);
+    let dir = get_config_dir();
+    let mut cfg = load_user_config_for_write(&dir);
+    let mut records: std::collections::BTreeMap<String,Original> = cfg.extra.get("windows_originals")
+        .map(|v| serde_json::from_value(v.clone())).transpose().map_err(|e| e.to_string())?.unwrap_or_default();
+    let mut steps = Vec::new();
+    for (key,current) in changes {
+        let id = format!("{key}\\{name}");
+        let value = if restore {
+            let Some(value) = value_from_before(records.remove(&id), *current, own) else { continue };
+            value
+        } else {
+            if *current == applied { continue; }
+            let first = first_value(records.get(&id).copied(), *current);
+            records.insert(id,(first,applied));
+            applied
+        };
+        steps.push((key.clone(),*current,value));
+    }
+    let data = serde_json::to_value(&records).map_err(|e| e.to_string())?;
+    if steps.is_empty() && (cfg.extra.get("windows_originals") == Some(&data) ||
+        (records.is_empty() && !cfg.extra.contains_key("windows_originals"))) { return Ok(false); }
+    cfg.extra.insert("windows_originals".into(), data);
+    if !restore { save_user_config_to(&dir,&cfg)?; }
+    let mut undo = Vec::new();
+    for (key, previous, value) in steps {
+        let result = match value {
+            Some(v) => win32::reg_write_hklm_dword(&key,name,v),
+            None => win32::reg_delete_hklm_value(&key,name).map(|_| ()),
+        };
+        if let Err(e) = result { rollback_dword_changes(&undo,name); return Err(e); }
+        undo.push((key,previous));
+    }
+    if restore { save_user_config_to(&dir,&cfg)?; }
+    Ok(!undo.is_empty())
+}
+
 pub fn tweak_gsp(action: &str, dry_run: bool) -> Result<TweakReport, String> {
     let adapters = win32::enumerate_nvidia_display_adapters();
-    if adapters.is_empty() {
+    // Without a card there is nothing to bring back. That must not stop the removal of the unlock.
+    if adapters.is_empty() && action != "restore" {
         return Err("No NVIDIA display adapters found in registry.".to_string());
     }
-    let currently_enabled = adapters.iter().any(|a| a.enable_gpu_firmware == Some(1));
+    let adapters: Vec<_> = adapters.into_iter().filter(|a| a.arch_family.as_deref() == Some("Turing")).collect();
+    let currently_enabled = !adapters.is_empty() && adapters.iter().all(|a| a.enable_gpu_firmware == Some(1));
+    let changes = adapters.iter().map(|a| (display_class_key(a),a.enable_gpu_firmware)).collect::<Vec<_>>();
     match action {
         "status" => Ok(TweakReport {
             ok: true,
@@ -76,27 +137,20 @@ pub fn tweak_gsp(action: &str, dry_run: bool) -> Result<TweakReport, String> {
             if !win32::is_elevated() {
                 return Err("Administrator privileges required to modify EnableGpuFirmware.".into());
             }
-            let mut undo: Vec<(String, Option<u32>)> = Vec::new();
-            for a in &adapters {
-                let key_path = format!("{NVIDIA_DISPLAY_CLASS_KEY}\\{}", a.subkey);
-                if let Err(e) = win32::reg_write_hklm_dword(&key_path, "EnableGpuFirmware", 1) {
-                    rollback_dword_changes(&undo, "EnableGpuFirmware");
-                    return Err(e);
-                }
-                undo.push((key_path, a.enable_gpu_firmware));
-            }
+            if changes.is_empty() { return Err("No Turing adapter found.".into()); }
+            let changed = change_settings(&changes,"EnableGpuFirmware",1,true,false)?;
             Ok(TweakReport {
                 ok: true,
                 dry_run: false,
                 target: "gsp".into(),
                 action: "enable".into(),
                 active: Some(true),
-                changed: true,
+                changed,
                 affected,
                 message: "Enabled EnableGpuFirmware=1 across NVIDIA display adapter(s).".into(),
             })
         }
-        "disable" | "off" => {
+        "disable" | "off" | "restore" => {
             let affected: Vec<String> = adapters
                 .iter()
                 .map(|a| format!("HKLM\\{NVIDIA_DISPLAY_CLASS_KEY}\\{} ({})", a.subkey, a.driver_desc))
@@ -117,24 +171,16 @@ pub fn tweak_gsp(action: &str, dry_run: bool) -> Result<TweakReport, String> {
             if !win32::is_elevated() {
                 return Err("Administrator privileges required to modify EnableGpuFirmware.".into());
             }
-            let mut undo: Vec<(String, Option<u32>)> = Vec::new();
-            for a in &adapters {
-                let key_path = format!("{NVIDIA_DISPLAY_CLASS_KEY}\\{}", a.subkey);
-                if let Err(e) = win32::reg_delete_hklm_value(&key_path, "EnableGpuFirmware") {
-                    rollback_dword_changes(&undo, "EnableGpuFirmware");
-                    return Err(e);
-                }
-                undo.push((key_path, a.enable_gpu_firmware));
-            }
+            let changed = change_settings(&changes,"EnableGpuFirmware",1,false,action=="restore")?;
             Ok(TweakReport {
                 ok: true,
                 dry_run: false,
                 target: "gsp".into(),
                 action: "disable".into(),
                 active: Some(false),
-                changed: true,
+                changed,
                 affected,
-                message: "Removed EnableGpuFirmware; factory CPU-RM behavior restored.".into(),
+                message: "Turing GPU firmware preference processed.".into(),
             })
         }
         other => Err(format!(
@@ -143,12 +189,33 @@ pub fn tweak_gsp(action: &str, dry_run: bool) -> Result<TweakReport, String> {
     }
 }
 
+const RUNTIME_PM: &str = "EnableRuntimePowerManagement";
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AdapterGuard {
+    pub device_id: Option<u16>,
+    pub rm_disable_rtd3: Option<u32>,
+    pub enable_runtime_power_management: Option<u32>,
+}
+
+struct LiveGuard {
+    adapters: Vec<AdapterGuard>,
+    active: bool,
+    partial: bool,
+    protected_ports: usize,
+    ac_aspm: Option<u32>,
+}
+
+
 #[derive(Debug, Clone, Serialize)]
 pub struct IdleGuardPlatformSummary {
     pub active: bool,
     pub mobile_platform: bool,
     pub root_port_d3cold_protected: Option<bool>,
     pub root_port_count: usize,
+    pub ac_aspm: Option<u32>,
+    pub adapters: Vec<AdapterGuard>,
+    pub partial: bool,
     pub power_source: win32::SystemPowerSourceInfo,
     /// The guard keeps a laptop's dGPU powered while it runs on battery.
     pub drains_battery: bool,
@@ -165,22 +232,29 @@ fn detect_mobile_platform(adapters: &[DisplayAdapterInfo]) -> bool {
             .any(win32::is_mobile_gpu_device_id)
 }
 
-/// Live registry state of the guard: (RMDisableRtd3=1 on any adapter, number of protected root ports).
-/// The status is derived only from this, never from the saved backup in the user config: a driver
-/// reinstall removes RMDisableRtd3, and the guard must then show as off.
+/// One read per value. A saved backup does not prove a setting is still in effect.
 fn live_idle_guard_state(
     ops: &dyn IdleGuardOps,
     adapters: &[DisplayAdapterInfo],
     root_ports: &[ParentRootPortTarget],
-) -> (bool, usize) {
-    let rtd3_active = adapters
-        .iter()
-        .any(|a| ops.read_dword(&format!("{NVIDIA_DISPLAY_CLASS_KEY}\\{}", a.subkey), "RMDisableRtd3") == Some(1));
-    let protected_ports = root_ports
-        .iter()
-        .filter(|rp| root_port_d3cold_protected(ops, rp))
-        .count();
-    (rtd3_active, protected_ports)
+    mobile: bool,
+) -> LiveGuard {
+    let adapters: Vec<_> = adapters.iter().map(|a| {
+        let key = display_class_key(a);
+        AdapterGuard {
+            device_id: a.pci_device_id,
+            rm_disable_rtd3: ops.read_dword(&key, "RMDisableRtd3"),
+            enable_runtime_power_management: ops.read_dword(&key, RUNTIME_PM),
+        }
+    }).collect();
+    let protected_ports = root_ports.iter().filter(|rp| root_port_d3cold_protected(ops, rp)).count();
+    let ac_aspm = ops.query_pcie_aspm_ac();
+    let active = !adapters.is_empty()
+        && adapters.iter().all(|a| a.rm_disable_rtd3 == Some(1) && a.enable_runtime_power_management == Some(0))
+        && ac_aspm == Some(0)
+        && (!mobile || (!root_ports.is_empty() && protected_ports == root_ports.len()));
+    let partial = !active && adapters.iter().any(|a| a.rm_disable_rtd3 == Some(1));
+    LiveGuard { adapters, active, partial, protected_ports, ac_aspm }
 }
 
 fn guard_drains_battery(active: bool, mobile: bool, power: &win32::SystemPowerSourceInfo) -> bool {
@@ -188,11 +262,14 @@ fn guard_drains_battery(active: bool, mobile: bool, power: &win32::SystemPowerSo
 }
 
 pub fn inspect_idle_guard_platform() -> IdleGuardPlatformSummary {
-    let adapters = win32::enumerate_nvidia_display_adapters();
-    let root_ports = win32::enumerate_nvidia_parent_root_ports(&adapters);
-    let mobile_platform = detect_mobile_platform(&adapters);
-    let (rtd3_active, protected_ports) = live_idle_guard_state(&LiveIdleGuardOps, &adapters, &root_ports);
-    let active = rtd3_active;
+    guard_for(&win32::enumerate_nvidia_display_adapters())
+}
+
+pub fn guard_for(adapters: &[DisplayAdapterInfo]) -> IdleGuardPlatformSummary {
+    let root_ports = win32::enumerate_nvidia_parent_root_ports(adapters);
+    let mobile_platform = detect_mobile_platform(adapters);
+    let LiveGuard { adapters, active, partial, protected_ports, ac_aspm } =
+        live_idle_guard_state(&LiveIdleGuardOps, adapters, &root_ports, mobile_platform);
     let root_port_d3cold_protected = if !mobile_platform || root_ports.is_empty() {
         None
     } else {
@@ -201,11 +278,14 @@ pub fn inspect_idle_guard_platform() -> IdleGuardPlatformSummary {
     let power_source = win32::system_power_source();
     IdleGuardPlatformSummary {
         active,
+        ac_aspm,
+        adapters,
+        partial,
         mobile_platform,
         root_port_d3cold_protected,
         root_port_count: root_ports.len(),
         power_source,
-        drains_battery: guard_drains_battery(active, mobile_platform, &power_source),
+        drains_battery: guard_drains_battery(active || partial, mobile_platform, &power_source),
     }
 }
 
@@ -230,8 +310,10 @@ trait IdleGuardOps {
     fn read_dword(&self, key_path: &str, value_name: &str) -> Option<u32>;
     fn write_dword(&mut self, key_path: &str, value_name: &str, value: u32) -> Result<(), String>;
     fn delete_value(&mut self, key_path: &str, value_name: &str) -> Result<bool, String>;
-    fn query_pcie_aspm_ac(&self) -> Option<u32>;
-    fn set_pcie_aspm_ac(&mut self, value: u32) -> Result<(), String>;
+    fn power_plan(&self) -> Option<(String, u32)>;
+    fn query_pcie_aspm_ac(&self) -> Option<u32> { self.power_plan().map(|(_,value)| value) }
+    fn plan_value(&self, plan: &str) -> Option<u32>;
+    fn set_pcie_aspm_ac(&mut self, plan: &str, value: u32) -> Result<(), String>;
 }
 
 struct LiveIdleGuardOps;
@@ -253,12 +335,10 @@ impl IdleGuardOps for LiveIdleGuardOps {
         win32::reg_delete_hklm_value(key_path, value_name)
     }
 
-    fn query_pcie_aspm_ac(&self) -> Option<u32> {
-        query_pcie_aspm_ac()
-    }
-
-    fn set_pcie_aspm_ac(&mut self, value: u32) -> Result<(), String> {
-        set_pcie_aspm_ac(value)
+    fn power_plan(&self) -> Option<(String,u32)> { query_pcie_aspm_ac(None) }
+    fn plan_value(&self, plan: &str) -> Option<u32> { query_pcie_aspm_ac(Some(plan)).map(|(_,value)|value) }
+    fn set_pcie_aspm_ac(&mut self, plan: &str, value: u32) -> Result<(), String> {
+        set_pcie_aspm_ac(plan, value)
     }
 }
 
@@ -339,16 +419,18 @@ fn run_idle_guard_action(
     }
 }
 
-/// The state comes from the live registry only (RMDisableRtd3=1 on an adapter). The saved
-/// backup is used solely to restore values on disable, and root-port protection is
-/// reported separately.
+/// Report the same live values as the Windows switch and the preflight report.
 fn idle_guard_status(ctx: &IdleGuardContext, ops: &dyn IdleGuardOps) -> TweakReport {
-    let (active, protected_ports) = live_idle_guard_state(ops, ctx.adapters, ctx.root_ports);
-    let mut affected: Vec<String> = ctx
-        .adapters
-        .iter()
-        .map(|a| format!("{} ({})", a.subkey, a.driver_desc))
-        .collect();
+    let live = live_idle_guard_state(ops, ctx.adapters, ctx.root_ports, ctx.is_mobile_platform);
+    let active = live.active;
+    let protected_ports = live.protected_ports;
+    let ac = live.ac_aspm.map_or("unknown".to_string(), |v| v.to_string());
+    let mut affected: Vec<String> = ctx.adapters.iter().zip(&live.adapters).map(|(a, values)| {
+        let value = |v: Option<u32>| v.map_or("unknown".into(), |n| n.to_string());
+        format!("{} ({}) RMDisableRtd3={} EnableRuntimePowerManagement={}", a.subkey, a.driver_desc,
+            value(values.rm_disable_rtd3), value(values.enable_runtime_power_management))
+    }).collect();
+    affected.push(format!("Current plan AC ASPM={ac}"));
     for rp in ctx.root_ports {
         let state = if root_port_d3cold_protected(ops, rp) {
             "D3cold guard active"
@@ -363,6 +445,7 @@ fn idle_guard_status(ctx: &IdleGuardContext, ops: &dyn IdleGuardOps) -> TweakRep
 
     let ports = format!("RootPort D3cold guard: {protected_ports}/{} port(s)", ctx.root_ports.len());
     let message = match (active, ctx.guards_root_ports()) {
+        (false, _) if live.partial => format!("Idle Relock Guard is PARTIAL ({ports}, AC ASPM={ac}). Check the current plan and adapter settings."),
         (false, true) => format!("Idle Relock Guard is DEFAULT (disabled; mobile platform, {ports})."),
         (false, false) => "Idle Relock Guard is DEFAULT (disabled).".to_string(),
         (true, true) if ctx.power_source.ac_online == Some(false) => format!(
@@ -377,17 +460,19 @@ fn idle_guard_status(ctx: &IdleGuardContext, ops: &dyn IdleGuardOps) -> TweakRep
     ctx.report("status", active, false, affected, &message)
 }
 
-/// RMDisableRtd3 on every NVIDIA adapter, plus the D3cold values of the parent root ports on laptops.
+/// Both NVIDIA settings apply to each adapter. D3cold changes remain on mobile root ports only.
 fn idle_guard_values(ctx: &IdleGuardContext, ops: &dyn IdleGuardOps) -> Vec<GuardValue> {
     let mut values = Vec::new();
     for a in ctx.adapters {
         let key_path = display_class_key(a);
-        values.push(GuardValue {
-            description: format!(r"HKLM\{key_path}\RMDisableRtd3=1 ({})", a.driver_desc),
-            key_path,
-            value_name: "RMDisableRtd3",
-            target: 1,
-        });
+        for (value_name, target) in [("RMDisableRtd3", 1), (RUNTIME_PM, 0)] {
+            values.push(GuardValue {
+                description: format!(r"HKLM\{key_path}\{value_name}={target} ({})", a.driver_desc),
+                key_path: key_path.clone(),
+                value_name,
+                target,
+            });
+        }
     }
     if !ctx.is_mobile_platform {
         return values;
@@ -420,15 +505,15 @@ fn idle_guard_enable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Resu
     }
 
     if ctx.dry_run {
-        let (active, _) = live_idle_guard_state(&*ops, ctx.adapters, ctx.root_ports);
-        let would_change = !active
+        let live = live_idle_guard_state(ops, ctx.adapters, ctx.root_ports, ctx.is_mobile_platform);
+        let would_change = !live.active
             || values
                 .iter()
                 .any(|v| ops.read_dword(&v.key_path, v.value_name) != Some(v.target));
         let msg = if ctx.guards_root_ports() {
-            "Dry-run: would set AC PCIe ASPM off (SUB_PCIEXPRESS/ASPM=0), RMDisableRtd3=1, and parent PCIe Root Port D3cold guard (D3ColdSupported/Enabled=0, PnPCapabilities=cur|0x18)."
+            "Dry-run: would set AC PCIe ASPM off (SUB_PCIEXPRESS/ASPM=0), RMDisableRtd3=1, EnableRuntimePowerManagement=0, and parent PCIe Root Port D3cold guard (D3ColdSupported/Enabled=0, PnPCapabilities=cur|0x18)."
         } else {
-            "Dry-run: would set AC PCIe ASPM off (SUB_PCIEXPRESS/ASPM=0) and RMDisableRtd3=1 on NVIDIA adapters."
+            "Dry-run: would set AC PCIe ASPM off (SUB_PCIEXPRESS/ASPM=0) and RMDisableRtd3=1 + EnableRuntimePowerManagement=0 on NVIDIA adapters."
         };
         return Ok(ctx.report("enable", true, would_change, affected, msg));
     }
@@ -448,26 +533,35 @@ fn idle_guard_enable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Resu
         })
         .collect();
     let mut guarded_cfg = original_cfg.clone();
-    guarded_cfg.idle_guard_backup = merge_idle_guard_backup(
-        &original_cfg.idle_guard_backup,
-        &saved,
-        ops.query_pcie_aspm_ac(),
-    );
+    let before = saved_or_from_old_script(ctx, &original_cfg.idle_guard_backup, &*ops);
+    let (scheme,aspm) = ops.power_plan().filter(|(_,v)| *v<=2).ok_or("Cannot back up the active AC power plan.")?;
+    guarded_cfg.idle_guard_backup = merge_idle_guard_backup(&before,&saved,Some(aspm));
+    let legacy = legacy_aspm(&before);
+    let schemes = &mut guarded_cfg.idle_guard_backup.schemes;
+    if aspm != 0 { schemes.insert(scheme.clone(),aspm); }
+    else if let Some(value) = legacy { schemes.insert(scheme.clone(),value); }
     save_user_config_to(ctx.config_dir, &guarded_cfg).map_err(|e| {
         format!("Idle Relock Guard not changed: the backup of the current values could not be saved ({e}).")
     })?;
 
     // 2. Apply. Any failure rolls back the registry and restores the previous config.
-    if let Err(e) = write_guard_values(&values, &saved, ops) {
+    if let Err(e) = write_guard_values(&values, &saved, ops, &scheme) {
+        if aspm != 0 && ops.plan_value(&scheme) == Some(0) {
+            ops.set_pcie_aspm_ac(&scheme,aspm).map_err(|why|format!("{e}. Power plan restore failed: {why}"))?;
+        }
         let _ = save_user_config_to(ctx.config_dir, &original_cfg);
         return Err(e);
     }
 
     let msg = if ctx.guards_root_ports() {
-        "Idle Relock Guard enabled (PCIe ASPM AC OFF + RMDisableRtd3=1 + parent PCIe Root Port D3cold guard; note: keeps dGPU out of 0 W D3cold on battery too — disable unplugged to save battery, S4 Hibernate = 0 W)."
+        "Idle Relock Guard enabled (PCIe ASPM AC OFF + RMDisableRtd3=1 + EnableRuntimePowerManagement=0 + parent PCIe Root Port D3cold guard; note: keeps dGPU out of 0 W D3cold on battery too — disable unplugged to save battery, S4 Hibernate = 0 W)."
     } else {
-        "Idle Relock Guard enabled (PCIe ASPM OFF + RMDisableRtd3=1)."
+        "Idle Relock Guard enabled (PCIe ASPM OFF + RMDisableRtd3=1 + EnableRuntimePowerManagement=0)."
     };
+    let live=idle_guard_status(ctx,ops);
+    if live.active!=Some(true) {
+        return Ok(ctx.report("enable",false,true,affected,&live.message));
+    }
     Ok(ctx.report("enable", true, true, affected, msg))
 }
 
@@ -480,10 +574,18 @@ fn merge_idle_guard_backup(
 ) -> IdleGuardBackupConfig {
     let mut entries = if existing.active { existing.entries.clone() } else { Vec::new() };
     for (key_path, value_name, previous) in saved {
-        let known = entries.iter().any(|b| {
+        let known = entries.iter_mut().find(|b| {
             b.key_path.eq_ignore_ascii_case(key_path) && b.value_name.eq_ignore_ascii_case(value_name)
         });
-        if !known {
+        if let Some(record) = known {
+            // If an OEM tool changed the value since enable, that is the new baseline.
+            let expected = match value_name.as_str() {
+                "RMDisableRtd3" => 1,
+                PNP_CAPABILITIES_VALUE => record.previous.unwrap_or(0) | PNP_DISABLE_D3COLD_POWER_DOWN,
+                _ => 0,
+            };
+            if *previous != Some(expected) { record.previous = *previous; }
+        } else {
             entries.push(RegDwordBackupEntry {
                 key_path: key_path.clone(),
                 value_name: value_name.clone(),
@@ -497,7 +599,25 @@ fn merge_idle_guard_backup(
     } else {
         current_ac_aspm
     };
-    IdleGuardBackupConfig { active: true, entries, ac_aspm }
+    IdleGuardBackupConfig { active: true, entries, ac_aspm, schemes: existing.schemes.clone() }
+}
+
+/// The backup, or what 1.8.25 to 2.2.1 have left. They switched this on without saving anything, and back off
+/// to these values. The sign is that both are set: a laptop maker may have set RMDisableRtd3 alone.
+fn saved_or_from_old_script(ctx: &IdleGuardContext, backup: &IdleGuardBackupConfig, ops: &dyn IdleGuardOps) -> IdleGuardBackupConfig {
+    if !backup.is_empty() || ops.query_pcie_aspm_ac() != Some(0) { return backup.clone(); }
+    let entries: Vec<_> = ctx.adapters.iter().map(display_class_key)
+        .filter(|key| ops.read_dword(key, "RMDisableRtd3") == Some(1))
+        .map(|key_path| RegDwordBackupEntry { key_path, value_name: "RMDisableRtd3".into(), previous: None })
+        .collect();
+    if entries.is_empty() { return backup.clone(); }
+    IdleGuardBackupConfig { active: true, entries, ac_aspm: Some(1), ..Default::default() }
+}
+
+/// Up to 3.0.4 the backup had the value of the power plan but not which plan it was. That version always
+/// changed and restored the active one.
+fn legacy_aspm(backup: &IdleGuardBackupConfig) -> Option<u32> {
+    backup.ac_aspm.filter(|v| backup.active && backup.schemes.is_empty() && (1..=2).contains(v))
 }
 
 /// Writes all guard values and switches AC ASPM off; on any failure the registry is rolled back.
@@ -506,6 +626,7 @@ fn write_guard_values(
     values: &[GuardValue],
     saved: &[SavedValue],
     ops: &mut dyn IdleGuardOps,
+    scheme: &str,
 ) -> Result<(), String> {
     for (done, v) in values.iter().enumerate() {
         if let Err(e) = ops.write_dword(&v.key_path, v.value_name, v.target) {
@@ -513,7 +634,7 @@ fn write_guard_values(
             return Err(e);
         }
     }
-    if let Err(e) = ops.set_pcie_aspm_ac(0) {
+    if let Err(e) = ops.set_pcie_aspm_ac(scheme,0) {
         rollback_multi_dword_changes(ops, saved);
         return Err(e);
     }
@@ -530,21 +651,21 @@ fn idle_guard_revert_plan(
         .entries
         .iter()
         .rev()
-        .map(|e| (e.key_path.clone(), e.value_name.clone(), e.previous))
+        .map(|e| (e.key_path.clone(),e.value_name.clone(),e.previous))
         .collect();
 
-    // Fallback without a backup entry: only RMDisableRtd3, which this tool has always
-    // set. Root-port values (D3ColdSupported/D3ColdEnabled/PnPCapabilities) are reverted
-    // only from backup entries: without one they may be OEM or user settings.
-    for a in ctx.adapters {
-        let key = display_class_key(a);
-        let known = plan
-            .iter()
-            .any(|(k, v, _)| k.eq_ignore_ascii_case(&key) && v.eq_ignore_ascii_case("RMDisableRtd3"));
-        if !known {
-            plan.push((key, "RMDisableRtd3".to_string(), None));
-        }
-    }
+    // Without a saved value leave OEM settings alone. Also keep later user changes.
+    let allowed=idle_guard_values(ctx,ops);
+    plan.retain(|(key,name,old)| {
+        if !allowed.iter().any(|v|v.key_path.eq_ignore_ascii_case(key) && v.value_name==name) {return false;}
+        let expected = match name.as_str() {
+            "RMDisableRtd3" => 1,
+            PNP_CAPABILITIES_VALUE => old.unwrap_or(0) | PNP_DISABLE_D3COLD_POWER_DOWN,
+            RUNTIME_PM | D3COLD_SUPPORTED_VALUE | D3COLD_ENABLED_VALUE => 0,
+            _ => return false,
+        };
+        !ops.key_exists(key) || ops.read_dword(key,name) == Some(expected)
+    });
 
     // A value whose key no longer exists (device re-enumerated, dock or eGPU removed, driver
     // reinstalled under a new subkey) is skipped: restoring it would recreate a stale key, or
@@ -559,7 +680,12 @@ fn idle_guard_revert_plan(
 }
 
 fn idle_guard_disable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Result<TweakReport, String> {
-    let mut cfg = load_user_config_for_write(ctx.config_dir);
+    let mut cfg = load_user_config_from(ctx.config_dir);
+    cfg.idle_guard_backup = saved_or_from_old_script(ctx, &cfg.idle_guard_backup, &*ops);
+    if cfg.idle_guard_backup.is_empty() {
+        let active = live_idle_guard_state(ops, ctx.adapters, ctx.root_ports, ctx.is_mobile_platform).active;
+        return Ok(ctx.report("disable",active,false,Vec::new(),"No saved changes. Existing power settings left alone."));
+    }
     let (plan, skipped) = idle_guard_revert_plan(ctx, &cfg.idle_guard_backup, &*ops);
     let mut affected: Vec<String> = plan
         .iter()
@@ -569,17 +695,35 @@ fn idle_guard_disable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Res
         })
         .collect();
     affected.extend(skipped);
-    let restore_aspm = cfg.idle_guard_backup.ac_aspm.unwrap_or(1);
-    affected.push(format!("powercfg AC SUB_PCIEXPRESS ASPM={restore_aspm}"));
+    let mut schemes = cfg.idle_guard_backup.schemes.clone();
+    if let (Some(value), Some((active, 0))) = (legacy_aspm(&cfg.idle_guard_backup), ops.power_plan()) {
+        schemes.insert(active, value);
+    }
+    let mut restore_aspm = Vec::new();
+    // A plan that was deleted, or that Windows does not show right now. Everything else still goes back.
+    let mut unknown = std::collections::BTreeMap::new();
+    for (scheme,value) in schemes {
+        match ops.plan_value(&scheme) {
+            Some(0) if value <= 2 => {
+                affected.push(format!("powercfg AC {scheme} SUB_PCIEXPRESS ASPM={value}"));
+                restore_aspm.push((scheme,value));
+            }
+            Some(_) => (),
+            None => {
+                affected.push(format!("powercfg AC {scheme} -> skipped (power plan not found)"));
+                unknown.insert(scheme,value);
+            }
+        }
+    }
 
     if ctx.dry_run {
-        let (active, _) = live_idle_guard_state(&*ops, ctx.adapters, ctx.root_ports);
+        let active = live_idle_guard_state(ops, ctx.adapters, ctx.root_ports, ctx.is_mobile_platform).active;
         return Ok(ctx.report(
             "disable",
             false,
             active || !plan.is_empty(),
             affected,
-            &format!("Dry-run: would restore AC PCIe ASPM (SUB_PCIEXPRESS/ASPM={restore_aspm}), remove RMDisableRtd3, and restore backed-up Root-Port D3cold settings."),
+            "Dry-run: restore only backed-up, unchanged Idle Guard settings.",
         ));
     }
     if !ctx.elevated {
@@ -599,15 +743,17 @@ fn idle_guard_disable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Res
         }
         undo.push((key_path.clone(), value_name.clone(), current));
     }
-    if let Err(e) = ops.set_pcie_aspm_ac(restore_aspm) {
-        rollback_multi_dword_changes(ops, &undo);
-        return Err(e);
+    for (scheme,value) in restore_aspm {
+        if let Err(e) = ops.set_pcie_aspm_ac(&scheme,value) {
+            rollback_multi_dword_changes(ops, &undo);
+            return Err(e);
+        }
     }
 
     // The registry is already reverted here. A failed save only leaves a stale backup,
     // which no longer affects the status (that comes from the registry) and is reused
     // as the original values on the next enable.
-    cfg.idle_guard_backup = IdleGuardBackupConfig::default();
+    cfg.idle_guard_backup = IdleGuardBackupConfig { schemes: unknown, ..Default::default() };
     save_user_config_to(ctx.config_dir, &cfg).map_err(|e| {
         format!("Idle Relock Guard was reverted, but the saved backup could not be cleared ({e}).")
     })?;
@@ -616,7 +762,7 @@ fn idle_guard_disable(ctx: &IdleGuardContext, ops: &mut dyn IdleGuardOps) -> Res
         false,
         true,
         affected,
-        "Idle Relock Guard reverted to Windows power defaults.",
+        "Idle Relock Guard is off. The power settings from before are back.",
     ))
 }
 
@@ -658,7 +804,7 @@ pub fn tweak_sleep_button(
             if !win32::is_elevated() {
                 return Err("Administrator privileges required to modify ShowSleepOption.".into());
             }
-            win32::reg_write_hklm_dword(SLEEP_FLYOUT_KEY, "ShowSleepOption", 0)?;
+            change_settings(&[(SLEEP_FLYOUT_KEY.into(),cur)],"ShowSleepOption",0,true,false)?;
             let note = if restart_explorer {
                 " (skipped elevated Explorer restart — restart Explorer or sign out/in to refresh the Start Menu)"
             } else {
@@ -675,7 +821,7 @@ pub fn tweak_sleep_button(
                 message: format!("Start Menu Sleep button HIDDEN (ShowSleepOption=0){note}."),
             })
         }
-        "show" | "enable" | "on" => {
+        "show" | "enable" | "on" | "restore" => {
             if dry_run {
                 return Ok(TweakReport {
                     ok: true,
@@ -691,7 +837,7 @@ pub fn tweak_sleep_button(
             if !win32::is_elevated() {
                 return Err("Administrator privileges required to modify ShowSleepOption.".into());
             }
-            win32::reg_delete_hklm_value(SLEEP_FLYOUT_KEY, "ShowSleepOption")?;
+            let changed = change_settings(&[(SLEEP_FLYOUT_KEY.into(),cur)],"ShowSleepOption",0,false,action=="restore")?;
             let note = if restart_explorer {
                 " (skipped elevated Explorer restart — restart Explorer or sign out/in to refresh the Start Menu)"
             } else {
@@ -703,7 +849,7 @@ pub fn tweak_sleep_button(
                 target: "sleep-button".into(),
                 action: "show".into(),
                 active: Some(false),
-                changed: true,
+                changed,
                 affected: vec![format!("HKLM\\{SLEEP_FLYOUT_KEY}\\ShowSleepOption")],
                 message: format!("Start Menu Sleep button RESTORED{note}."),
             })
@@ -769,7 +915,16 @@ pub fn tweak_hibernate(action: &str, dry_run: bool) -> Result<TweakReport, Strin
     let config_dir = get_config_dir();
     let load = if dry_run { load_user_config_from } else { load_user_config_for_write };
     let mut config = load(&config_dir);
+    let last = config.extra.get("hibernate_applied").and_then(|v|v.as_u64()).map(|v|v as u32);
+    let superseded = last.is_some() && last != now;
+    if superseded {config.hibernate_backup=None;}
     let target = hibernate_entry(action, now, &mut config.hibernate_backup);
+    if action=="restore" {
+        config.extra.remove("hibernate_applied");
+        if superseded && !dry_run { save_user_config_to(&config_dir,&config)?; }
+    } else if let Some(Some(value))=target {
+        config.extra.insert("hibernate_applied".into(),value.into());
+    }
 
     let mut affected = Vec::new();
     if action == "enable" {
@@ -794,6 +949,7 @@ pub fn tweak_hibernate(action: &str, dry_run: bool) -> Result<TweakReport, Strin
     if target.is_some() && !win32::is_elevated() {
         return Err("Administrator privileges required to change Hibernate in the Start menu.".into());
     }
+    if action != "restore" {save_user_config_to(&config_dir,&config)?;}
     if action == "enable" {
         let powercfg = win32::trusted_windows_exe("powercfg.exe")
             .ok_or_else(|| "System32\\powercfg.exe not found.".to_string())?;
@@ -803,9 +959,6 @@ pub fn tweak_hibernate(action: &str, dry_run: bool) -> Result<TweakReport, Strin
     if let Some(value) = target {
         let save = || save_user_config_to(&config_dir, &config).map(|_| ());
         // The value from before is saved first and only forgotten once it is back.
-        if action != "restore" {
-            save()?;
-        }
         match value {
             Some(v) => win32::reg_write_hklm_dword(SLEEP_FLYOUT_KEY, HIBERNATE_ENTRY, v)?,
             None => win32::reg_delete_hklm_value(SLEEP_FLYOUT_KEY, HIBERNATE_ENTRY).map(|_| ())?,
@@ -1081,7 +1234,7 @@ fn parse_powercfg_ac_index(output: &str) -> Option<u32> {
     None
 }
 
-fn query_pcie_aspm_ac() -> Option<u32> {
+fn query_pcie_aspm_ac(requested: Option<&str>) -> Option<(String,u32)> {
     // Query active scheme's AC PCIe ASPM index via powrprof.dll (locale-independent, works on CP936/non-EN).
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -1124,9 +1277,19 @@ fn query_pcie_aspm_ac() -> Option<u32> {
         let read_ac: libloading::Symbol<PowerReadAcValueIndexFn> =
             lib.get(b"PowerReadACValueIndex\0").ok()?;
         let mut scheme_ptr: *mut Guid = std::ptr::null_mut();
-        if get_scheme(std::ptr::null(), &mut scheme_ptr) != 0 || scheme_ptr.is_null() {
-            return None;
-        }
+        let mut specified;
+        if let Some(id) = requested {
+            if id.len()!=36 || !id.is_ascii() || ![8,13,18,23].iter().all(|&i| id.as_bytes()[i]==b'-') { return None; }
+            let bytes = u128::from_str_radix(&id.replace('-',""),16).ok()?.to_be_bytes();
+            specified = Guid { data1:u32::from_be_bytes(bytes[..4].try_into().ok()?),
+                data2:u16::from_be_bytes(bytes[4..6].try_into().ok()?),data3:u16::from_be_bytes(bytes[6..8].try_into().ok()?),
+                data4:bytes[8..].try_into().ok()? };
+            scheme_ptr = &mut specified;
+        } else if get_scheme(std::ptr::null(), &mut scheme_ptr) != 0 || scheme_ptr.is_null() { return None; }
+        let g = *scheme_ptr;
+        let tail = u64::from_be_bytes(g.data4);
+        let id = format!("{:08x}-{:04x}-{:04x}-{:04x}-{:012x}",g.data1,g.data2,g.data3,tail>>48,tail&0xffff_ffff_ffff);
+        if requested.is_some_and(|s|s != id) { return None; }
         let mut val: u32 = 0;
         let rc = read_ac(
             std::ptr::null(),
@@ -1135,21 +1298,26 @@ fn query_pcie_aspm_ac() -> Option<u32> {
             &PCI_ASPM,
             &mut val,
         );
-        let _ = LocalFree(scheme_ptr.cast());
+        if requested.is_none() { let _ = LocalFree(scheme_ptr.cast()); }
         if rc == 0 {
-            Some(val)
+            Some((id,val))
         } else {
             None
         }
     }
 }
 
-fn set_pcie_aspm_ac(value: u32) -> Result<(), String> {
+fn set_pcie_aspm_ac(plan: &str, value: u32) -> Result<(), String> {
     let powercfg = win32::trusted_windows_exe("powercfg.exe")
         .ok_or_else(|| "System32\\powercfg.exe not found.".to_string())?;
-    let args = build_pcie_aspm_ac_args(value);
+    if query_pcie_aspm_ac(Some(plan)).is_none() { return Err("Invalid or missing power plan.".into()); }
+    let mut args = build_pcie_aspm_ac_args(value);
+    args[1] = plan;
     run_checked(&powercfg, &args)?;
-    run_checked(&powercfg, &["/setactive", "scheme_current"])?;
+    if query_pcie_aspm_ac(None).is_some_and(|(active,_)| active == plan) {
+        run_checked(&powercfg, &["/setactive", "scheme_current"])?;
+    }
+    if query_pcie_aspm_ac(Some(plan)).map(|(_,v)|v)!=Some(value) { return Err("AC ASPM verification failed.".into()); }
     Ok(())
 }
 
@@ -1208,7 +1376,10 @@ mod tests {
         aspm_calls: Vec<u32>,
         fail_write_value: Option<&'static str>,
         fail_aspm: bool,
+        plan: String,
+        plans: BTreeMap<String,u32>,
         missing_keys: Vec<String>,
+        missing_plans: Vec<String>,
     }
 
     impl MockIdleGuardOps {
@@ -1218,7 +1389,10 @@ mod tests {
                 aspm_calls: Vec::new(),
                 fail_write_value: None,
                 fail_aspm: false,
+                plan:"A".into(),
+                plans:BTreeMap::new(),
                 missing_keys: Vec::new(),
+                missing_plans: Vec::new(),
             }
         }
 
@@ -1248,14 +1422,15 @@ mod tests {
             Ok(self.regs.remove(&Self::key(key_path, value_name)).is_some())
         }
 
-        fn query_pcie_aspm_ac(&self) -> Option<u32> {
-            Some(2)
+        fn power_plan(&self) -> Option<(String,u32)> { Some((self.plan.clone(),self.plan_value(&self.plan)?)) }
+        fn plan_value(&self, plan: &str) -> Option<u32> {
+            (!self.missing_plans.iter().any(|p| p == plan)).then(|| *self.plans.get(plan).unwrap_or(&2))
         }
-
-        fn set_pcie_aspm_ac(&mut self, value: u32) -> Result<(), String> {
+        fn set_pcie_aspm_ac(&mut self, plan: &str, value: u32) -> Result<(), String> {
             if self.fail_aspm {
                 return Err("Simulated powercfg failure".to_string());
             }
+            self.plans.insert(plan.into(),value);
             self.aspm_calls.push(value);
             Ok(())
         }
@@ -1475,7 +1650,7 @@ mod tests {
         assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-16\"?>"));
 
         // Re-enabling while already active must never poison ac_aspm=None with live 0.
-        let existing = IdleGuardBackupConfig { active: true, entries: Vec::new(), ac_aspm: None };
+        let existing = IdleGuardBackupConfig { active:true, ..Default::default() };
         let merged = merge_idle_guard_backup(&existing, &[], Some(0));
         assert_eq!(merged.ac_aspm, None);
         let _ = fs::remove_dir_all(&cfg_dir);
@@ -1562,6 +1737,104 @@ mod tests {
     }
 
     #[test]
+    fn runtime_pm_backup_reapply_restore_and_rollback() {
+        let dir = temp_cfg_dir("runtime-pm");
+        let (cards,ports,_,_) = laptop_fixture();
+        let key = display_class_key(&cards[0]);
+        let run = |op,ops: &mut MockIdleGuardOps| tweak_idle_guard_with(op,false,&cards,&ports,true,true,&dir,ops);
+        for original in [None, Some(0), Some(1), Some(7)] {
+            let mut ops = MockIdleGuardOps::new();
+            if let Some(v)=original { ops.write_dword(&key,RUNTIME_PM,v).unwrap(); }
+            run("enable",&mut ops).unwrap();
+            assert_eq!(ops.read_dword(&key,RUNTIME_PM),Some(0));
+            run("enable",&mut ops).unwrap();
+            assert_eq!(run("status",&mut ops).unwrap().active,Some(true));
+            run("disable",&mut ops).unwrap();
+            assert_eq!(ops.read_dword(&key,RUNTIME_PM),original);
+            assert_eq!(ops.read_dword(&key,"RMDisableRtd3"),None);
+        }
+        let mut ops=MockIdleGuardOps::new();
+        ops.fail_write_value=Some(RUNTIME_PM);
+        assert!(run("enable",&mut ops).is_err());
+        assert!(ops.regs.is_empty() && ops.aspm_calls.is_empty());
+        ops.fail_write_value=None;
+        run("enable",&mut ops).unwrap();
+        ops.write_dword(&key,RUNTIME_PM,1).unwrap();
+        assert_eq!(run("status",&mut ops).unwrap().active,Some(false));
+        run("disable",&mut ops).unwrap();
+        assert_eq!(ops.read_dword(&key,RUNTIME_PM),Some(1));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn all_adapters_must_match_and_only_unchanged_values_are_restored() {
+        let dir = temp_cfg_dir("independent-adapters");
+        let (mut cards, ports, _, _) = laptop_fixture();
+        let mut second=cards[0].clone();
+        second.subkey="0009".into();
+        cards.push(second);
+        let mut ops=MockIdleGuardOps::new();
+        let key = display_class_key(&cards[1]);
+        ops.write_dword(&key,RUNTIME_PM,1).unwrap();
+        let run = |op,ops: &mut MockIdleGuardOps| tweak_idle_guard_with(op,false,&cards,&ports,true,true,&dir,ops).unwrap();
+        run("enable",&mut ops);
+        assert!(run("status",&mut ops).active.unwrap());
+        ops.write_dword(&key,RUNTIME_PM,2).unwrap();
+        assert_eq!(run("status",&mut ops).active,Some(false));
+        run("enable",&mut ops);
+        assert_eq!(ops.read_dword(&key,RUNTIME_PM),Some(0));
+        run("disable",&mut ops);
+        assert_eq!(ops.read_dword(&key,RUNTIME_PM),Some(2));
+        assert_eq!(ops.read_dword(&display_class_key(&cards[0]),RUNTIME_PM),None);
+        let _=fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn old_guard_is_partial_until_runtime_pm_and_current_plan_are_correct() {
+        let dir = temp_cfg_dir("upgrade-304");
+        let (cards,ports,_,_) = laptop_fixture();
+        let key = display_class_key(&cards[0]);
+        let mut ops = MockIdleGuardOps::new();
+        let run = |op,ops: &mut MockIdleGuardOps| tweak_idle_guard_with(op,false,&cards,&ports,true,true,&dir,ops).unwrap();
+        run("enable",&mut ops);
+        ops.regs.remove(&MockIdleGuardOps::key(&key,RUNTIME_PM));
+        let old=run("status",&mut ops);
+        assert_eq!(old.active,Some(false));
+        assert!(old.message.contains("PARTIAL"));
+        assert!(old.affected.iter().any(|l|l.contains("EnableRuntimePowerManagement=unknown")));
+        run("enable",&mut ops);
+        ops.plan="B".into();
+        assert_eq!(run("status",&mut ops).active,Some(false));
+        assert_eq!(ops.plan_value("B"),Some(2));
+        run("enable",&mut ops);
+        assert_eq!(run("status",&mut ops).active,Some(true));
+        run("disable",&mut ops);
+        assert_eq!(ops.read_dword(&key,RUNTIME_PM),None);
+        assert_eq!((ops.plan_value("A"),ops.plan_value("B")),(Some(2),Some(2)));
+        let _=fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn incomplete_guard_and_oem_plan_switch_are_detected() {
+        let dir = temp_cfg_dir("two-plans");
+        let (cards,ports,rp,_) = laptop_fixture();
+        let mut ops = MockIdleGuardOps::new();
+        let run = |op,ops: &mut MockIdleGuardOps| tweak_idle_guard_with(op,false,&cards,&ports,true,true,&dir,ops).unwrap();
+        run("enable",&mut ops);
+        assert_eq!(run("status",&mut ops).active,Some(true));
+        ops.regs.remove(&MockIdleGuardOps::key(rp,D3COLD_SUPPORTED_VALUE));
+        assert!(run("status",&mut ops).message.contains("PARTIAL"));
+        ops.plan = "B".into();
+        ops.plans.insert("B".into(),1);
+        assert_eq!(run("status",&mut ops).active,Some(false));
+        run("enable",&mut ops);
+        assert_eq!(run("status",&mut ops).active,Some(true));
+        run("disable",&mut ops);
+        assert_eq!((ops.plan_value("A"),ops.plan_value("B")),(Some(2),Some(1)));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn idle_guard_status_comes_from_registry_not_from_stale_backup() {
         let cfg_dir = temp_cfg_dir("stale-backup");
         let (adapters, root_ports, _, _) = laptop_fixture();
@@ -1581,6 +1854,113 @@ mod tests {
     }
 
     #[test]
+    fn original_values_survive_repeated_changes() {
+        let first = Some((Some(7),Some(1)));
+        assert_eq!(first_value(first,Some(1)),Some(7));
+        assert_eq!(first_value(first,Some(9)),Some(9));
+        assert_eq!(first_value(None,None),None);
+    }
+
+    /// Whoever had switched something on or off with 3.0.4 has no record of it.
+    #[test]
+    fn a_value_of_this_program_is_never_the_one_from_before() {
+        // Sleep in the Start menu: the program sets 0. The firmware mode of RTX 20: it sets 1.
+        for own in [0, 1] {
+            let other = 1 - own;
+            assert_eq!(value_from_before(None, Some(own), own), Some(None), "set by an older version");
+            assert_eq!(value_from_before(None, Some(other), own), None, "not from this program");
+            assert_eq!(value_from_before(None, None, own), None);
+            // Switched off by 3.1 after 3.0.4 had switched it on: the value stays deleted.
+            let record = Some((first_value(None, Some(own)), None));
+            assert_eq!(value_from_before(record, None, own), None);
+            // With a real value from before it comes back, but never over a later change.
+            assert_eq!(value_from_before(Some((Some(other), Some(own))), Some(own), own), Some(Some(other)));
+            assert_eq!(value_from_before(Some((Some(other), Some(own))), Some(7), own), None);
+            assert_eq!(value_from_before(Some((None, Some(own))), Some(own), own), Some(None));
+        }
+    }
+
+    #[test]
+    fn removing_the_unlock_works_without_a_card() {
+        // Reads only. With a card in this PC the answer is the same.
+        assert!(tweak_gsp("restore", true).unwrap().ok);
+    }
+
+    /// A backup of 3.0.4 has the value of the power plan, but not the plan.
+    #[test]
+    fn power_saving_of_an_older_backup_comes_back() {
+        let (adapters, root_ports, ..) = laptop_fixture();
+        for again in [false, true] {
+            let cfg_dir = temp_cfg_dir(if again { "legacy-again" } else { "legacy" });
+            let mut ops = MockIdleGuardOps::new();
+            let run = |action: &str, ops: &mut MockIdleGuardOps| {
+                tweak_idle_guard_with(action, false, &adapters, &root_ports, true, true, &cfg_dir, ops).unwrap()
+            };
+            run("enable", &mut ops);
+            let mut cfg = crate::model::load_user_config_from(&cfg_dir);
+            assert_eq!(cfg.idle_guard_backup.ac_aspm, Some(2));
+            cfg.idle_guard_backup.schemes.clear();
+            save_user_config_to(&cfg_dir, &cfg).unwrap();
+            if again { run("enable", &mut ops); }
+            assert_eq!(ops.plan_value("A"), Some(0));
+            run("disable", &mut ops);
+            assert_eq!(ops.plan_value("A"), Some(2), "again: {again}");
+            assert!(crate::model::load_user_config_from(&cfg_dir).idle_guard_backup.is_empty());
+            let _ = fs::remove_dir_all(&cfg_dir);
+        }
+    }
+
+    /// 1.8.25 to 2.2.1 switched it on without a backup. It must go off again, also after 3.1 has completed it.
+    #[test]
+    fn a_switch_from_before_the_backup_goes_off() {
+        let (adapters, root_ports, ..) = laptop_fixture();
+        let gpu_cls = display_class_key(&adapters[0]);
+        for again in [false, true] {
+            let cfg_dir = temp_cfg_dir(if again { "old-script-again" } else { "old-script" });
+            let mut ops = MockIdleGuardOps::new();
+            let run = |action: &str, ops: &mut MockIdleGuardOps| {
+                tweak_idle_guard_with(action, false, &adapters, &root_ports, true, true, &cfg_dir, ops).unwrap()
+            };
+            // Nothing from my program: everything stays as it is.
+            assert!(!run("disable", &mut ops).changed);
+            assert_eq!(ops.plan_value("A"), Some(2));
+
+            ops.write_dword(&gpu_cls, "RMDisableRtd3", 1).unwrap();
+            ops.set_pcie_aspm_ac("A", 0).unwrap();
+            if again { assert_eq!(run("enable", &mut ops).active, Some(true)); }
+            let off = run("disable", &mut ops);
+            assert!(off.changed && off.active == Some(false), "again: {again}");
+            assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), None, "again: {again}");
+            assert_eq!(ops.read_dword(&gpu_cls, RUNTIME_PM), None);
+            assert_eq!(ops.plan_value("A"), Some(1), "again: {again}");
+            assert!(!run("disable", &mut ops).changed, "nothing left");
+            let _ = fs::remove_dir_all(&cfg_dir);
+        }
+    }
+
+    #[test]
+    fn a_deleted_power_plan_does_not_keep_the_other_settings() {
+        let cfg_dir = temp_cfg_dir("plan-gone");
+        let (adapters, root_ports, ..) = laptop_fixture();
+        let gpu_cls = format!(r"{NVIDIA_DISPLAY_CLASS_KEY}\0002");
+        let mut ops = MockIdleGuardOps::new();
+        for plan in ["A", "B"] {
+            ops.plan = plan.into();
+            tweak_idle_guard_with("enable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        }
+        ops.missing_plans.push("A".into());
+        let off = tweak_idle_guard_with("disable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        assert!(off.ok && off.affected.iter().any(|a| a.contains("A -> skipped")));
+        assert_eq!((ops.read_dword(&gpu_cls, "RMDisableRtd3"), ops.plan_value("B")), (None, Some(2)));
+        // If the plan is there again, its value is not lost.
+        ops.missing_plans.clear();
+        tweak_idle_guard_with("disable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
+        assert_eq!(ops.plan_value("A"), Some(2));
+        assert!(crate::model::load_user_config_from(&cfg_dir).idle_guard_backup.is_empty());
+        let _ = fs::remove_dir_all(&cfg_dir);
+    }
+
+    #[test]
     fn idle_guard_disable_never_deletes_root_port_values_without_backup() {
         let cfg_dir = temp_cfg_dir("no-backup");
         let (adapters, root_ports, rp_enum, rp_cls) = laptop_fixture();
@@ -1593,7 +1973,8 @@ mod tests {
         ops.regs.insert(MockIdleGuardOps::key(&gpu_cls, "RMDisableRtd3"), 1);
 
         tweak_idle_guard_with("disable", false, &adapters, &root_ports, true, true, &cfg_dir, &mut ops).unwrap();
-        assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), None);
+        assert_eq!(ops.read_dword(&gpu_cls, "RMDisableRtd3"), Some(1));
+        assert!(ops.aspm_calls.is_empty());
         assert_eq!(ops.read_dword(rp_enum, D3COLD_SUPPORTED_VALUE), Some(0));
         assert_eq!(ops.read_dword(rp_enum, D3COLD_ENABLED_VALUE), Some(0));
         assert_eq!(ops.read_dword(rp_cls, PNP_CAPABILITIES_VALUE), Some(24));

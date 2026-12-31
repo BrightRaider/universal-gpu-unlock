@@ -39,6 +39,10 @@ pub struct PreflightReport {
     #[serde(default)]
     pub dxe_safety: logs::DxeSafetyFlags,
     pub mobile_platform: bool,
+    pub root_port_count: usize,
+    pub ac_aspm: Option<u32>,
+    pub idle_guard_partial: bool,
+    pub adapter_guard: Vec<tweak::AdapterGuard>,
     pub idle_guard_active: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub root_port_d3cold_protected: Option<bool>,
@@ -51,6 +55,9 @@ pub struct PreflightReport {
     pub device_power: Vec<win32::GpuDevicePowerSummary>,
     pub nvml: nvml::TelemetryReport,
     pub s3_status: logs::S3ArmedReport,
+    #[serde(skip)]
+    pub run_logs: Vec<logs::RunLogCandidate>,
+    pub fast_startup_resume: bool,
     pub latest_boot_log: Option<logs::RunLogCandidate>,
     pub boot_result: logs::BootResult,
     pub warnings: Vec<String>,
@@ -128,7 +135,10 @@ pub fn inspect_internal_esp_space(
 pub fn collect_preflight_report(repo: Option<&Path>) -> PreflightReport {
     let firmware = win32::get_firmware_mode();
     let secure_boot = win32::get_secure_boot_enabled();
-    let bitlocker_c = win32::get_bitlocker_status("C:\\");
+    let bitlocker_c = match win32::system_drive_letter() {
+        Some(letter) => win32::get_bitlocker_status(&format!("{letter}:\\")),
+        None => win32::BitLockerStatus { volume: String::new(), code: None, state:"Unknown".into(), active:None },
+    };
     let acpi_s3 = win32::get_s3_capabilities();
     let last_wake_time = win32::get_last_wake_time();
     let dxe_boot_phase = win32::read_dxe_boot_phase();
@@ -159,7 +169,7 @@ pub fn collect_preflight_report(repo: Option<&Path>) -> PreflightReport {
         && stickless_status.installed_volume == disks::windows_boot_partition().map(|(root, _)| root);
     let internal_esp =
         inspect_internal_esp_space(&display_adapters, stickless_status.installed_on_disk, on_boot_partition);
-    let guard = tweak::inspect_idle_guard_platform();
+    let guard = tweak::guard_for(&display_adapters);
 
     let mut report = PreflightReport {
         version: VERSION_STRING.to_string(),
@@ -176,6 +186,10 @@ pub fn collect_preflight_report(repo: Option<&Path>) -> PreflightReport {
         internal_esp,
         dxe_safety,
         mobile_platform: guard.mobile_platform,
+        root_port_count: guard.root_port_count,
+        ac_aspm: guard.ac_aspm,
+        idle_guard_partial: guard.partial,
+        adapter_guard: guard.adapters,
         idle_guard_active: guard.active,
         root_port_d3cold_protected: guard.root_port_d3cold_protected,
         power_source: guard.power_source,
@@ -184,6 +198,8 @@ pub fn collect_preflight_report(repo: Option<&Path>) -> PreflightReport {
         device_power,
         nvml,
         s3_status: log_scan.s3_status,
+        run_logs: log_scan.logs,
+        fast_startup_resume: log_scan.fast_startup_resume,
         latest_boot_log: log_scan.latest,
         boot_result: log_scan.boot_result,
         warnings: Vec::new(),
@@ -239,10 +255,9 @@ fn preflight_findings(r: &PreflightReport) -> (Vec<String>, Vec<String>) {
         ));
     }
     if r.bitlocker_c.active == Some(true) {
-        warnings.push(
-            "BitLocker is active on C:. Suspend/check BitLocker before changing boot order or shrinking partitions."
-                .to_string(),
-        );
+        warnings.push(format!("BitLocker is active on {}. Check the recovery key before setup.",r.bitlocker_c.volume));
+    } else if r.bitlocker_c.active.is_none() {
+        warnings.push("Windows drive encryption status unknown. Check the recovery key before restarting.".into());
     }
     if r.secure_boot_enabled == Some(true) {
         if r.firmware_boot.secure_boot_blocks {

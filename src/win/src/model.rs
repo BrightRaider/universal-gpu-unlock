@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 include!(concat!(env!("OUT_DIR"), "/generated_ids.rs"));
 include!(concat!(env!("OUT_DIR"), "/generated_assets.rs"));
 
-pub const VERSION_STRING: &str = env!("GU_VERSION_STRING");
-pub const VERSION_TAG: &str = env!("GU_VERSION_TAG");
+pub const VERSION_STRING: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION_TAG: &str = concat!("v", env!("CARGO_PKG_VERSION"));
+pub const FIRMWARE_TAG: &str = env!("GU_FIRMWARE_TAG");
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UiConfig {
@@ -61,11 +62,13 @@ pub struct IdleGuardBackupConfig {
     pub entries: Vec<RegDwordBackupEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ac_aspm: Option<u32>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub schemes: std::collections::BTreeMap<String,u32>,
 }
 
 impl IdleGuardBackupConfig {
     pub fn is_empty(&self) -> bool {
-        !self.active && self.entries.is_empty() && self.ac_aspm.is_none()
+        !self.active && self.entries.is_empty() && self.ac_aspm.is_none() && self.schemes.is_empty()
     }
 }
 
@@ -86,6 +89,14 @@ pub struct UserConfig {
     pub hibernate_backup: Option<RegDwordBackupEntry>,
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// Shared display names. Firmware eligibility always comes from gpu_device_ids.h.
+pub fn catalog_name(id:u16) -> Option<&'static str> {
+    static CATALOG: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+    let catalog = CATALOG.get_or_init(|| serde_json::from_str(include_str!("../../../docs/hardware.json")).expect("hardware catalog"));
+    let hex = format!("{id:04x}");
+    catalog["cards"].as_array()?.iter().find(|row| row[3].as_str().is_some_and(|ids|ids.split_whitespace().any(|s|s==hex)))?[0].as_str()
 }
 
 pub fn get_config_dir() -> PathBuf {
@@ -191,6 +202,7 @@ pub fn resolve_clock_cap_presets(
     let low = gpu_name.to_ascii_lowercase();
     let is_ada = [
         "rtx 40",
+        "3050 a",
         "4090",
         "4080",
         "4070",
@@ -377,6 +389,9 @@ mod tests {
         assert_eq!(rtx3050ti_mob.arch, GpuArch::Ampere);
         assert!(rtx3050ti_mob.label.contains("3050 Ti"));
 
+        let a = lookup_gpu_device(0x2822).expect("RTX 3050 A Laptop");
+        assert_eq!(a.arch, GpuArch::Ada);
+        assert!(a.label.contains("3050 A"));
         let rtx4050_mob = lookup_gpu_device(0x28a1).expect("RTX 4050 Laptop / Max-Q 28a1");
         assert_eq!(rtx4050_mob.arch, GpuArch::Ada);
         assert!(rtx4050_mob.label.contains("4050"));
@@ -453,6 +468,8 @@ mod tests {
 
         let ada_mob = resolve_clock_cap_presets("NVIDIA GeForce RTX 4050 Laptop GPU", 210, 2355, &clocks);
         assert!(ada_mob.is_ada);
+        assert!(resolve_clock_cap_presets("RTX 3050 A Laptop GPU", 210, 2355, &clocks).is_ada);
+        assert!(!resolve_clock_cap_presets("RTX 3050 Laptop GPU", 210, 2355, &clocks).is_ada);
         assert_eq!(ada_mob.efficiency_mhz, 1830);
         assert_eq!(ada_mob.sweetspot_mhz, 1995);
 
