@@ -106,7 +106,8 @@ try {
     }
     if ($RequireSigned) {
         # The app checks the pinned signer and signed bytes, including for self-signed EFI images.
-        $validation = (& (Join-Path $repoRoot 'Universal-GPU-Unlock.exe') --check-package) -join "`n"
+        # PowerShell only waits for a window program if its output goes into a pipe.
+        $validation = & (Join-Path $repoRoot 'Universal-GPU-Unlock.exe') --check-package | Out-String
         if ($LASTEXITCODE -ne 0 -or !($validation | ConvertFrom-Json).ok) { throw "Local package validation failed: $validation" }
         $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new((Join-Path $repoRoot 'AdaUnlock_SecureBoot.cer'))
         foreach ($file in 'bin\BOOTX64.EFI','bin\AdaUnlockDxe.efi') {
