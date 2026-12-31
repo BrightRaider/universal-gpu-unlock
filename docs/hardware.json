@@ -95,7 +95,10 @@
       "RTX 3050 A Laptop",
       "40",
       1,
-      "2822"
+      "2822",
+      16.5,
+      21,
+      "/discussions/150"
     ],
     [
       "RTX 4060 Laptop",
@@ -348,7 +351,6 @@
   "unconfirmed": {
     "RTX 2080 Laptop": "/issues/109",
     "RTX 2070 Laptop": "/issues/65",
-    "RTX 3050 A Laptop": "/issues/125",
     "RTX 3060 Ti GDDR6X": "/issues/139"
   },
   "additional_results": {
