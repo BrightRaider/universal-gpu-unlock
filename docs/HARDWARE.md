@@ -62,3 +62,4 @@ Generated from [hardware.json](hardware.json). Inclusion in the device list alon
 - **RTX 4090** — ASUS ROG STRIX X870E-E GAMING WIFI: 170 -> 272.1 TFLOPS (v3.1.0, #173 metadata) ([#172](https://github.com/BrightRaider/universal-gpu-unlock/discussions/172))
 - **RTX 3060 Ti 8GB** — HP 8A98: 33 -> 53 TFLOPS (USB) ([#178](https://github.com/BrightRaider/universal-gpu-unlock/discussions/178))
 - **RTX 3060 Ti** — ASUS ROG CROSSHAIR VII HERO: 37 -> 59 TFLOPS, Fooocus 1.81 -> 2.57–2.59 it/s (v3.1.0 USB) ([#179](https://github.com/BrightRaider/universal-gpu-unlock/discussions/179))
+- **RTX 3070** — MSI MAG X570 TOMAHAWK WIFI: 55 TFLOPS (v3.1.0, Secure Boot ON, update from #114) ([#180](https://github.com/BrightRaider/universal-gpu-unlock/discussions/180))
