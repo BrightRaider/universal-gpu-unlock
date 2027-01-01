@@ -94,18 +94,26 @@ def main():
     rows = catalog["cards"]
     notes = catalog["unconfirmed"]
     additional = catalog["additional_results"]
+    more_reports = catalog.get("more_reports", [])
     for gpu, item in additional.items():
         if gpu not in {r[0] for r in rows} or not re.fullmatch(r"/discussions/[0-9]+", item["source"]):
             errors.append(f"Invalid additional hardware result for {gpu}")
+    for entry in more_reports:
+        if len(entry) != 3 or not re.fullmatch(r"/(?:issues|discussions)/[0-9]+", entry[2]):
+            errors.append(f"Invalid more_reports entry: {entry}")
     encode = lambda x: json.dumps(x, ensure_ascii=False, separators=(",", ":"))
     js_cards = "var CARDS=[\n" + ",\n".join(map(encode, rows)) + "\n];"
     js_notes = "var UNCONFIRMED=" + encode(notes) + ";"
+    js_more = "var MORE_REPORTS=" + encode(more_reports) + ";"
     generated = re.sub(r"var CARDS=\[.*?\];", lambda _: js_cards, index_text, count=1, flags=re.S)
     generated = re.sub(r"var UNCONFIRMED=\{.*?\};", lambda _: js_notes, generated, count=1, flags=re.S)
+    generated = re.sub(r"var MORE_REPORTS=\[.*?\];", lambda _: js_more, generated, count=1, flags=re.S)
     js_results = "var EXTRA_RESULTS=" + encode(additional) + ";"
     generated = re.sub(r"var EXTRA_RESULTS=.*?;", lambda _: js_results, generated, count=1)
     if js_results not in generated:
         errors.append("Missing EXTRA_RESULTS on the project page")
+    if js_more not in generated:
+        errors.append("Missing MORE_REPORTS on the project page")
     lines = ["# Hardware reference", "",
              "Generated from [hardware.json](hardware.json). Inclusion in the device list alone does not confirm a hardware test.",
              "", "| GPU | PCI device IDs (10DE) | Community notes |", "| --- | --- | --- |"]
@@ -119,6 +127,11 @@ def main():
         if name in notes:
             refs = "Needs confirmation " + refs
         lines.append(f"| {name} | {devices.upper()} | {refs} |")
+    if more_reports:
+        lines += ["", "## Additional community reports", ""]
+        for gpu, note, src in more_reports:
+            num = src.split("/")[-1]
+            lines.append(f"- **{gpu}** — {note} ([#{num}](https://github.com/BrightRaider/universal-gpu-unlock{src}))")
     md = Path(repo_root, "docs", "HARDWARE.md")
     content = "\n".join(lines) + "\n"
     if "--write" in sys.argv:
