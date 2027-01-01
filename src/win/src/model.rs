@@ -389,10 +389,10 @@ mod tests {
         assert_eq!(rtx3050ti_mob.arch, GpuArch::Ampere);
         assert!(rtx3050ti_mob.label.contains("3050 Ti"));
 
-        // #156, and #151 with #158
-        for (id, name) in [(0x25a9, "RTX 2050"), (0x25ac, "RTX 3050 6GB Laptop")] {
-            let laptop = lookup_gpu_device(id).expect(name);
-            assert!(laptop.arch == GpuArch::Ampere && laptop.label.contains(name), "{}", laptop.label);
+        // #156, #151 with #158, and #163
+        for (id, name) in [(0x25a9, "RTX 2050"), (0x25ac, "RTX 3050 6GB Laptop"), (0x220d, "CMP 90HX"), (0x2207, "RTX 3070 Ti")] {
+            let card = lookup_gpu_device(id).expect(name);
+            assert!(card.arch == GpuArch::Ampere && card.label.contains(name), "{}", card.label);
         }
 
         // #139

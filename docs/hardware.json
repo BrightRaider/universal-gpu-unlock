@@ -206,6 +206,12 @@
       "/discussions/84"
     ],
     [
+      "CMP 90HX",
+      "30",
+      0,
+      "220d"
+    ],
+    [
       "RTX 3080 Ti Laptop",
       "30",
       1,
@@ -360,6 +366,7 @@
   "unconfirmed": {
     "RTX 2080 Laptop": "/issues/109",
     "RTX 2070 Laptop": "/issues/65",
+    "CMP 90HX": "/discussions/163",
     "RTX 3060 Ti GDDR6X": "/issues/139"
   },
   "additional_results": {
@@ -414,7 +421,7 @@
   "more_reports": [
     ["RTX 3050 Ti Laptop", "Dell 07KT7V: 16 -> 25 TFLOPS", "/discussions/157"],
     ["RTX 4090", "ASUS TUF GAMING B760M-PLUS II: 245 TFLOPS", "/discussions/161"],
-    ["CMP 90HX + RTX 3060 12GB (patched)", "HUANANZHI X99-QD4: 71.92 + 37.92 TFLOPS FP16 (0x220D not in official v3.1.0)", "/discussions/163"],
+    ["CMP 90HX + RTX 3060 12GB (patched)", "HUANANZHI X99-QD4: 71.92 + 37.92 TFLOPS FP16 (without a patch from v3.1.1 on)", "/discussions/163"],
     ["2x RTX 3090", "MSI MPG X570 GAMING PRO CARBON WIFI: 107 + 103 TFLOPS (v3.1.0, Secure Boot ON)", "/discussions/164"],
     ["RTX 4090", "ASUS ROG STRIX X870E-E GAMING WIFI: 170 -> 272.1 TFLOPS (v3.1.0, #173 metadata)", "/discussions/172"],
     ["RTX 3060 Ti 8GB", "HP 8A98: 33 -> 53 TFLOPS (USB)", "/discussions/178"],

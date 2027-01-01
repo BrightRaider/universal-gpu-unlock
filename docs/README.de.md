@@ -75,7 +75,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | Generation | Architektur | Unterstützte Modelle | Windows-Standby (S3) |
 | :--- | :--- | :--- | :--- |
 | **RTX 40 Serie** | **Ada Lovelace** | RTX 4090 / 4090D, RTX 4080 / SUPER, RTX 4070 Ti SUPER / Ti / SUPER / 4070, RTX 4060 Ti / 4060, RTX 4090–4050 Laptop | Ja, Single- & Multi-GPU |
-| **RTX 30 Serie** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080, RTX 3070 Ti / 3070, RTX 3060 Ti / 3060, RTX 3050, RTX 3080 Ti–2050 Laptop | Ja, Single- & Multi-GPU |
+| **RTX 30 Serie** | **Ampere** | RTX 3090 Ti / 3090, RTX 3080 Ti / 3080, RTX 3070 Ti / 3070, RTX 3060 Ti / 3060, RTX 3050, RTX 3080 Ti–2050 Laptop, CMP 90HX | Ja, Single- & Multi-GPU |
 | **RTX 20 Serie** | **Turing** | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile, Quadro RTX, CMP 50HX / 40HX | Neustart (Ruhezustand opt.) |
 
 - **Plattformen & Multi-GPU:** Founders Edition und Custom-Karten, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), mehrere GPUs in einem PC und Headless-Systeme mit Bild über die iGPU.
@@ -164,7 +164,7 @@ Ich habe Universal GPU Unlock als PC-Gamer gebaut, der auf demselben Rechner lok
 | **RTX 3050 (`10DE:2584`)** | MSI PRO A620M-E (`v3.0.2`, `ReBAR 8192 MB`, SB aus, ohne Stick, `RUN0001.TXT`, S3 scharf) | 14 -> **21 TFLOPS** | **+50,0 %** | [@gprattza-a11y in #108](https://github.com/BrightRaider/universal-gpu-unlock/discussions/108) |
 | **RTX 3050 (`10DE:2507`)** | ASUS H110M-PLUS (`v3.0.2`, Pure UEFI, `ReBAR N/A`, Secure Boot AUS, ohne Stick, S3 scharf) | 18 -> **29 TFLOPS** | **+61,1 %** | [@chokius-hub in #84](https://github.com/BrightRaider/universal-gpu-unlock/discussions/84) |
 | **RTX 3090 + RTX 3060** | ASUS TUF GAMING Z590-PLUS WIFI | **86,0 + 49,6 TFLOPS BF16** |  | [@speechsyndev in #19](https://github.com/BrightRaider/universal-gpu-unlock/issues/19) |
-| **CMP 90HX (`10DE:220D`*) + RTX 3060 12GB (`10DE:2487`)** | HUANANZHI X99-QD4 (**gepatcht** `v2.6.0`/`v3.1.0` USB, *`0x220D` nicht im offiziellen Build, `CMP 30HX` übersprungen) | **71,92 + 37,92 TFLOPS FP16** | `5.74x` / `6.28x` CUDA | [@Monolit1986 in #163](https://github.com/BrightRaider/universal-gpu-unlock/discussions/163) |
+| **CMP 90HX (`10DE:220D`*) + RTX 3060 12GB (`10DE:2487`)** | HUANANZHI X99-QD4 (**gepatcht** `v2.6.0`/`v3.1.0` USB, *ab `v3.1.1` ohne Patch, `CMP 30HX` übersprungen) | **71,92 + 37,92 TFLOPS FP16** | `5.74x` / `6.28x` CUDA | [@Monolit1986 in #163](https://github.com/BrightRaider/universal-gpu-unlock/discussions/163) |
 | **RTX 2050 Laptop 4GB** | ASUS TUF A15 (`R5 7535HS`) | 15,44 -> **26,65 TFLOPS BF16** | **+72,6 %** | [@Udder664 in #40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
 | **RTX 2050 Laptop 4GB (`10DE:25AD`)** | ASUS FA506NF (`v3.0.2`, ohne Stick, `ReBAR 4096 MiB`, `S0ix` / Ruhezustand) | **25,46 TFLOPS BF16** (`19` built-in) | `12,4 -> 13,8` FP16 (`+11,1 %`) | [@SayaAEP in #77](https://github.com/BrightRaider/universal-gpu-unlock/discussions/77) |
 | **RTX 2080 Ti 11GB** | GSP | **96,0 TFLOPS** | SDXL `42s -> 33s` | [@tesintest in #31](https://github.com/BrightRaider/universal-gpu-unlock/issues/31) |

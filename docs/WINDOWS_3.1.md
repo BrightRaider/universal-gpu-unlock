@@ -35,6 +35,7 @@ The last successful boot log supplies the reference for changes in GPU IDs, driv
 - **New partition (refs #154, refs #165, refs #171).** From 3.1.1 on, the setup asks Windows if it does not find the new partition in the table on the drive, and waits up to 9 seconds for its format. If Windows names a different place, the setup stops.
 - **Damaged file (refs #147).** The boot part checks the files for the card at every start. From 3.1.1 on, it reads a damaged file once more and then looks for an intact copy on another drive, for example on a stick that is still plugged in. Without one the card stays at factory speed and the log says `is damaged and there is no intact copy`. Run the setup again to copy the files. If it happens again, check the drive.
 - **RTX 3050 6GB Laptop and RTX 2050 Laptop (refs #151, refs #156, refs #158).** The Ampere devices `10DE:25AC` and `10DE:25A9` are recognized. No hardware verification is claimed.
+- **CMP 90HX (refs #163).** From 3.1.1 on, the Ampere device `10DE:220D` is recognized. It reached 71.92 TFLOPS next to an RTX 3060 with a build changed by its owner. My own build is not tested on it yet. The card needs another one for the picture.
 - **RTX 3060 Ti GDDR6X (refs #139).** The Ampere device `10DE:24C9` is recognized. No hardware verification is claimed.
 - **Problem report.** `Log says` is the line of the boot log that tells how the start ended. `Older log` means that it comes from an earlier start. With Secure Boot on, the report also says if the unlock key is in `db`. This is only known with administrator rights.
 

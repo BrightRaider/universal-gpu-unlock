@@ -21,6 +21,8 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 - **Waiting for a fresh partition (`disk.ps1`, refs #171).** Some PCs need a few seconds until Windows shows the format of a new partition. The setup now waits up to 9 seconds before it gives up with E20.
 - **A damaged file no longer blocks every start (`boot_io.c`, `install.rs`, refs #147).** The boot part reads a file with a wrong checksum once more and then looks for an intact copy on the other drives. The log names the file. In Windows, every copied file is compared with what is really on the drive, and a bad copy gets a second try. On your own stick a damaged file is replaced now. Before, it counted as a foreign file.
 - **RTX 3050 6GB Laptop and RTX 2050 Laptop (refs #151, refs #156, refs #158).** Added the Ampere devices `10DE:25AC` and `10DE:25A9`. They are not confirmed on real hardware yet.
+- **CMP 90HX (refs #163).** Added the Ampere device `10DE:220D`. @Monolit1986 unlocked this mining card next to an RTX 3060 with a build changed for it: 71.92 and 37.92 TFLOPS. That build also turned the order of the two cards around. My build keeps its order (the card with the monitor first), because both orders worked there. It still needs a test without changes. The CMP 30HX has no tensor cores and is skipped as before.
+- **RTX 3070 Ti with `10DE:2207`.** The list in the code called this card CMP 90HX. Now the name is right.
 - **The report says more (`report.rs`, refs #153, refs #174).** If connections of the card stay open, the report names them. It also says if the PC started from a USB stick and if it was asleep since the start.
 
 ---

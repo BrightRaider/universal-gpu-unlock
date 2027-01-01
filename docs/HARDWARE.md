@@ -30,6 +30,7 @@ Generated from [hardware.json](hardware.json). Inclusion in the device list alon
 | RTX 3060 Ti GDDR6X | 24C9 | Needs confirmation [#139](https://github.com/BrightRaider/universal-gpu-unlock/issues/139) |
 | RTX 3060 | 2503 2504 2487 2544 | [#24](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
 | RTX 3050 | 2501 2507 2508 2582 2584 | [#84](https://github.com/BrightRaider/universal-gpu-unlock/discussions/84) |
+| CMP 90HX | 220D | Needs confirmation [#163](https://github.com/BrightRaider/universal-gpu-unlock/discussions/163) |
 | RTX 3080 Ti Laptop | 2420 2460 |  |
 | RTX 3080 Laptop | 249C 24DC | [#168](https://github.com/BrightRaider/universal-gpu-unlock/discussions/168) |
 | RTX 3070 Ti Laptop | 24A0 24E0 | [#110](https://github.com/BrightRaider/universal-gpu-unlock/issues/110) |
@@ -57,7 +58,7 @@ Generated from [hardware.json](hardware.json). Inclusion in the device list alon
 
 - **RTX 3050 Ti Laptop** — Dell 07KT7V: 16 -> 25 TFLOPS ([#157](https://github.com/BrightRaider/universal-gpu-unlock/discussions/157))
 - **RTX 4090** — ASUS TUF GAMING B760M-PLUS II: 245 TFLOPS ([#161](https://github.com/BrightRaider/universal-gpu-unlock/discussions/161))
-- **CMP 90HX + RTX 3060 12GB (patched)** — HUANANZHI X99-QD4: 71.92 + 37.92 TFLOPS FP16 (0x220D not in official v3.1.0) ([#163](https://github.com/BrightRaider/universal-gpu-unlock/discussions/163))
+- **CMP 90HX + RTX 3060 12GB (patched)** — HUANANZHI X99-QD4: 71.92 + 37.92 TFLOPS FP16 (without a patch from v3.1.1 on) ([#163](https://github.com/BrightRaider/universal-gpu-unlock/discussions/163))
 - **2x RTX 3090** — MSI MPG X570 GAMING PRO CARBON WIFI: 107 + 103 TFLOPS (v3.1.0, Secure Boot ON) ([#164](https://github.com/BrightRaider/universal-gpu-unlock/discussions/164))
 - **RTX 4090** — ASUS ROG STRIX X870E-E GAMING WIFI: 170 -> 272.1 TFLOPS (v3.1.0, #173 metadata) ([#172](https://github.com/BrightRaider/universal-gpu-unlock/discussions/172))
 - **RTX 3060 Ti 8GB** — HP 8A98: 33 -> 53 TFLOPS (USB) ([#178](https://github.com/BrightRaider/universal-gpu-unlock/discussions/178))

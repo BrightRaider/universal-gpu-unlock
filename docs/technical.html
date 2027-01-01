@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Universal GPU Unlock v3.1.0: Windows UEFI GPU unlock benchmarks &amp; technical details</title>
-  <meta name="description" content="RAM-only Windows 11/10 UEFI GPU unlock for RTX 40, 30 &amp; 20 (104 PCI IDs incl. RTX 2050 0x25AD, RTX 4070 AD103 0x2709, RTX 2060 0x1F08/0x1F11, RTX 4060 Laptop InsydeH2O, mixed Ada + Turing). Single setup window, prebuilt self-signed boot files, no compiling, RTX 30/40 S3 sleep auto-boot." />
+  <meta name="description" content="RAM-only Windows 11/10 UEFI GPU unlock for RTX 40, 30 &amp; 20 (105 PCI IDs incl. RTX 2050 0x25AD, RTX 4070 AD103 0x2709, RTX 2060 0x1F08/0x1F11, RTX 4060 Laptop InsydeH2O, mixed Ada + Turing). Single setup window, prebuilt self-signed boot files, no compiling, RTX 30/40 S3 sleep auto-boot." />
   <link rel="icon" type="image/png" href="images/brightraider-logo.png" />
   <meta property="og:title" content="Universal GPU Unlock v3.1.0 — Benchmarks &amp; Technical Details" />
   <meta property="og:description" content="Windows UEFI GPU unlock with one setup window, prebuilt self-signed EFI files, zero VBIOS writes, laptop Idle Guard/D3cold, and RTX 30/40 S3 sleep auto-boot." />
@@ -13,7 +13,7 @@
   <meta property="og:image" content="https://brightraider.github.io/universal-gpu-unlock/images/og-preview.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Universal GPU Unlock v3.1.0 — Benchmarks &amp; Technical Details" />
-  <meta name="twitter:description" content="104 supported NVIDIA PCI IDs, real-world FLUX/ComfyUI/SDXL/Strata gains, single setup window, RAM-only, RTX 30/40 S3 sleep persistence." />
+  <meta name="twitter:description" content="105 supported NVIDIA PCI IDs, real-world FLUX/ComfyUI/SDXL/Strata gains, single setup window, RAM-only, RTX 30/40 S3 sleep persistence." />
   <meta name="twitter:image" content="https://brightraider.github.io/universal-gpu-unlock/images/og-preview.png" />
   <style>
     :root {
@@ -227,7 +227,7 @@
       <a href="#benchmarks">GPU Benchmarks</a>
       <a href="#setup-compass">Setup Compass</a>
       <a href="#positioning">Why This Release</a>
-      <a href="#pci-ids">Supported IDs (104)</a>
+      <a href="#pci-ids">Supported IDs (105)</a>
       <a href="#demo-preview">Demo</a>
       <a href="https://github.com/BrightRaider/universal-gpu-unlock" target="_blank" rel="noopener">GitHub</a>
     </nav>
@@ -265,8 +265,8 @@
 
     <div class="stat-strip">
       <div class="stat">
-        <strong>104 PCI IDs</strong>
-        <span>28 Ada · 45 Ampere · 31 Turing (<code>src/gpu_device_ids.h</code>)</span>
+        <strong>105 PCI IDs</strong>
+        <span>28 Ada · 46 Ampere · 31 Turing (<code>src/gpu_device_ids.h</code>)</span>
       </div>
       <div class="stat">
         <strong>+64.2% FLUX.1</strong>
@@ -413,18 +413,18 @@
   <section id="pci-ids">
     <h2>Supported PCI Device IDs (<code>10DE</code>)</h2>
     <p class="sec-sub">
-      Verified directly against <code>src/gpu_device_ids.h</code>: <strong>104 supported NVIDIA PCI IDs</strong> total (28 Ada, 45 Ampere, 31 Turing).
+      Verified directly against <code>src/gpu_device_ids.h</code>: <strong>105 supported NVIDIA PCI IDs</strong> total (28 Ada, 46 Ampere, 31 Turing).
       <br>RTX 3050 A Laptop (10DE:2822, AD106M) is listed under Ada. The first confirmed result is in <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/150">#150</a>.
       <br>RTX 3060 Ti GDDR6X (10DE:24C9, GA104) is listed under Ampere. Hardware verification is pending in <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/139">#139</a>.
-      <br>RTX 3050 6GB Laptop (10DE:25AC, GA107) and RTX 2050 Laptop (10DE:25A9, GA107) are listed under Ampere. Hardware verification is pending in <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/151">#151</a>, <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/158">#158</a> and <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/156">#156</a>.
+      <br>RTX 3050 6GB Laptop (10DE:25AC, GA107) and RTX 2050 Laptop (10DE:25A9, GA107) are listed under Ampere, and so is the CMP 90HX (10DE:220D, GA102, <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/163">#163</a>). Hardware verification is pending in <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/151">#151</a>, <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/158">#158</a> and <a href="https://github.com/BrightRaider/universal-gpu-unlock/issues/156">#156</a>.
       <br>Excluded by design: <strong>RTX 50 (Blackwell)</strong> (no known SEC2 access path at <code>0xbadf5720</code>), <strong>GTX 16xx (<code>TU116/TU117</code>)</strong> (no Tensor Cores + Windows <code>RmInitAdapter</code> Code 43), and <strong>USB4 / Thunderbolt eGPUs</strong>.
     </p>
 
     <div class="id-panel">
       <div class="toolbar" id="id-filters">
-        <button class="chip active" data-arch="all">All (104)</button>
+        <button class="chip active" data-arch="all">All (105)</button>
         <button class="chip" data-arch="ada">Ada Lovelace (28)</button>
-        <button class="chip" data-arch="ampere">Ampere (45)</button>
+        <button class="chip" data-arch="ampere">Ampere (46)</button>
         <button class="chip" data-arch="turing">Turing (31)</button>
         <input class="search-input" id="id-search" type="search" placeholder="Search hex ID e.g. 2684, 25AD, 1E04..." aria-label="Search PCI Device ID" />
       </div>
@@ -476,7 +476,7 @@
           </tr>
           <tr>
             <td><strong>RTX 4070 AD103 (<code>10DE:2709</code>) &amp; RTX 2060 (<code>0x1F08</code> / <code>0x1F11</code>)</strong></td>
-            <td>Included in the 104 supported PCI Device IDs (<code>src/gpu_device_ids.h</code>). <code>RTX 2060 0x1F08</code> is benchmark-verified (<code>26.4 &rarr; 40.01 TFLOPS</code>, <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/38">#38</a>); <code>0x2709</code> (AD103) and <code>0x1F11</code> (Mobile) are ID-matched against NVIDIA open-gpu-kernel-modules.</td>
+            <td>Included in the 105 supported PCI Device IDs (<code>src/gpu_device_ids.h</code>). <code>RTX 2060 0x1F08</code> is benchmark-verified (<code>26.4 &rarr; 40.01 TFLOPS</code>, <a href="https://github.com/BrightRaider/universal-gpu-unlock/discussions/38">#38</a>); <code>0x2709</code> (AD103) and <code>0x1F11</code> (Mobile) are ID-matched against NVIDIA open-gpu-kernel-modules.</td>
           </tr>
           <tr>
             <td><strong>RTX 2070 Laptop (<code>10DE:1F14</code>) &amp; RTX 3070 Ti Laptop (<code>10DE:24E0</code>)</strong></td>
@@ -594,7 +594,7 @@
       { gpu: "RTX 3050 Ti Laptop GPU (10DE:25A0)", arch: "ampere", laptop: true, platform: "MSI Katana GF76 11UD / MS-17L2 (BIOS E17L2IMS.319, i7-11800H, v3.0.4 stickless, Win 11 Home 26H2, driver 621.47, Secure Boot OFF, muxless Hybrid/iGPU GOP)", stock: 15.5, unlock: 25.0, metric: "TFLOPS", gain: "+61.3%", extra: "subsys 1462:12EB · RUN0003.TXT · EnableRuntimePowerManagement=0 · PLM=OPEN · SS0=8/8", ref: "Issue #115", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/115" },
       { gpu: "RTX 3050 Ti Laptop GPU (10DE:25A0)", arch: "ampere", laptop: true, platform: "Acer Nitro AN515-58 / ADL Jimny_ADH (BIOS V2.21, v3.1.1-test.1 stickless, Win 11 Home 25H2, driver 621.40, Secure Boot OFF, muxless Hybrid/iGPU GOP)", stock: null, unlock: 26.0, metric: "TFLOPS", gain: "Verified Unlocked", extra: "RUN0001.TXT · False CSM alarm of v3.1.0 fixed · PLM=OPEN · SS0=8/8 · No stock baseline reported", ref: "Issue #144", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/144" },
       { gpu: "RTX 3050 Ti Laptop GPU", arch: "ampere", laptop: true, platform: "Dell 07KT7V (no version/USB/driver/S3/log reported)", stock: 16.0, unlock: 25.0, metric: "TFLOPS", gain: "+56.3%", extra: "Community before/after report", ref: "Discussion #157", url: "https://github.com/BrightRaider/universal-gpu-unlock/discussions/157" },
-      { gpu: "CMP 90HX (10DE:220D*) + RTX 3060 12GB (10DE:2487)", arch: "ampere", laptop: false, platform: "HUANANZHI X99-QD4 rev.1.0 (BIOS 5.11, patched v2.6.0/v3.1.0 USB, Win 11 Pro 25H2, driver 621.40, Secure Boot OFF, ReBAR N/A)", stock: null, unlock: 71.92, metric: "FP16 TFLOPS", gain: "Patched field report", extra: "0x220D NOT in official v3.1.0 build · CMP 30HX skipped · CMP 90HX 71.92 FP16 / 69.1 BF16 (5.74x) · RTX 3060 37.92 FP16 / 39.4 BF16 (6.28x) · text also notes 33 TFLOPS", ref: "Discussion #163", url: "https://github.com/BrightRaider/universal-gpu-unlock/discussions/163" },
+      { gpu: "CMP 90HX (10DE:220D*) + RTX 3060 12GB (10DE:2487)", arch: "ampere", laptop: false, platform: "HUANANZHI X99-QD4 rev.1.0 (BIOS 5.11, patched v2.6.0/v3.1.0 USB, Win 11 Pro 25H2, driver 621.40, Secure Boot OFF, ReBAR N/A)", stock: null, unlock: 71.92, metric: "FP16 TFLOPS", gain: "Patched field report", extra: "0x220D is in the official build from v3.1.1 on · CMP 30HX skipped · CMP 90HX 71.92 FP16 / 69.1 BF16 (5.74x) · RTX 3060 37.92 FP16 / 39.4 BF16 (6.28x) · text also notes 33 TFLOPS", ref: "Discussion #163", url: "https://github.com/BrightRaider/universal-gpu-unlock/discussions/163" },
       { gpu: "RTX 2050 Laptop 4GB (10DE:25AD)", arch: "ampere", laptop: true, platform: "ASUS TUF A15 (R5 7535HS, Hybrid, ReBAR 4GB, -lgc 405–1785)", stock: 15.44, unlock: 26.65, metric: "BF16 TFLOPS", gain: "+72.6% BF16 / +58.9% TF32", extra: "Peak 26.81 BF16 · 7.72 -> 12.27 TF32 · 14.99 FP16", ref: "Issue #40", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/40" },
       { gpu: "RTX 2050 Laptop 4GB (10DE:25AD)", arch: "ampere", laptop: true, platform: "ASUS FA506NF (v3.0.2 stickless / AdaUnlockDxe.efi, Hybrid, ReBAR 4096 MiB, S0ix / Hibernate ON)", stock: null, unlock: 25.46, metric: "BF16 TFLOPS", gain: "Verified Unlocked (v3.0.2)", extra: "19 TFLOPS built-in · 11.4 TF32 · 12.4 -> 13.8 FP16 (+11.1%) · FMLA32/16: 0.98x · 3.38x · first v3.0.2 Show & Tell", ref: "Discussion #77", url: "https://github.com/BrightRaider/universal-gpu-unlock/discussions/77" },
       { gpu: "RTX 2080 Ti 11GB (10DE:1E04)", arch: "turing", laptop: false, platform: "Pure UEFI (v2.1.5+ & GSP Mode)", stock: null, unlock: 96.0, metric: "FP16 TFLOPS", gain: "SDXL 42s -> 33s", extra: "84.82–96.0 FP16 · FMLA32 81.28 · 6.73x CUDA", ref: "Issue #31", url: "https://github.com/BrightRaider/universal-gpu-unlock/issues/31" },
@@ -608,7 +608,7 @@
 
     var PCI_IDS = {
       ada: ["0x2684","0x2685","0x2689","0x2702","0x2703","0x2704","0x2705","0x2709","0x2717","0x2757","0x2782","0x2783","0x2786","0x2788","0x27a0","0x27e0","0x2803","0x2805","0x2807","0x2808","0x2820","0x2822","0x2860","0x2882","0x28a0","0x28a1","0x28e0","0x28e1"],
-      ampere: ["0x2203","0x2204","0x2205","0x2206","0x2207","0x2208","0x220a","0x220b","0x2216","0x2414","0x2420","0x2460","0x2482","0x2484","0x2486","0x2487","0x2488","0x2489","0x249c","0x249d","0x24a0","0x24c9","0x24dc","0x24dd","0x24e0","0x2501","0x2503","0x2504","0x2507","0x2508","0x2520","0x2544","0x2560","0x2582","0x2584","0x25a0","0x25a2","0x25a5","0x25a9","0x25ac","0x25ad","0x25e0","0x25e2","0x25ec","0x25ed"],
+      ampere: ["0x2203","0x2204","0x2205","0x2206","0x2207","0x2208","0x220a","0x220b","0x220d","0x2216","0x2414","0x2420","0x2460","0x2482","0x2484","0x2486","0x2487","0x2488","0x2489","0x249c","0x249d","0x24a0","0x24c9","0x24dc","0x24dd","0x24e0","0x2501","0x2503","0x2504","0x2507","0x2508","0x2520","0x2544","0x2560","0x2582","0x2584","0x25a0","0x25a2","0x25a5","0x25a9","0x25ac","0x25ad","0x25e0","0x25e2","0x25ec","0x25ed"],
       turing: ["0x1e02","0x1e04","0x1e07","0x1e09","0x1e30","0x1e35","0x1e81","0x1e82","0x1e84","0x1e87","0x1e89","0x1e90","0x1e91","0x1ed0","0x1eb0","0x1eb1","0x1f02","0x1f03","0x1f06","0x1f07","0x1f08","0x1f0b","0x1f10","0x1f11","0x1f12","0x1f14","0x1f15","0x1f36","0x1f47","0x1f50","0x1f51"]
     };
 

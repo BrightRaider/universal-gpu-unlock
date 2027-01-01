@@ -107,6 +107,8 @@ int main(void) {
   CHECK(GuIsAmpereDeviceId(0x25e2U), "RTX 3050 Laptop GA107 (25e2) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25ecU), "RTX 3050 6GB Laptop (25ec) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25adU), "RTX 2050 Mobile / Laptop GA107 (25ad) must match Ampere");
+  CHECK(GuIsAmpereDeviceId(0x220dU) && GuIsSupportedPciId(0x220d10deU), "CMP 90HX GA102 (220d) must match Ampere");
+  CHECK(!GuIsSupportedPciId(0x218910deU), "CMP 30HX (2189) has no tensor cores");
   CHECK(GuIsAmpereDeviceId(0x25a9U) && GuIsSupportedPciId(0x25a910deU), "RTX 2050 Laptop GA107 (25a9) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25acU) && GuIsSupportedPciId(0x25ac10deU), "RTX 3050 6GB Laptop (25ac) must match Ampere");
   CHECK(!GuIsAdaDeviceId(0x25adU) && !GuIsTuringDeviceId(0x25adU), "RTX 2050 Mobile / Laptop (25ad) must not match Ada/Turing");

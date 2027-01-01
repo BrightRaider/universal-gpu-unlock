@@ -13,7 +13,6 @@ import sys
 # src/gpu_device_ids.h puts under another card. The project page chooses the card of the visitor by them.
 NVIDIA_NAMES = {
     "0x1f47": "RTX 2060 SUPER",
-    "0x2207": "RTX 3070 Ti",
     "0x2414": "RTX 3060 Ti",
     "0x2487": "RTX 3060",
     "0x2488": "RTX 3070",
