@@ -10,14 +10,14 @@ Generated from [hardware.json](hardware.json). Inclusion in the device list alon
 | RTX 4080 | 2704 |  |
 | RTX 4070 Ti SUPER | 2705 2689 |  |
 | RTX 4070 Ti | 2782 |  |
-| RTX 4070 SUPER | 2783 |  |
+| RTX 4070 SUPER | 2783 | [#162](https://github.com/BrightRaider/universal-gpu-unlock/discussions/162) |
 | RTX 4070 | 2786 2709 | [#47](https://github.com/BrightRaider/universal-gpu-unlock/issues/47) [#123](https://github.com/BrightRaider/universal-gpu-unlock/discussions/123) |
-| RTX 4060 Ti | 2803 2805 2807 2788 |  |
+| RTX 4060 Ti | 2803 2805 2807 2788 | [#167](https://github.com/BrightRaider/universal-gpu-unlock/discussions/167) |
 | RTX 4060 | 2808 2882 | [#80](https://github.com/BrightRaider/universal-gpu-unlock/discussions/80) |
-| RTX 4090 Laptop | 2717 2757 |  |
+| RTX 4090 Laptop | 2717 2757 | [#152](https://github.com/BrightRaider/universal-gpu-unlock/discussions/152) |
 | RTX 4080 Laptop | 27A0 27E0 |  |
 | RTX 4070 Laptop | 2820 2860 |  |
-| RTX 3050 A Laptop | 2822 | Needs confirmation [#125](https://github.com/BrightRaider/universal-gpu-unlock/issues/125) |
+| RTX 3050 A Laptop | 2822 | [#150](https://github.com/BrightRaider/universal-gpu-unlock/discussions/150) |
 | RTX 4060 Laptop | 28A0 28E0 | [#39](https://github.com/BrightRaider/universal-gpu-unlock/issues/39) |
 | RTX 4050 Laptop | 28A1 28E1 | [#106](https://github.com/BrightRaider/universal-gpu-unlock/discussions/106) |
 | RTX 3090 Ti | 2203 | [#131](https://github.com/BrightRaider/universal-gpu-unlock/discussions/131) |
@@ -31,7 +31,7 @@ Generated from [hardware.json](hardware.json). Inclusion in the device list alon
 | RTX 3060 | 2503 2504 2487 2544 | [#24](https://github.com/BrightRaider/universal-gpu-unlock/issues/24) |
 | RTX 3050 | 2501 2507 2508 2582 2584 | [#84](https://github.com/BrightRaider/universal-gpu-unlock/discussions/84) |
 | RTX 3080 Ti Laptop | 2420 2460 |  |
-| RTX 3080 Laptop | 249C 24DC |  |
+| RTX 3080 Laptop | 249C 24DC | [#168](https://github.com/BrightRaider/universal-gpu-unlock/discussions/168) |
 | RTX 3070 Ti Laptop | 24A0 24E0 | [#110](https://github.com/BrightRaider/universal-gpu-unlock/issues/110) |
 | RTX 3070 Laptop | 249D 24DD | [#121](https://github.com/BrightRaider/universal-gpu-unlock/issues/121) |
 | RTX 3060 Laptop | 2520 2560 | [#137](https://github.com/BrightRaider/universal-gpu-unlock/discussions/137) |
@@ -44,7 +44,7 @@ Generated from [hardware.json](hardware.json). Inclusion in the device list alon
 | RTX 2080 | 1E82 1E87 |  |
 | RTX 2070 SUPER | 1E84 |  |
 | RTX 2070 | 1F02 1F07 |  |
-| RTX 2060 SUPER | 1F06 1F47 |  |
+| RTX 2060 SUPER | 1F06 1F47 | [#169](https://github.com/BrightRaider/universal-gpu-unlock/discussions/169) |
 | RTX 2060 | 1E89 1F03 1F08 | [#38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 | RTX 2080 Laptop | 1E90 1ED0 | Needs confirmation [#109](https://github.com/BrightRaider/universal-gpu-unlock/issues/109) |
 | RTX 2070 SUPER Laptop | 1E91 |  |
@@ -52,3 +52,14 @@ Generated from [hardware.json](hardware.json). Inclusion in the device list alon
 | RTX 2060 Laptop | 1F11 1F12 1F15 1F51 |  |
 | Quadro RTX | 1E30 1E35 1EB0 1EB1 1F36 |  |
 | CMP 40HX / 50HX | 1F0B 1E09 |  |
+
+## Additional community reports
+
+- **RTX 3050 Ti Laptop** — Dell 07KT7V: 16 -> 25 TFLOPS ([#157](https://github.com/BrightRaider/universal-gpu-unlock/discussions/157))
+- **RTX 4090** — ASUS TUF GAMING B760M-PLUS II: 245 TFLOPS ([#161](https://github.com/BrightRaider/universal-gpu-unlock/discussions/161))
+- **CMP 90HX + RTX 3060 12GB (patched)** — HUANANZHI X99-QD4: 71.92 + 37.92 TFLOPS FP16 (0x220D not in official v3.1.0) ([#163](https://github.com/BrightRaider/universal-gpu-unlock/discussions/163))
+- **2x RTX 3090** — MSI MPG X570 GAMING PRO CARBON WIFI: 107 + 103 TFLOPS (v3.1.0, Secure Boot ON) ([#164](https://github.com/BrightRaider/universal-gpu-unlock/discussions/164))
+- **RTX 4090** — ASUS ROG STRIX X870E-E GAMING WIFI: 170 -> 272.1 TFLOPS (v3.1.0, #173 metadata) ([#172](https://github.com/BrightRaider/universal-gpu-unlock/discussions/172))
+- **RTX 3060 Ti 8GB** — HP 8A98: 33 -> 53 TFLOPS (USB) ([#178](https://github.com/BrightRaider/universal-gpu-unlock/discussions/178))
+- **RTX 3060 Ti** — ASUS ROG CROSSHAIR VII HERO: 37 -> 59 TFLOPS, Fooocus 1.81 -> 2.57–2.59 it/s (v3.1.0 USB) ([#179](https://github.com/BrightRaider/universal-gpu-unlock/discussions/179))
+- **RTX 3070** — MSI MAG X570 TOMAHAWK WIFI: 55 TFLOPS (v3.1.0, Secure Boot ON, update from #114) ([#180](https://github.com/BrightRaider/universal-gpu-unlock/discussions/180))

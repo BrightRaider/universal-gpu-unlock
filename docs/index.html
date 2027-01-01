@@ -356,12 +356,12 @@ var CARDS=[
 ["RTX 4070 Ti","40",0,"2782"],
 ["RTX 4070 SUPER","40",0,"2783"],
 ["RTX 4070","40",0,"2786 2709",64.9,88.6,"/issues/47"],
-["RTX 4060 Ti","40",0,"2803 2805 2807 2788"],
+["RTX 4060 Ti","40",0,"2803 2805 2807 2788",44,67,"/discussions/167"],
 ["RTX 4060","40",0,"2808 2882",30,48,"/discussions/80"],
-["RTX 4090 Laptop","40",1,"2717 2757"],
+["RTX 4090 Laptop","40",1,"2717 2757",63,96,"/discussions/152"],
 ["RTX 4080 Laptop","40",1,"27a0 27e0"],
 ["RTX 4070 Laptop","40",1,"2820 2860"],
-["RTX 3050 A Laptop","40",1,"2822"],
+["RTX 3050 A Laptop","40",1,"2822",16.5,21,"/discussions/150"],
 ["RTX 4060 Laptop","40",1,"28a0 28e0",32.3,53.8,"/issues/39"],
 ["RTX 4050 Laptop","40",1,"28a1 28e1",21,43,"/discussions/106"],
 ["RTX 3090 Ti","30",0,"2203",65.6,132.4,"https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/495#issuecomment-7077703728"],
@@ -375,7 +375,7 @@ var CARDS=[
 ["RTX 3060","30",0,"2503 2504 2487 2544",24.2,47,"/issues/24"],
 ["RTX 3050","30",0,"2501 2507 2508 2582 2584",18,29,"/discussions/84"],
 ["RTX 3080 Ti Laptop","30",1,"2420 2460"],
-["RTX 3080 Laptop","30",1,"249c 24dc"],
+["RTX 3080 Laptop","30",1,"249c 24dc",32,52,"/discussions/168"],
 ["RTX 3070 Ti Laptop","30",1,"24a0 24e0",35.6,53,"/issues/110"],
 ["RTX 3070 Laptop","30",1,"249d 24dd",30.7,48.5,"/issues/121"],
 ["RTX 3060 Laptop","30",1,"2520 2560"],
@@ -398,9 +398,10 @@ var CARDS=[
 ["CMP 40HX / 50HX","20",0,"1f0b 1e09"]
 ];
 // Additional real measurements without a matching before value.
-var EXTRA_RESULTS={"RTX 3080":{"tflops":100,"os":"Windows Server 2022","source":"/discussions/122"},"RTX 4070":{"tflops":84,"os":"Windows 10 22H2","source":"/discussions/123"},"RTX 3090 Ti":{"tflops":124,"os":"Windows 11 26H2","source":"/discussions/131"},"RTX 4080 SUPER":{"tflops":146,"board":"ASUS ROG STRIX X670E-A GAMING WIFI","source":"/discussions/134"},"RTX 3060 Ti":{"tflops":53,"stock":33,"board":"ASUS ROG STRIX Z490-H GAMING","source":"/discussions/136"},"RTX 3060 Laptop":{"tflops":40,"stock":26,"board":"ASUS ROG G513QM","source":"/discussions/137"},"RTX 3090":{"tflops":104,"board":"MSI MEG X399 CREATION","source":"/discussions/142"}};
+var EXTRA_RESULTS={"RTX 3080":{"tflops":100,"os":"Windows Server 2022","source":"/discussions/122"},"RTX 4070":{"tflops":84,"os":"Windows 10 22H2","source":"/discussions/123"},"RTX 3090 Ti":{"tflops":124,"os":"Windows 11 26H2","source":"/discussions/131"},"RTX 4080 SUPER":{"tflops":146,"board":"ASUS ROG STRIX X670E-A GAMING WIFI","source":"/discussions/134"},"RTX 3060 Ti":{"tflops":53,"stock":33,"board":"ASUS ROG STRIX Z490-H GAMING","source":"/discussions/136"},"RTX 3060 Laptop":{"tflops":40,"stock":26,"board":"ASUS ROG G513QM","source":"/discussions/137"},"RTX 3090":{"tflops":104,"board":"MSI MEG X399 CREATION","source":"/discussions/142"},"RTX 4070 SUPER":{"tflops":98,"board":"Gigabyte B550 AORUS MASTER","source":"/discussions/162"},"RTX 2060 SUPER":{"tflops":33,"board":"ASRock H510M-HDV/M.2 SE","source":"/discussions/169"}};
 // Laptop models still awaiting confirmation.
-var UNCONFIRMED={"RTX 2080 Laptop":"/issues/109","RTX 2070 Laptop":"/issues/65","RTX 3050 A Laptop":"/issues/125","RTX 3060 Ti GDDR6X":"/issues/139"};
+var UNCONFIRMED={"RTX 2080 Laptop":"/issues/109","RTX 2070 Laptop":"/issues/65","RTX 3060 Ti GDDR6X":"/issues/139"};
+var MORE_REPORTS=[["RTX 3050 Ti Laptop","Dell 07KT7V: 16 -> 25 TFLOPS","/discussions/157"],["RTX 4090","ASUS TUF GAMING B760M-PLUS II: 245 TFLOPS","/discussions/161"],["CMP 90HX + RTX 3060 12GB (patched)","HUANANZHI X99-QD4: 71.92 + 37.92 TFLOPS FP16 (0x220D not in official v3.1.0)","/discussions/163"],["2x RTX 3090","MSI MPG X570 GAMING PRO CARBON WIFI: 107 + 103 TFLOPS (v3.1.0, Secure Boot ON)","/discussions/164"],["RTX 4090","ASUS ROG STRIX X870E-E GAMING WIFI: 170 -> 272.1 TFLOPS (v3.1.0, #173 metadata)","/discussions/172"],["RTX 3060 Ti 8GB","HP 8A98: 33 -> 53 TFLOPS (USB)","/discussions/178"],["RTX 3060 Ti","ASUS ROG CROSSHAIR VII HERO: 37 -> 59 TFLOPS, Fooocus 1.81 -> 2.57–2.59 it/s (v3.1.0 USB)","/discussions/179"],["RTX 3070","MSI MAG X570 TOMAHAWK WIFI: 55 TFLOPS (v3.1.0, Secure Boot ON, update from #114)","/discussions/180"]];
 var NO=["rtx50","gtx16","old","amd","egpu","other"];
 var RANGE={"40":"1.4–2.0","30":"1.5–2.0","20":"1.5"};
 var CASES=[["case1",25,15.2,"RTX 4090"],["case2",304,223,"RTX 4090"],["case3",42,33,"RTX 2080 Ti"]];
