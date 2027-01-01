@@ -119,6 +119,8 @@ pub struct TxJournal {
     created_files: Vec<PathBuf>,
     created_dirs: Vec<PathBuf>,
     staged_temps: Vec<PathBuf>,
+    /// Copied in this run and compared with what is really on the drive.
+    read_back: HashSet<PathBuf>,
     committed: bool,
     rolled_back: bool,
     rollback_outcome: Option<RollbackOutcome>,
@@ -141,6 +143,7 @@ impl TxJournal {
             created_files: Vec::new(),
             created_dirs: Vec::new(),
             staged_temps: Vec::new(),
+            read_back: HashSet::new(),
             committed: false,
             rolled_back: false,
             rollback_outcome: None,
@@ -208,22 +211,9 @@ impl TxJournal {
         // After a power loss or a pulled stick this file is still there. It is only a part of a copy.
         let staged = PathBuf::from(format!("{}{STAGED}", dest.to_string_lossy()));
         self.staged_temps.push(staged.clone());
-        fs::copy(src, &staged).map_err(|e| {
-            format!(
-                "Failed to stage {} -> {}: {e}",
-                src.display(),
-                staged.display()
-            )
+        copy_and_read_back(&staged, expected_sha256, dest, || {
+            fs::copy(src, &staged).map(|_| ()).map_err(|e| format!("Failed to stage {} -> {}: {e}", src.display(), staged.display()))
         })?;
-
-        let (actual_hash, _) = sha256_file(&staged)?;
-        if actual_hash != expected_sha256 {
-            return Err(format!(
-                "USB copy failed SHA-256 verification for {} (expected {}, got {actual_hash}).",
-                dest.display(),
-                expected_sha256
-            ));
-        }
 
         let existed = self.backup_existing(dest)?;
         if existed {
@@ -245,6 +235,7 @@ impl TxJournal {
             self.created_files.push(dest.to_path_buf());
         }
         self.staged_temps.pop();
+        self.read_back.insert(dest.to_path_buf());
         Ok(())
     }
 
@@ -477,15 +468,52 @@ pub fn discover_repo_root(explicit: Option<&Path>) -> Result<PathBuf, String> {
     Err("Could not locate Universal GPU Unlock repository root (pass --repo <path>).".to_string())
 }
 
+/// A drive that writes a wrong byte now and then gets a second try, one that does it again is not usable (issue #147).
+fn copy_and_read_back(staged: &Path, expected: &str, dest: &Path, mut copy: impl FnMut() -> Result<(), String>) -> Result<(), String> {
+    let mut actual = String::new();
+    for _ in 0..2 {
+        copy()?;
+        actual = sha256_on_drive(staged)?;
+        if actual == expected {
+            return Ok(());
+        }
+    }
+    Err(format!("The copy of {} on the drive is damaged, also at the second try. The drive may be failing. (expected {expected}, got {actual})", dest.display()))
+}
+
+/// The checksum of what is really on the drive. Right after the copying Windows would answer from its memory, and
+/// then a wrong byte on a stick or an SSD stays unnoticed until the next start.
+fn sha256_on_drive(path: &Path) -> Result<String, String> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_NO_BUFFERING;
+    const PART: usize = 1 << 20;
+    const PAGE: usize = 4096;
+    // A write-protected copy cannot be opened for that. The read below still goes past the memory of Windows.
+    if let Ok(file) = fs::OpenOptions::new().write(true).open(path) {
+        file.sync_all().map_err(|e| format!("Cannot finish writing {}: {e}", path.display()))?;
+    }
+    // Some file systems cannot do that.
+    let Ok(file) = fs::OpenOptions::new().read(true).custom_flags(FILE_FLAG_NO_BUFFERING).open(path) else {
+        return sha256_file(path).map(|(hash, _)| hash);
+    };
+    // Such a read only goes to memory on a page boundary.
+    let mut memory = vec![0u8; PART + PAGE];
+    let start = memory.as_ptr().align_offset(PAGE);
+    sha256_of(file, &mut memory[start..start + PART], path).map(|(hash, _)| hash)
+}
+
 pub fn sha256_file(path: &Path) -> Result<(String, u64), String> {
-    let mut file = fs::File::open(path)
+    let file = fs::File::open(path)
         .map_err(|e| format!("Failed to open {} for SHA-256: {e}", path.display()))?;
+    sha256_of(file, &mut [0u8; 65536], path)
+}
+
+fn sha256_of(mut file: fs::File, buf: &mut [u8], path: &Path) -> Result<(String, u64), String> {
     let mut hasher = Sha256::new();
-    let mut buf = [0u8; 65536];
     let mut total = 0u64;
     loop {
         let n = file
-            .read(&mut buf)
+            .read(buf)
             .map_err(|e| format!("Read failed on {}: {e}", path.display()))?;
         if n == 0 {
             break;
@@ -618,6 +646,11 @@ fn usb_changes(root: &Path, manifest: &[ManifestEntry], hide: bool, lang: &str) 
         if !dest.try_exists().map_err(|e| e.to_string())? { continue; }
         let (hash, _) = sha256_file(&dest)?;
         if next.get(name) == Some(&hash) || known.get(name) == Some(&hash) { continue; }
+        // A file for the card that this program has put there, in the right size but with other content, is damaged
+        // and not the work of somebody else (issue #147).
+        let size = fs::metadata(&dest).map_err(|e| e.to_string())?.len();
+        let ours = known.contains_key(name) && manifest.iter().any(|m| m.destination == name && m.size_bytes == size);
+        if ours && name.contains(r"-ASSETS\") { continue; }
         return Err(format!("USB_CONFLICT {name}"));
     }
     Ok(next)
@@ -1182,6 +1215,9 @@ pub fn deploy_manifest_transactional(
 
         // A successful copy includes a read-back. Keep the journal until it passes.
         for (name, expected) in &next {
+            if tx.read_back.contains(&target_root.join(name)) {
+                continue;
+            }
             if &sha256_file(&target_root.join(name))?.0 != expected {
                 return Err(format!("USB read-back failed: {name}"));
             }
@@ -2582,6 +2618,63 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// Issue #147: a wrong byte on the drive was only noticed at the next start.
+    #[test]
+    fn a_copy_is_compared_with_what_is_on_the_drive() {
+        let root = env::temp_dir().join(format!("gu-test-drive-{}-{}", std::process::id(), TX_COUNTER.fetch_add(1, Ordering::Relaxed)));
+        fs::create_dir_all(&root).unwrap();
+        let file = root.join("copy.bin");
+        let content = |size: usize| (0..size).map(|i| (i * 31 + (i >> 9)) as u8).collect::<Vec<u8>>();
+        // Also sizes that do not end with a sector or with a part.
+        for size in [0, 1, 4095, 4096, (1 << 20) - 1, 1 << 20, (1 << 20) + 1, 3_000_001] {
+            fs::write(&file, content(size)).unwrap();
+            assert_eq!(sha256_on_drive(&file).unwrap(), sha256_file(&file).unwrap().0, "{size}");
+        }
+        let mut access = fs::metadata(&file).unwrap().permissions();
+        access.set_readonly(true);
+        fs::set_permissions(&file, access.clone()).unwrap();
+        assert_eq!(sha256_on_drive(&file).unwrap(), sha256_file(&file).unwrap().0);
+        #[allow(clippy::permissions_set_readonly_false)]
+        access.set_readonly(false);
+        fs::set_permissions(&file, access).unwrap();
+
+        // One bad copy is made again. After two bad ones the drive is not used.
+        let good = content(5000);
+        let expected = format!("{:x}", Sha256::digest(&good));
+        for (bad, ok) in [(0, true), (1, true), (2, false), (9, false)] {
+            let mut copies = 0;
+            let result = copy_and_read_back(&file, &expected, Path::new("gsp.bin"), || {
+                let mut now = good.clone();
+                now[1234] ^= (copies < bad) as u8;
+                copies += 1;
+                fs::write(&file, now).map_err(|e| e.to_string())
+            });
+            assert_eq!((result.is_ok(), copies), (ok, if bad == 0 { 1 } else { 2 }));
+            assert!(ok || result.unwrap_err().starts_with("The copy of gsp.bin on the drive is damaged"));
+        }
+
+        // On the own stick a damaged file is replaced. The same content without our list is somebody else's file.
+        let (src, usb) = (root.join("gsp.bin"), root.join("usb"));
+        fs::write(&src, &good).unwrap();
+        fs::create_dir_all(&usb).unwrap();
+        let name = r"GA102-ASSETS\gsp.bin";
+        let manifest = [ManifestEntry { source_path: src, destination: name.into(), size_bytes: 5000, sha256: expected }];
+        let deploy = || deploy_manifest_transactional(&usb, &manifest, false, "de", None, None).map_err(|e| e.message);
+        deploy().unwrap();
+        let mut damaged = good.clone();
+        damaged[7] ^= 1;
+        fs::write(usb.join(name), &damaged).unwrap();
+        deploy().unwrap();
+        assert_eq!(fs::read(usb.join(name)).unwrap(), good);
+        fs::write(usb.join(name), b"another size").unwrap();
+        assert!(deploy().unwrap_err().contains("USB_CONFLICT"));
+        fs::write(usb.join(name), &damaged).unwrap();
+        fs::remove_file(usb.join(USB_RECEIPT)).unwrap();
+        assert!(deploy().unwrap_err().contains("USB_CONFLICT"));
+        assert_eq!(fs::read(usb.join(name)).unwrap(), damaged);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn transactional_deploy_rolls_back_cleanly_on_failure() {
         let seq = TX_COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -3296,13 +3389,13 @@ mod tests {
         deploy_manifest_transactional(&dst_dir, std::slice::from_ref(&entry), false, "en", None, None).unwrap();
         assert_eq!(fs::read(&dst_file).unwrap(), payload);
 
-        // Changed destination content (same size, different SHA-256) must re-stage and update.
+        // Changed content of a file that is on our list (same size, different SHA-256) is damaged and must be replaced (#147).
         let mut stale = payload.clone();
         stale[0] = 0x5A;
         fs::write(&dst_file, &stale).unwrap();
         assert_eq!(compute_net_required_bytes(&dst_dir, std::slice::from_ref(&entry)), size);
-        assert!(deploy_manifest_transactional(&dst_dir, std::slice::from_ref(&entry), false, "en", None, None).is_err());
-        assert_eq!(fs::read(&dst_file).unwrap(), stale);
+        deploy_manifest_transactional(&dst_dir, std::slice::from_ref(&entry), false, "en", None, None).unwrap();
+        assert_eq!(fs::read(&dst_file).unwrap(), payload);
 
         let _ = fs::remove_dir_all(&base);
     }

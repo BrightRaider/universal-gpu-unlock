@@ -935,6 +935,37 @@ static EFI_STATUS ReadFile(EFI_FILE_PROTOCOL *root, const CHAR16 *name,
   return ReadFileData(root, name, expected, expected, NULL, data);
 }
 
+/* Reads one file and compares its SHA-256. A damaged file counts as EFI_CRC_ERROR. */
+static EFI_STATUS ReadAssetAt(EFI_FILE_PROTOCOL *root, const CHAR16 *path,
+                              const GU_ASSET_ENTRY *e, VOID **data) {
+  EFI_STATUS s = ReadFile(root, path, e->bytes, data);
+  if (s == EFI_SUCCESS && !GuHashMatches(*data, e->bytes, e->hash)) {
+    GuFree(*data);
+    *data = NULL;
+    s = EFI_CRC_ERROR;
+  }
+  return s;
+}
+
+/* From one drive. Issue #147: a single wrong byte on the drive stopped every start, although an intact copy can be
+ * next to it. A bad read of a USB stick is often fine the second time. */
+static EFI_STATUS ReadAsset(EFI_FILE_PROTOCOL *root, const GU_ARCH_ASSETS *arch,
+                            UINTN i, VOID **data, BOOLEAN *damaged) {
+  const GU_ASSET_ENTRY *e = &arch->entries[i];
+  EFI_STATUS s = ReadAssetAt(root, e->path, e, data);
+  if (s == EFI_CRC_ERROR) {
+    *damaged = TRUE;
+    GuLog("Asset check failed: %s is damaged, reading it again\n", e->name);
+    s = ReadAssetAt(root, e->path, e, data);
+  }
+  if (s != EFI_SUCCESS && i == 2 && arch->alt_gsp_path) {
+    /* Shared gsp_ga10x.bin fallback between directories */
+    s = ReadAssetAt(root, arch->alt_gsp_path, e, data);
+    if (s == EFI_CRC_ERROR) *damaged = TRUE;
+  }
+  return s;
+}
+
 EFI_STATUS GuBootLoadAssets(VOID) {
   if (!Root || Gu.started)
     return EFI_NOT_READY;
@@ -950,12 +981,8 @@ EFI_STATUS GuBootLoadAssets(VOID) {
       continue;
     }
     VOID *p = NULL;
-    EFI_STATUS s =
-        ReadFile(Root, arch->entries[i].path, arch->entries[i].bytes, &p);
-    if (s != EFI_SUCCESS && i == 2 && arch->alt_gsp_path) {
-      /* Shared gsp_ga10x.bin fallback between directories */
-      s = ReadFile(Root, arch->alt_gsp_path, arch->entries[i].bytes, &p);
-    }
+    BOOLEAN damaged = FALSE;
+    EFI_STATUS s = ReadAsset(Root, arch, i, &p, &damaged);
     if (s != EFI_SUCCESS && Table && Table->BootServices) {
       /* Multi-volume fallback: search across all available filesystem volumes */
       EFI_HANDLE *vh = NULL;
@@ -967,10 +994,7 @@ EFI_STATUS GuBootLoadAssets(VOID) {
           EFI_FILE_PROTOCOL *vroot = NULL;
           if (Table->BootServices->HandleProtocol(vh[v], &FsGuid, (VOID **)&vfs) == EFI_SUCCESS && vfs &&
               vfs->OpenVolume(vfs, &vroot) == EFI_SUCCESS && vroot) {
-            s = ReadFile(vroot, arch->entries[i].path, arch->entries[i].bytes, &p);
-            if (s != EFI_SUCCESS && i == 2 && arch->alt_gsp_path) {
-              s = ReadFile(vroot, arch->alt_gsp_path, arch->entries[i].bytes, &p);
-            }
+            s = ReadAsset(vroot, arch, i, &p, &damaged);
             vroot->Close(vroot);
             if (s == EFI_SUCCESS) break;
           }
@@ -979,14 +1003,17 @@ EFI_STATUS GuBootLoadAssets(VOID) {
       }
     }
     if (s != EFI_SUCCESS) {
-      GuLog("Asset load failed: %s (%s)\n", arch->entries[i].name,
-            arch->arch_name);
-      return s;
+      GuLog("Asset load failed: %s (%s)%s\n", arch->entries[i].name,
+            arch->arch_name, damaged ? " is damaged and there is no intact copy" : "");
+      return damaged ? EFI_CRC_ERROR : s;
     }
+    if (damaged)
+      GuLog("Asset check: an intact copy of %s was found, going on\n", arch->entries[i].name);
     GuAssets[i].name = arch->entries[i].name;
     GuAssets[i].firmware = (struct firmware){arch->entries[i].bytes, p};
   }
-  return GuAssetsValid() ? EFI_SUCCESS : EFI_CRC_ERROR;
+  /* Every file was compared above, and GuPrepare() checks all of them once more. */
+  return EFI_SUCCESS;
 }
 
 static UINT16 GuReadLe16(const UINT8 *b, UINTN off) {
