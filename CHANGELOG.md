@@ -6,9 +6,9 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
-## [v3.1.1] Laptops
+## [v3.1.1] Laptops, two cards and setup
 
-- **Automatic setup on laptops (`unlock_release.c`, refs #144, refs #135, refs #121).** 3.1.0 still stopped with E01 on an Acer Nitro AN515-58, although this laptop has no CSM. The new check only asks what matters: the setup goes on if no screen belongs to the NVIDIA card and at least one belongs to another graphics adapter. The shared screen of the firmware no longer counts against it, also if it reports a framebuffer of its own, and the other adapter needs no console tag. The stop stays if CSM is really on (legacy BIOS protocol or VGA decoding), if a screen belongs to the NVIDIA card, or if a screen cannot be assigned. @seson0 confirmed it on the Acer with `v3.1.1-test.1`: the shared screen no longer counts, the only other screen belongs to the integrated GPU, and the card reached 26 TFLOPS.
+- **Automatic setup on laptops (`unlock_release.c`, refs #144, refs #135, refs #121).** 3.1.0 still stopped with E01 on an Acer Nitro AN515-58, although this laptop has no CSM. The new check only asks what matters: the setup goes on if no screen belongs to the NVIDIA card and at least one belongs to another graphics adapter. The shared screen of the firmware no longer counts against it, also if it reports a framebuffer of its own, and the other adapter needs no console tag. The stop stays if CSM is really on (legacy BIOS protocol or VGA decoding), if a screen belongs to the NVIDIA card, or if a screen cannot be assigned. @seson0 confirmed it on the Acer with `v3.1.1-test.1`: the shared screen no longer counts, the only other screen belongs to the integrated GPU, and the card reached 26 TFLOPS. @NhatHuyNguyen confirmed it on an Acer Nitro AN515-45 too (#135).
 - **The log names every screen.** `Setup screen 1 of 2: other GPU (...)` and `Setup screen check: passed` or `stopped` show the reason at once.
 - **Laptops learn about "Keep the card awake" before the first restart (`view.rs`, `texts.rs`, refs #149, refs #111, refs #115).** Windows puts the card of some laptops to sleep, and then the unlock is gone. Until now the app only said so after a bad speed test.
   - After the setup a laptop gets **Keep awake and restart** next to **Restart now**. It stays a choice, because it costs battery and not every laptop needs it. Desktops, laptops that are awake already and laptops that are unlocked already see no change.
@@ -16,6 +16,12 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
   - The switch now says what it is for: "Laptops can lose the unlock without it, costs battery".
   - Before the setup, laptops read "plug in the charger". The tip about the graphics mode in the BIOS only appears after a start that did not work, because on a laptop without a direct connection to the screen it can lead to a black screen (#115).
 - **A stop by 3.1.0 no longer counts (`pc.rs`).** After such a stop the app offers **Unlock my card** again, because the new boot files decide the check themselves.
+- **PCs with two cards (`unlock_release.c`, refs #176, refs #177).** The unlock stopped with `attrs=0x2300 mem=0`, although both cards were fine. Two PCI flags only describe the card: built in, or its ROM comes from the firmware. Some boards set them for a card in a slot too. They no longer count in this check. Every flag that switches something on still does.
+- **The setup finds its own partition (`internal_boot.rs`, `disks.rs`, refs #154, refs #165).** The setup could stop with E14 although the new partition was there, because the app did not find it in the partition table it read from the drive. Now it also asks Windows for the place. Both must mean the same partition. If it still stops, the message says what was missing.
+- **Waiting for a fresh partition (`disk.ps1`, refs #171).** Some PCs need a few seconds until Windows shows the format of a new partition. The setup now waits up to 9 seconds before it gives up with E20.
+- **A damaged file no longer blocks every start (`boot_io.c`, `install.rs`, refs #147).** The boot part reads a file with a wrong checksum once more and then looks for an intact copy on the other drives. The log names the file. In Windows, every copied file is compared with what is really on the drive, and a bad copy gets a second try. On your own stick a damaged file is replaced now. Before, it counted as a foreign file.
+- **RTX 3050 6GB Laptop and RTX 2050 Laptop (refs #151, refs #156, refs #158).** Added the Ampere devices `10DE:25AC` and `10DE:25A9`. They are not confirmed on real hardware yet.
+- **The report says more (`report.rs`, refs #153, refs #174).** If connections of the card stay open, the report names them. It also says if the PC started from a USB stick and if it was asleep since the start.
 
 ---
 

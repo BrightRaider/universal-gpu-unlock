@@ -7,7 +7,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 ## Next versions
 **`v3.1.0`** (`2026-12-31`) is the current release.
 
-- **`v3.1.1`:** only errors that people report after `v3.1.0`. Done so far: the automatic setup on laptops that 3.1.0 still stopped with E01 (confirmed in `#144`, `refs #135`, `refs #121`), and laptops learn about **Keep the card awake** right after the setup (`refs #149`).
+- **`v3.1.1`:** only errors that people report after `v3.1.0`. Done so far: the automatic setup on laptops that 3.1.0 still stopped with E01 (confirmed in `#144` and `#135`, `refs #121`), laptops learn about **Keep the card awake** right after the setup (`refs #149`), PCs with two cards that stopped for no reason (`refs #176`, `refs #177`), a setup that stopped at its new partition (`refs #154`, `refs #165`, `refs #171`), damaged files (`refs #147`), two more laptop cards (`refs #151`, `refs #156`, `refs #158`) and clearer reports (`refs #153`, `refs #174`).
 - **`v3.2.0`:**
   - **A shorter start page on GitHub:** the files of the package move into one folder and the documents into `docs/`. Inside the ZIP nothing changes.
   - **Compare your speed:** after the speed test, the program shows what others reach with the same card. The values are built in, nothing goes to the internet.
