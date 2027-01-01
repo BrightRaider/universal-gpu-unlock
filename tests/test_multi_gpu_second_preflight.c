@@ -607,6 +607,25 @@ int main(void) {
     CHECK(GuUnlockRelease() == EFI_SUCCESS);
     CHECK(Plan.attributes == (EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_BUS_MASTER));
 
+    /* Issues #176 and #177: the firmware marks the second card as built in (0x2000). The values are from that log. */
+    for (int rom = 0; rom < 2; rom++) for (int kept = 0; kept < 2; kept++) for (int bm = 0; bm < 2; bm++) {
+      const UINT64 info = EFI_PCI_IO_ATTRIBUTE_EMBEDDED_DEVICE | (rom ? EFI_PCI_IO_ATTRIBUTE_EMBEDDED_ROM : 0ULL);
+      const UINT64 on = EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY | (bm ? EFI_PCI_IO_ATTRIBUTE_BUS_MASTER : 0ULL);
+      InitConsolePreflightMocks();
+      MockPfSt.ConsoleOutHandle = MOCK_OUT_H; MockPfSt.ConOut = &MockTextOut;
+      MockPciCmd = bm ? 0x0007U : 0x0003U;
+      MockPciAttrs = info | on;
+      MockDisconnectClearCmdMask = kept ? 0U : 0x0003U;
+      MockDisconnectClearAttrMask = kept ? 0ULL : EFI_PCI_IO_ATTRIBUTE_IO | EFI_PCI_IO_ATTRIBUTE_MEMORY;
+      CHECK(GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H) == EFI_SUCCESS);
+      CHECK(GuUnlockRelease() == EFI_SUCCESS);
+      CHECK(MockPciAttrs == (info | on) && Plan.attributes == on);
+      CHECK(GuUnlockReleased() == TRUE);
+      /* A bit that switches something on is still refused. */
+      MockPciAttrs |= EFI_PCI_IO_ATTRIBUTE_VGA_IO;
+      CHECK(GuUnlockReleased() == FALSE);
+    }
+
     /* 5. Negative boundaries: hardware missing MEMORY, attrs exceeding cmd, or missing Supported bit must still fail. */
     InitConsolePreflightMocks();
     MockPfSt.ConsoleOutHandle = MOCK_OUT_H; MockPfSt.ConOut = &MockTextOut;

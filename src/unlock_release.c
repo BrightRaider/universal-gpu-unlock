@@ -548,6 +548,14 @@ static EFI_STATUS Gops(BOOLEAN first) {
   if(s==EFI_SUCCESS&&physical<(Plan.stage>=3||(DisplayReleased&&Plan.headless)?0u:1u))s=EFI_NOT_READY;
   return s;
 }
+/* These bits only describe the card ("built in", "ROM comes from the firmware"). Some firmware sets them for a card
+ * in a slot too. They switch nothing on, so they never count as an unexpected decode bit (issues #176 and #177). */
+#define GU_PCI_DESCRIPTIVE_ATTRS (EFI_PCI_IO_ATTRIBUTE_EMBEDDED_DEVICE|EFI_PCI_IO_ATTRIBUTE_EMBEDDED_ROM)
+static EFI_STATUS GetAttributes(EFI_PCI_IO_PROTOCOL *io,UINT64 *attrs) {
+  EFI_STATUS s=io->Attributes(io,EfiPciIoAttributeOperationGet,0,attrs);
+  if(s==EFI_SUCCESS)*attrs&=~(UINT64)GU_PCI_DESCRIPTIVE_ATTRS;
+  return s;
+}
 static EFI_STATUS ReadConfig(UINT32 c[64]) {
   EFI_PCI_IO_PROTOCOL *io=NULL;UINTN seg,bus,dev,fun;
   EFI_STATUS s=Interface(Plan.pci,&PciGuid,(VOID **)&io);
@@ -782,7 +790,7 @@ EFI_STATUS GuUnlockPreflight(EFI_SYSTEM_TABLE *t,EFI_HANDLE self,EFI_HANDLE pci)
   if(s==EFI_SUCCESS) { s=Alive(); if(s!=EFI_SUCCESS) GuLog("Preflight failed at Alive(): %#llx\n", (unsigned long long)s); }
   if(s==EFI_SUCCESS) { s=Bar(); if(s!=EFI_SUCCESS) GuLog("Preflight failed at Bar(): %#llx\n", (unsigned long long)s); }
   if(s==EFI_SUCCESS) { s=ReadConfig(Plan.config); if(s!=EFI_SUCCESS) GuLog("Preflight failed at ReadConfig(): %#llx\n", (unsigned long long)s); }
-  if(s==EFI_SUCCESS) { s=Gu.pci->Attributes?Gu.pci->Attributes(Gu.pci,EfiPciIoAttributeOperationGet,0,&Plan.attributes):EFI_UNSUPPORTED; if(s!=EFI_SUCCESS) GuLog("Preflight failed at Attributes: %#llx\n", (unsigned long long)s); }
+  if(s==EFI_SUCCESS) { s=Gu.pci->Attributes?GetAttributes(Gu.pci,&Plan.attributes):EFI_UNSUPPORTED; if(s!=EFI_SUCCESS) GuLog("Preflight failed at Attributes: %#llx\n", (unsigned long long)s); }
   UINT64 decode=(Plan.config[1]&1?EFI_PCI_IO_ATTRIBUTE_IO:0)|
                 (Plan.config[1]&2?EFI_PCI_IO_ATTRIBUTE_MEMORY:0)|
                 (Plan.config[1]&4?EFI_PCI_IO_ATTRIBUTE_BUS_MASTER:0);
@@ -886,7 +894,7 @@ static EFI_STATUS ClaimRestore(VOID) {
     if(s!=EFI_SUCCESS){ fail_reason = 3U; log_err = s; }
   }
   if(s==EFI_SUCCESS){Plan.claimed=TRUE;Gu.owned=TRUE;if(io!=Gu.pci){fail_reason = 4U;s=EFI_COMPROMISED_DATA;}}
-  if(s==EFI_SUCCESS)s=io->Attributes(io,EfiPciIoAttributeOperationGet,0,&attrs);
+  if(s==EFI_SUCCESS)s=GetAttributes(io,&attrs);
   if(s==EFI_SUCCESS) {
     UINT64 allowed_pre = Plan.attributes | Plan.sync_attrs;
     UINT64 exp_pre = Plan.attributes & ~mask;
@@ -944,7 +952,7 @@ static EFI_STATUS ClaimRestore(VOID) {
       s=EFI_NOT_READY;
     }
   }
-  if(s==EFI_SUCCESS)s=io->Attributes(io,EfiPciIoAttributeOperationGet,0,&attrs);
+  if(s==EFI_SUCCESS)s=GetAttributes(io,&attrs);
   if(s==EFI_SUCCESS) {
     UINT64 allowed_after = Plan.attributes | Plan.sync_attrs;
     GuLog("ClaimRestore: post-enable attrs=%#llx (mem=%d bm=%d)\n",
@@ -1032,7 +1040,7 @@ BOOLEAN GuUnlockReleased(VOID) {
   else if(Gops(FALSE)!=EFI_SUCCESS)failed="GOP";
   else if(ReadConfig(c)!=EFI_SUCCESS)failed="config-read";
   else if(!ConfigStable(c))failed="config-drift";
-  else if(Gu.pci->Attributes(Gu.pci,EfiPciIoAttributeOperationGet,0,&attrs)!=EFI_SUCCESS)failed="attributes-get";
+  else if(GetAttributes(Gu.pci,&attrs)!=EFI_SUCCESS)failed="attributes-get";
   else if(!(attrs & EFI_PCI_IO_ATTRIBUTE_MEMORY))failed="attributes-no-mem";
   else if(!(Plan.attributes & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER) && (attrs & EFI_PCI_IO_ATTRIBUTE_BUS_MASTER))failed="bus-master";
   else if(attrs & ~(EFI_PCI_IO_ATTRIBUTE_IO|EFI_PCI_IO_ATTRIBUTE_MEMORY|EFI_PCI_IO_ATTRIBUTE_BUS_MASTER))failed="attributes-extra";
