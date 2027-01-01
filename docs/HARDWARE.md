@@ -36,8 +36,8 @@ Generated from [hardware.json](hardware.json). Inclusion in the device list alon
 | RTX 3070 Laptop | 249D 24DD | [#121](https://github.com/BrightRaider/universal-gpu-unlock/issues/121) |
 | RTX 3060 Laptop | 2520 2560 | [#137](https://github.com/BrightRaider/universal-gpu-unlock/discussions/137) |
 | RTX 3050 Ti Laptop | 25A0 25E0 | [#115](https://github.com/BrightRaider/universal-gpu-unlock/issues/115) [#144](https://github.com/BrightRaider/universal-gpu-unlock/issues/144) |
-| RTX 3050 Laptop | 25A2 25A5 25E2 25EC |  |
-| RTX 2050 Laptop | 25AD 25ED | [#40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
+| RTX 3050 Laptop | 25A2 25A5 25AC 25E2 25EC |  |
+| RTX 2050 Laptop | 25A9 25AD 25ED | [#40](https://github.com/BrightRaider/universal-gpu-unlock/issues/40) |
 | TITAN RTX | 1E02 |  |
 | RTX 2080 Ti | 1E04 1E07 |  |
 | RTX 2080 SUPER | 1E81 |  |

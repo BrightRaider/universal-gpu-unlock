@@ -107,6 +107,8 @@ int main(void) {
   CHECK(GuIsAmpereDeviceId(0x25e2U), "RTX 3050 Laptop GA107 (25e2) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25ecU), "RTX 3050 6GB Laptop (25ec) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x25adU), "RTX 2050 Mobile / Laptop GA107 (25ad) must match Ampere");
+  CHECK(GuIsAmpereDeviceId(0x25a9U) && GuIsSupportedPciId(0x25a910deU), "RTX 2050 Laptop GA107 (25a9) must match Ampere");
+  CHECK(GuIsAmpereDeviceId(0x25acU) && GuIsSupportedPciId(0x25ac10deU), "RTX 3050 6GB Laptop (25ac) must match Ampere");
   CHECK(!GuIsAdaDeviceId(0x25adU) && !GuIsTuringDeviceId(0x25adU), "RTX 2050 Mobile / Laptop (25ad) must not match Ada/Turing");
   CHECK(GuIsAmpereDeviceId(0x25edU), "RTX 2050 Mobile (25ed) must match Ampere");
   CHECK(GuIsAmpereDeviceId(0x2560U), "RTX 3060 FrankenCard (2560) must match Ampere");

@@ -389,6 +389,12 @@ mod tests {
         assert_eq!(rtx3050ti_mob.arch, GpuArch::Ampere);
         assert!(rtx3050ti_mob.label.contains("3050 Ti"));
 
+        // #156, and #151 with #158
+        for (id, name) in [(0x25a9, "RTX 2050"), (0x25ac, "RTX 3050 6GB Laptop")] {
+            let laptop = lookup_gpu_device(id).expect(name);
+            assert!(laptop.arch == GpuArch::Ampere && laptop.label.contains(name), "{}", laptop.label);
+        }
+
         // #139
         let gddr6x = lookup_gpu_device(0x24c9).expect("RTX 3060 Ti GDDR6X");
         assert_eq!(gddr6x.arch, GpuArch::Ampere);
