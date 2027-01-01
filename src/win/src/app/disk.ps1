@@ -53,6 +53,19 @@ function Get-GuUnlockPartition { Get-GuExtraPartition | Where-Object BitLocker -
 
 function Get-GuBitLockerUnlockPartition { Get-GuExtraPartition | Where-Object BitLocker -eq 'on' }
 
+# Windows can need a moment until it shows the new file system (#171).
+function Wait-GuFormatted($Partition, $Volume) {
+    for ($try = 0; $try -lt 20; $try++) {
+        if ($try) {
+            if ($try -gt 1) { Start-Sleep -Milliseconds 500 }
+            $Volume = Get-Volume -Partition $Partition -ErrorAction SilentlyContinue
+        }
+        $Volume = @($Volume)[0]
+        if ($Volume.FileSystem -eq 'FAT32' -and $Volume.FileSystemLabel -eq 'GPU_UNLOCK') { return $Volume }
+    }
+    throw "The formatted volume could not be verified (file system '$($Volume.FileSystem)', name '$($Volume.FileSystemLabel)')."
+}
+
 # Takes 512 MB from the end of a drive for the partition GPU_UNLOCK. It gets no drive letter.
 function New-GuUnlockPartition([string]$Letter) {
     if (@(Get-GuUnlockPartition).Count) { return }
@@ -87,9 +100,7 @@ function New-GuUnlockPartition([string]$Letter) {
             throw 'The newly created partition could not be verified.'
         }
         $formatted = Format-Volume -Partition $new -FileSystem FAT32 -NewFileSystemLabel 'GPU_UNLOCK' -Confirm:$false
-        if ($formatted.FileSystem -ne 'FAT32' -or $formatted.FileSystemLabel -ne 'GPU_UNLOCK') {
-            throw 'The formatted volume could not be verified.'
-        }
+        $formatted = Wait-GuFormatted $new $formatted
     } catch {
         # Only a partition that was not there before is deleted, then the drive gets its space back.
         $undo = if ($created -and $created.Guid -and $created.Guid -notin $known) {

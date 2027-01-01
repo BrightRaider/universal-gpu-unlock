@@ -158,6 +158,33 @@ function Get-Message([scriptblock]$Action) {
         $want = if ($fail -eq 'new') { 'resize,resize' } else { 'resize,new,remove new,resize' }
         Assert ($message -like "no *$fail*" -and ($box.Log -join ',') -eq $want -and $box.Parts[0].Size -eq 20GB) "Not everything went back after '$message': $($box.Log)"
     }
+    # Issue #171: right after the formatting Windows still shows the old state.
+    & {
+        $slow = @{ Left = 0; Waits = 0 }
+        function Start-Sleep { param($Milliseconds) $slow.Waits++ }
+        function Format-Volume { param($Partition, $FileSystem, $NewFileSystemLabel, [switch]$Confirm) $box.Log += 'format'; [pscustomobject]@{ FileSystem = ''; FileSystemLabel = '' } }
+        function Get-Volume {
+            param([Parameter(ValueFromPipeline)]$InputObject, $DriveLetter, $Partition)
+            process {
+                if ($DriveLetter) { return $box.Drive }
+                $p = if ($Partition) { $Partition } else { $InputObject }
+                if (-not $p -or $p.Guid -ne 'new') { return }
+                if ($slow.Left -gt 0) { $slow.Left--; return }
+                [pscustomobject]@{ FileSystemLabel = 'GPU_UNLOCK'; FileSystem = 'FAT32'; DriveLetter = $p.DriveLetter; Path = $box.VolumePath }
+            }
+        }
+        foreach ($left in 0, 3) {
+            Reset-Box 20GB 1MB
+            $slow.Left = $left; $slow.Waits = 0
+            New-GuUnlockPartition 'D'
+            Assert (($box.Log -join ',') -eq 'resize,new,format,hide,letter E:\' -and $slow.Waits -eq $left) "A slow Windows must not stop the setup: $($box.Log), $($slow.Waits)"
+        }
+        Reset-Box 20GB 1MB
+        $slow.Left = 1000; $slow.Waits = 0
+        $message = Get-Message { New-GuUnlockPartition 'D' }
+        Assert ($message -like "The formatted volume could not be verified (file system*" -and $slow.Waits -eq 18) "Wrong message: $message"
+        Assert (($box.Log -join ',') -eq 'resize,new,format,remove new,resize' -and $box.Parts[0].Size -eq 20GB) "Not everything went back: $($box.Log)"
+    }
     foreach ($change in @{ DriveType = 'Removable' }, @{ FileSystem = 'exFAT' }, @{ SizeRemaining = 500MB }) {
         Reset-Box 20GB 1MB
         foreach ($key in $change.Keys) { $box.Drive.$key = $change[$key] }

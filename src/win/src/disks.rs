@@ -1,4 +1,5 @@
 //! Which drives can give up space and what is on a USB stick. Only reads, works without administrator rights.
+use crate::internal_boot::GptPartition;
 use crate::win32::{self, UsbTargetInfo};
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
@@ -73,13 +74,47 @@ fn guid(g: &windows_sys::core::GUID) -> u128 {
 
 /// The kind of a partition on a GPT disk. `device` has no backslash at the end.
 fn gpt_type(device: &str) -> Option<u128> {
+    gpt_info(device).map(|info| guid(unsafe { &info.Anonymous.Gpt.PartitionType }))
+}
+
+fn gpt_info(device: &str) -> Option<PARTITION_INFORMATION_EX> {
     let mut buffer = [0u64; 32];
     let got = Device::open(device)?.ask(IOCTL_DISK_GET_PARTITION_INFO_EX, &mut buffer)?;
     if got < std::mem::size_of::<PARTITION_INFORMATION_EX>() {
         return None;
     }
-    let info = unsafe { &*(buffer.as_ptr() as *const PARTITION_INFORMATION_EX) };
-    (info.PartitionStyle == PARTITION_STYLE_GPT).then(|| guid(unsafe { &info.Anonymous.Gpt.PartitionType }))
+    let info = unsafe { *(buffer.as_ptr() as *const PARTITION_INFORMATION_EX) };
+    (info.PartitionStyle == PARTITION_STYLE_GPT).then_some(info)
+}
+
+/// `X:\` or `\\?\Volume{...}\` as the name of a device.
+fn device_of(root: &str) -> String {
+    match root.trim_end_matches('\\') {
+        drive if drive.len() == 2 => format!(r"\\.\{drive}"),
+        volume => volume.to_string(),
+    }
+}
+
+/// Where Windows says that a volume is: the offset in bytes and the values for a boot entry.
+pub fn gpt_place(root: &str, disk: u32) -> Option<(u64, GptPartition)> {
+    let info = gpt_info(&device_of(root))?;
+    let mut buffer = [0u64; 64];
+    Device::open(&format!(r"\\.\PhysicalDrive{disk}"))?.ask(IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, &mut buffer)?;
+    let sector = unsafe { (*(buffer.as_ptr() as *const DISK_GEOMETRY_EX)).Geometry.BytesPerSector } as u64;
+    place(u64::try_from(info.StartingOffset).ok()?, u64::try_from(info.PartitionLength).ok()?, info.PartitionNumber, sector, unsafe { &info.Anonymous.Gpt.PartitionId })
+}
+
+fn place(offset: u64, bytes: u64, number: u32, sector: u64, id: &windows_sys::core::GUID) -> Option<(u64, GptPartition)> {
+    if !matches!(sector, 512 | 4096) || offset % sector != 0 || bytes % sector != 0 {
+        return None;
+    }
+    // On the disk the first three parts are little endian.
+    let mut guid = [0u8; 16];
+    guid[..4].copy_from_slice(&id.data1.to_le_bytes());
+    guid[4..6].copy_from_slice(&id.data2.to_le_bytes());
+    guid[6..8].copy_from_slice(&id.data3.to_le_bytes());
+    guid[8..].copy_from_slice(&id.data4);
+    Some((offset, GptPartition { number, first_lba: offset / sector, sectors: bytes / sector, guid }))
 }
 
 /// A normal data partition on a GPT disk.
@@ -93,15 +128,11 @@ pub fn windows_boot_partition() -> Option<(String, u64)> {
     let disk = |root: &str| win32::query_volume_disk_offset(root).map(|(disk, _)| disk);
     let windows = disk(&format!("{}:\\", win32::system_drive_letter()?))?;
     let mut found = win32::enumerate_log_roots().into_iter().filter(|v| {
-        let device = match v.root_path.trim_end_matches('\\') {
-            drive if drive.len() == 2 => format!(r"\\.\{drive}"),
-            volume => volume.to_string(),
-        };
         v.filesystem.eq_ignore_ascii_case("FAT32")
             && v.drive_type == win32::DRIVE_FIXED_TYPE
             && v.bus_type.is_some_and(|bus| bus != win32::BUS_TYPE_USB)
             && disk(&v.root_path) == Some(windows)
-            && gpt_type(&device) == Some(EFI_SYSTEM)
+            && gpt_type(&device_of(&v.root_path)) == Some(EFI_SYSTEM)
     });
     let (Some(only), None) = (found.next(), found.next()) else { return None };
     let free = win32::query_free_bytes(&only.root_path)?;
@@ -186,6 +217,37 @@ pub fn stick_disk(stick: &UsbTargetInfo, all: &[UsbTargetInfo]) -> Option<StickD
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Issues #154 and #165: the boot entry must get exactly the bytes that are on the disk.
+    #[test]
+    fn a_place_from_windows_has_the_bytes_of_the_disk() {
+        let id = windows_sys::core::GUID { data1: 0x0403_0201, data2: 0x0605, data3: 0x0807, data4: [9, 10, 11, 12, 13, 14, 15, 16] };
+        for sector in [512u64, 4096] {
+            let (offset, part) = place(8192 * sector, 512 << 20, 5, sector, &id).unwrap();
+            assert_eq!(offset, 8192 * sector);
+            let guid = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+            assert_eq!(part, GptPartition { number: 5, first_lba: 8192, sectors: (512 << 20) / sector, guid });
+        }
+        assert!(place(8192 * 512 + 1, 512, 5, 512, &id).is_none() && place(0, 512, 5, 0, &id).is_none() && place(0, 520, 5, 520, &id).is_none());
+        assert_eq!((device_of("C:\\"), device_of(r"\\?\Volume{x}\")), (r"\\.\C:".to_string(), r"\\?\Volume{x}".to_string()));
+    }
+
+    /// Only reads: Windows and the partition table of this PC must say the same. Needs administrator rights.
+    #[test]
+    #[ignore]
+    fn windows_and_the_partition_table_agree_on_this_pc() {
+        let mut seen = 0;
+        for root in win32::enumerate_log_roots().into_iter().map(|v| v.root_path) {
+            let Some((disk, offset)) = win32::query_volume_disk_offset(&root) else { continue };
+            let Some((at, part)) = gpt_place(&root, disk) else { continue };
+            let mut raw = std::fs::File::open(format!(r"\\.\PhysicalDrive{disk}")).unwrap();
+            let table = crate::internal_boot::find_gpt_partition(&mut raw, offset).unwrap();
+            assert_eq!((at, part.first_lba, part.sectors, part.guid), (offset, table.first_lba, table.sectors, table.guid));
+            println!("disk {disk}: number {} in the table, {} in Windows", table.number, part.number);
+            seen += 1;
+        }
+        assert!(seen > 0);
+    }
 
     #[test]
     fn the_windows_drive_is_the_last_choice() {

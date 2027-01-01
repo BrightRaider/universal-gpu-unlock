@@ -84,11 +84,19 @@ pub fn find_gpt_partition<R: Read + Seek>(disk: &mut R, offset: u64) -> Result<G
     let mut head = vec![0u8; 8192];
     disk.seek(SeekFrom::Start(0)).map_err(io)?;
     disk.read_exact(&mut head).map_err(io)?;
-    let sector = [512usize, 4096]
-        .into_iter()
-        .find(|&s| head[s..].starts_with(b"EFI PART"))
-        .ok_or("The disk has no GPT partition table.")?;
-    let header = &head[sector..];
+    // A copied disk can still have the old header of the other sector size.
+    let mut result = Err("The disk has no GPT partition table.".to_string());
+    for sector in [512usize, 4096].into_iter().filter(|&s| head[s..].starts_with(b"EFI PART")) {
+        result = find_in_table(disk, &head[sector..], sector, offset);
+        if result.is_ok() {
+            break;
+        }
+    }
+    result
+}
+
+fn find_in_table<R: Read + Seek>(disk: &mut R, header: &[u8], sector: usize, offset: u64) -> Result<GptPartition, String> {
+    let io = |e: std::io::Error| format!("Cannot read the partition table: {e}");
     let bad = || "The GPT partition table is not readable.".to_string();
     let table_lba = le_u64(header, 72).ok_or_else(bad)?;
     let count = le_u32(header, 80).ok_or_else(bad)? as usize;
@@ -101,10 +109,12 @@ pub fn find_gpt_partition<R: Read + Seek>(disk: &mut R, offset: u64) -> Result<G
     let table_at = table_lba.checked_mul(sector as u64).ok_or_else(bad)?;
     disk.seek(SeekFrom::Start(table_at)).map_err(io)?;
     disk.read_exact(&mut table).map_err(io)?;
+    let mut used = 0;
     for (index, entry) in table.chunks_exact(entry_size).take(count).enumerate() {
         if entry[..16].iter().all(|&b| b == 0) {
             continue;
         }
+        used += 1;
         let first = le_u64(entry, 32).ok_or_else(bad)?;
         let last = le_u64(entry, 40).ok_or_else(bad)?;
         if first.checked_mul(sector as u64) == Some(offset) && last >= first {
@@ -116,7 +126,25 @@ pub fn find_gpt_partition<R: Read + Seek>(disk: &mut R, offset: u64) -> Result<G
             });
         }
     }
-    Err("The GPU_UNLOCK partition was not found in the partition table.".to_string())
+    Err(format!("The GPU_UNLOCK partition was not found in the partition table (offset {offset}, sector size {sector}, {used} entries)."))
+}
+
+/// The place of the partition for the boot entry. Windows also knows it if its own copy of the table is the
+/// better one, for example because the first one on the disk is damaged (issues #154 and #165).
+fn locate_partition(
+    offset: u64,
+    mut table: impl FnMut() -> Result<GptPartition, String>,
+    windows: impl FnOnce() -> Option<(u64, GptPartition)>,
+) -> Result<GptPartition, String> {
+    let error = match table() {
+        Ok(found) => return Ok(found),
+        Err(error) => error,
+    };
+    match windows() {
+        Some((at, part)) if at == offset && part.guid != [0; 16] && part.number > 0 && part.sectors > 0 => Ok(part),
+        Some((at, _)) => Err(format!("{error} Windows says offset {at}.")),
+        None => Err(format!("{error} Windows does not know it either.")),
+    }
 }
 
 /// EFI_LOAD_OPTION with the short HD(...)/File(...) path that every UEFI firmware must accept.
@@ -597,10 +625,11 @@ pub fn install_internal(repo: Option<&Path>, assume_yes: bool, dry_run: bool, ke
     let privilege = win32::SystemEnvPrivilege::acquire()?;
     let (disk, offset) = win32::query_volume_disk_offset(&volume)
         .ok_or_else(|| format!("Cannot find the disk of the {name} partition."))?;
-    let mut raw = std::fs::File::open(format!(r"\\.\PhysicalDrive{disk}"))
-        .map_err(|e| format!("Cannot read disk {disk}: {e}"))?;
-    let option = build_load_option(&find_gpt_partition(&mut raw, offset)?);
-    drop(raw);
+    let table = || {
+        let mut raw = std::fs::File::open(format!(r"\\.\PhysicalDrive{disk}")).map_err(|e| format!("Cannot read disk {disk}: {e}"))?;
+        find_gpt_partition(&mut raw, offset)
+    };
+    let option = build_load_option(&locate_partition(offset, table, || disks::gpt_place(&volume, disk))?);
 
     deploy(&root, &manifest, resolve_boot_lang_preset())?;
     let entry = register_boot_once(&mut FirmwareVars(&privilege), &option)?;
@@ -719,6 +748,34 @@ mod tests {
             assert!(find_gpt_partition(&mut disk, 12345 * sector as u64).is_err());
         }
         assert!(find_gpt_partition(&mut Cursor::new(vec![0u8; 65536]), 0).is_err());
+    }
+
+    /// A disk that was copied to one with another sector size can have both headers. Only the right table counts.
+    #[test]
+    fn an_old_header_of_the_other_sector_size_does_not_hide_the_partition() {
+        let mut image = disk_image(4096, &[(0, 2048, 4095, 1), (3, 8192, 16383, 9)]).into_inner();
+        let old = disk_image(512, &[]).into_inner();
+        image[512..1024].copy_from_slice(&old[512..1024]);
+        let found = find_gpt_partition(&mut Cursor::new(image), 8192 * 4096).unwrap();
+        assert_eq!((found.number, found.first_lba, found.guid), (4, 8192, [9; 16]));
+    }
+
+    /// Issues #154 and #165: the setup stopped, although Windows had just made the partition itself.
+    #[test]
+    fn windows_helps_if_the_partition_table_does_not_have_the_partition() {
+        let offset = 8192 * 512u64;
+        let from_table = || find_gpt_partition(&mut disk_image(512, &[(0, 2048, 4095, 1)]), offset);
+        let of_windows = GptPartition { number: 5, first_lba: 8192, sectors: 1_048_576, guid: [3; 16] };
+        assert_eq!(locate_partition(offset, from_table, || Some((offset, of_windows.clone()))), Ok(of_windows.clone()));
+        // The table comes first.
+        assert_eq!(locate_partition(offset, || Ok(part()), || panic!("not needed")), Ok(part()));
+        // Another place or no answer: nothing is guessed, and the message says what was seen.
+        let error = locate_partition(offset, from_table, || Some((offset + 512, of_windows.clone()))).unwrap_err();
+        assert!(error.contains("was not found in the partition table (offset 4194304, sector size 512, 1 entries).") && error.contains("offset 4194816"), "{error}");
+        assert!(locate_partition(offset, from_table, || None).is_err());
+        for broken in [GptPartition { guid: [0; 16], ..of_windows.clone() }, GptPartition { number: 0, ..of_windows.clone() }] {
+            assert!(locate_partition(offset, from_table, || Some((offset, broken))).is_err());
+        }
     }
 
     #[test]
