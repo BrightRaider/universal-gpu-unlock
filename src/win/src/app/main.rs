@@ -241,6 +241,11 @@ mod pictures {
                 (p.boot, p.boot_number) = ("FAILED", "E02");
                 p.no_display_at_boot = true;
             })),
+            ("03j_datei_beschaedigt", start(&|p: &mut Pc| {
+                installed(p);
+                (p.boot, p.boot_number, p.damaged) = ("FAILED", "E02", Some(false));
+            })),
+            ("03k_datei_beschaedigt_stick", start(&|p: &mut Pc| (p.boot, p.boot_number, p.damaged) = ("FAILED", "E02", Some(true)))),
             ("03f_fast_boot_race", start(&|p: &mut Pc| {
                 installed(p);
                 (p.boot, p.boot_number) = ("FAST_BOOT_RACE", "E10");

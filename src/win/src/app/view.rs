@@ -1050,7 +1050,21 @@ impl App {
             (if pc.installed { Cmd::Restart } else { Cmd::RestartToStick }, T::RestartNow, T::SaveFirst)
         };
         let way_back = pc.way_back().and_then(|w| Some((w, Older::find(&w.version)?)));
-        if pc.boot == "FAST_BOOT_RACE" {
+        if let Some(on_stick) = pc.damaged {
+            // A restart would stop at the same file again.
+            let inline = card.inline.take();
+            card = CardView { inline, ..self.page_card(T::FileDamaged, Tone::Failed, vec![(Line::Normal, self.t(T::FileDamagedWhy))]) };
+            let (cmd, why) = if on_stick { (Cmd::Stick, T::CopyAgainStick) } else { (Cmd::Prepare, T::CopyAgainWhy) };
+            card.pair = vec![
+                (self.button(cmd, T::CopyAgain, Look::Main), self.t(why)),
+                (self.button(Cmd::Report, T::Report, Look::Second), self.t(T::ReportWhy)),
+            ];
+            let right = match way_back {
+                Some((_, older)) => Button::new(Cmd::OlderPc(older.tag, false), self.f(T::BackTo, &[short(older.tag)]), Look::SmallLink),
+                None => self.button(Cmd::Older, T::TryOlder, Look::SmallLink),
+            };
+            card.foot = Some(Foot { right: Some(right), ..Foot::default() });
+        } else if pc.boot == "FAST_BOOT_RACE" {
             card.pair = vec![
                 (self.button(Cmd::Bios(Topic::FastBoot), T::FastBootOff, Look::Main), self.t(T::FastBootOffWhy)),
                 (self.button(Cmd::Report, T::Report, Look::Second), self.t(T::ReportWhy)),
@@ -1173,7 +1187,7 @@ impl App {
             (pc.vanguard && !pc.installed, T::VanguardNote),
             (board_fast_boot, T::BoardB760mTip),
             (pc.fast_boot && !board_fast_boot && !is_fast_boot_race, T::FastBootNote),
-            (pc.laptop && !unlocked && stopped, T::LaptopMuxTip),
+            (pc.laptop && !unlocked && stopped && pc.damaged.is_none(), T::LaptopMuxTip),
             (self.may_fall_asleep(pc) && !stopped && !is_fast_boot_race, T::LaptopChargerTip),
             (pc.modern_standby, T::ModernStandby),
         ];

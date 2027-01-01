@@ -1080,6 +1080,9 @@ mod tests {
             "Setup from Windows: stopped, legacy CSM video is active in the BIOS; nothing was changed");
         assert_eq!(of("Setup from Windows: stopped, no supported GPU found; nothing was installed\nOperator skipped: no GPU transaction, no driver release; stock Windows"),
             "Setup from Windows: stopped, no supported GPU found; nothing was installed");
+        // #147: the line names the damaged file.
+        assert_eq!(of("Asset check failed: gsp_ga10x.bin is damaged, reading it again\nAsset load failed: gsp_ga10x.bin (Ampere) is damaged and there is no intact copy\nSTOP: stage=assets status=0x800000000000001b mutated=0 retained=0 fault=0"),
+            "Asset load failed: gsp_ga10x.bin (Ampere) is damaged and there is no intact copy | STOP: stage=assets status=0x800000000000001b mutated=0 retained=0 fault=0");
         // #119: the unlock itself worked.
         assert_eq!(of("DXE-DRIVER: TRANSACTION OK: 1 of 1 GPU(s) unlocked, hardware readbacks passed!\nDXE-DRIVER: Handing over"),
             "TRANSACTION OK: 1 of 1 GPU(s) unlocked, hardware readbacks passed!");

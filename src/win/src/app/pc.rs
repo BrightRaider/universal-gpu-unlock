@@ -108,6 +108,7 @@ pub fn snapshot(files: Option<&Path>) -> (Pc, gpu_unlock::preflight::PreflightRe
         two_partitions: internal_boot::partition_count() > 1,
         encrypted: has_partition && internal_boot::partition_encrypted() == Some(true),
         no_display_at_boot: failed && no_display(run_logs),
+        damaged: damaged(run_logs).filter(|_| failed),
         has_log: report.firmware_boot.has_current_boot_log_proof,
         out_of_sight: !report.elevated && !has_partition && !found.installed_on_disk && turing_only(&report.display_adapters),
         fast_boot: report.firmware_boot.fast_boot_suspected,
@@ -152,6 +153,11 @@ fn to_uefi() -> ToUefi {
 /// says nothing about the reason, the one before it does.
 fn no_display(logs: &[RunLogCandidate]) -> bool {
     logs.iter().find(|l| !l.menu_action_only && !l.dxe_auto_disabled).is_some_and(|l| l.gops_not_found)
+}
+
+/// The start stopped at a damaged file: true if it is on a stick.
+fn damaged(logs: &[RunLogCandidate]) -> Option<bool> {
+    logs.iter().find(|l| !l.menu_action_only && !l.dxe_auto_disabled).filter(|l| l.files_damaged).map(|l| !l.internal && !l.dxe_run)
 }
 
 fn board() -> Board {
@@ -470,6 +476,18 @@ mod tests {
         assert!(!no_display(&[log(false, false), log(true, false)]) && !no_display(&[log(false, true)]) && !no_display(&[]));
         let menu = RunLogCandidate { menu_action_only: true, ..RunLogCandidate::default() };
         assert!(no_display(&[menu, log(true, false)]));
+    }
+
+    #[test]
+    fn a_damaged_file_is_replaced_where_it_is() {
+        let log = |files_damaged: bool, internal: bool, dxe_run: bool| RunLogCandidate { files_damaged, internal, dxe_run, ..RunLogCandidate::default() };
+        assert_eq!(damaged(&[log(true, false, false)]), Some(true));
+        // The driver of this PC also counts if its log is on a stick that was plugged in.
+        assert_eq!((damaged(&[log(true, true, false)]), damaged(&[log(true, false, true)])), (Some(false), Some(false)));
+        // Only the newest start counts, but not one where the menu only set something up.
+        assert_eq!((damaged(&[log(false, true, true), log(true, true, true)]), damaged(&[])), (None, None));
+        let menu = RunLogCandidate { menu_action_only: true, ..log(false, true, false) };
+        assert_eq!(damaged(&[menu, log(true, true, true)]), Some(false));
     }
 
 

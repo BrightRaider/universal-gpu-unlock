@@ -1753,6 +1753,34 @@ pub mod tests {
     }
 
     #[test]
+    fn a_damaged_file_gets_copied_again_with_one_click() {
+        let broken = |on_stick: bool, more: fn(&mut Pc)| {
+            app(true, |p| {
+                installed(p);
+                (p.boot, p.boot_number, p.damaged) = ("FAILED", "E02", Some(on_stick));
+                more(p);
+            })
+        };
+        let mut a = broken(false, |p| p.laptop = true);
+        let card = a.view().card;
+        assert_eq!(card.head, "Eine Datei ist beschädigt");
+        // Neither another restart nor the BIOS would help.
+        assert!(card.hints.is_empty() && card.lines.len() == 1 && card.inline.is_some() && !has(&a, &Cmd::Restart) && !has(&a, &Cmd::Setup));
+        assert_eq!(card.pair.iter().map(|(b, _)| b.cmd.clone()).collect::<Vec<_>>(), [Cmd::Prepare, Cmd::Report]);
+        assert_eq!(a.press(Cmd::Prepare), Action::Run(Job::Setup { drive: None, release: None, how: How::OnceMore }));
+        a.receive(setup_done(None, Lock::None));
+        assert!(matches!(a.page, Page::SetupDone { .. }) && has(&a, &Cmd::Restart));
+        // On a stick the stick gets new files, not the PC.
+        let mut stick = broken(true, |_| ());
+        assert_eq!(stick.view().card.pair[0].0.cmd, Cmd::Stick);
+        assert_eq!(stick.press(Cmd::Stick), Action::Run(Job::Sticks));
+        // A version that has worked here stays within reach.
+        assert!(has(&broken(false, |p| p.worked = Some(Worked { version: "v2.6.0".into(), date: (2026, 12, 21) })), &Cmd::OlderPc("v2.6.0", false)));
+        // Copied, and only the restart is missing.
+        assert!(!has(&broken(false, |p| p.prepared = true), &Cmd::Report));
+    }
+
+    #[test]
     fn after_the_fast_boot_race_the_bios_comes_first() {
         let race = app(true, |p| {
             installed(p);

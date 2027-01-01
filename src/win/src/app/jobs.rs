@@ -826,6 +826,9 @@ mod tests {
         // The unlock on the PC has this version already, but the menu has not run yet.
         let current = with(|p| (p.has_partition, p.prepared, p.installed, p.status) = (true, true, true, "up_to_date".into()));
         assert_eq!(again(&current, Some("C:/files")).0, ["check", "install"]);
+        // A damaged file: the unlock is set up and nothing else is missing (#147).
+        let broken = with(|p| (p.has_partition, p.installed, p.status, p.boot, p.damaged) = (true, true, "up_to_date".into(), "FAILED", Some(false)));
+        assert_eq!(again(&broken, Some("C:/files")).0, ["check", "install"]);
         // On the boot partition of Windows, which is almost full now. No drive gives up space for it.
         let turing = with(|p| p.prepared = true);
         assert_eq!(again(&turing, Some("C:/files")).0, ["check", "install"]);

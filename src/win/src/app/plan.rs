@@ -209,6 +209,8 @@ pub struct Pc {
     pub encrypted: bool,
     /// True when the latest failed boot log stopped because UEFI reported zero active GOP handles (#63).
     pub no_display_at_boot: bool,
+    /// The start stopped at a damaged file (#147). True if it is on a USB stick, false for this PC.
+    pub damaged: Option<bool>,
     /// A log of this start exists.
     pub has_log: bool,
     /// Only RTX 20 cards: the unlock may be on the boot partition of Windows, and without administrator
@@ -413,7 +415,7 @@ pub fn make_plan(pc: &Pc) -> Plan {
 pub fn plan_once_more(pc: &Pc) -> Plan {
     let mut plan = make_plan(&Pc { prepared: false, no_partition_needed: pc.no_partition_needed || pc.prepared, ..pc.clone() });
     let possible = !matches!(plan.offer, Offer::NoCard | Offer::WrongCard | Offer::OldBios | Offer::TwoPartitions | Offer::Encrypted | Offer::NoSpace);
-    if possible && pc.prepared && !plan.steps.contains(&Step::Install) {
+    if possible && (pc.prepared || pc.damaged == Some(false)) && !plan.steps.contains(&Step::Install) {
         plan.steps.push(Step::Install);
     }
     plan

@@ -61,6 +61,8 @@ pub struct RunLogCandidate {
     /// Stopped before any change because UEFI exposed zero active display/GOP handles (#63).
     #[serde(default)]
     pub gops_not_found: bool,
+    /// The start stopped because a file for the card is damaged on the drive (#147).
+    pub files_damaged: bool,
     /// Fast Boot / Ultra Fast Boot DXE timing race (`Alive() graph=0`, #78).
     #[serde(default)]
     pub fast_boot_race: bool,
@@ -619,6 +621,7 @@ fn logs_on(
                 dxe_run: parsed.dxe_run,
                 menu_action_only: parsed.menu_action_only,
                 gops_not_found: parsed.gops_not_found,
+                files_damaged: parsed.files_damaged,
                 fast_boot_race: parsed.fast_boot_race,
                 hybrid_igpu: parsed.hybrid_igpu,
                 shadow_facs: parsed.shadow_facs,
@@ -651,6 +654,7 @@ struct ParsedLogFields {
     dxe_run: bool,
     menu_action_only: bool,
     gops_not_found: bool,
+    files_damaged: bool,
     fast_boot_race: bool,
     hybrid_igpu: bool,
     shadow_facs: Option<u64>,
@@ -803,6 +807,7 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
         dxe_run,
         menu_action_only,
         gops_not_found,
+        files_damaged: files_damaged(txt),
         fast_boot_race,
         hybrid_igpu,
         shadow_facs,
@@ -816,6 +821,12 @@ fn parse_run_log_text(txt: &str) -> ParsedLogFields {
             || (txt.contains("LEGACY CSM VIDEO ACTIVE (legacy_bios=1") && txt.contains("STOP: stage=stage-windows-image")),
         cards: log_cards(txt),
     }
+}
+
+/// EFI_CRC_ERROR while the files were loaded. Up to v3.1.0 the log did not say which file it was.
+fn files_damaged(txt: &str) -> bool {
+    let last = txt.lines().rfind(|l| l.contains("STOP: stage=") || l.contains("STOP at stage="));
+    last.is_some_and(|l| ["=assets ", "=dxe-assets ", "=secondary-assets "].iter().any(|s| l.contains(s)) && l.contains("status=0x800000000000001b"))
 }
 
 fn find_hex_field(txt: &str, key: &str) -> Option<u64> {
@@ -1596,6 +1607,7 @@ mod tests {
             dxe_run: p.dxe_run,
             menu_action_only: p.menu_action_only,
             gops_not_found: p.gops_not_found,
+            files_damaged: p.files_damaged,
             fast_boot_race: p.fast_boot_race,
             hybrid_igpu: p.hybrid_igpu,
             shadow_facs: p.shadow_facs,
@@ -2049,6 +2061,16 @@ TRANSACTION OK PLM=0xffffffff\n";
         let gops = boot_log("Preflight failed at Gops(): 0x800000000000000e", true);
         assert!(gops.gops_not_found);
         assert!(!auto_setup.gops_not_found);
+        // Issue #147: a file with a wrong checksum, in the menu and in the driver.
+        let crc = "status=0x800000000000001b mutated=0 retained=0 fault=0";
+        for stop in ["STOP: stage=assets", "DXE-DRIVER: STOP at stage=dxe-assets"] {
+            assert!(boot_log(&format!("{stop} {crc}"), true).files_damaged, "{stop}");
+        }
+        // A file that is missing, the same number at another step, or an older stop in the same log.
+        for text in ["STOP: stage=assets status=0x800000000000000e".to_string(), format!("STOP: stage=preflight {crc}"),
+            format!("STOP: stage=assets {crc}\nSTOP: stage=preflight status=0x8000000000000006")] {
+            assert!(!boot_log(&text, true).files_damaged, "{text}");
+        }
         let hybrid = boot_log("Gops: target GPU is headless/compute-only (active console on secondary/iGPU GOP)\nTRANSACTION OK\n", true);
         let multi_gpu = boot_log("Gops: target GPU is headless/compute-only (display GPU already released, no GOP left)\nTRANSACTION OK\n", true);
         assert!(hybrid.hybrid_igpu);
