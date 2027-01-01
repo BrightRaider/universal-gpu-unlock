@@ -227,6 +227,9 @@ pub fn facts(pc: &Pc, snapshot: &gpu_unlock::preflight::PreflightReport) -> Fact
         awake: pc.switches.iter().find(|&&(s, _)| s == Switch::Awake).filter(|&&(_, on)| pc.laptop || on).map(|&(_, on)| on),
         hybrid: false,
         fast_startup: snapshot.fast_startup_resume,
+        // Windows also notes the end of a Fast Startup as a wake-up, right after the start.
+        slept: win32::get_last_wake_unix().zip(win32::last_start_unix()).is_some_and(|(wake, start)| wake > start + 180.0),
+        from_stick: None,
         diagnostics: pc.diagnostics.clone(),
     }
 }

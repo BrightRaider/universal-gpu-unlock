@@ -44,6 +44,10 @@ pub struct Facts {
     pub hybrid: bool,
     /// True when Windows resumed via Fast Startup (Kernel-Boot `BootType == 1`).
     pub fast_startup: bool,
+    /// The PC was in sleep mode since this start.
+    pub slept: bool,
+    /// Where the unlock of this start came from: a USB stick or this PC. None if no log says it.
+    pub from_stick: Option<bool>,
     /// Separated by ", ", the most important part first.
     pub diagnostics: String,
 }
@@ -70,7 +74,7 @@ pub struct Report {
 }
 
 /// What a new issue says. Only `log` has to be pasted, the rest is on the page as soon as it opens. An address
-/// takes little text, so what does not fit is left out of it in this order: `details`, `note`, `key_line`.
+/// takes little text, so what does not fit is left out of it in this order: `details`, `edges`, `note`, `key_line`.
 #[derive(Default)]
 struct Draft<'a> {
     /// The text with these details and this line of the log.
@@ -78,13 +82,17 @@ struct Draft<'a> {
     details: &'a str,
     /// The line of the log that says why, so that it is there even if nobody presses Ctrl+V.
     key_line: &'a str,
+    /// What else the log says about it, the most important line first.
+    edges: &'a [String],
     /// Only on the page if the log waits in the clipboard.
     note: &'a str,
     log: &'a str,
 }
 
 fn issue(title: &str, draft: &Draft) -> Report {
-    let Draft { details, key_line, log, .. } = *draft;
+    let Draft { details, key_line, edges, log, .. } = *draft;
+    // Under the line that says why, in the same column.
+    let with = |n: usize| edges[..n].iter().fold(key_line.to_string(), |all, e| format!("{all}\n{:13}{e}", ""));
     let text = |details: &str, key_line: &str| draft.text.map(|t| t(details, key_line)).unwrap_or_default();
     let url = address("issues/new?title=", title);
     // These may stand in an address as they are, and it stays shorter.
@@ -94,8 +102,8 @@ fn issue(title: &str, draft: &Draft) -> Report {
         (filled.len() <= ADDRESS_LIMIT).then_some(filled)
     };
     let note = if draft.note.is_empty() { String::new() } else { format!("{}\n\n", draft.note) };
-    let whole = text(details, key_line) + log;
-    if let Some(filled) = fits(text(details, key_line) + &note) {
+    let whole = text(details, &with(edges.len())) + log;
+    if let Some(filled) = fits(text(details, &with(edges.len())) + &note) {
         // It must not stick to the answer that the user may have written there.
         let body = if log.is_empty() { String::new() } else { format!("\n\n{log}") };
         return Report { url: filled, body, filled_in: true, whole };
@@ -104,7 +112,7 @@ fn issue(title: &str, draft: &Draft) -> Report {
     let parts: Vec<&str> = details.split(", ").collect();
     let some = (1..parts.len()).rev().filter(|_| log.is_empty()).find_map(|n| fits(text(&parts[..n].join(", "), key_line) + &note));
     let filled = some
-        .or_else(|| fits(text("", key_line) + &note))
+        .or_else(|| (0..=edges.len()).rev().find_map(|n| fits(text("", &with(n)) + &note)))
         .or_else(|| fits(text("", key_line)))
         .or_else(|| fits(text("", "") + &note))
         .or_else(|| fits(text("", "")));
@@ -130,8 +138,8 @@ pub fn key_line(log: &str) -> Option<String> {
     // The last one counts: in the menu the card can still be unlocked after a safety stop.
     let line = match lines.iter().rposition(|l| has(l, &STOPS) || has(l, &ENDS)) {
         Some(i) if has(lines[i], &STOPS) => {
-            // The step right before, not one of an earlier card.
-            let why = lines[i.saturating_sub(6)..i].iter().rev().find(|l| l.contains("failed") && !has(l, &STOPS));
+            // The step right before, not one of an earlier card. The list after a failed check does not count.
+            let why = lines[..i].iter().rev().filter(|l| !l.contains("Device graph ")).take(6).find(|l| l.contains("failed") && !has(l, &STOPS));
             why.map(|w| format!("{w} | ")).unwrap_or_default() + lines[i]
         }
         Some(i) => lines[i].into(),
@@ -143,6 +151,33 @@ pub fn key_line(log: &str) -> Option<String> {
 }
 
 const KEY_LINE_LIMIT: usize = 200;
+
+/// After "Expected(3) failed" the log names the connections between the drivers that are not as they should be.
+/// Without them nobody can say why the start stopped (issues #153 and #174). The addresses in it mean nothing
+/// alone, so they get the names from the line "Endpoints". Short, because it has to fit into the address of the
+/// page: "missing gpu/gop/console 0x4cf5b200 0x10" is handle/agent/controller, protocol and attributes.
+pub fn graph_edges(log: &str) -> Vec<String> {
+    const KINDS: [&str; 3] = ["missing", "unexpected", "duplicate"];
+    let lines: Vec<&str> = log.lines().collect();
+    let Some(stop) = lines.iter().rposition(|l| l.contains("STOP: stage=") || l.contains("STOP at stage=")) else { return Vec::new() };
+    let Some(failed) = lines[..stop].iter().rposition(|l| l.contains(" Expected(") && l.contains("failed")) else { return Vec::new() };
+    let value = |line: &str, key: &str| line.split_whitespace().find_map(|w| w.strip_prefix(key)?.strip_prefix('=').map(str::to_string));
+    let ends = lines[..failed].iter().rfind(|l| l.contains("Endpoints: ")).copied().unwrap_or_default();
+    let name = |line: &str, key: &str| {
+        let Some(at) = value(line, key).filter(|v| !matches!(v.as_str(), "0" | "0x0")) else { return "-" };
+        let known = [("pci", "gpu"), ("gop", "gop"), ("console", "console"), ("pointer_agent", "pointer")];
+        known.iter().find(|(end, _)| value(ends, end).as_ref() == Some(&at)).map_or("other", |(_, role)| role)
+    };
+    let mut edges = Vec::new();
+    for line in &lines[failed + 1..stop] {
+        let Some(edge) = line.split("Device graph ").nth(1) else { continue };
+        let Some(kind) = edge.split(':').next().filter(|k| KINDS.contains(k)) else { continue };
+        let places = ["handle", "agent", "controller"].map(|key| name(edge, key)).join("/");
+        let rest = ["protocol", "attributes"].map(|key| value(edge, key).unwrap_or_default()).join(" ");
+        edges.push(format!("{kind} {places} {rest}").chars().take(KEY_LINE_LIMIT).collect());
+    }
+    edges
+}
 
 /// A page of the project with the title filled in. A title that is too long loses its end, the text has all of it.
 fn address(page: &str, title: &str) -> String {
@@ -264,6 +299,12 @@ fn about_pc(facts: &Facts, from_here: bool) -> String {
     }
     if facts.fast_startup {
         settings += ", Fast Startup";
+    }
+    if facts.slept {
+        settings += ", slept since the start";
+    }
+    if let Some(stick) = facts.from_stick {
+        settings += if stick { ", started from USB stick" } else { ", started from this PC" };
     }
     out + &table(&[
         ("Mainboard", facts.board.clone()),
@@ -451,6 +492,7 @@ pub fn problem(facts: &Facts, about: &About, message: Option<&str>, worked: Opti
     }
     body += "**What did you see on the screen?** (please write one sentence here)\n\n";
     let says = log.and_then(|l| key_line(&l.text)).unwrap_or_default();
+    let edges = log.map(|l| graph_edges(&l.text)).unwrap_or_default();
     let log_note = log
         .map(|l| {
             let when = if l.older_boot_note.is_some() { "older start" } else { "current boot" };
@@ -476,7 +518,7 @@ pub fn problem(facts: &Facts, about: &About, message: Option<&str>, worked: Opti
         format!("{}\n{body}", block(&(text.clone() + &more)))
     };
     let details = if from_here { facts.diagnostics.as_str() } else { "" };
-    issue(&title, &Draft { text: Some(&text), details, key_line: &says, note: &log_note, log: &pasted.unwrap_or_default() })
+    issue(&title, &Draft { text: Some(&text), details, key_line: &says, edges: &edges, note: &log_note, log: &pasted.unwrap_or_default() })
 }
 
 /// One-click card-info report for an unsupported GPU (#54, #65), requiring no terminal commands.
@@ -601,6 +643,8 @@ mod tests {
             awake: None,
             hybrid: false,
             fast_startup: false,
+            slept: false,
+            from_stick: None,
             diagnostics: String::new(),
         }
     }
@@ -920,6 +964,8 @@ mod tests {
         f.awake = Some(false);
         f.hybrid = true;
         f.fast_startup = true;
+        f.slept = true;
+        f.from_stick = Some(false);
         let mut measured = speed(31.4, "STOCK");
         measured.gpus[0].percent_of_peak = Some(50.0);
         let a = About {
@@ -1044,6 +1090,43 @@ mod tests {
         assert_eq!(of("Pre-menu ReBAR probe: state=1 (ON) cap=1 bar1=32768 MB size_code=15"), "ends with: Pre-menu ReBAR probe: state=1 (ON) cap=1 bar1=32768 MB size_code=15");
         assert!(of(&"x".repeat(5_000)).chars().count() < 250);
         assert_eq!((key_line("The boot log was found but could not be read."), key_line("")), (None, None));
+    }
+
+    /// Issues #153 and #174: "Expected(3) failed" came without the connections, so nobody could say why.
+    #[test]
+    fn a_failed_check_of_the_drivers_names_the_wrong_connections() {
+        let edge = |kind: &str, agent: &str, controller: &str| format!("Device graph {kind}: handle=0x7a100018 agent={agent} controller={controller} protocol=0x4cf5b200 attributes=0x10 count=1\n");
+        let log_with = |edges: &str| format!(
+            "=== Universal Multi-Gen GPU Unlock v3.1.0 (BOOTX64.EFI) ===\nEndpoints: pci=0x7a100018 gop=0x7a200018 console=0x7a300018 pointer_agent=0x0\n\
+             Driver detach return: stage=3 status=0\nGuUnlockRelease: post-detach Expected(3) failed\n{edges}STOP: stage=release status=0x8000000000000006 mutated=1 retained=0 fault=0\n");
+        let two = log_with(&(edge("missing", "0x7a200018", "0x7a300018") + &edge("unexpected", "0x12345678", "0x0")));
+        assert_eq!(graph_edges(&two), [
+            "missing gpu/gop/console 0x4cf5b200 0x10", "unexpected gpu/other/- 0x4cf5b200 0x10"]);
+        // Without a failed check there is nothing to say, and accepted connections are not a reason.
+        let fine = two.replace("GuUnlockRelease: post-detach Expected(3) failed\n", "");
+        assert!(graph_edges(&fine).is_empty() && graph_edges("").is_empty() && graph_edges(&two.replace("STOP: ", "")).is_empty());
+        assert!(graph_edges(&log_with("Device graph: accepted 2 new edges (unrelated)\nDevice graph new-unrelated: handle=0x1 agent=0x2\n")).is_empty());
+        // The step that failed is found behind a long list too.
+        let long = log_with(&edge("missing", "0x1", "0x2").repeat(8));
+        assert!(key_line(&long).unwrap().starts_with("GuUnlockRelease: post-detach Expected(3) failed | STOP: stage=release"));
+
+        // The PC of #153. The first connection is on the page even if nobody presses Ctrl+V.
+        let f = Facts {
+            cards: vec![("NVIDIA GeForce RTX 3090".into(), Some(0x2204)), ("NVIDIA GeForce RTX 4060 Ti".into(), Some(0x2805))],
+            board: "MSI MPG X870E CARBON WIFI (MS-7E49)".into(),
+            from_stick: Some(true),
+            diagnostics: "Windows app v3.1.0, firmware target v3.1.0".into(),
+            ..facts()
+        };
+        for text in [&two, &long] {
+            let r = problem(&f, &about("v3.1.0", "E02"), None, None, Some(&log(text)));
+            let on_page = page(&Report { body: String::new(), ..r.clone() });
+            assert!(r.filled_in && r.url.len() <= ADDRESS_LIMIT, "{}", r.url.len());
+            for part in ["started from USB stick", "post-detach Expected(3) failed | STOP", "\n             missing gpu/", "press Ctrl+V below"] {
+                assert!(on_page.contains(part), "{part}\n{on_page}");
+            }
+            assert_eq!(r.whole.matches(" 0x4cf5b200 0x10\n").count(), graph_edges(text).len());
+        }
     }
 
     #[test]

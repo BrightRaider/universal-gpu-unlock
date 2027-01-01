@@ -369,6 +369,7 @@ fn problem(message: Option<&str>, number: Option<&str>, measured: Option<bool>, 
     let frozen = logs::frozen_menu(&candidate_logs, pc.missed, gpu_unlock::model::FIRMWARE_TAG).filter(|_| replaced.is_none());
     let found = frozen.or_else(|| report::find_log(&candidate_logs, replaced.map(|c| c.instead_of.as_str())));
     facts.hybrid = found.is_some_and(|l| l.from_current_boot && l.hybrid_igpu);
+    facts.from_stick = found.filter(|l| l.from_current_boot).map(started_from_stick);
     let log = found.and_then(|l| read_log(l, &facts.cards));
     let about = about(&pc, message.is_some(), number, measured, speed, &candidate_logs, found.and_then(|l| l.version.as_deref()));
     // A report about the setup says nothing about how the newer version ran here.
@@ -378,6 +379,11 @@ fn problem(message: Option<&str>, number: Option<&str>, measured: Option<bool>, 
     let now = replaced.map(|c| Worked { version: c.version.clone(), date: sys::today() });
     let worked = now.or(pc.worked.clone()).filter(|w| w.version != about.version);
     report::problem(&facts, &about, message, worked.as_ref(), log.as_ref())
+}
+
+/// The automatic driver always comes from this PC, even if its log went to a stick.
+fn started_from_stick(log: &logs::RunLogCandidate) -> bool {
+    !log.internal && !log.dxe_run
 }
 
 fn share(speed: &gpu_speed::SpeedReport, before: Option<f64>) -> Report {
