@@ -53,7 +53,7 @@ function Test-WindowsPackageVersion($Archive, [string]$Root, [string]$Tag, [stri
 $firmwareVer = if ((Get-Content -LiteralPath (Join-Path $repoRoot 'bin\version.h') -Raw) -match 'GU_VERSION_TAG\s+"([^"]+)"') { $matches[1] } else { throw 'Missing firmware version' }
 $ver = if ((Get-Content -LiteralPath (Join-Path $repoRoot 'src\win\Cargo.toml') -Raw) -match '(?m)^version\s*=\s*"([^"]+)"') { 'v' + $matches[1] } else { throw 'Missing Windows version' }
 
-if ($ver -notmatch '^v[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$') { throw 'Expected a stable Windows package version.' }
+if ($ver -notmatch '^v[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-test\.[0-9]{1,3})?$') { throw 'Expected a stable Windows package version.' }
 if ($ver -cne $firmwareVer) { throw 'Windows and firmware release versions must match.' }
 if (-not $OutPath) {
     $OutPath = Join-Path $repoRoot ("Universal_GPU_Unlock_${ver}.zip")
@@ -158,7 +158,7 @@ try {
         # Only tracked files and the named additions for this version. Never include a local log or config.
         $tracked = @(git -c core.quotepath=false ls-files)
         if ($LASTEXITCODE -ne 0) { throw 'git ls-files failed' }
-        $new = 'src/win/src/app/history.rs','docs/hardware.json','docs/HARDWARE.md','docs/WINDOWS_3.1.md','tests/check_legacy_update.py'
+        $new = 'src/win/src/app/history.rs','docs/hardware.json','docs/HARDWARE.md','docs/WINDOWS_3.2.md','tests/check_legacy_update.py'
         $files = @($tracked + $new | Sort-Object -Unique | Where-Object { $_ -notmatch $forbiddenEntries })
         Add-Type -AssemblyName System.IO.Compression
         Add-Type -AssemblyName System.IO.Compression.FileSystem

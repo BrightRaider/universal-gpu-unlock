@@ -417,7 +417,7 @@ mod tests {
         // Another build of the same version has to be copied first.
         assert!(!is_ready(VERSION_TAG, Some(false)));
         assert!(!is_ready("v2.6.0", None) && !is_ready("v2.6.0", Some(false)));
-        assert!(!is_ready(&format!("{VERSION_TAG}-test.1"), None));
+        assert!(!is_ready("v3.1.1-test.1", None));
         // An older program does not replace what a newer one has prepared.
         assert!(is_ready("v99.0.0", None) && is_ready("v99.0.0", Some(false)));
         std::fs::remove_file(&file).unwrap();

@@ -1,12 +1,12 @@
-# Windows 3.1.1
+# Windows 3.2.0-test.1
 
-The signed boot files, Windows app and CLI all use **v3.1.1**. Standby works as before. Since 3.1.0 the boot files always request the memory for waking up below 4 GB. The updater from 3.0.4 and 3.1.0 opens 3.1.1 in a new folder. Start the new EXE from that folder on later runs. A boot log still showing 3.0.4 or 3.1.0 came from older boot files.
+The signed boot files, Windows app and CLI all use **v3.2.0-test.1**. Standby works as before. Since 3.1.0 the boot files always request the memory for waking up below 4 GB. The updater from 3.0.4 and 3.1.0 opens 3.2.0-test.1 in a new folder. Start the new EXE from that folder on later runs. A boot log still showing 3.0.4 or 3.1.0 came from older boot files.
 
 ## Setup and repairs
 
 The app rechecks the selected USB volume after preparing the package. If the letter is reused or Windows cannot confirm the volume GUID before formatting, setup stops. Reconnect the stick, check its contents and select it again.
 
-The standalone app checks for Universal_GPU_Unlock_v3.1.1.zip and Universal_GPU_Unlock_v3.1.1.zip.sha256 in its own folder when it needs this version's files. Use the EXE, ZIP and checksum from a trusted source. The checksum detects damage. A checksum supplied with a file cannot prove who made it. The app also checks the bundled EXE against the one running, the signatures on both boot files and the required assets. You can also extract the entire ZIP and run the app from there.
+The standalone app checks for Universal_GPU_Unlock_v3.2.0-test.1.zip and Universal_GPU_Unlock_v3.2.0-test.1.zip.sha256 in its own folder when it needs this version's files. Use the EXE, ZIP and checksum from a trusted source. The checksum detects damage. A checksum supplied with a file cannot prove who made it. The app also checks the bundled EXE against the one running, the signatures on both boot files and the required assets. You can also extract the entire ZIP and run the app from there.
 
 If a setup step stops, check the last step shown. Retry checks the current state and available partitions again. E15 lets you fetch fresh files. E22 lets you review remaining removal steps. Back up your data before formatting or joining drives. Joining a split USB drive erases **both** volumes.
 
@@ -45,9 +45,9 @@ A standard user can preview removal with the CLI. If NVRAM cannot be read, the r
 
 Run Universal-GPU-Unlock.exe --check-package from an extracted package to check the local version, boot signatures and required assets. This returns JSON and exits without opening the window, contacting GitHub or applying pending actions.
 
-The 3.0.4 updater reads the first GU_VERSION_TAG line as the ZIP release version. Both headers contain the same 3.1.1 firmware tag.
+The 3.0.4 updater reads the first GU_VERSION_TAG line as the ZIP release version. Both headers contain the same 3.2.0-test.1 firmware tag.
 
-The release asset must be named Universal_GPU_Unlock_v3.1.1.zip, with files at the archive root. An automatic update uses the digest from the release API. The .zip.sha256 file is for the separate offline workflow. For a local check from the repository with the commits 7a670345 (3.0.4) and cb0553c2 (3.1.0) present, run python tests/check_legacy_update.py PATH_TO_ZIP, and once more with --from 3.1.0. The test substitutes local release metadata and file bytes for the network calls, checks both versions and starts the bundled app in package-check mode.
+The release asset must be named Universal_GPU_Unlock_v3.2.0-test.1.zip, with files at the archive root. An automatic update uses the digest from the release API. The .zip.sha256 file is for the separate offline workflow. For a local check from the repository with the commits 7a670345 (3.0.4) and cb0553c2 (3.1.0) present, run python tests/check_legacy_update.py PATH_TO_ZIP, and once more with --from 3.1.0. The test substitutes local release metadata and file bytes for the network calls, checks both versions and starts the bundled app in package-check mode.
 
 ## Local build
 

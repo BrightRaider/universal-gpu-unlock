@@ -42,7 +42,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 
 ## Shipped in `v3.1.0` (`2026-12-31`, released) and still open
 
-- The [Windows guide](WINDOWS_3.1.md) covers the 3.0.4 update, offline package checks, safer USB handling, comparable benchmarks, power diagnostics and setup recovery. #111, #115, #116, #118, #119 and #120 are included in this work.
+- The [Windows guide](WINDOWS_3.2.md) covers the 3.0.4 update, offline package checks, safer USB handling, comparable benchmarks, power diagnostics and setup recovery. #111, #115, #116, #118, #119 and #120 are included in this work.
 - The [MSI report](https://github.com/BrightRaider/universal-gpu-unlock/issues/115) measured 15.5 to 25 TFLOPS with the added runtime power setting. Confirm the packaged switch on the affected laptop and check the same symptom on the Lenovo. A successful boot log alone cannot confirm Windows speed.
 - **Hardware confirmation.** Test the conditional setup change on the Lenovo and Acer (refs #121, refs #135) and check an update on the Z790, where the older driver now rests for one start (refs #117). The freeze is still open. The RTX 3050 A Laptop (refs #125) is confirmed since #150: 16.5 to 21 TFLOPS.
 - **Open points from earlier work**

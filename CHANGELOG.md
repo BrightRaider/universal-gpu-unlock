@@ -6,7 +6,7 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
-## [v3.2.0] In progress
+## [v3.2.0-test.1] In progress
 
 - **A PC without a monitor (`unlock_release.c`, refs #63, refs #160, refs #190).** The unlock stopped if there was no screen at the start, also if the monitor was only switched off. A card without a picture was already fine as long as another adapter showed one. Now it also works if there is no screen at all.
   - A screen can come up late. So the early attempt still waits, and only the last attempt right before Windows accepts that there is none. The start menu and the setup from Windows run after that point, so they accept it too.
@@ -72,7 +72,7 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 - **One advice when the key is missing (`view.rs`).** If Secure Boot does not know my key yet, the page shows only that step. The extra advice about Fast Boot is gone there, and stays on the pages where the key is not the reason.
 - **Help page (refs #121).** E01 now tells laptop users to try the other graphics mode, because the Legion 5 needed `Discrete` while other laptops needed `Hybrid`. E19 explains the question that some boards ask after **Append**: "Yes" only loads the factory keys, "No" lets you pick my file. It also says what a BIOS without key management means: the unlock only works with Secure Boot off there, and MOK keys do not help (refs #138).
 - **RTX 3090 on an MSI MEG X399 CREATION (refs #142).** 104 TFLOPS with 3.0.4, Secure Boot on and no USB stick.
-- See the [Windows guide](docs/WINDOWS_3.1.md) and [hardware reference](docs/HARDWARE.md) for details.
+- See the [Windows guide](docs/WINDOWS_3.2.md) and [hardware reference](docs/HARDWARE.md) for details.
 
 
 ## [v3.0.4] - 2026-12-30
