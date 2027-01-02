@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Universal GPU Unlock v3.1.0: Windows UEFI GPU unlock benchmarks &amp; technical details</title>
+  <title>Universal GPU Unlock v3.1.1: Windows UEFI GPU unlock benchmarks &amp; technical details</title>
   <meta name="description" content="RAM-only Windows 11/10 UEFI GPU unlock for RTX 40, 30 &amp; 20 (105 PCI IDs incl. RTX 2050 0x25AD, RTX 4070 AD103 0x2709, RTX 2060 0x1F08/0x1F11, RTX 4060 Laptop InsydeH2O, mixed Ada + Turing). Single setup window, prebuilt self-signed boot files, no compiling, RTX 30/40 S3 sleep auto-boot." />
   <link rel="icon" type="image/png" href="images/brightraider-logo.png" />
-  <meta property="og:title" content="Universal GPU Unlock v3.1.0 — Benchmarks &amp; Technical Details" />
+  <meta property="og:title" content="Universal GPU Unlock v3.1.1 — Benchmarks &amp; Technical Details" />
   <meta property="og:description" content="Windows UEFI GPU unlock with one setup window, prebuilt self-signed EFI files, zero VBIOS writes, laptop Idle Guard/D3cold, and RTX 30/40 S3 sleep auto-boot." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://brightraider.github.io/universal-gpu-unlock/technical.html" />
   <meta property="og:image" content="https://brightraider.github.io/universal-gpu-unlock/images/og-preview.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Universal GPU Unlock v3.1.0 — Benchmarks &amp; Technical Details" />
+  <meta name="twitter:title" content="Universal GPU Unlock v3.1.1 — Benchmarks &amp; Technical Details" />
   <meta name="twitter:description" content="105 supported NVIDIA PCI IDs, real-world FLUX/ComfyUI/SDXL/Strata gains, single setup window, RAM-only, RTX 30/40 S3 sleep persistence." />
   <meta name="twitter:image" content="https://brightraider.github.io/universal-gpu-unlock/images/og-preview.png" />
   <style>
@@ -333,7 +333,7 @@
     <p class="sec-sub">
       Select your GPU family, usage mode, and system layout to generate the exact pre-boot key, Sleep strategy, Secure Boot path, and laptop power setting. Native Windows app &amp; CLI tooling are provided first-class.
     </p>
-    <p>Windows 3.1.0 and both signed boot files use version 3.1.0. The 3.0.4 updater opens a new folder.</p>
+    <p>Windows 3.1.1 and both signed boot files use version 3.1.1. The updater opens the new version in its own folder.</p>
     <p>For #121, automatic setup can continue when no screen belongs to the NVIDIA card, another display adapter shows the picture and the target shows no legacy BIOS or VGA decoding. Otherwise the stop remains, and the log names every screen (#144). The exception applies to a single supported target. Automatic setup rechecks the inventory and all targets after the countdown. An Acer Nitro AN515-58 is confirmed (#144). Lenovo and Acer (#135) hardware tests are pending. For #117, the older driver skips exactly one start for an internal update, so the graphical menu attaches first. If it cannot rest, or if the last try froze, the menu uses UEFI text. The countdown takes ten seconds. Confirmation on the affected Z790 is pending.</p>
 
     <div class="compass-grid">
@@ -439,7 +439,7 @@
     </p>
     <div class="demo-grid">
       <div class="frame-card">
-        <img src="images/program.png" alt="Universal GPU Unlock v3.1.0 single setup window (Universal-GPU-Unlock.exe) on Windows" />
+        <img src="images/program.png" alt="Universal GPU Unlock v3.1.1 single setup window (Universal-GPU-Unlock.exe) on Windows" />
         <div class="frame-cap">Single Setup Window (<code>Universal-GPU-Unlock.exe</code>): Checks the PC, downloads &amp; verifies the release files, runs the speed test, and has the switches and the removal.</div>
       </div>
       <div class="frame-card">

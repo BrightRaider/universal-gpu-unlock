@@ -4,7 +4,7 @@
 
 New here? Start with the **[project page](https://brightraider.github.io/universal-gpu-unlock/)** or the **[README](../README.md)**. This page is the reference with all options, measurements and technical notes.
 
-Windows 3.1.0 and both signed boot files use version 3.1.0. The 3.0.4 updater opens the app in a new folder. Use that copy for later starts.
+Windows 3.1.1 and both signed boot files use version 3.1.1. The updater opens the app in a new folder. Use that copy for later starts.
 
 ---
 
@@ -16,7 +16,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 ## 60-Second Quick Start
 
 1. **Set up (`Universal-GPU-Unlock.exe`, `v3.0.0`):** **[Download the program](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)** (about 1 MB) and open it. It checks your PC and shows the two ways side by side: **Unlock my card** for this PC, **Prepare a USB stick** for trying it out or for another PC. Until you click, it changes nothing. In the ZIP it lies next to the other files, then nothing is downloaded:
-   - **Unlock my card:** Downloads the files of the same release (about 89 MB), checks them, takes 512 MB from a drive for a small hidden partition and copies the files there. An RTX 20 usually needs no extra partition, the boot partition of Windows is enough for it. Click **Restart now**: a black screen counts down 10 seconds, sets up the automatic unlock and unlocks the card in the same start. You can read each of the four steps in the middle of the screen. The frame turns green when it worked and red when it did not. If you restart later, the program shows this button again when you open it, and nothing has to be set up twice. In the same place, the program also updates an older version, ends a pause or replaces an old unlock that is in the way.
+   - **Unlock my card:** Downloads the files of the same release (about 90 MB), checks them, takes 512 MB from a drive for a small hidden partition and copies the files there. An RTX 20 usually needs no extra partition, the boot partition of Windows is enough for it. Click **Restart now**: a black screen counts down 10 seconds, sets up the automatic unlock and unlocks the card in the same start. You can read each of the four steps in the middle of the screen. The frame turns green when it worked and red when it did not. If you restart later, the program shows this button again when you open it, and nothing has to be set up twice. In the same place, the program also updates an older version, ends a pause or replaces an old unlock that is in the way.
    - **Prepare a USB stick (FAT32):** Your files on the stick stay. A stick over 32 GB has to be erased and split; the program says so in red first and can turn it back into one full-size drive later. The stick always gets the newest version.
    - **Older version:** the small link beside the version number at the top. `v2.6.0` can go on this PC or on a stick, `v2.5.0` and `v2.4.1` only on a stick. All three are included. Afterwards **To the newest version** stands in the same place.
    - **Test the speed:** Measures your card in TFLOPS. **Share the result** then writes a finished post for GitHub Discussions. With an RTX 20 card and no stick, Windows asks for administrator rights first, because only then the program can read the log.

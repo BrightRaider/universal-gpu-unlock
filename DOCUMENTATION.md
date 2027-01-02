@@ -1,15 +1,15 @@
 # Technical Documentation: Universal GPU Unlock (Multi-Gen)
 
 > **Tool:** Universal GPU Unlock  
-> **Windows version** v3.1.0 · **Signed firmware** v3.1.0<br>
+> **Windows version** v3.1.1 · **Signed firmware** v3.1.1<br>
 > **Architectures:** NVIDIA Ada Lovelace (RTX 40), Ampere (RTX 30), Turing (RTX 20 / CMP)  
 > **Supported Operating Systems:** Windows 10, Windows 11, WSL2 / Ubuntu CUDA Containers  
 
 ---
 
-### Firmware and Windows v3.1.0
+### Firmware and Windows v3.1.1
 
-See the [Windows guide](docs/WINDOWS_3.1.md) for setup, repairs and offline verification. Both signed boot files and both Windows programs use version 3.1.0. The existing updater from 3.0.4 opens a new folder. S3 has one fix: the memory for the wake code is requested below 4 GB.
+See the [Windows guide](docs/WINDOWS_3.1.md) for setup, repairs and offline verification. Both signed boot files and both Windows programs use version 3.1.1. The updater from 3.0.4 and 3.1.0 opens a new folder. S3 has had one fix since 3.0.4: the memory for the wake code is requested below 4 GB.
 
 - **Package version.** `src/win/Cargo.toml`, `src/version.h` and `bin/version.h` must agree. The old updater reads the real firmware tag. The ZIP contains both headers without any extra version marker. `Universal-GPU-Unlock.exe --check-package` verifies the adjacent files without starting setup.
 - **Setup and removal.** Setup checks the source package before changing a disk. It rechecks USB identity, protects edited files using `GPU-UNLOCK-FILES.json` and verifies copied files. A stick without that list is still mine if `BOOTX64.EFI` carries my certificate (`is_older_stick()` in `install.rs`). Then the update replaces every file of the package, removes `OLD_STICK_FILES` and writes the list. Removal preserves unknown files. The extra partition stays if `partition-id.txt` names another partition that still exists. Without that record, which versions before 3.1.0 did not write, the name, the size and the strict file list in `Get-GuUnknownFiles` decide. `value_from_before()` in `tweak.rs` treats a value that my program sets as set by it, so it goes back to the Windows default. `remove_all()` in `jobs.rs` goes on after a warning and only reports what a second pass still finds. E15 checks the package again. E22 offers a review of incomplete removal steps.
