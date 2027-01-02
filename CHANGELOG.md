@@ -13,7 +13,7 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
   - In the old BIOS mode (CSM) a picture can be there without a GOP. If that is not ruled out, the unlock stops before any change, as before. The same applies if the card still uses the old VGA addresses, if its video driver is not the normal one, or if the monitor comes up in the middle.
   - Several cards without a monitor are checked one by one.
   - New log lines: `Gops: no screen found yet; the last attempt before Windows decides` and `Gops: no screen found at the last attempt: target GPU is headless` or `stopped, the old BIOS mode is not ruled out`.
-  - Not confirmed on a real PC without a monitor yet. If a board does not start the unlock driver at all without a monitor, this change does not help.
+  - Confirmed without a monitor on an RTX 4090 with an MSI MEG X570 ACE. If a board does not start the unlock driver at all without a monitor, this change does not help.
 
 ---
 
