@@ -419,6 +419,8 @@
     }
   },
   "more_reports": [
+    ["RTX 4090", "ASUS ROG MAXIMUS Z790 HERO: 237 TFLOPS", "/discussions/128"],
+    ["RTX 3090", "MSI PRO Z790-P WIFI: 122.6 TFLOPS (v3.1.0, set up with a USB stick, runs without it)", "/discussions/130"],
     ["RTX 3050 Ti Laptop", "Dell 07KT7V: 16 -> 25 TFLOPS", "/discussions/157"],
     ["RTX 4090", "ASUS TUF GAMING B760M-PLUS II: 245 TFLOPS", "/discussions/161"],
     ["CMP 90HX + RTX 3060 12GB (patched)", "HUANANZHI X99-QD4: 71.92 + 37.92 TFLOPS FP16 (without a patch from v3.1.1 on)", "/discussions/163"],
