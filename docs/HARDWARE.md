@@ -76,3 +76,4 @@ Generated from [hardware.json](hardware.json). Inclusion in the device list alon
 - **2x RTX 4060 Ti** — Gigabyte Z490 AORUS ULTRA-GU: 44 + 44 -> 68 + 68 TFLOPS (v3.1.1) ([#191](https://github.com/BrightRaider/universal-gpu-unlock/discussions/191))
 - **RTX 2060** — MSI MEG Z490 ACE: 29 TFLOPS (v3.1.1, USB stick) ([#193](https://github.com/BrightRaider/universal-gpu-unlock/discussions/193))
 - **RTX 4070** — Gigabyte B650 EAGLE: 91 TFLOPS ([#194](https://github.com/BrightRaider/universal-gpu-unlock/discussions/194))
+- **RTX 4080 SUPER** — Gigabyte X870E AORUS ELITE WIFI7: 95 -> 138 TFLOPS (v3.1.1) ([#195](https://github.com/BrightRaider/universal-gpu-unlock/discussions/195))
