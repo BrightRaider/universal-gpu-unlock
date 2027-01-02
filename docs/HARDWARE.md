@@ -72,3 +72,5 @@ Generated from [hardware.json](hardware.json). Inclusion in the device list alon
 - **RTX 3060** — ASUS TUF GAMING B550M-PLUS (WI-FI): 25 -> 39 TFLOPS (v3.1.1) ([#184](https://github.com/BrightRaider/universal-gpu-unlock/discussions/184))
 - **RTX 3070 Ti** — ASUS PRIME B840M-A: 44 -> 70 TFLOPS (v3.1.1, Secure Boot ON) ([#187](https://github.com/BrightRaider/universal-gpu-unlock/discussions/187))
 - **RTX 3060 Laptop** — ASUS FA507RM: 26 -> 40 TFLOPS (v3.1.1, Secure Boot ON) ([#188](https://github.com/BrightRaider/universal-gpu-unlock/discussions/188))
+- **2x RTX 3060** — ASUS ProArt Z690-CREATOR WIFI: 41 + 42 TFLOPS (v3.1.1) ([#189](https://github.com/BrightRaider/universal-gpu-unlock/discussions/189))
+- **2x RTX 4060 Ti** — Gigabyte Z490 AORUS ULTRA-GU: 44 + 44 -> 68 + 68 TFLOPS (v3.1.1) ([#191](https://github.com/BrightRaider/universal-gpu-unlock/discussions/191))
