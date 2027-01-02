@@ -106,6 +106,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 | **RTX 4070 Ti SUPER (`10DE:2705`)** | ASUS TUF GAMING X670E-PLUS WIFI (`v3.0.1`, Secure Boot ON, no USB, `RUN0039.TXT`, S3 armed) | **135 TFLOPS** |  | [@cmbsolutions in #86](https://github.com/BrightRaider/universal-gpu-unlock/discussions/86) |
 | **RTX 4070 SUPER (`10DE:2783`)** | Gigabyte B550 AORUS MASTER (`v3.1.0`, Win 11 `26H2`, driver `617.14`, SB off, no USB, `RUN0004.TXT`, S3 armed) | **98 TFLOPS** |  | [@tailland in #162](https://github.com/BrightRaider/universal-gpu-unlock/discussions/162) |
 | **RTX 4070 12GB (`10DE:2786`) + RTX 2060 6GB (`10DE:1F08`)** | ASUS ROG Strix B550 (`5900X`, `v2.5.0`, mixed dual-GPU, `GPU_UNLOCK`, cold/warm boot OK) | **88.6** / **37.8 TFLOPS** (`90.7` BF16) | **+36.5%** / **+54–63%** | [@ECR-S in #47](https://github.com/BrightRaider/universal-gpu-unlock/issues/47) |
+| **RTX 4070** | Gigabyte B650 EAGLE (details/version/S3/log not reported) | **91 TFLOPS** |  | [@danieldanutz64-afk in #194](https://github.com/BrightRaider/universal-gpu-unlock/discussions/194) |
 | **RTX 4070 12GB** | Details/board/version/S3 not reported | 58 -> **89 TFLOPS** | **+53.4%** | [@FlyByPC in #71](https://github.com/BrightRaider/universal-gpu-unlock/discussions/71) |
 | **RTX 4070 (`10DE:2786`)** | Board not reported (`v3.0.4`, Win 10 `22H2`, SB off, no USB, `RUN0002.TXT`, S3 armed) | **84 TFLOPS** |  | [@cheburektop-spec in #123](https://github.com/BrightRaider/universal-gpu-unlock/discussions/123) |
 | **RTX 4060 Ti 8GB (`10DE:2788`)** | MSI B650 (`Pure UEFI`, `ReBAR 8192 MiB`, `PCIe Gen4 x8`) | **76.0 TFLOPS** |  | [@CangrejoDios in #35](https://github.com/BrightRaider/universal-gpu-unlock/issues/35) |
@@ -183,6 +184,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 | **RTX 2070 SUPER (`10DE:1E84`)** | BIOSTAR Group H310MHP 3.0 (`Win 11 26H2`, `621.47`, SB off, no USB, no log) | **47 TFLOPS** |  | [@daoudeddy in #62](https://github.com/BrightRaider/universal-gpu-unlock/discussions/62) |
 | **RTX 2060 (`10DE:1F08`)** | ASUS TUF GAMING X570-PLUS (`5950X`, GSP, `172 W`) | 26.4 -> **40.01 TFLOPS** | **+51.6%** | [@SugarFluff-WildHeart in #38](https://github.com/BrightRaider/universal-gpu-unlock/discussions/38) |
 | **RTX 2060 (`10DE:1E89`)** | Gigabyte Z490 VISION D (`v3.1.0`, SB off, no USB) | **31 TFLOPS** |  | [@mven45-oss in #183](https://github.com/BrightRaider/universal-gpu-unlock/discussions/183) |
+| **RTX 2060 (`10DE:1F08`)** | MSI MEG Z490 ACE (`v3.1.1`, Win 11, GSP, USB stick) | **29 TFLOPS** |  | [@Kazanyan1999 in #193](https://github.com/BrightRaider/universal-gpu-unlock/discussions/193) |
 | **RTX 2060 SUPER** | ASRock H510M-HDV/M.2 SE (details/version/S3/log not reported) | **33 TFLOPS** |  | [@fchallenges25-glitch in #169](https://github.com/BrightRaider/universal-gpu-unlock/discussions/169) |
 
 > [!TIP]
