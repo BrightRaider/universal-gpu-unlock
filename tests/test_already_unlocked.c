@@ -57,6 +57,9 @@ EFI_STATUS GuRegisterS3(EFI_SYSTEM_TABLE *t) {
   return EFI_SUCCESS;
 }
 VOID GuS3SetMultiGpuChainMode(BOOLEAN enable) { (void)enable; }
+static UINTN no_screen_calls;
+static BOOLEAN no_screen_allowed;
+VOID GuUnlockAllowNoScreen(BOOLEAN allow) { no_screen_calls++; no_screen_allowed = allow; }
 BOOLEAN GuUnlockReadyForWindows(VOID) { return TRUE; }
 BOOLEAN GuUnlockMutated(VOID) { return FALSE; }
 BOOLEAN GuUnlockClaimed(VOID) { return FALSE; }
@@ -133,6 +136,16 @@ int main(void) {
   CHECK(unlocked == 1);
   CHECK(mock_execute_unlock_called == 0); /* Must NOT call execute unlock! */
   CHECK(mock_s3_register_called == 1);   /* Must register S3! */
+
+  /* Every run says anew whether it may accept that there is no screen (#160). */
+  CHECK(no_screen_calls == 1 && !no_screen_allowed);
+  Gu.already_unlocked = TRUE;
+  CHECK(GuUnlockAllGpus(&mock_st, (EFI_HANDLE)0x1, &dev, 1, GU_UNLOCK_NO_SCREEN_OK, "TEST: ", &stage,
+                        &unlocked, &failed) == EFI_SUCCESS);
+  CHECK(no_screen_calls == 2 && no_screen_allowed);
+  Gu.already_unlocked = TRUE;
+  CHECK(GuUnlockAllGpus(&mock_st, (EFI_HANDLE)0x1, &dev, 1, 0, "TEST: ", &stage, &unlocked, &failed) == EFI_SUCCESS);
+  CHECK(no_screen_calls == 3 && !no_screen_allowed);
 
   if (failures == 0) {
     printf("test_already_unlocked: all checks passed\n");

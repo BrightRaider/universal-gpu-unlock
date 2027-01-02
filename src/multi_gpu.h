@@ -6,6 +6,7 @@
 /* Options for GuUnlockAllGpus. */
 #define GU_UNLOCK_REGISTER_S3    0x1U /* register the S3 boot script after each unlock */
 #define GU_UNLOCK_VERIFY_WINDOWS 0x2U /* run GuUnlockReadyForWindows after each unlock */
+#define GU_UNLOCK_NO_SCREEN_OK   0x4U /* last attempt of this start: a PC without any screen is fine */
 
 /* Runs the unlock on every GPU in devices, one after the other.
  *

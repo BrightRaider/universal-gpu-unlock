@@ -6,6 +6,17 @@ For packaged binaries and downloads, visit [GitHub Releases](https://github.com/
 
 ---
 
+## [v3.2.0] In progress
+
+- **A PC without a monitor (`unlock_release.c`, refs #63, refs #160, refs #190).** The unlock stopped if there was no screen at the start, also if the monitor was only switched off. A card without a picture was already fine as long as another adapter showed one. Now it also works if there is no screen at all.
+  - A screen can come up late. So the early attempt still waits, and only the last attempt right before Windows accepts that there is none. The start menu and the setup from Windows run after that point, so they accept it too.
+  - In the old BIOS mode (CSM) a picture can be there without a GOP. If that is not ruled out, the unlock stops before any change, as before. The same applies if the card still uses the old VGA addresses, if its video driver is not the normal one, or if the monitor comes up in the middle.
+  - Several cards without a monitor are checked one by one.
+  - New log lines: `Gops: no screen found yet; the last attempt before Windows decides` and `Gops: no screen found at the last attempt: target GPU is headless` or `stopped, the old BIOS mode is not ruled out`.
+  - Not confirmed on a real PC without a monitor yet. If a board does not start the unlock driver at all without a monitor, this change does not help.
+
+---
+
 ## [v3.1.1] Laptops, two cards and setup
 
 - **Automatic setup on laptops (`unlock_release.c`, refs #144, refs #135, refs #121).** 3.1.0 still stopped with E01 on an Acer Nitro AN515-58, although this laptop has no CSM. The new check only asks what matters: the setup goes on if no screen belongs to the NVIDIA card and at least one belongs to another graphics adapter. The shared screen of the firmware no longer counts against it, also if it reports a framebuffer of its own, and the other adapter needs no console tag. The stop stays if CSM is really on (legacy BIOS protocol or VGA decoding), if a screen belongs to the NVIDIA card, or if a screen cannot be assigned. @seson0 confirmed it on the Acer with `v3.1.1-test.1`: the shared screen no longer counts, the only other screen belongs to the integrated GPU, and the card reached 26 TFLOPS. @NhatHuyNguyen confirmed it on an Acer Nitro AN515-45 too (#135).

@@ -44,6 +44,7 @@ static UINTN phase_calls;
 static UINT32 last_phase;
 static UINT64 last_phase_status;
 static UINTN unlock_calls = 0;
+static UINT32 last_unlock_options = 0;
 static UINTN disable_driver_calls = 0;
 static EFI_STATUS mock_create_ex_status = EFI_SUCCESS;
 static EFI_EVENT_NOTIFY last_callback = NULL;
@@ -147,6 +148,7 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
                            const char **stage, UINTN *unlocked, UINTN *failed) {
   (void)t; (void)image; (void)devices; (void)log_prefix;
   unlock_calls++;
+  last_unlock_options = options;
   if (mock_unlock_status != EFI_SUCCESS) {
     *stage = "mock-fail"; *unlocked = 0; *failed = 0;
     return mock_unlock_status;
@@ -483,9 +485,12 @@ int main(void) {
   CHECK(disable_driver_calls == 0);
   CHECK(mReadyToBootEvent != NULL);
   CHECK(last_callback == AdaUnlockOnReadyToBoot);
+  /* Early on a screen can still come up, so only the last attempt accepts that there is none (#160). */
+  CHECK(unlock_calls == 1 && !(last_unlock_options & GU_UNLOCK_NO_SCREEN_OK));
 
   mock_unlock_status = EFI_SUCCESS;
   last_callback(mReadyToBootEvent, last_context);
+  CHECK(unlock_calls == 2 && (last_unlock_options & GU_UNLOCK_NO_SCREEN_OK) != 0);
   CHECK(mDriverExecuted == TRUE);
   CHECK(clear_safeguard_calls == 2);
   CHECK(mPlanCActivated == TRUE);

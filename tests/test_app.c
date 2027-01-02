@@ -167,6 +167,7 @@ int main(void) {
   /* The keys of the menu do what they always did. */
   Fresh(L'S'); Run(); CHECK(Steps("W"));
   Fresh(L'U'); Run(); CHECK(Steps("FOUCKfWH") && !(m.options & GU_UNLOCK_REGISTER_S3));
+  CHECK((m.options & GU_UNLOCK_NO_SCREEN_OK) != 0); /* started after ReadyToBoot: no screen comes up any more (#160) */
   Fresh(L'P'); Run(); CHECK(Steps("FOUCKfWH") && (m.options & GU_UNLOCK_REGISTER_S3));
   Fresh(L'P'); m.s3_works = FALSE; Run(); CHECK(m.said_s3_failed == 1 && m.said_unlock_ok == 0);
   Fresh(L'I'); Run(); CHECK(Steps("IR") && m.said_restart_text == 1);

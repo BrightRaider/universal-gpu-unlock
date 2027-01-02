@@ -11,6 +11,7 @@ Tracked notes for changes I deliberately held back until active issues settle or
 - **`v3.2.0`:**
   - **A shorter start page on GitHub:** the files of the package move into one folder and the documents into `docs/`. Inside the ZIP nothing changes.
   - **Compare your speed:** after the speed test, the program shows what others reach with the same card. The values are built in, nothing goes to the internet.
+  - **A PC without a monitor (`refs #63`, `refs #160`, `refs #190`):** built, but not confirmed on a real PC without a monitor yet.
   - **When the start menu does not open (`refs #119`, `refs #120`, `refs #133`, `refs #143`):** improve these cases once there are reports about `v3.1.0`.
 - **Later, only if somebody needs it:** a Dashboard without Python, and a signed program (see "Code Signing" below).
 

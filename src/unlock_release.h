@@ -4,6 +4,9 @@
 #include "gpu_discovery.h"
 EFI_STATUS GuUnlockPreflight(EFI_SYSTEM_TABLE *,EFI_HANDLE,EFI_HANDLE);
 EFI_STATUS GuUnlockRelease(VOID);
+/* TRUE: this is the last attempt before Windows. A card is then accepted although no adapter has a screen.
+ * Before that a screen can still come up. GuUnlockAllGpus sets it from its options. */
+VOID GuUnlockAllowNoScreen(BOOLEAN allow);
 BOOLEAN GuUnlockReleased(VOID);
 EFI_STATUS GuUnlockFinish(VOID);
 BOOLEAN GuUnlockReadyForWindows(VOID);

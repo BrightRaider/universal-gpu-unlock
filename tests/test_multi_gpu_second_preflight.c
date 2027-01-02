@@ -73,6 +73,8 @@ static int MockHeadless = 0;
 static int MockHeadlessManaged = 0; /* the NVIDIA driver is bound to the headless card */
 static int MockNoGop = 0;
 static int MockSecondGop = 0;
+static EFI_STATUS MockLegacyStatus = EFI_NOT_FOUND; /* what the firmware says about its legacy BIOS part */
+static int MockAttrReadFails = 0;
 static EFI_HANDLE MockConsoleTag = NULL; /* the console splitter uses this GOP */
 static int MockStage2Detached = 0;
 static int MockStage3Detached = 0;
@@ -142,6 +144,7 @@ static EFI_STATUS EFIAPI StubPciRead(EFI_PCI_IO_PROTOCOL *T, EFI_PCI_IO_PROTOCOL
 }
 static EFI_STATUS EFIAPI StubPciAttrs(EFI_PCI_IO_PROTOCOL *T, EFI_PCI_IO_PROTOCOL_ATTRIBUTE_OPERATION Op, UINT64 A, UINT64 *Res) {
   (void)T;
+  if (Op == EfiPciIoAttributeOperationGet && MockAttrReadFails) return EFI_DEVICE_ERROR;
   if (Op == EfiPciIoAttributeOperationGet && Res) { *Res = MockPciAttrs; return EFI_SUCCESS; }
   if (Op == EfiPciIoAttributeOperationSupported && Res) { *Res = MockPciSupported; return EFI_SUCCESS; }
   if (Op == EfiPciIoAttributeOperationEnable) {
@@ -242,6 +245,12 @@ static EFI_STATUS EFIAPI StubLocateHandles(EFI_LOCATE_SEARCH_TYPE Type, EFI_GUID
   }
   *Count = 0; *Buf = NULL; return EFI_NOT_FOUND;
 }
+static EFI_STATUS EFIAPI StubLocateProtocol(EFI_GUID *P, VOID *Reg, VOID **I) {
+  (void)Reg;
+  CHECK(Guid(P, &LegacyBiosGuid));
+  *I = MockLegacyStatus == EFI_SUCCESS ? (VOID *)&MockLegacyStatus : NULL;
+  return MockLegacyStatus;
+}
 static EFI_STATUS EFIAPI StubProtoPerHandle(EFI_HANDLE H, EFI_GUID ***Buf, UINTN *Count) {
   EFI_GUID **g = (EFI_GUID **)malloc(sizeof(EFI_GUID *));
   if (H == MOCK_PCI_H) g[0] = &PciGuid;
@@ -325,6 +334,8 @@ static void InitConsolePreflightMocks(void) {
   MockHeadless = 0;
   MockHeadlessManaged = 0;
   MockNoGop = 0;
+  MockLegacyStatus = EFI_NOT_FOUND;
+  MockAttrReadFails = 0;
   MockStage2Detached = 0;
   MockStage3Detached = 0;
   MockPciClaimed = 0;
@@ -340,6 +351,7 @@ static void InitConsolePreflightMocks(void) {
   MockPfBs.OpenProtocolInformation = StubOpenInfo;
   MockPfBs.LocateHandleBuffer = StubLocateHandles;
   MockPfBs.HandleProtocol = StubHandleProto;
+  MockPfBs.LocateProtocol = StubLocateProtocol;
   MockPfBs.AllocatePool = StubAllocatePool;
   MockPfBs.GetMemoryMap = StubGetMemoryMap;
   MockPfBs.FreePool = StubFreePool;
@@ -736,6 +748,96 @@ int main(void) {
     memset(d, 0, sizeof(d)); d[0].handle = MOCK_PCI_H;
     GuDisplayGpuFirst(&MockPfSt, d, 1);
     CHECK(!DisplayReleased && !GuUnlockIsCsmVideo(NULL));
+  }
+
+  /* A PC without any monitor (issues #63 and #160) */
+  {
+#define NO_SCREEN() do { InitConsolePreflightMocks(); MockNoGop = 1; MockHeadless = 1; MockHeadlessManaged = 1; \
+    MockNvLoaded.ImageSize = 162496; MockNvBind.Version = 0x70011; /* the real driver of the card */ \
+    MockPfSt.ConsoleOutHandle = MOCK_OUT_H; MockPfSt.ConOut = &MockTextOut; } while (0)
+#define PREFLIGHT() GuUnlockPreflight(&MockPfSt, MOCK_SELF, MOCK_PCI_H)
+#define REFUSED() (PREFLIGHT() != EFI_SUCCESS && !Plan.ready && !Plan.mutated && !MockStage3Detached)
+    DisplayReleased = FALSE;
+
+    /* The early attempt still waits, because a screen can come up later. */
+    GuUnlockAllowNoScreen(FALSE);
+    NO_SCREEN();
+    CHECK(PREFLIGHT() == EFI_NOT_FOUND && !Plan.ready && !Plan.mutated);
+
+    /* The last attempt takes the card as it takes every card without a picture: only its own driver is detached. */
+    GuUnlockAllowNoScreen(TRUE);
+    NO_SCREEN();
+    CHECK(PREFLIGHT() == EFI_SUCCESS);
+    CHECK(Plan.headless && Plan.no_screen && !Plan.gop && Plan.nv_agent == MOCK_NV_AGENT);
+    CHECK(GuUnlockRelease() == EFI_SUCCESS);
+    CHECK(MockStage3Detached && !MockStage2Detached && GuUnlockReleased());
+
+    /* The console of the firmware may have a GOP of its own that shows nothing. */
+    NO_SCREEN();
+    MockNoGop = 0; MockGopMode.FrameBufferBase = 0; MockGopMode.FrameBufferSize = 0;
+    CHECK(PREFLIGHT() == EFI_SUCCESS && Plan.headless && Plan.no_screen);
+    CHECK(GuUnlockRelease() == EFI_SUCCESS);
+
+    /* No driver on the card at all: nothing to detach. */
+    NO_SCREEN();
+    MockHeadlessManaged = 0;
+    CHECK(PREFLIGHT() == EFI_SUCCESS && Plan.no_screen && !Plan.nv_agent);
+    CHECK(GuUnlockRelease() == EFI_SUCCESS && !MockStage3Detached);
+
+    /* The old BIOS mode can show a picture without any GOP. Present or unknown: stop. */
+    NO_SCREEN(); MockLegacyStatus = EFI_SUCCESS; CHECK(REFUSED());
+    NO_SCREEN(); MockLegacyStatus = EFI_DEVICE_ERROR; CHECK(REFUSED());
+    NO_SCREEN(); MockPfBs.LocateProtocol = NULL; CHECK(REFUSED());
+
+    /* The card answers to the old VGA addresses, or does not say so: stop. */
+    {
+      static const UINT64 vga[] = {
+        EFI_PCI_IO_ATTRIBUTE_VGA_MEMORY, EFI_PCI_IO_ATTRIBUTE_VGA_IO, EFI_PCI_IO_ATTRIBUTE_VGA_IO_16,
+        EFI_PCI_IO_ATTRIBUTE_VGA_PALETTE_IO, EFI_PCI_IO_ATTRIBUTE_VGA_PALETTE_IO_16 };
+      for (UINTN i = 0; i < sizeof(vga) / sizeof(vga[0]); i++) {
+        NO_SCREEN(); MockPciAttrs |= vga[i]; CHECK(REFUSED());
+      }
+    }
+    NO_SCREEN(); MockAttrReadFails = 1; CHECK(REFUSED());
+
+    /* A small video driver can belong to the old BIOS mode: stop. */
+    NO_SCREEN(); MockNvLoaded.ImageSize = 8128; CHECK(REFUSED());
+    NO_SCREEN(); MockNvBind.Version = 0x24; CHECK(REFUSED());
+
+    /* The card has an output of its own that is only not ready: stop. */
+    InitConsolePreflightMocks();
+    MockGopMode.FrameBufferBase = 0; MockGopMode.FrameBufferSize = 0;
+    CHECK(REFUSED() && !Plan.headless);
+
+    /* The monitor comes up between the check and the unlock: stop before any change. */
+    NO_SCREEN();
+    CHECK(PREFLIGHT() == EFI_SUCCESS && Plan.no_screen);
+    MockNoGop = 0; MockHeadless = 0;
+    CHECK(GuUnlockRelease() != EFI_SUCCESS && !Plan.mutated && !MockStage3Detached);
+
+    /* A card with a monitor is released as before, and losing its GOP still stops it. */
+    InitConsolePreflightMocks();
+    CHECK(PREFLIGHT() == EFI_SUCCESS && !Plan.headless && !Plan.no_screen && Plan.gop == MOCK_GOP_H);
+    MockNoGop = 1;
+    CHECK(GuUnlockRelease() != EFI_SUCCESS && !Plan.mutated);
+
+    /* A monitor on another adapter needs no exception. */
+    InitConsolePreflightMocks();
+    MockHeadless = 1; MockHeadlessManaged = 1; MockLegacyStatus = EFI_SUCCESS;
+    CHECK(PREFLIGHT() == EFI_SUCCESS && Plan.headless && !Plan.no_screen);
+
+    /* Two cards and no monitor: the second one is asked again, no display card was released. */
+    FinishedFirstGpu(); Plan.headless = TRUE; Plan.no_screen = TRUE;
+    CHECK(GuUnlockPrepareNextGpu() && !DisplayReleased);
+    NO_SCREEN(); CHECK(PREFLIGHT() == EFI_SUCCESS && Plan.no_screen);
+    NO_SCREEN(); MockLegacyStatus = EFI_SUCCESS; CHECK(REFUSED());
+
+    GuUnlockAllowNoScreen(FALSE);
+    NO_SCREEN();
+    CHECK(PREFLIGHT() == EFI_NOT_FOUND);
+#undef REFUSED
+#undef PREFLIGHT
+#undef NO_SCREEN
   }
 
   /* PCIe DEVSTA non-fatal latch tolerance (issue #49) */

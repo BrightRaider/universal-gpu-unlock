@@ -30,6 +30,7 @@ EFI_STATUS GuUnlockAllGpus(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   if (!log_prefix) log_prefix = "";
   *unlocked = 0;
   *failed = 0;
+  GuUnlockAllowNoScreen((options & GU_UNLOCK_NO_SCREEN_OK) != 0);
 
   if (options & GU_UNLOCK_REGISTER_S3) {
     for (g = 0; g < count; g++) {

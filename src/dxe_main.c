@@ -369,7 +369,9 @@ static VOID EFIAPI AdaUnlockOnReadyToBoot(EFI_EVENT event, VOID *context) {
   GuBootSay(L"[Universal GPU Unlock] Performing pre-boot hardware unlock...\r\n");
 
   Gu.s3_persist_armed = TRUE;
-  s = GuUnlockAllGpus(mDxeTable, mDxeImage, devices, device_count, GU_UNLOCK_REGISTER_S3,
+  /* Without an event this is the early call, and a screen can still come up. ReadyToBoot is the last one. */
+  s = GuUnlockAllGpus(mDxeTable, mDxeImage, devices, device_count,
+                      GU_UNLOCK_REGISTER_S3 | (event ? GU_UNLOCK_NO_SCREEN_OK : 0U),
                       "DXE-DRIVER: ", &stage, &unlocked_count, &failed);
   if (s != EFI_SUCCESS) {
     GuLog("DXE-DRIVER: GPU [%u/%u] failed\n", (unsigned)(failed + 1), (unsigned)device_count);

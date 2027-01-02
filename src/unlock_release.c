@@ -37,7 +37,7 @@ typedef struct {
   UINT32 config[64];UINT64 attributes,sync_attrs;
   UINT32 nv_driver_ver;UINTN nv_driver_size;
   EFI_HANDLE stop_image[3];UINTN stop_addr[3];BOOLEAN stop_mem_verified[3];
-  UINTN stage,reported_additions,reported_removals;BOOLEAN ready,mutated,claimed,headless;
+  UINTN stage,reported_additions,reported_removals;BOOLEAN ready,mutated,claimed,headless,no_screen;
 } PLAN;
 static PLAN Plan;
 static GRAPH Original,Current;
@@ -91,6 +91,30 @@ static EFI_HANDLE CsmCards[GU_MAX_DISCOVERED_DEVICES];
 static UINTN CsmCardCount;
 static VOID RememberCsmCard(EFI_HANDLE pci) {
   if(!GuUnlockIsCsmVideo(pci)&&CsmCardCount<GU_MAX_DISCOVERED_DEVICES)CsmCards[CsmCardCount++]=pci;
+}
+/* The five attributes that let a card answer to the old VGA addresses. */
+#define GU_PCI_VGA_ATTRS (EFI_PCI_IO_ATTRIBUTE_VGA_MEMORY | EFI_PCI_IO_ATTRIBUTE_VGA_IO | \
+                          EFI_PCI_IO_ATTRIBUTE_VGA_IO_16 | EFI_PCI_IO_ATTRIBUTE_VGA_PALETTE_IO | \
+                          EFI_PCI_IO_ATTRIBUTE_VGA_PALETTE_IO_16)
+static BOOLEAN NoScreenOk;
+VOID GuUnlockAllowNoScreen(BOOLEAN allow) {NoScreenOk=allow;}
+/* No adapter shows a picture (issues #63 and #160). Either the PC has no monitor, then the card is
+ * headless like any other card without a picture. Or the picture comes from the old BIOS mode, which
+ * needs no GOP. Nobody would know then who draws, so that one stays a stop, also if it is only unclear. */
+static BOOLEAN NoScreenAnywhere(VOID) {
+  EFI_BOOT_SERVICES *b=Plan.table->BootServices;VOID *legacy=NULL;UINT64 attrs=0;
+  if(!NoScreenOk) {
+    GuLog("Gops: no screen found yet; the last attempt before Windows decides\n");
+    return FALSE;
+  }
+  EFI_STATUS bios=b->LocateProtocol?b->LocateProtocol(&LegacyBiosGuid,NULL,&legacy):EFI_UNSUPPORTED;
+  EFI_STATUS read=Gu.pci&&Gu.pci->Attributes?
+    Gu.pci->Attributes(Gu.pci,EfiPciIoAttributeOperationGet,0,&attrs):EFI_UNSUPPORTED;
+  BOOLEAN ok=bios==EFI_NOT_FOUND&&read==EFI_SUCCESS&&!(attrs&GU_PCI_VGA_ATTRS);
+  GuLog("Gops: no screen found at the last attempt: %s (legacy BIOS=%#llx attributes=%#llx/%#llx)\n",
+        ok?"target GPU is headless":"stopped, the old BIOS mode is not ruled out",
+        (unsigned long long)bios,(unsigned long long)read,(unsigned long long)attrs);
+  return ok;
 }
 static EFI_STATUS Snapshot(GRAPH *g) {
   EFI_BOOT_SERVICES *b=Plan.table->BootServices;EFI_HANDLE *handles=NULL;UINTN count=0;g->count=0;
@@ -501,6 +525,10 @@ static EFI_STATUS Gops(BOOLEAN first) {
     }
     return EFI_SUCCESS;
   }
+  if(s==EFI_NOT_FOUND&&(first?NoScreenAnywhere():Plan.no_screen)) {
+    Plan.headless=TRUE;Plan.no_screen=TRUE;
+    return EFI_SUCCESS;
+  }
   if(s==EFI_SUCCESS&&count&&!h)s=EFI_UNSUPPORTED;
 
   /* When multiple GOPs are present on the target GPU (e.g. 1x DP + 1x HDMI),
@@ -524,6 +552,8 @@ static EFI_STATUS Gops(BOOLEAN first) {
   for(UINTN i=0;s==EFI_SUCCESS&&i<count;i++) {
     EFI_GRAPHICS_OUTPUT_PROTOCOL *g=NULL;s=Interface(h[i],&GopGuid,(VOID **)&g);if(s!=EFI_SUCCESS)break;
     if(first&&GopOnTarget(h[i]))own=TRUE;
+    /* The monitor came up after the check. The card is still stock, so stop here. */
+    if(Plan.no_screen&&Plan.stage<3&&GopOnTarget(h[i])){s=EFI_NOT_READY;break;}
     if(h[i]==Plan.console&&g->Mode&&!g->Mode->FrameBufferBase&&!g->Mode->FrameBufferSize)continue;
     if(!g->Mode||!g->Mode->Info||g->Mode->SizeOfInfo<sizeof(*g->Mode->Info)||!g->Mode->FrameBufferBase||!g->Mode->FrameBufferSize)continue;
     if(Plan.stage>=3){continue;}
@@ -540,12 +570,14 @@ static EFI_STATUS Gops(BOOLEAN first) {
       /* A GPU with an output of its own is never treated as headless here. */
       Plan.headless = TRUE;
       GuLog("Gops: target GPU is headless/compute-only (display GPU already released, only virtual GOPs left)\n");
+    } else if(!own&&NoScreenAnywhere()) {
+      Plan.headless=TRUE;Plan.no_screen=TRUE;
     } else {
       GuLog("Gops: no active GOP belongs to the target GPU\n");
       s=EFI_NOT_READY;
     }
   }
-  if(s==EFI_SUCCESS&&physical<(Plan.stage>=3||(DisplayReleased&&Plan.headless)?0u:1u))s=EFI_NOT_READY;
+  if(s==EFI_SUCCESS&&physical<(Plan.stage>=3||Plan.no_screen||(DisplayReleased&&Plan.headless)?0u:1u))s=EFI_NOT_READY;
   return s;
 }
 /* These bits only describe the card ("built in", "ROM comes from the firmware"). Some firmware sets them for a card
@@ -822,6 +854,12 @@ EFI_STATUS GuUnlockPreflight(EFI_SYSTEM_TABLE *t,EFI_HANDLE self,EFI_HANDLE pci)
   if(s==EFI_SUCCESS) {
     if (GuDetectCsmVideoDriver(Plan.attributes, Plan.nv_agent != NULL,
                                Plan.nv_driver_ver, Plan.nv_driver_size)) {
+      if (Plan.no_screen) {
+        GuLog("Preflight failed: no screen found and the video driver of the card is not the normal one "
+              "(ver=%#x size=%zu); the old BIOS mode is not ruled out\n",
+              (unsigned)Plan.nv_driver_ver, Plan.nv_driver_size);
+        s=EFI_NOT_READY;
+      }
       RememberCsmCard(Plan.pci);
       GuLog("Display topology: Legacy CSM video detected (attrs=%#llx ver=%#x size=%zu); post-FLR CsmVideo reconnect disabled\n",
             (unsigned long long)Plan.attributes, (unsigned)Plan.nv_driver_ver, Plan.nv_driver_size);
@@ -1418,9 +1456,7 @@ UINT32 GuProbePreMenuCsmStatus(EFI_SYSTEM_TABLE *t) {
          (unsigned)(legacy_absent || legacy_bios_present), (unsigned)attrs_known, (unsigned)agents_known);
   if (GuDetectCsmVideoDriver(attrs, has_nv_agent, driver_ver, driver_size)) {
     if (CsmProbeComplete && legacy_absent && has_nv_agent &&
-        !(attrs & (EFI_PCI_IO_ATTRIBUTE_VGA_MEMORY | EFI_PCI_IO_ATTRIBUTE_VGA_IO |
-                   EFI_PCI_IO_ATTRIBUTE_VGA_IO_16 | EFI_PCI_IO_ATTRIBUTE_VGA_PALETTE_IO |
-                   EFI_PCI_IO_ATTRIBUTE_VGA_PALETTE_IO_16)))
+        !(attrs & GU_PCI_VGA_ATTRS))
       AutoCsmCandidate = Gu.handle;
     NOTE("Pre-menu CSM probe: LEGACY CSM VIDEO ACTIVE (legacy_bios=%u attrs=%#llx nv_agent=%u ver=%#x size=%zu)\n",
          (unsigned)legacy_bios_present, (unsigned long long)attrs,

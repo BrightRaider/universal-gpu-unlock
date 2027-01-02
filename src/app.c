@@ -196,7 +196,9 @@ static EFI_STATUS RunUnlock(EFI_SYSTEM_TABLE *t, EFI_HANDLE image,
   GuBootSilence();
 
   UINTN unlocked_count = 0, failed = 0;
-  UINT32 options = ((device_count > 1 || !Gu.already_unlocked) ? GU_UNLOCK_VERIFY_WINDOWS : 0U) |
+  /* This program is a boot entry, so the firmware has started every screen it is going to start. */
+  UINT32 options = GU_UNLOCK_NO_SCREEN_OK |
+                   ((device_count > 1 || !Gu.already_unlocked) ? GU_UNLOCK_VERIFY_WINDOWS : 0U) |
                    (enable_s3 ? GU_UNLOCK_REGISTER_S3 : 0U);
   s = GuUnlockAllGpus(t, image, gpu, device_count, options, "", &stage,
                       &unlocked_count, &failed);

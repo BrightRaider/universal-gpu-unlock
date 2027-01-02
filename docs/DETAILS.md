@@ -62,6 +62,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI workloads on the sa
 | **RTX 20 Series** | **Turing** (`TU102`/`TU104`/`TU106`) | RTX 2080 Ti, TITAN RTX, RTX 2080 / SUPER, RTX 2070 / SUPER, RTX 2060 / SUPER / Mobile & Max-Q, CMP 50HX / 40HX, Quadro RTX | ~28 MB ESP *(fits `100 MB` ESP; requires GSP; no ACPI S3 sleep — restart after sleep, Hibernate optional)* |
 
 - **Platforms & Multi-GPU:** Works across Founders Edition / custom cards, Intel (`Z390`–`Z890`) & AMD (`AM4`/`AM5`), Multi-Drive / VeraCrypt systems, and **Multi-GPU / Headless Compute** (display on iGPU, discrete GPU for AI, with both Single- and Multi-GPU ACPI S3 Sleep across all supported RTX 30/40 cards).
+- **Without a monitor (from 3.2.0).** The unlock also runs if no monitor is connected or if it is switched off. The old BIOS mode (CSM) has to be off for that. Not confirmed on a real PC without a monitor yet.
 - **Hardware limits.** RTX 50 (Blackwell), GTX 16 and USB4 / Thunderbolt eGPUs are unsupported.
 - **Laptop at factory speed (E11).** Plug in, test the speed in the Windows app and click **Keep awake and restart**. Then test again. If a power plan change leaves protection partial, the app offers the same button. The switch **Keep the card awake** does it on its own, the Dashboard calls it **Idle Guard**. No Python is needed for the Windows switch. From 3.1.1 on, the app offers the same button right after the setup, so the unlock does not get lost in the first place.
 
